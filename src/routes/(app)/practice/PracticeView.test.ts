@@ -414,3 +414,32 @@ describe("PracticeView test submission ratings", () => {
         });
     }
 });
+
+
+test("settings edits enqueue snapshots after hydration without loading a problem", () => {
+    const effect = ast.statements.find((node) =>
+        ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
+        && node.expression.expression.getText(ast) === "$effect"
+        && node.getText(ast).includes("saver.set(snapshot)"),
+    );
+    if (!effect) throw new Error("Settings autosave effect not found");
+    const set = mock((_value: unknown) => {});
+    const view = new Function("set", `
+        let settingsAutosave = null, tries = 2, run;
+        const $effect = (callback) => { run = callback; };
+        const untrack = (callback) => callback();
+        const currentSettings = () => ({ tries });
+        ${ts.transpile(effect.getText(ast), { target: ts.ScriptTarget.ESNext })}
+        return {
+            run: () => run(),
+            hydrate: () => { settingsAutosave = { set }; },
+            edit: (value) => { tries = value; run(); },
+        };
+    `)(set);
+    view.run();
+    expect(set).not.toHaveBeenCalled();
+    view.hydrate();
+    view.run();
+    view.edit(4);
+    expect(set.mock.calls).toEqual([[{ tries: 2 }], [{ tries: 4 }]]);
+});

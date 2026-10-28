@@ -5,6 +5,12 @@ declare module "bun:test" {
     export function beforeEach(callback: () => unknown): void;
     export function afterEach(callback: () => unknown): void;
 
+    export namespace jest {
+        function useFakeTimers(): void;
+        function useRealTimers(): void;
+        function advanceTimersByTime(ms: number): void;
+    }
+
     interface MockFunction<T extends (...args: any[]) => any> {
         (...args: Parameters<T>): ReturnType<T>;
         mock: { calls: Parameters<T>[]; results: unknown[] };

@@ -1,6 +1,7 @@
 <script lang="ts">
    import type { PageData } from "./$types";
-   import { goto } from "$app/navigation";
+   import { beforeNavigate, goto } from "$app/navigation";
+   import { createSettingsAutosave } from "./settings-autosave";
    import { resolve } from "$app/paths";
    import { Button } from "#lib/components/button/index.js";
    import { Icon } from "#lib/components/icon/index.js";
@@ -239,8 +240,8 @@
    // total), added to the live per-problem times for the session-total display.
    let priorElapsedMs = $state(0);
 
-   // Last settings snapshot persisted to the session, to skip redundant writes.
-   let lastPersistedSettings = "";
+   // Created only after hydration, so defaults never overwrite stored settings.
+   let settingsAutosave = $state.raw<ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null>(null);
 
    // Write a stored PracticeSettings snapshot back into the panel's bound state
    // (the inverse of currentSettings()), so resuming a session restores its
@@ -1303,19 +1304,37 @@
       return practiceSettingsFromForm(settingsForm);
    }
 
-   function persistSettingsSnapshot(settings = currentSettings()) {
-      if (currentSessionId == null || !capabilities.settings) return;
-      const serialized = JSON.stringify(settings);
-      if (serialized === lastPersistedSettings) return;
-      lastPersistedSettings = serialized;
-      trainerSource.updateSettings(settings).catch((e) =>
-         console.error("Failed to persist session settings:", e),
-      );
+   $effect(() => {
+      const saver = settingsAutosave;
+      if (!saver) return;
+      const snapshot = currentSettings();
+      untrack(() => saver.set(snapshot));
+   });
+
+   function flushSettings() {
+      if (!settingsAutosave) return;
+      settingsAutosave.set(currentSettings());
+      void settingsAutosave.flush();
    }
+
+   // Closing through the panel, menu, or another utility view saves immediately.
+   $effect(() => {
+      const view = utilityPanel.activeView;
+      if (settingsAutosave && view !== "practice-settings") untrack(flushSettings);
+   });
+   beforeNavigate(flushSettings);
+   onMount(() => {
+      window.addEventListener("pagehide", flushSettings);
+      return () => window.removeEventListener("pagehide", flushSettings);
+   });
+   onDestroy(() => {
+      flushSettings();
+      settingsAutosave?.dispose();
+   });
 
    function setFocusMode(value: boolean) {
       settingsForm.focusMode = value;
-      persistSettingsSnapshot({ ...currentSettings(), focusMode: value });
+      flushSettings();
    }
 
    // Exact, non-reactive elapsed snapshot for event handlers / persistence.
@@ -1382,10 +1401,6 @@
    async function loadProblem(settings = currentSettings()) {
       const token = ++loadToken;
       const now = Date.now();
-
-      // Persist settings changes back to the active session so a later resume
-      // restores them. Fire-and-forget; deduped against the last write.
-      persistSettingsSnapshot(settings);
 
       commitCurrent();
 
@@ -1911,8 +1926,16 @@
          if (s) {
             activeSession = s;
             applySettings(s.settings as unknown as PracticeSettings);
-            // Baseline so the first load doesn't re-persist the snapshot.
-            lastPersistedSettings = JSON.stringify(currentSettings());
+            if (capabilities.settings) {
+               settingsAutosave = createSettingsAutosave({
+                  initial: currentSettings(),
+                  write: (snapshot) => trainerSource.updateSettings(snapshot),
+                  onError: (e) => {
+                     console.error("Failed to persist session settings:", e);
+                     toasts.error("Settings could not be saved. Retrying automatically.");
+                  },
+               });
+            }
 
             // Test format has its own setup (whole problem set up front,
             // deferred grading, results on completion) — don't fall through
@@ -2688,7 +2711,7 @@
                pacing={settingsForm.pacing}
                strictTiming={settingsForm.strictTiming ?? true}
                onFocusModeChange={setFocusMode}
-               onClose={() => utilityPanel.close()}
+               onClose={() => { flushSettings(); utilityPanel.close(); }}
             />
          {:else}
             <div class="flex h-full flex-col gap-3 bg-surface-container-lowest p-5">

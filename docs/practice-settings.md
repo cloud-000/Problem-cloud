@@ -52,6 +52,14 @@ history, scope or problem requirements. Manual difficulty remains a hard filter.
 SM-2 scheduling is still updated by the database, but `next_review_at` does not gate
 practice selection. Progress keeps its scheduled reminders in a secondary disclosure.
 
+In-session settings autosave after a short debounce, independently of drawing a
+problem. Closing settings or navigating away starts a save immediately. Scope and
+selection filters still apply to the next draw; saving does not replace the current
+problem. Writes are serialized and retain only the newest pending snapshot. Failed
+writes show an error and retry while the trainer remains open. Hydration establishes
+the saved baseline without writing defaults back. Browser shutdown cannot guarantee
+completion of an outstanding network write.
+
 New JSON snapshots carry `historyVersion: 1`. `mode: "new"` is retained only for
 legacy/download compatibility; it is not an online selection instruction. On
 resume, snapshots without the version translate old modes into explicit filters:
