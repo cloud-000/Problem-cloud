@@ -6,12 +6,31 @@
     import { markGuestSeenAppShell } from "#lib/guest-app-shell.js";
     import { prefersReducedMotion } from "svelte/motion";
     import { fade } from "svelte/transition";
-    import { untrack } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { initialFeaturedContest, nextFeaturedContest } from "./welcome-featured";
     import WelcomeFilters from "./WelcomeFilters.svelte";
     import WelcomeTrainer from "./WelcomeTrainer.svelte";
+    import type { PageData } from "./$types";
+    import { loadWelcomeCatalog, type WelcomeCatalog } from "./welcome-catalog";
 
-    let { data } = $props();
+    let { data }: { data: PageData } = $props();
+    const emptyCatalog: WelcomeCatalog = { problemCount: null, series: [], problems: [] };
+    let catalogState = $state<
+        { status: "loading" } |
+        { status: "ready"; value: WelcomeCatalog } |
+        { status: "unavailable" }
+    >({ status: "loading" });
+    let catalog = $derived(catalogState.status === "ready" ? catalogState.value : emptyCatalog);
+
+    onMount(() => {
+        let current = true;
+        loadWelcomeCatalog(data.supabase).then((value) => {
+            if (current) catalogState = { status: "ready", value };
+        }).catch(() => {
+            if (current) catalogState = { status: "unavailable" };
+        });
+        return () => { current = false; };
+    });
     // The public shell is told only whether someone is signed in, never the
     // session itself (see `(splash)/+layout.server.ts`).
     let signedIn = $derived(data.signedIn);
@@ -89,10 +108,10 @@
 
     const number = new Intl.NumberFormat();
     let problemLabel = $derived(
-        data.problemCount === null ? null : number.format(data.problemCount),
+        catalog.problemCount === null ? null : number.format(catalog.problemCount),
     );
 
-    type SeriesChip = (typeof data.series)[number];
+    type SeriesChip = (typeof catalog.series)[number];
 
     function isFeaturedContest(name: string): boolean {
         return /mathcounts|purple\s*comet|mandelbrot/i.test(name);
@@ -122,11 +141,11 @@
         });
     }
 
-    let rows = $derived(contestRows(data.series));
-    let featuredContest = $state(untrack(() => initialFeaturedContest(data.series.map((series) => series.name))));
+    let rows = $derived(contestRows(catalog.series));
+    let featuredContest = $state(untrack(() => initialFeaturedContest(catalog.series.map((series) => series.name))));
 
     $effect(() => {
-        const names = data.series.map((series) => series.name);
+        const names = catalog.series.map((series) => series.name);
         const reducedMotion = motion === 0;
         featuredContest = initialFeaturedContest(names);
         if (reducedMotion || names.length < 2) return;
@@ -148,7 +167,7 @@
 </svelte:head>
 
 <div class="hero relative isolate overflow-hidden">
-    {#if data.series.length}
+    {#if catalog.series.length}
         <div class="hero-contests ticker" class:paused={motion === 0} aria-hidden="true">
             {#each rows as row, i (i)}
                 <div
@@ -183,11 +202,7 @@
     <div class="hero-content relative mx-auto w-full min-w-0 max-w-[1040px] px-sm sm:px-md md:px-xl">
         <!-- Hero -->
         <section
-            class={cn(
-                "grid min-w-0 items-center gap-lg sm:gap-xl",
-                data.problems.length > 0 &&
-                    "lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]",
-            )}
+            class="grid min-w-0 items-center gap-lg sm:gap-xl lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
         >
             <div class="rise min-w-0">
                 <p class="type-caption text-muted-foreground mb-sm">
@@ -201,7 +216,7 @@
                     Featuring
                     <span class="featured-name text-primary-foreground min-w-0 font-semibold">
                         <!-- Reserve the largest name's footprint throughout the rotation. -->
-                        {#each data.series as series (series.id)}
+                        {#each catalog.series as series (series.id)}
                             <span class="invisible" aria-hidden="true">{series.name}</span>
                         {/each}
                         {#key featuredContest.name}
@@ -259,11 +274,21 @@
                 {/if}
             </div>
 
-            {#if data.problems.length}
-                <div class="rise rise-late min-w-0 w-full">
-                    <WelcomeTrainer problems={data.problems} />
-                </div>
-            {/if}
+            <div class="rise rise-late min-w-0 w-full">
+                {#if catalog.problems.length}
+                    <WelcomeTrainer problems={catalog.problems} />
+                {:else}
+                    <div
+                        class="border-border bg-background flex h-[22rem] w-full items-center justify-center rounded-xl border p-md sm:h-[26rem]"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <p class="type-secondary text-muted-foreground text-center">
+                            {catalogState.status === "loading" ? "Loading a practice problem…" : "The preview is unavailable. You can still start practicing."}
+                        </p>
+                    </div>
+                {/if}
+            </div>
         </section>
 
     </div>
@@ -401,13 +426,13 @@
         </figure>
     </section>
 
-    {#if data.series.length}
+    {#if catalog.series.length}
         <section class="border-border/60 border-t py-xl" aria-labelledby="contests-heading">
             <h2 id="contests-heading" class="type-display text-foreground">
                 Complete contests.
             </h2>
             <ul class="mt-lg grid gap-x-lg gap-y-sm sm:grid-cols-2 lg:grid-cols-3">
-                {#each data.series as series (series.id)}
+                {#each catalog.series as series (series.id)}
                     <li class="type-secondary text-muted-foreground">{series.name}</li>
                 {/each}
             </ul>

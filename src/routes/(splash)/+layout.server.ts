@@ -8,7 +8,6 @@ import type { LayoutServerLoad } from "./$types";
  * §3a). A boolean is the whole contract; never widen it to the session, the
  * user, or the profile.
  */
-export const load: LayoutServerLoad = async ({ locals: { safeGetSession } }) => {
-    const { user } = await safeGetSession();
+export const load: LayoutServerLoad = ({ locals: { user } }) => {
     return { signedIn: Boolean(user) };
 };

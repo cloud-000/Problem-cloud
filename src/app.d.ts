@@ -25,7 +25,7 @@ declare global {
             supabase?: SupabaseClient<Database>;
             user?: User | null;
             profile?: Database["public"]["Tables"]["profiles"]["Row"] | null;
-            hostedAllowance?: import("./lib/ai/hosted-allowance").HostedAllowance | null;
+            hostedAllowance?: Promise<import("./lib/ai/hosted-allowance").HostedAllowance | null> | null;
         }
     }
 }

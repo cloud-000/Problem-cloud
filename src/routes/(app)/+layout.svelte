@@ -46,10 +46,21 @@
    import OfflineModeChip from "#lib/offline/OfflineModeChip.svelte";
    import { offlineMode } from "#lib/state/offline-mode.svelte.js";
    import { hostedUsageMenuLabel } from "#lib/ai/hosted-allowance.js";
+   import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
 
    let { data, children } = $props();
    let { supabase, session, user, profile } = $derived(data);
-   let hostedAllowance = $derived(data.hostedAllowance ?? null);
+   let hostedAllowance = $state<HostedAllowance | null>(null);
+   $effect(() => {
+      const pending = data.hostedAllowance;
+      let current = true;
+      hostedAllowance = null;
+      Promise.resolve(pending).then(
+         (value) => { if (current) hostedAllowance = value ?? null; },
+         () => { if (current) hostedAllowance = null; },
+      );
+      return () => { current = false; };
+   });
    let aiCoachEnabled = $derived(Boolean(data.aiCoachEnabled));
    let coachFabVisible = $derived(
       aiCoachEnabled &&
@@ -140,6 +151,15 @@
    onMount(() => {
       sidebarPreferenceLoaded = true;
       if (!user) return;
+      const now = Date.now();
+      const activityCutoff = now - 15 * 60 * 1000;
+      if (profile && new Date(profile.last_active_at).getTime() < activityCutoff) {
+         supabase.from("profiles")
+            .update({ last_active_at: new Date(now).toISOString() })
+            .eq("id", user.id)
+            .lt("last_active_at", new Date(activityCutoff).toISOString())
+            .then(() => undefined, () => undefined);
+      }
       return startForegroundOfflineSync({
          userId: user.id,
          label: profile?.username ?? session?.user?.email ?? null,

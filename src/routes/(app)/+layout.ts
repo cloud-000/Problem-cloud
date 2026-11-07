@@ -2,9 +2,12 @@ import { createBrowserClient, createServerClient, isBrowser } from "@supabase/ss
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY } from "$app/env/public";
 import type { LayoutLoad } from "./$types";
 import type { Database } from "#lib/types/database.types.js";
+import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
+import { resolve } from "$app/paths";
 
 export const load: LayoutLoad = async ({ data, depends, fetch }) => {
     depends("supabase:auth");
+    depends("ai:hosted-usage");
 
     const supabase = isBrowser()
         ? createBrowserClient<Database>(
@@ -23,7 +26,16 @@ export const load: LayoutLoad = async ({ data, depends, fetch }) => {
               },
           );
 
-    const { session, user, profile, aiCoachEnabled, hostedAllowance } = data;
+    const { session, user, profile, aiCoachEnabled } = data;
+    const hostedAllowance = isBrowser() && user
+        ? fetch(resolve("/api/ai/allowance")).then(async (response): Promise<HostedAllowance | null> => {
+              if (!response.ok) throw new Error("Allowance could not be loaded");
+              const result: { allowance: HostedAllowance | null } = await response.json();
+              return result.allowance;
+          })
+        : null;
+    // Consumers attach when the layout renders; mark an early rejection handled.
+    hostedAllowance?.catch(() => {});
 
     return { supabase, session, user, profile, aiCoachEnabled, hostedAllowance };
 };

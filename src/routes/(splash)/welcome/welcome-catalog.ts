@@ -1,19 +1,18 @@
-import type { PageLoad } from "./$types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "#lib/types/database.types.js";
 import {
     WELCOME_PREFERRED_SERIES,
     loadWelcomeProblems,
+    type WelcomeProblem,
 } from "./welcome-trainer";
 
-/** The corpus is the page's strongest claim, so it is measured rather than
- *  asserted: these figures come from the database on every render and stay
- *  true as content syncs land. Both tables are world-readable (see the
- *  "viewable by everyone" policies in `supabase/schemas/problems.sql`), so
- *  this works for signed-out visitors. A failure drops the figure rather
- *  than the section. The hero trainer is the same contract: a real problem
- *  from that table, or nothing if the catalog cannot be read. */
-export const load: PageLoad = async ({ parent }) => {
-    const { supabase } = await parent();
+export type WelcomeCatalog = {
+    problemCount: number | null;
+    series: { id: number; name: string }[];
+    problems: WelcomeProblem[];
+};
 
+export async function loadWelcomeCatalog(supabase: SupabaseClient<Database>): Promise<WelcomeCatalog> {
     const [problems, series, preferredWelcomeProblems] = await Promise.all([
         supabase.from("problems").select("id", { count: "exact", head: true }),
         supabase
@@ -34,4 +33,4 @@ export const load: PageLoad = async ({ parent }) => {
         series: seriesRows,
         problems: welcomeProblems,
     };
-};
+}

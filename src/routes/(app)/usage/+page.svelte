@@ -4,15 +4,33 @@
     import { Icon } from "#lib/components/icon/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { hostedPeriodLabel } from "#lib/ai/hosted-allowance.js";
+    import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
     let { session } = $derived(data);
-    let allowance = $derived(data.hostedAllowance ?? null);
+    type AllowanceState =
+        | { status: "pending" }
+        | { status: "ready"; value: HostedAllowance | null }
+        | { status: "unavailable" };
+    let allowanceState = $state<AllowanceState>({ status: "pending" });
+    let allowance = $derived(allowanceState.status === "ready" ? allowanceState.value : null);
+    $effect(() => {
+        const pending = data.hostedAllowance;
+        let current = true;
+        allowanceState = { status: "pending" };
+        Promise.resolve(pending).then(
+            (value) => { if (current) allowanceState = { status: "ready", value: value ?? null }; },
+            () => { if (current) allowanceState = { status: "unavailable" }; },
+        );
+        return () => { current = false; };
+    });
     let settingsAiHref = $derived(`${resolve('settings')}#ai`);
 
     let description = $derived.by(() => {
         if (!session) return "Sign in to see how much free Coach you have left.";
+        if (allowanceState.status === "pending") return "Loading your free Coach allowance.";
+        if (allowanceState.status === "unavailable") return "Your free Coach allowance could not be loaded.";
         if (!allowance) {
             return "Free Coach is not offered on this deployment. You can still bring your own key.";
         }
@@ -96,6 +114,14 @@
                 </div>
                 <Button href="/auth/login" variant="primary" class="shrink-0">Log in</Button>
             </div>
+        </Page.Section>
+    {:else if allowanceState.status === "pending"}
+        <Page.Section>
+            <p role="status" class="type-secondary text-muted-foreground">Loading allowance…</p>
+        </Page.Section>
+    {:else if allowanceState.status === "unavailable"}
+        <Page.Section>
+            <p role="alert" class="type-secondary text-muted-foreground">Refresh the page to try loading your allowance again.</p>
         </Page.Section>
     {:else if allowance}
         <Page.Section
