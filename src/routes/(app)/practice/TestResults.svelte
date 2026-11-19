@@ -359,15 +359,15 @@
         <!-- Time per Problem Graph Card -->
         {#if history.length > 0}
             <div class="rounded-xl border border-border/60 bg-surface-container-lowest p-3.5 sm:p-5 shadow-sm flex flex-col gap-2.5 sm:gap-3">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-3">
-                    <div class="flex items-center gap-2">
+                <div class="flex items-center justify-between gap-2 border-b border-border/40 pb-3">
+                    <div class="flex items-center gap-2 shrink-0">
                         <Icon name="bar_chart" class="text-primary-foreground" fontsize={20} />
-                        <h3 class="font-semibold text-foreground text-sm">Time per Problem</h3>
+                        <h3 class="hidden sm:inline font-semibold text-foreground text-sm">Time per Problem</h3>
                     </div>
-                    <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center">
+                    <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center min-w-0">
                         {#if activeEntry}
-                            <span class="font-semibold text-foreground mr-1.5">Problem {activeEntry.entry.problem.n + 1}</span>
-                            <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide" 
+                            <span class="font-semibold text-foreground mr-1.5 shrink-0">Problem {activeEntry.entry.problem.n + 1}</span>
+                            <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0" 
                                   class:bg-correct-container={activeEntry.state === 'correct'}
                                   class:text-on-correct-container={activeEntry.state === 'correct'}
                                   class:bg-error-container={activeEntry.state === 'incorrect'}
@@ -378,14 +378,15 @@
                                   class:text-muted-foreground={activeEntry.state === 'ungraded'}>
                                 {activeEntry.state}
                             </span>
-                            <span class="font-semibold text-foreground flex items-center gap-0.5">
+                            <span class="font-semibold text-foreground flex items-center gap-0.5 shrink-0">
                                 <Icon name="timer" fontsize={14} class="text-muted-foreground" />
                                 {formatElapsed(activeEntry.entry.elapsedMs)}
                             </span>
                         {:else}
-                            <span class="text-muted-foreground/85 italic flex items-center gap-1">
-                                <Icon name="info" fontsize={14} />
-                                Hover to inspect · Click to scroll
+                            <span class="text-muted-foreground/85 italic flex items-center gap-1 truncate">
+                                <Icon name="info" fontsize={14} class="shrink-0" />
+                                <span class="hidden sm:inline">Hover to inspect · Click to scroll</span>
+                                <span class="sm:hidden">Tap to inspect</span>
                             </span>
                         {/if}
                     </div>

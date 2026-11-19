@@ -271,6 +271,10 @@ otp_expiry = 3600
 # admin_email = "cloud.hermes.bot@gmail.com"
 # sender_name = "ProblemCloud"
 
+[auth.email.template.confirmation]
+subject = "Confirm your ProblemCloud account"
+content_path = "./supabase/templates/confirmation.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

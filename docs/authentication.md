@@ -32,3 +32,15 @@ The app validates a Google sign-up username before OAuth begins, then claims it
 atomically after Supabase returns the authenticated session. A user whose
 callback is interrupted is directed to `/auth/complete-profile` until their
 username is claimed.
+
+## Signup confirmation email
+
+The subject is **Confirm your ProblemCloud account**. The HTML body lives in
+`supabase/templates/confirmation.html` and is configured for local Supabase in
+`supabase/config.toml`. It preserves Supabase's `{{ .ConfirmationURL }}` so the
+existing verification and redirect flow continues to work.
+
+For the hosted project, open Supabase Dashboard → Authentication → Email →
+Templates → Confirm signup. Set the subject above and paste the HTML file into
+the body, then save. Repository changes alone do not update hosted templates.
+Send a fresh signup confirmation to verify the rendered email and link.
