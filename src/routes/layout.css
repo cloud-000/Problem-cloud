@@ -295,10 +295,10 @@
     --color-on-tertiary-fixed: var(--on-tertiary-fixed);
     --color-on-tertiary-fixed-variant: var(--on-tertiary-fixed-variant);
 
-    --color-algebra: var(--color-algebra);
-    --color-combinatorics: var(--color-combinatorics);
-    --color-geometry: var(--color-geometry);
-    --color-number-theory: var(--color-number-theory);
+    --color-algebra: var(--algebra);
+    --color-combinatorics: var(--combinatorics);
+    --color-geometry: var(--geometry);
+    --color-number-theory: var(--number-theory);
 
     /* Font Family mapping */
     --font-sans: var(--font-sans);
