@@ -1,5 +1,6 @@
 import { boolToTri, triToBool } from "#lib/library.js";
 import type { Pacing } from "#lib/test-timing.js";
+import type { TargetPaceMode } from "#lib/pacing.js";
 import type { DimensionOption } from "#lib/series-review.js";
 import type { Engagement, Mastery } from "#lib/progress.js";
 import {
@@ -111,6 +112,7 @@ export type PracticeSettingsForm = {
     mode: PracticeMode;
     format: SessionFormat;
     testId: number | null;
+    problemIds: number[] | null;
     timeLimitSeconds: number | null;
     pacing: Pacing | null;
     strictTiming: boolean;
@@ -125,6 +127,8 @@ export type PracticeSettingsForm = {
     solutionAvailability: PracticeTriState;
     triesPerProblem: number;
     perProblemSeconds: number | null;
+    targetPaceMode: TargetPaceMode;
+    targetPaceSeconds: number | null;
     seriesIds: string[];
     seriesScopes: SeriesScopes;
     counterRanges: CounterRanges;
@@ -210,6 +214,7 @@ export function createPracticeSettingsForm(
         mode: settings.mode,
         format: settings.format ?? "practice",
         testId: settings.testId ?? null,
+        problemIds: settings.problemIds ? [...settings.problemIds] : null,
         timeLimitSeconds: settings.timeLimitSeconds ?? null,
         pacing: settings.pacing ?? null,
         strictTiming: settings.strictTiming ?? true,
@@ -224,6 +229,8 @@ export function createPracticeSettingsForm(
         solutionAvailability: solutionToTri(settings.solutionAvailability),
         triesPerProblem: settings.triesPerProblem ?? 2,
         perProblemSeconds: settings.perProblemSeconds ?? null,
+        targetPaceMode: settings.targetPaceMode ?? "auto",
+        targetPaceSeconds: settings.targetPaceSeconds ?? null,
         seriesIds: [...(settings.seriesIds ?? [])],
         seriesScopes,
         counterRanges,
@@ -256,6 +263,7 @@ export function practiceSettingsFromForm(
         historyVersion: 1,
         format: form.format,
         testId: form.testId,
+        problemIds: form.problemIds ? [...form.problemIds] : null,
         timeLimitSeconds: form.timeLimitSeconds,
         pacing: form.pacing,
         strictTiming: form.strictTiming,
@@ -264,6 +272,8 @@ export function practiceSettingsFromForm(
         focusMode: form.focusMode,
         triesPerProblem: form.triesPerProblem,
         perProblemSeconds: form.perProblemSeconds,
+        targetPaceMode: form.targetPaceMode,
+        targetPaceSeconds: form.targetPaceSeconds,
         seriesIds: [...form.seriesIds],
         seriesScopes: cloneScopes(form.seriesScopes),
         topic: [...form.topic],

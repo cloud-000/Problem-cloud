@@ -114,6 +114,24 @@ describe("practice settings form", () => {
         form.counterEnabled.skipped = false;
         expect(practiceSettingsFromForm(form).timesSkipped).toBeNull();
     });
+
+    test("round trips custom timed-set problemIds and target pace settings", () => {
+        const form = createPracticeSettingsForm({
+            format: "test",
+            problemIds: [5, 2, 9],
+            targetPaceMode: "custom",
+            targetPaceSeconds: 720,
+        });
+        expect(form.problemIds).toEqual([5, 2, 9]);
+        expect(form.targetPaceMode).toBe("custom");
+        expect(form.targetPaceSeconds).toBe(720);
+
+        const snapshot = practiceSettingsFromForm(form);
+        form.problemIds!.push(12);
+        expect(snapshot.problemIds).toEqual([5, 2, 9]);
+        expect(snapshot.targetPaceMode).toBe("custom");
+        expect(snapshot.targetPaceSeconds).toBe(720);
+    });
 });
 
 describe("configsForSelectedSeries", () => {

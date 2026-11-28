@@ -13,7 +13,7 @@
     import { Select, type SelectOption } from "#lib/components/select/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
-    import { fetchAllSeries, fetchTestsForSeries, type TestSummary } from "#lib/library.js";
+    import { fetchAllSeries, fetchPlayerRating, fetchTestsForSeries, type TestSummary } from "#lib/library.js";
     import {
         fetchSessions,
         startSession,
@@ -31,9 +31,22 @@
         type TimingRule,
     } from "#lib/test-timing.js";
     import {
+        MAX_HISTORY_COUNT,
         defaultTestSettings,
+        defaultTimedSetSettings,
+        drawProblemSet,
         type PracticeSettings,
     } from "#lib/trainer.js";
+    import {
+        CUSTOM_PACE_DEFAULT_SECONDS,
+        CUSTOM_PACE_MAX_SECONDS,
+        CUSTOM_PACE_MIN_SECONDS,
+        TIMED_SET_PRESETS,
+        estimateSetMinutes,
+        formatPaceDuration,
+        type TargetPaceMode,
+        type TimedSetPreset,
+    } from "#lib/pacing.js";
     import {
         parsePracticeLaunch,
         type PracticeLaunchIntent,
@@ -42,6 +55,7 @@
     import { onMount } from "svelte";
     import SessionCard from "./SessionCard.svelte";
     import PracticeFilters from "./PracticeFilters.svelte";
+    import Track from "./Track.svelte";
     import { createPracticeSettingsForm, practiceSettingsFromForm } from "./practice-settings";
 
     let { data }: { data: PageData } = $props();
@@ -65,7 +79,7 @@
 
     let dialogOpen = $state(false);
     let dialogName = $state("");
-    let dialogFormat = $state<"practice" | "test">("practice");
+    let dialogFormat = $state<"practice" | "set" | "test">("practice");
     let series = $state<SeriesOption[]>([]);
     let tests = $state<TestSummary[]>([]);
     let testsLoading = $state(false);
@@ -82,8 +96,55 @@
     // Countdown problem the moment its segment is submitted.
     let allowPause = $state(false);
     let revealPerSegment = $state(false);
+    // Custom Timed Set options (pooled clock over a drawn set of problems).
+    let setCount = $state(5);
+    let setMinutes = $state(45);
+    let setMinutesManual = $state(false);
+    let setUnlimited = $state(false);
+    let setPool = $state<"never" | "any" | "missed" | "attempted">("never");
+    let setPaceMode = $state<TargetPaceMode>("auto");
+    let setPaceSeconds = $state(CUSTOM_PACE_DEFAULT_SECONDS);
+    let dialogError = $state<string | null>(null);
     // Shared scope, history, and session options; the same form is used in-session.
     let practiceForm = $state(createPracticeSettingsForm());
+
+    const setPoolOptions = [
+        { value: "never", label: "Never attempted (unseen)" },
+        { value: "missed", label: "Previously missed" },
+        { value: "attempted", label: "Attempted before" },
+        { value: "any", label: "Any problem in scope" },
+    ];
+    const setPaceModeOptions = [
+        { value: "auto", label: "Auto (contest band)" },
+        { value: "custom", label: "Custom per problem" },
+        { value: "off", label: "Off" },
+    ];
+
+    let availablePresets = $derived.by(() =>
+        TIMED_SET_PRESETS.flatMap((preset) => {
+            const match = series.find((s) => preset.seriesMatcher.test(s.name));
+            return match ? [{ preset, series: match }] : [];
+        }),
+    );
+
+    // Auto-estimate pooled set duration from the chosen contest band & count
+    // until the user explicitly drags the total-time slider.
+    $effect(() => {
+        if (dialogFormat !== "set" || setMinutesManual) return;
+        const primarySeriesId = practiceForm.seriesIds[0];
+        const seriesName = primarySeriesId
+            ? (series.find((s) => String(s.id) === primarySeriesId)?.name ?? null)
+            : null;
+        const problemNumbers = primarySeriesId
+            ? practiceForm.seriesScopes[primarySeriesId]?.problemNumbers
+            : undefined;
+        setMinutes = estimateSetMinutes({
+            seriesName,
+            problemNumbers,
+            count: setCount,
+            overridePerProblemSeconds: setPaceMode === "custom" ? setPaceSeconds : null,
+        });
+    });
 
     // Typed narrower than `SelectOption[]` (no bare-string variant) so this same
     // array can feed both the test-format `<Select>` below and the practice-format
@@ -134,11 +195,16 @@
     // reveal makes sense — a pair or a pooled clock reveals nothing mid-run.
     let isCountdownRule = $derived(rule?.mode === "per-problem-seconds");
 
-    let canCreate = $derived(dialogFormat === "practice" || selectedSeriesId !== "" && selectedTestId !== "");
+    let canCreate = $derived(
+        dialogFormat === "practice" ||
+            dialogFormat === "set" ||
+            (selectedSeriesId !== "" && selectedTestId !== ""),
+    );
 
-    function resetDialog(format: "practice" | "test" = "practice") {
+    function resetDialog(format: "practice" | "set" | "test" = "practice") {
         dialogName = "";
         dialogFormat = format;
+        dialogError = null;
         selectedSeriesId = "";
         selectedTestId = "";
         tests = [];
@@ -147,14 +213,51 @@
         strictTiming = true;
         allowPause = false;
         revealPerSegment = false;
+        setCount = 5;
+        setMinutes = 45;
+        setMinutesManual = false;
+        setUnlimited = false;
+        setPool = "never";
+        setPaceMode = "auto";
+        setPaceSeconds = CUSTOM_PACE_DEFAULT_SECONDS;
         practiceForm = createPracticeSettingsForm();
     }
 
-    function openDialog(format: "practice" | "test" = "practice") {
+    function openDialog(format: "practice" | "set" | "test" = "practice") {
         if (!user || busy) return;
         resetDialog(format);
         dialogOpen = true;
         if (series.length === 0) loadSeries();
+    }
+
+    function applyTimedSetPreset(preset: TimedSetPreset, matchedSeries: SeriesOption) {
+        const id = String(matchedSeries.id);
+        dialogName = preset.label;
+        dialogError = null;
+        practiceForm = createPracticeSettingsForm({
+            seriesIds: [id],
+            seriesScopes: {
+                [id]: {
+                    divisions: [],
+                    formats: [],
+                    problemNumbers: [...preset.problemNumbers],
+                },
+            },
+            adaptive: false,
+        });
+        setCount = preset.count;
+        setMinutes = preset.totalMinutes;
+        setMinutesManual = true;
+        setUnlimited = false;
+        setPool = "never";
+        setPaceMode = "auto";
+    }
+
+    function openPresetDialog(preset: TimedSetPreset, matchedSeries: SeriesOption) {
+        if (!user || busy) return;
+        resetDialog("set");
+        applyTimedSetPreset(preset, matchedSeries);
+        dialogOpen = true;
     }
 
     async function loadSeries() {
@@ -242,15 +345,80 @@
         }
     }
 
-    onMount(loadSessions);
+    onMount(() => {
+        void loadSessions();
+        void loadSeries();
+    });
+
+    function defaultSetSessionName(count: number): string {
+        const primarySeriesId = practiceForm.seriesIds[0];
+        const seriesName = primarySeriesId
+            ? series.find((s) => String(s.id) === primarySeriesId)?.name
+            : null;
+        const numbers = primarySeriesId
+            ? practiceForm.seriesScopes[primarySeriesId]?.problemNumbers
+            : undefined;
+        if (seriesName && numbers) {
+            return `${seriesName} #${numbers[0]}–${numbers[1]} (${count})`;
+        }
+        if (seriesName) {
+            return `${seriesName} set (${count})`;
+        }
+        return `Timed set (${count})`;
+    }
 
     async function confirmCreate() {
         if (!user || busy || !canCreate) return;
         busy = true;
+        dialogError = null;
         try {
             let name = dialogName.trim() || null;
             let settings: PracticeSettings = practiceSettingsFromForm(practiceForm);
-            if (dialogFormat === "test") {
+            if (dialogFormat === "set") {
+                const drawSettings: PracticeSettings = {
+                    ...settings,
+                    adaptive: false,
+                    timesReviewed:
+                        setPool === "never"
+                            ? [0, 0]
+                            : setPool === "any"
+                              ? null
+                              : [1, MAX_HISTORY_COUNT],
+                    lastOutcome: setPool === "missed" ? "incorrect" : "any",
+                    historyOrder: setPool === "never" ? "random" : "oldest",
+                };
+                const playerRating = await fetchPlayerRating(supabase, user.id).catch(() => null);
+                const drawn = await drawProblemSet(
+                    supabase,
+                    drawSettings,
+                    setCount,
+                    playerRating?.rating ?? null,
+                );
+                if (drawn.length === 0) {
+                    dialogError =
+                        "No problems match this scope and pool. Try broadening the range or switching to 'Any problem in scope'.";
+                    busy = false;
+                    return;
+                }
+                settings = defaultTimedSetSettings(
+                    drawn.map((p) => p.id),
+                    setUnlimited ? null : setMinutes * 60,
+                    {
+                        allowPause,
+                        targetPaceMode: setPaceMode,
+                        targetPaceSeconds:
+                            setPaceMode === "custom" ? setPaceSeconds : null,
+                        scope: {
+                            seriesIds: drawSettings.seriesIds,
+                            seriesScopes: drawSettings.seriesScopes,
+                            topic: drawSettings.topic,
+                        },
+                    },
+                );
+                if (!name) {
+                    name = defaultSetSessionName(drawn.length);
+                }
+            } else if (dialogFormat === "test") {
                 const testId = Number(selectedTestId);
                 const timeLimitSeconds =
                     unlimited || !rule
@@ -272,6 +440,8 @@
                     pacing.kind === "segmented" && pacing.segmentSize === 1
                         ? revealPerSegment
                         : false,
+                    setPaceMode,
+                    setPaceMode === "custom" ? setPaceSeconds : null,
                 );
                 if (!name && selectedTest) {
                     name = selectedTest.year
@@ -284,7 +454,7 @@
 
             await goto(resolve(`practice?session=${row.id}`));
         } catch(e) {
-            errorMsg = (e as Error).message || "Failed to start session";
+            dialogError = (e as Error).message || "Failed to start session";
             busy = false;
         }
     }
@@ -458,6 +628,39 @@
                     {/if}
                 </Page.Section>
 
+                <Page.Section title="Timed mini-set">
+                    <div class="flex flex-col gap-4 border-t border-border/60 pt-4">
+                        <div class="flex items-center justify-between gap-6">
+                            <p class="type-secondary text-muted-foreground">
+                                Build a pooled-clock drill set from any contest band and see per-problem pacing at the end.
+                            </p>
+                            <Button
+                                variant="outline"
+                                onclick={() => openDialog("set")}
+                                disabled={busy}
+                                class="shrink-0"
+                            >
+                                Custom set
+                            </Button>
+                        </div>
+                        {#if availablePresets.length > 0}
+                            <div class="flex flex-wrap gap-2">
+                                {#each availablePresets as item (item.preset.id)}
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onclick={() => openPresetDialog(item.preset, item.series)}
+                                        class="inline-flex flex-col items-start rounded-lg border border-border/60 bg-surface-container-lowest px-3 py-2 text-left transition-colors hover:border-border hover:bg-surface-container-low disabled:opacity-50"
+                                    >
+                                        <span class="text-xs font-medium text-foreground">{item.preset.label}</span>
+                                        <span class="text-[11px] text-muted-foreground">{item.preset.subtitle}</span>
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
+                    </div>
+                </Page.Section>
+
                 <Page.Section title="Create a session">
                 <div class="flex items-center justify-between gap-6 border-t border-border/60 pt-4">
                     <p class="type-secondary text-muted-foreground">
@@ -520,12 +723,15 @@
                 role="radiogroup"
                 aria-label="Session format"
             >
-                {#each [{ value: "practice", label: "Practice" }, { value: "test", label: "Test" }] as f (f.value)}
+                {#each [{ value: "practice", label: "Practice" }, { value: "set", label: "Timed set" }, { value: "test", label: "Mock test" }] as f (f.value)}
                     <button
                         type="button"
                         role="radio"
                         aria-checked={dialogFormat === f.value}
-                        onclick={() => dialogFormat = f.value as "practice" | "test"}
+                        onclick={() => {
+                            dialogFormat = f.value as "practice" | "set" | "test";
+                            dialogError = null;
+                        }}
                         class={cn("flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors", dialogFormat === f.value
                             ? "bg-surface-container-lowest text-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground",
@@ -537,6 +743,12 @@
             </div>
         </div>
 
+        {#if dialogError}
+            <p class="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+                {dialogError}
+            </p>
+        {/if}
+
         <!-- The same practice controls as the in-session settings panel. -->
         {#if dialogFormat === "practice"}
             <PracticeFilters
@@ -544,6 +756,131 @@
                 seriesOptions={seriesOptions}
                 supabase={supabase}
             />
+        {/if}
+
+        <!-- Custom Timed Set builder -->
+        {#if dialogFormat === "set"}
+            <div class="flex flex-col gap-4 pt-1">
+                {#if availablePresets.length > 0}
+                    <div class="flex flex-col gap-1.5">
+                        <span class="text-xs font-medium text-muted-foreground">Quick presets</span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#each availablePresets as item (item.preset.id)}
+                                <button
+                                    type="button"
+                                    onclick={() => applyTimedSetPreset(item.preset, item.series)}
+                                    class="rounded-md border border-border/60 bg-surface-container-low px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
+                                >
+                                    {item.preset.label}
+                                    <span class="text-muted-foreground">· {item.preset.subtitle}</span>
+                                </button>
+                            {/each}
+                        </div>
+                    </div>
+                {/if}
+
+                <section class="flex flex-col gap-2.5 border-t border-border/30 pt-3" aria-label="Set scope">
+                    <span class="text-xs font-semibold text-foreground">Scope</span>
+                    <Track
+                        bind:value={practiceForm}
+                        {seriesOptions}
+                        {supabase}
+                    />
+                </section>
+
+                <section class="flex flex-col gap-3 border-t border-border/30 pt-3" aria-label="Set size and timing">
+                    <div class="flex flex-col gap-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-muted-foreground">Problems ({setCount})</span>
+                            <div class="flex items-center gap-1">
+                                {#each [3, 5, 8, 10] as n (n)}
+                                    <button
+                                        type="button"
+                                        onclick={() => { setCount = n; setMinutesManual = false; }}
+                                        class={cn(
+                                            "rounded px-2 py-0.5 text-xs font-mono transition-colors",
+                                            setCount === n
+                                                ? "bg-primary text-primary-foreground"
+                                                : "bg-surface-container-low text-muted-foreground hover:text-foreground",
+                                        )}
+                                    >
+                                        {n}
+                                    </button>
+                                {/each}
+                            </div>
+                        </div>
+                        <RangeSlider
+                            single
+                            bind:singleValue={() => setCount, (v) => { setCount = v; setMinutesManual = false; }}
+                            min={1}
+                            max={25}
+                            step={1}
+                            label="Number of problems"
+                        />
+                    </div>
+
+                    <div class="flex flex-col gap-1.5">
+                        <span class="text-xs font-medium text-muted-foreground">Problem pool</span>
+                        <Select
+                            options={setPoolOptions}
+                            value={setPool}
+                            onchange={(v) => setPool = v as typeof setPool}
+                            aria-label="Problem pool"
+                        />
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-medium text-muted-foreground">Unlimited time</span>
+                        <Switch bind:checked={setUnlimited} size="sm" />
+                    </div>
+
+                    {#if !setUnlimited}
+                        <div class="flex flex-col gap-1.5">
+                            <span class="text-xs font-medium text-muted-foreground">
+                                Total time ({formatPaceDuration(setMinutes * 60)})
+                            </span>
+                            <RangeSlider
+                                single
+                                bind:singleValue={() => setMinutes, (v) => { setMinutes = v; setMinutesManual = true; }}
+                                min={5}
+                                max={240}
+                                step={5}
+                                label="Total set time"
+                                formatValue={(v) => formatPaceDuration(v * 60)}
+                            />
+                        </div>
+                    {/if}
+
+                    <div class="flex flex-col gap-2">
+                        <span class="text-xs font-medium text-muted-foreground">Slow-solve target</span>
+                        <Select
+                            options={setPaceModeOptions}
+                            value={setPaceMode}
+                            onchange={(v) => {
+                                setPaceMode = v as TargetPaceMode;
+                                setMinutesManual = false;
+                            }}
+                            aria-label="Slow-solve target"
+                        />
+                        {#if setPaceMode === "custom"}
+                            <RangeSlider
+                                single
+                                bind:singleValue={() => setPaceSeconds, (v) => { setPaceSeconds = v; setMinutesManual = false; }}
+                                min={CUSTOM_PACE_MIN_SECONDS}
+                                max={CUSTOM_PACE_MAX_SECONDS}
+                                step={60}
+                                label="Custom target per problem"
+                                formatValue={formatPaceDuration}
+                            />
+                        {/if}
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-medium text-muted-foreground">Allow pausing</span>
+                        <Switch bind:checked={allowPause} size="sm" />
+                    </div>
+                </section>
+            </div>
         {/if}
 
         <!-- Test options -->

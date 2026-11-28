@@ -13,7 +13,13 @@
     import { recordedTime, selectTimeEndpoint, summarizeTimeRange, type TimeRangeSelection } from "./test-time-range";
     import { SegmentBar } from "#lib/components/segment-bar/index.js";
     import { Graph } from "#lib/components/graph/index.js";
-    import { formatElapsed, isMultipleChoice, cn, formatProblemText } from "#lib/utils.js";
+    import { formatElapsed, isMultipleChoice, cn, formatProblemText, problemLabel } from "#lib/utils.js";
+    import {
+        formatPaceDuration,
+        isSlowSolve,
+        resolveSessionTargetPace,
+        type TargetPaceMode,
+    } from "#lib/pacing.js";
     import { aopsProblemUrl, topicLabel } from "#lib/library.js";
     import { coach } from "#lib/state/coach.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
@@ -29,11 +35,17 @@
         summary,
         elapsedMs,
         sessionId = null,
+        isCustomSet = false,
+        targetPaceMode = "auto",
+        targetPaceSeconds = null,
     }: {
         history: PracticeHistoryEntry[];
         summary: TestResultSummary;
         elapsedMs: number;
         sessionId?: number | null;
+        isCustomSet?: boolean;
+        targetPaceMode?: TargetPaceMode;
+        targetPaceSeconds?: number | null;
     } = $props();
 
     let timeSelection = $state<TimeRangeSelection>(null);
@@ -82,7 +94,7 @@
 
     let cells = $derived<ProblemGridCell[]>(
         history.map((entry, index) => ({
-            label: entry.problem.n + 1,
+            label: isCustomSet ? index + 1 : entry.problem.n + 1,
             state: outcomeFor(entry),
             flagged: entry.flagged,
             current: activeProblemIndex === index,
@@ -183,7 +195,7 @@
     let graphHoverIndex = $state<number | null>(null);
 
     let processedHistory = $derived(
-        history.map((entry) => {
+        history.map((entry, index) => {
             const mcq = isMultipleChoice(entry.problem.choices);
             const skipped =
                 entry.skipped ??
@@ -192,16 +204,33 @@
                 skipped,
                 is_correct: entry.correct,
             });
-            const seconds = recordedTime(entry.elapsedMs) / 1000;
+            const ms = recordedTime(entry.elapsedMs);
+            const seconds = ms / 1000;
+            const targetPace = resolveSessionTargetPace(
+                entry.problem,
+                targetPaceMode,
+                targetPaceSeconds,
+            );
+            const slow = Boolean(
+                targetPace && !skipped && isSlowSolve(ms, targetPace.seconds),
+            );
             return {
                 entry,
+                index,
                 skipped,
                 correct: entry.correct,
                 state,
                 seconds,
+                targetPace,
+                slow,
+                displayLabel: isCustomSet
+                    ? `${index + 1}. ${problemLabel(entry.problem)}`
+                    : `Problem ${entry.problem.n + 1}`,
             };
         }),
     );
+
+    let slowCount = $derived(processedHistory.filter((item) => item.slow).length);
 
     let yMax = $derived(
         Math.max(...processedHistory.map((h) => h.seconds), 30),
@@ -293,7 +322,9 @@
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                     <Icon name="task_alt" class="text-primary shrink-0" fontsize={20} />
-                    <h2 class="text-base sm:text-lg font-semibold truncate">Test complete</h2>
+                    <h2 class="text-base sm:text-lg font-semibold truncate">
+                        {isCustomSet ? "Timed set complete" : "Test complete"}
+                    </h2>
                 </div>
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <div
@@ -321,6 +352,15 @@
                 {@render statChip(summary.incorrect, "var(--color-destructive)", "incorrect")}
                 {@render statChip(summary.ungraded, "var(--color-muted-foreground)", "ungraded")}
                 {@render statChip(summary.skipped, "var(--color-unsure)", "skipped")}
+                {#if slowCount > 0}
+                    <span
+                        class="inline-flex h-6 sm:h-7 items-center gap-1 rounded-md bg-unsure-container/60 px-2 font-mono text-xs tabular-nums font-semibold text-on-unsure-container"
+                        title="Attempted at ≥1.5× target pace"
+                    >
+                        <Icon name="schedule" fontsize={13} />
+                        {slowCount} slow
+                    </span>
+                {/if}
                 <span class="inline sm:hidden ml-1 text-muted-foreground/90 font-medium">
                     {summary.correct}/{history.length} score
                 </span>
@@ -347,7 +387,9 @@
             <div aria-live="polite" aria-atomic="true">
                 {#if timeRange}
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                        <span class="font-semibold">Problems {history[timeRange.from].problem.n + 1}–{history[timeRange.to].problem.n + 1}</span>
+                        <span class="font-semibold">
+                            Problems {isCustomSet ? timeRange.from + 1 : history[timeRange.from].problem.n + 1}–{isCustomSet ? timeRange.to + 1 : history[timeRange.to].problem.n + 1}
+                        </span>
                         <span class="text-muted-foreground">{timeRange.count} {timeRange.count === 1 ? "problem" : "problems"}</span>
                         <span class="font-mono font-semibold" title="Sum of recorded problem time, excluding pauses and idle time">{formatElapsed(timeRange.totalMs)} recorded time</span>
                         <button type="button" class="ml-auto rounded px-2 py-1 text-muted-foreground underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onclick={() => timeSelection = null}>Clear range</button>
@@ -366,7 +408,7 @@
                     </div>
                     <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center min-w-0">
                         {#if activeEntry}
-                            <span class="font-semibold text-foreground mr-1.5 shrink-0">Problem {activeEntry.entry.problem.n + 1}</span>
+                            <span class="font-semibold text-foreground mr-1.5 shrink-0 truncate max-w-[14rem]">{activeEntry.displayLabel}</span>
                             <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0" 
                                   class:bg-correct-container={activeEntry.state === 'correct'}
                                   class:text-on-correct-container={activeEntry.state === 'correct'}
@@ -378,9 +420,19 @@
                                   class:text-muted-foreground={activeEntry.state === 'ungraded'}>
                                 {activeEntry.state}
                             </span>
+                            {#if activeEntry.slow}
+                                <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0 bg-unsure-container text-on-unsure-container">
+                                    slow
+                                </span>
+                            {/if}
                             <span class="font-semibold text-foreground flex items-center gap-0.5 shrink-0">
                                 <Icon name="timer" fontsize={14} class="text-muted-foreground" />
                                 {formatElapsed(activeEntry.entry.elapsedMs)}
+                                {#if activeEntry.targetPace}
+                                    <span class="font-normal text-muted-foreground">
+                                        / {formatPaceDuration(activeEntry.targetPace.seconds)}
+                                    </span>
+                                {/if}
                             </span>
                         {:else}
                             <span class="text-muted-foreground/85 italic flex items-center gap-1 truncate">
@@ -461,7 +513,7 @@
                                     class="transition-opacity duration-150 cursor-pointer"
                                     opacity={graphHoverIndex === null || graphHoverIndex === i ? 1.0 : 0.45}
                                 >
-                                    <title>Problem {item.entry.problem.n + 1}: {formatElapsed(recordedTime(item.entry.elapsedMs))}</title>
+                                    <title>{item.displayLabel}: {formatElapsed(recordedTime(item.entry.elapsedMs))}{item.targetPace ? ` (target ${formatPaceDuration(item.targetPace.seconds)})` : ""}</title>
                                 </rect>
                                 
                                 <!-- X Axis label -->
@@ -473,7 +525,7 @@
                                         fill="var(--color-muted-foreground)"
                                         class="font-mono text-[9px] sm:text-[10px]"
                                     >
-                                        {item.entry.problem.n + 1}
+                                        {isCustomSet ? i + 1 : item.entry.problem.n + 1}
                                     </text>
                                 {/if}
                             {/each}

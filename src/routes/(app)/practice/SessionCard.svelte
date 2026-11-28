@@ -13,7 +13,7 @@
         reviewEntryFromSubmission,
         type RecentSubmissionRow,
     } from "#lib/progress.js";
-    import { fetchTestProblems } from "#lib/trainer.js";
+    import { fetchProblemsByIds, fetchTestProblems } from "#lib/trainer.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import DownloadOfflineModal from "./DownloadOfflineModal.svelte";
 
@@ -96,11 +96,23 @@
                     supabase,
                     session.id,
                 );
-                const testId = (session.settings as { testId?: number } | null)?.testId;
+                const settingsSnapshot = session.settings as {
+                    testId?: number | null;
+                    problemIds?: number[] | null;
+                } | null;
+                const testId = settingsSnapshot?.testId;
+                const problemIds = settingsSnapshot?.problemIds;
                 if (testId != null) {
                     try {
                         const testProblems = await fetchTestProblems(supabase, testId);
                         submissions = reconcileSessionSubmissions(testProblems, rows);
+                    } catch {
+                        submissions = rows;
+                    }
+                } else if (problemIds?.length) {
+                    try {
+                        const setProblems = await fetchProblemsByIds(supabase, problemIds);
+                        submissions = reconcileSessionSubmissions(setProblems, rows);
                     } catch {
                         submissions = rows;
                     }

@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import {
+    defaultTimedSetSettings,
+    fetchProblemsByIds,
     fetchTestProblems,
     hasProblemNumberScope,
     hasSeriesScope,
@@ -73,6 +75,41 @@ describe("fixed test loading", () => {
         const loaded = await fetchTestProblems(supabaseReturning(rows), 10);
 
         expect(loaded.map((problem) => problem.id)).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    test("fetchProblemsByIds preserves requested order and drops blank statements", async () => {
+        const rows = [
+            testProblem(20, "short_answer"),
+            testProblem(10, "mcq"),
+            testProblem(30, "short_answer", "   "),
+        ];
+        const query = {
+            select() { return query; },
+            in() { return query; },
+            then(resolve: (value: { data: ProblemRow[]; error: null }) => void) {
+                resolve({ data: rows, error: null });
+            },
+        };
+        const client = { from() { return query; } } as unknown as SupabaseClient<Database>;
+
+        const loaded = await fetchProblemsByIds(client, [10, 30, 20]);
+        expect(loaded.map((p) => p.id)).toEqual([10, 20]);
+    });
+
+    test("defaultTimedSetSettings configures a pooled test-format set with problemIds", () => {
+        const settings = defaultTimedSetSettings([101, 202, 303], 2700, {
+            allowPause: true,
+            targetPaceMode: "custom",
+            targetPaceSeconds: 540,
+        });
+        expect(settings.format).toBe("test");
+        expect(settings.testId).toBeNull();
+        expect(settings.problemIds).toEqual([101, 202, 303]);
+        expect(settings.timeLimitSeconds).toBe(2700);
+        expect(settings.pacing).toEqual({ kind: "pooled", totalSeconds: 2700 });
+        expect(settings.allowPause).toBe(true);
+        expect(settings.targetPaceMode).toBe("custom");
+        expect(settings.targetPaceSeconds).toBe(540);
     });
 });
 

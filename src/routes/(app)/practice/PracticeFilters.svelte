@@ -13,6 +13,13 @@
     import {
         MAX_HISTORY_COUNT, ADAPTIVE_RANGE_BOUNDS, RATING_RANGE,
     } from "#lib/trainer.js";
+    import {
+        CUSTOM_PACE_DEFAULT_SECONDS,
+        CUSTOM_PACE_MAX_SECONDS,
+        CUSTOM_PACE_MIN_SECONDS,
+        formatPaceDuration,
+        type TargetPaceMode,
+    } from "#lib/pacing.js";
     import Track from "./Track.svelte";
     import {
         COUNTER_RANGE, TRIES_RANGE, attemptPreset, setAttemptPreset,
@@ -97,8 +104,20 @@
             form.lastSubmissionDays ??= 7;
         }
     }
+    const paceModeOptions = [
+        { value: "auto", label: "Auto (contest band)" },
+        { value: "custom", label: "Custom target" },
+        { value: "off", label: "Off" },
+    ];
+    function changeTargetPaceMode(value: string) {
+        const mode = value as TargetPaceMode;
+        form.targetPaceMode = mode;
+        if (mode === "custom" && form.targetPaceSeconds == null) {
+            form.targetPaceSeconds = CUSTOM_PACE_DEFAULT_SECONDS;
+        }
+    }
     function toggleTimedPractice() {
-        form.perProblemSeconds = form.perProblemSeconds == null ? 45 : null;
+        form.perProblemSeconds = form.perProblemSeconds == null ? 600 : null;
     }
     function toggleFocusMode() {
         form.focusMode = !form.focusMode;
@@ -218,9 +237,24 @@
             <h4 class="text-xs font-semibold">Timing and behavior</h4>
             <span class={labelClass}>Tries per problem — {form.triesPerProblem}</span>
             <RangeSlider single bind:singleValue={form.triesPerProblem} min={TRIES_RANGE[0]} max={TRIES_RANGE[1]} step={1} label="Tries per problem" />
-            <div class="flex items-center justify-between gap-3"><span class={labelClass}>Timed practice</span><Switch checked={form.perProblemSeconds != null} onclick={toggleTimedPractice} size="sm" aria-label="Timed practice" /></div>
+            <div class="flex flex-col gap-2">
+                <span class={labelClass}>Target pace (soft checkpoint)</span>
+                <Select options={paceModeOptions} value={form.targetPaceMode} onchange={changeTargetPaceMode} aria-label="Target pace" />
+                {#if form.targetPaceMode === "custom"}
+                    <RangeSlider
+                        single
+                        bind:singleValue={() => form.targetPaceSeconds ?? CUSTOM_PACE_DEFAULT_SECONDS, (value) => form.targetPaceSeconds = value}
+                        min={CUSTOM_PACE_MIN_SECONDS}
+                        max={CUSTOM_PACE_MAX_SECONDS}
+                        step={60}
+                        label="Target time per problem"
+                        formatValue={formatPaceDuration}
+                    />
+                {/if}
+            </div>
+            <div class="flex items-center justify-between gap-3"><span class={labelClass}>Hard time limit (auto-finish)</span><Switch checked={form.perProblemSeconds != null} onclick={toggleTimedPractice} size="sm" aria-label="Hard time limit" /></div>
             {#if form.perProblemSeconds != null}
-                <RangeSlider single bind:singleValue={() => form.perProblemSeconds ?? 45, (value) => form.perProblemSeconds = value} min={15} max={180} step={5} label="Time per problem" formatValue={(value) => `${value}s`} />
+                <RangeSlider single bind:singleValue={() => form.perProblemSeconds ?? 600, (value) => form.perProblemSeconds = value} min={15} max={3600} step={15} label="Hard time limit per problem" formatValue={formatPaceDuration} />
             {/if}
             <div class="flex items-center justify-between gap-3"><span class={labelClass}>Focus mode</span><Switch checked={form.focusMode} onclick={toggleFocusMode} size="sm" aria-label="Focus mode" /></div>
         </section>

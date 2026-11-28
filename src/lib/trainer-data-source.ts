@@ -36,6 +36,7 @@ import {
     RATING_RANGE,
     nextGuestPracticeProblem,
     nextPracticeProblem,
+    fetchProblemsByIds,
     fetchTestProblems,
     type PracticeResult,
     type PracticeMode,
@@ -199,6 +200,7 @@ export interface TrainerDataSource {
     getOlderSubmission(beforeId: number | null): Promise<OlderSubmission | null>;
     getSessionHistory(): Promise<SessionHistoryEntry[]>;
     getTestProblems(testId: number): Promise<ProblemRow[]>;
+    getProblemsByIds(problemIds: number[]): Promise<ProblemRow[]>;
     recordTestSubmissions(inputs: TrainerTestSubmissionInput[]): Promise<void>;
     updateSettings(settings: PracticeSettings): Promise<void>;
     recordSubmission(input: SubmissionInput): Promise<TrainerSubmissionResult>;
@@ -280,6 +282,7 @@ export function createOnlineTrainerDataSource(input: {
             return fetchSessionHistory(supabase, (await requireSession()).id);
         },
         getTestProblems: (testId) => fetchTestProblems(supabase, testId),
+        getProblemsByIds: (problemIds) => fetchProblemsByIds(supabase, problemIds),
         async recordTestSubmissions(inputs) {
             if (!userId || inputs.length === 0) return;
             const session = await requireSession();
@@ -399,6 +402,7 @@ export function createGuestTrainerDataSource(input: {
         async getOlderSubmission() { return null; },
         async getSessionHistory() { return []; },
         async getTestProblems() { throw new Error("Mock tests require an account."); },
+        async getProblemsByIds() { throw new Error("Timed sets require an account."); },
         async recordTestSubmissions() { throw new Error("Mock tests require an account."); },
         async updateSettings(settings) { await (await repository).update(sessionId, { settings }); },
         async recordSubmission(input) {
@@ -737,6 +741,9 @@ export function createDownloadedTrainerDataSource(input: {
         },
         async getTestProblems() {
             throw new Error("Tests are unavailable in downloaded practice.");
+        },
+        async getProblemsByIds() {
+            throw new Error("Timed sets are unavailable in downloaded practice.");
         },
         async recordTestSubmissions() {
             throw new Error("Tests are unavailable in downloaded practice.");

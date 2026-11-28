@@ -11,6 +11,7 @@ import {
 } from "#lib/library.js";
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { Pacing } from "#lib/test-timing.js";
+import type { TargetPaceMode } from "#lib/pacing.js";
 import { hasComparableAnswer } from "#lib/problem-response.js";
 export type { ProblemProgress } from "#lib/progress.js";
 
@@ -44,6 +45,9 @@ export type PracticeSettings = {
     // Test-format only: the test whose problems are worked through, in order, and
     // the total time allotment in seconds (null = unlimited / untimed).
     testId: number | null;
+    // Test-format custom Timed Set: explicit ordered problem IDs drawn at creation
+    // time when `testId` is null. Uses the exact same pooled test UI & results.
+    problemIds?: number[] | null;
     timeLimitSeconds: number | null;
     // Test-format only: how the test's time is spent. `pooled` (or absent) is the
     // historical single-clock behavior; `segmented` splits the test into
@@ -83,6 +87,12 @@ export type PracticeSettings = {
     // retroactively (`rebaseCountdownBaseline`, `#lib/countdown`). `null`/absent =
     // untimed (count-up). Optional so older snapshots are tolerated.
     perProblemSeconds?: number | null;
+    // Soft target pace: `"auto"` resolves per-problem target time from contest-band
+    // defaults (`#lib/pacing`), `"custom"` uses `targetPaceSeconds`, and `"off"`
+    // hides soft checkpoints. Applies to both Practice checkpoints and slow-solve
+    // thresholds on Timed Sets / Mocks. Older snapshots default to `"auto"`.
+    targetPaceMode?: TargetPaceMode;
+    targetPaceSeconds?: number | null;
     // Adaptive difficulty. When on, every draw is constrained to problems whose
     // overall Glicko rating sits within `adaptiveRange` points of the player's
     // live rating, falling back to the nearest-rated matching problem and then
@@ -265,10 +275,13 @@ export function defaultPracticeSettings(): PracticeSettings {
         historyOrder: "random",
         format: "practice",
         testId: null,
+        problemIds: null,
         timeLimitSeconds: null,
         focusMode: false,
         triesPerProblem: 2,
         perProblemSeconds: null,
+        targetPaceMode: "auto",
+        targetPaceSeconds: null,
         seriesIds: [],
         seriesScopes: {},
         topic: [],
@@ -303,16 +316,51 @@ export function defaultTestSettings(
     strictTiming = true,
     allowPause = false,
     revealPerSegment = false,
+    targetPaceMode: TargetPaceMode = "auto",
+    targetPaceSeconds: number | null = null,
 ): PracticeSettings {
     return {
         ...defaultPracticeSettings(),
         format: "test",
         testId,
+        problemIds: null,
         timeLimitSeconds,
         pacing,
         strictTiming,
         allowPause,
         revealPerSegment,
+        targetPaceMode,
+        targetPaceSeconds,
+    };
+}
+
+/**
+ * Default settings for a custom Timed Set — a test-format session drawn from
+ * an arbitrary scope and locked to `problemIds` in order, with a pooled clock.
+ */
+export function defaultTimedSetSettings(
+    problemIds: number[],
+    timeLimitSeconds: number | null,
+    options: {
+        allowPause?: boolean;
+        targetPaceMode?: TargetPaceMode;
+        targetPaceSeconds?: number | null;
+        scope?: Pick<PracticeSettings, "seriesIds" | "seriesScopes" | "topic">;
+    } = {},
+): PracticeSettings {
+    return {
+        ...defaultPracticeSettings(),
+        ...(options.scope ?? {}),
+        format: "test",
+        testId: null,
+        problemIds: [...problemIds],
+        timeLimitSeconds,
+        pacing: { kind: "pooled", totalSeconds: timeLimitSeconds },
+        strictTiming: true,
+        allowPause: options.allowPause ?? false,
+        revealPerSegment: false,
+        targetPaceMode: options.targetPaceMode ?? "auto",
+        targetPaceSeconds: options.targetPaceSeconds ?? null,
     };
 }
 
@@ -808,4 +856,121 @@ export async function fetchTestProblems(
     return ((data ?? []) as unknown as ProblemRow[]).filter((p) =>
         Boolean(p.statement?.trim()),
     );
+}
+
+/**
+ * Load an explicit ordered list of problems for a custom Timed Set, preserving
+ * the exact sequence stored in `settings.problemIds`. Blank statements are dropped.
+ */
+export async function fetchProblemsByIds(
+    supabase: Supabase,
+    problemIds: number[],
+): Promise<ProblemRow[]> {
+    const uniqueIds = [...new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0))];
+    if (uniqueIds.length === 0) return [];
+    const { data, error } = await supabase
+        .from("problems")
+        .select(PROBLEM_SELECT)
+        .in("id", uniqueIds);
+    if (error) throw error;
+    const byId = new Map<number, ProblemRow>(
+        ((data ?? []) as unknown as ProblemRow[])
+            .filter((p) => Boolean(p.statement?.trim()))
+            .map((p) => [p.id, p]),
+    );
+    return problemIds
+        .map((id) => byId.get(id))
+        .filter((row): row is ProblemRow => Boolean(row));
+}
+
+function shuffleInPlace<T>(items: T[]): T[] {
+    for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+    }
+    return items;
+}
+
+/**
+ * Draw up to `count` distinct (by canonical problem id) matching problems for
+ * a custom Timed Set. Respects all scope, history, and difficulty filters.
+ */
+export async function drawProblemSet(
+    supabase: Supabase,
+    raw: PracticeSettings,
+    count: number,
+    playerRating: number | null = null,
+): Promise<ProblemRow[]> {
+    const targetCount = Math.max(1, Math.min(50, Math.round(count)));
+    const settings = normalizePracticeHistory(raw);
+    const center = settings.adaptive && playerRating != null ? playerRating : null;
+    const range = settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
+    const ratingBand =
+        center != null
+            ? ([center - range, center + range] as Range)
+            : settings.adaptive
+              ? null
+              : manualRatingBand(settings.difficulty);
+    const baseResolved: ResolvedSettings = {
+        ...settings,
+        ratingBand,
+        historyNow: Date.now(),
+    };
+
+    const collected: ProblemRow[] = [];
+    const seenCanonical = new Set<number>();
+
+    async function drawFrom(resolved: ResolvedSettings) {
+        const session = createSession();
+        for (const id of seenCanonical) session.shownIds.add(id);
+
+        const oldest = resolved.historyOrder === "oldest";
+        const fetchLimit = Math.min(250, Math.max(targetCount * 6, 40));
+
+        let query = practiceIndexQuery(supabase, resolved, session);
+        if (oldest) {
+            query = query.order("last_submission_at", { ascending: true, nullsFirst: true });
+        }
+        const { count: total, error: countError } = oldest
+            ? { count: null, error: null }
+            : await practiceIndexQuery(supabase, resolved, session, { count: "exact", head: true });
+        if (countError) throw countError;
+        if (!oldest && !total) return;
+
+        let start = 0;
+        if (!oldest && total && total > fetchLimit) {
+            start = Math.floor(Math.random() * (total - fetchLimit + 1));
+        }
+        const { data, error } = await query
+            .order("problem_id")
+            .range(start, start + fetchLimit - 1);
+        if (error) throw error;
+
+        const candidates = (data ?? []) as { problem_id: number | null; canonical_id: number | null }[];
+        const ordered = oldest ? candidates : shuffleInPlace([...candidates]);
+        const uniqueIds: number[] = [];
+        for (const row of ordered) {
+            if (row.problem_id == null) continue;
+            const canonical = row.canonical_id ?? row.problem_id;
+            if (seenCanonical.has(canonical)) continue;
+            seenCanonical.add(canonical);
+            uniqueIds.push(row.problem_id);
+            if (uniqueIds.length >= (targetCount - collected.length) * 2) break;
+        }
+
+        const hydrated = await eligibleIndexRows(supabase, uniqueIds, settings);
+        for (const row of hydrated) {
+            collected.push(row);
+            if (collected.length >= targetCount) break;
+        }
+    }
+
+    await drawFrom(baseResolved);
+    // Soft adaptive fallback: if the rating band had fewer than `count`, top up
+    // from the same scope/history without the rating band.
+    if (collected.length < targetCount && baseResolved.ratingBand != null && settings.adaptive) {
+        await drawFrom({ ...baseResolved, ratingBand: null });
+    }
+
+    return collected.slice(0, targetCount);
 }

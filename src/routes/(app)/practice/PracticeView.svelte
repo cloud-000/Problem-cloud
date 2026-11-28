@@ -37,6 +37,11 @@
    import { advanceShadowRating } from "#lib/offline/shadow.js";
    import { countdownRemainingMs, rebaseCountdownBaseline } from "#lib/countdown.js";
    import {
+      formatPaceDuration,
+      paceStatus,
+      resolveSessionTargetPace,
+   } from "#lib/pacing.js";
+   import {
       isLastSegment,
       segmentCount,
       segmentElapsedMs,
@@ -295,7 +300,8 @@
    async function initTest(s: PracticeSessionRow) {
       loading = true;
       try {
-         if (settingsForm.testId == null) {
+         const customIds = settingsForm.problemIds;
+         if (settingsForm.testId == null && !customIds?.length) {
             problem = null;
             return;
          }
@@ -306,7 +312,9 @@
          // submissions themselves, not just status, and render the results.
          const [graded, problems] = await Promise.all([
             trainerSource.getSessionHistory(),
-            trainerSource.getTestProblems(settingsForm.testId),
+            settingsForm.testId != null
+               ? trainerSource.getTestProblems(settingsForm.testId)
+               : trainerSource.getProblemsByIds(customIds ?? []),
          ]);
          if (s.status === "ended" || graded.length > 0) {
             // Test review: reconcile the recorded submissions against the
@@ -1244,9 +1252,48 @@
       history.reduce((sum, e) => sum + e.elapsedMs, 0),
    );
 
-   // The pinned test's display name (from the problems' joined test).
+   let isCustomSet = $derived(
+      isTest && settingsForm.testId == null && (settingsForm.problemIds?.length ?? 0) > 0,
+   );
+
+   // The pinned test's display name (from the problems' joined test, or the
+   // custom timed set's session name).
    let testName = $derived(
-      isTest ? (history[0]?.problem.tests?.name ?? null) : null,
+      isTest
+         ? isCustomSet
+            ? (activeSession?.name ?? "Timed set")
+            : (history[0]?.problem.tests?.name ?? null)
+         : null,
+   );
+
+   // Soft target pace (Practice mode only, when no hard countdown is active).
+   // Fires a non-blocking checkpoint once per problem at 100% of target time.
+   let checkpointDismissedForId = $state<number | null>(null);
+   let activeTargetPace = $derived(
+      !isTest && problem && perProblemLimitMs == null
+         ? resolveSessionTargetPace(
+              problem,
+              settingsForm.targetPaceMode,
+              settingsForm.targetPaceSeconds,
+           )
+         : null,
+   );
+   let activePaceState = $derived(
+      activeTargetPace && !answerState.submitted && isLatest
+         ? paceStatus(elapsedMs, activeTargetPace.seconds)
+         : null,
+   );
+   let showPaceCheckpoint = $derived(
+      Boolean(
+         !isTest &&
+            !paused &&
+            problem &&
+            activeTargetPace &&
+            !answerState.submitted &&
+            isLatest &&
+            (activePaceState === "over" || activePaceState === "slow") &&
+            checkpointDismissedForId !== problem.id,
+      ),
    );
 
    // Test results tallies (meaningful once `testFinished`).
@@ -2177,6 +2224,9 @@
       {elapsedMs}
       {problemRemainingMs}
       {segmentRemainingMs}
+      targetPaceSeconds={activeTargetPace?.seconds ?? null}
+      targetPaceLabel={activeTargetPace?.label ?? null}
+      paceState={activePaceState}
       coachAvailable={coachModeAvailable}
       showCoach={coachMode}
       {moreOptions}
@@ -2278,6 +2328,9 @@
                summary={testSummary}
                elapsedMs={testElapsedTotalMs}
                sessionId={currentSessionId}
+               {isCustomSet}
+               targetPaceMode={settingsForm.targetPaceMode}
+               targetPaceSeconds={settingsForm.targetPaceSeconds}
             />
          {:else if isTest && history.length === 0}
             <div
@@ -2449,6 +2502,58 @@
                            bind:clientHeight={null, measureAnswerBox}
                            class="flex w-full max-w-[48rem] shrink-0 flex-col gap-1.5"
                         >
+                           {#if showPaceCheckpoint && activeTargetPace && problem}
+                              <div
+                                 class="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-unsure/40 bg-unsure-container/30 px-3 py-2 text-xs text-foreground"
+                                 role="status"
+                                 aria-live="polite"
+                              >
+                                 <div class="flex min-w-0 items-center gap-2">
+                                    <Icon name="schedule" fontsize={15} class="shrink-0 text-unsure" />
+                                    <span class="min-w-0">
+                                       <span class="font-medium">
+                                          {formatPaceDuration(activeTargetPace.seconds)} target reached
+                                       </span>
+                                       <span class="text-muted-foreground">
+                                          ({activeTargetPace.label}) — still on a live path?
+                                       </span>
+                                    </span>
+                                 </div>
+                                 <div class="flex shrink-0 flex-wrap items-center gap-1">
+                                    {#if coachModeAvailable}
+                                       <Button
+                                          variant="outline"
+                                          size="xs"
+                                          onclick={() => {
+                                             checkpointDismissedForId = displayedProblemId;
+                                             toggleCoachMode();
+                                          }}
+                                       >
+                                          Ask Coach
+                                       </Button>
+                                    {/if}
+                                    <Button
+                                       variant="ghost"
+                                       size="xs"
+                                       onclick={() => {
+                                          checkpointDismissedForId = displayedProblemId;
+                                          void handleSkip();
+                                       }}
+                                    >
+                                       Skip & view solution
+                                    </Button>
+                                    <Button
+                                       variant="ghost"
+                                       size="xs"
+                                       onclick={() => {
+                                          checkpointDismissedForId = displayedProblemId;
+                                       }}
+                                    >
+                                       Keep going
+                                    </Button>
+                                 </div>
+                              </div>
+                           {/if}
                            <!-- The ladder sits over the answer box, collapsed to a
                                 single lightbulb until it is hovered, focused, or
                                 offered after a wrong try. Help is one gesture away

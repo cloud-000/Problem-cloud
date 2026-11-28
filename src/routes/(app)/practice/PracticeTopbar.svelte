@@ -7,6 +7,7 @@
     } from "#lib/components/dropdown-menu/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { TopbarRegister } from "#lib/components/topbar/index.js";
+    import type { PaceState } from "#lib/pacing.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
     let {
@@ -30,6 +31,9 @@
         elapsedMs,
         problemRemainingMs = null,
         segmentRemainingMs = null,
+        targetPaceSeconds = null,
+        targetPaceLabel = null,
+        paceState = null,
         focusModeActive,
         showWhiteboard,
         coachAvailable,
@@ -59,6 +63,9 @@
         elapsedMs: number;
         problemRemainingMs?: number | null;
         segmentRemainingMs?: number | null;
+        targetPaceSeconds?: number | null;
+        targetPaceLabel?: string | null;
+        paceState?: PaceState | null;
         focusModeActive: boolean;
         showWhiteboard: boolean;
         coachAvailable: boolean;
@@ -94,6 +101,26 @@
     );
     let clockLow = $derived(
         clockIsRemaining && clockMs != null && clockMs <= (isTest ? 60_000 : 10_000),
+    );
+    let showSoftTarget = $derived(
+        !isTest &&
+            !clockIsRemaining &&
+            targetPaceSeconds != null &&
+            targetPaceSeconds > 0 &&
+            !submitted &&
+            isLatest,
+    );
+    let clockTone = $derived(
+        clockLow || paceState === "over" || paceState === "slow"
+            ? "text-destructive"
+            : paceState === "approaching"
+              ? "text-unsure"
+              : "text-foreground",
+    );
+    let targetDisplay = $derived(
+        showSoftTarget && targetPaceSeconds != null
+            ? formatElapsed(targetPaceSeconds * 1000)
+            : null,
     );
     let showClock = $derived(
         !testFinished && (loading || problemVisible) && (!isTest || historyLength > 0),
@@ -138,12 +165,21 @@
                     onclick={onTogglePause}
                     class={cn(
                         "group inline-flex h-10 shrink-0 items-center gap-1 rounded-md px-2 font-mono type-caption tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                        clockLow ? "text-destructive" : "text-foreground",
+                        clockTone,
                     )}
                     aria-label={timerAriaLabel}
-                    title={paused ? "Resume practice" : `Pause practice · ${displayedTime}`}
+                    title={paused
+                        ? "Resume practice"
+                        : targetDisplay
+                          ? `Pause practice · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
+                          : `Pause practice · ${displayedTime}`}
                 >
-                    <span>{paused ? `Paused · ${displayedTime}` : displayedTime}</span>
+                    <span>
+                        {paused ? `Paused · ${displayedTime}` : displayedTime}
+                        {#if !paused && targetDisplay}
+                            <span class="text-muted-foreground/70"> / {targetDisplay}</span>
+                        {/if}
+                    </span>
                     <Icon
                         name={paused ? "play_arrow" : "pause"}
                         class="size-[0.9em] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -153,12 +189,17 @@
                 <span
                     class={cn(
                         "inline-flex h-10 shrink-0 items-center px-2 font-mono type-caption tabular-nums",
-                        clockLow ? "text-destructive" : "text-foreground",
+                        clockTone,
                     )}
                     aria-label={timerAriaLabel}
-                    title={`${clockLabel}: ${displayedTime}`}
+                    title={targetDisplay
+                        ? `${clockLabel}: ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
+                        : `${clockLabel}: ${displayedTime}`}
                 >
                     {paused ? `Paused · ${displayedTime}` : displayedTime}
+                    {#if !paused && targetDisplay}
+                        <span class="text-muted-foreground/70">&nbsp;/ {targetDisplay}</span>
+                    {/if}
                 </span>
             {/if}
         {/if}
