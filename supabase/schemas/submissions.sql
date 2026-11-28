@@ -39,6 +39,12 @@ create table public.submissions (
   -- would otherwise be lost). Analytics-only: the rating pipeline ignores it and
   -- keys off `attempt`/`encounter` instead (see ratings.sql, docs/ratings.md §5).
   tries_used      integer not null default 0,
+  -- Hint ladder rungs spent before this final outcome (0 = solved cold).
+  -- Analytics/review signal only; ratings ignore it.
+  hints_used      integer not null default 0,
+  -- Active target solve time (ms) for this attempt, from contest-band defaults
+  -- or session override. Null for legacy rows or when soft pacing is off.
+  target_ms       integer,
   -- Derived rating annotations, filled by the set_submission_encounter trigger
   -- (see ratings.sql); clients never send them. Null on skips. `encounter` is
   -- the 1-based encounter index k for this (user, problem) pair, `attempt` the

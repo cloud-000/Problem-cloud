@@ -206,6 +206,10 @@ export type SubmissionInput = {
      * Defaults to 0 when omitted.
      */
     triesUsed?: number;
+    /** Hint ladder rungs spent before this final outcome (0 = cold). */
+    hintsUsed?: number;
+    /** Active target solve time in ms (from contest-band default or override). */
+    targetMs?: number | null;
 };
 
 /**
@@ -234,6 +238,8 @@ export async function recordSubmission(
             source: input.source,
             session_id: input.sessionId,
             tries_used: input.triesUsed ?? 0,
+            hints_used: input.hintsUsed ?? 0,
+            target_ms: input.targetMs ?? null,
         })
         .select("id")
         .single();

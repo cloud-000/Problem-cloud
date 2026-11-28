@@ -8,7 +8,6 @@
    import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
    import { MathStatement } from "#lib/components/math-statement/index.js";
    import { ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
-   import { ProblemOrganization } from "#lib/components/problem-organization/index.js";
    import { Modal } from "#lib/components/modal/index.js";
    import { ProblemGrid, type ProblemGridCell } from "#lib/components/problem-grid/index.js";
    import { Skeleton } from "#lib/components/skeleton/index.js";
@@ -25,6 +24,7 @@
       createSession,
       FORMAT_BEHAVIOR,
       type PracticeAttempt,
+      type PracticeResult,
       type PracticeSettings,
       type PracticeSource,
       type ProblemProgress,
@@ -41,6 +41,15 @@
       paceStatus,
       resolveSessionTargetPace,
    } from "#lib/pacing.js";
+   import {
+      canonicalProblemId,
+      classifyAttempt,
+      earnedMasteryFromAttempt,
+      fetchProblemDebrief,
+      graduateRequeuedProblem,
+      type ProblemDebrief,
+   } from "#lib/debrief.js";
+   import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
    import {
       isLastSegment,
       segmentCount,
@@ -398,6 +407,11 @@
          if (user && currentSessionId != null) {
             const rows = history.map((e) => {
                const outcome = applyTestOutcome(e);
+               const target = resolveSessionTargetPace(
+                  e.problem,
+                  settingsForm.targetPaceMode,
+                  settingsForm.targetPaceSeconds,
+               );
                return {
                   problemId: e.problem.id,
                   selectedChoice: e.selectedChoice,
@@ -409,8 +423,34 @@
                   flagged: e.flagged,
                   elapsedMs: Math.max(0, Math.round(e.elapsedMs)),
                   triesUsed: 0,
+                  hintsUsed: 0,
+                  targetMs: target ? target.seconds * 1000 : null,
                };
             });
+            // Auto-graduate any previously requeued problems solved cleanly on pace.
+            if (trainerSource.kind === "online") {
+               for (const row of rows) {
+                  const entry = history.find((e) => e.problem.id === row.problemId);
+                  if (!entry) continue;
+                  const cls = classifyAttempt(
+                     {
+                        isCorrect: row.isCorrect,
+                        skipped: row.skipped,
+                        elapsedMs: row.elapsedMs,
+                        hintsUsed: 0,
+                        targetMs: row.targetMs,
+                     },
+                     entry.problem,
+                  );
+                  if (cls.shouldAutoGraduate) {
+                     void graduateRequeuedProblem(
+                        supabase,
+                        user.id,
+                        canonicalProblemId(entry.problem),
+                     ).catch(() => undefined);
+                  }
+               }
+            }
             // Record the graded submissions. Idempotency is enforced in the
             // DB by a partial unique index on (session_id, problem_id) where
             // source = 'test': a retried or concurrent submit (a reload after
@@ -423,12 +463,22 @@
                .map((entry) => entry.problem.canonical_id ?? entry.problem.id);
             await trainerSource.recordTestSubmissions(rows);
             invalidateProblemRatings(gradedProblemIds);
-            // Auto-assign the suggested mastery for every attempted problem the
-            // user never rated (skips carry no knowledge signal, so they're left
-            // alone). Mirrors the trainer's leave-behavior; fire-and-forget.
-            for (const e of history) {
-               if (e.skipped || e.correct === null || e.progress?.mastery) continue;
-               const m: Mastery = e.correct ? "confident" : "needs_work";
+            // Auto-assign earned mastery from outcome and pace (skips carry no
+            // knowledge signal, so they're left alone). Fire-and-forget.
+            for (const row of rows) {
+               const e = history.find((item) => item.problem.id === row.problemId);
+               if (!e || e.skipped || e.correct === null || e.progress?.mastery) continue;
+               const cls = classifyAttempt(
+                  {
+                     isCorrect: row.isCorrect,
+                     skipped: row.skipped,
+                     elapsedMs: row.elapsedMs,
+                     hintsUsed: 0,
+                     targetMs: row.targetMs,
+                  },
+                  e.problem,
+               );
+               const m: Mastery = earnedMasteryFromAttempt(cls);
                trainerSource.setMastery(e.problem.id, m).catch((err) =>
                   console.error("Failed to auto-assign mastery:", err),
                );
@@ -595,17 +645,6 @@
    // restore()/loadProblem(). When false on leave, the suggested mastery is
    // auto-applied so a graded problem doesn't linger unassessed.
    let masteryTouched = $state(false);
-   // The mastery we recommend for the just-graded problem: correct-first-try →
-   // confident, correct-with-retries → learning, wrong → needs work. Also fed to
-   // the ProblemOrganization prompt so the emphasized suggestion and the
-   // auto-applied value are always the same.
-   let suggestedMastery = $derived<Mastery>(
-      answerState.correct
-         ? answerState.triesUsed > 0
-            ? "learning"
-            : "confident"
-         : "needs_work",
-   );
    // Once a finalized problem has solutions to show, the statement/answer collapse
    // to their natural height (no vertical fill) so the solution panel gets the rest.
    let solutionShown = $derived(
@@ -1266,6 +1305,34 @@
          : null,
    );
 
+   let isFixedPracticeQueue = $derived(
+      !isTest && (settingsForm.problemIds?.length ?? 0) > 0,
+   );
+
+   // Saved debrief / takeaway for the currently visible problem (online signed-in only).
+   let currentDebrief = $state<ProblemDebrief | null>(null);
+   let notePeekedForId = $state<number | null>(null);
+   let debriefExpandedForId = $state<number | null>(null);
+   let debriefLoadSeq = 0;
+
+   $effect(() => {
+      const currentProblem = problem;
+      const uid = user?.id ?? null;
+      if (!currentProblem || !uid || trainerSource.kind !== "online" || isTest) {
+         currentDebrief = null;
+         return;
+      }
+      const seq = ++debriefLoadSeq;
+      const cid = canonicalProblemId(currentProblem);
+      fetchProblemDebrief(supabase, uid, cid)
+         .then((row) => {
+            if (seq === debriefLoadSeq) currentDebrief = row;
+         })
+         .catch(() => {
+            if (seq === debriefLoadSeq) currentDebrief = null;
+         });
+   });
+
    // Soft target pace (Practice mode only, when no hard countdown is active).
    // Fires a non-blocking checkpoint once per problem at 100% of target time.
    let checkpointDismissedForId = $state<number | null>(null);
@@ -1277,6 +1344,36 @@
               settingsForm.targetPaceSeconds,
            )
          : null,
+   );
+   let submittedDebriefAttempt = $derived(
+      problem && answerState.submitted
+         ? {
+              isCorrect: answerState.correct,
+              skipped: false,
+              elapsedMs: answerState.elapsedMs,
+              hintsUsed: hintLevel,
+              targetMs: activeTargetPace ? activeTargetPace.seconds * 1000 : null,
+           }
+         : null,
+   );
+   let submittedDebriefClassification = $derived(
+      problem && submittedDebriefAttempt
+         ? classifyAttempt(submittedDebriefAttempt, problem)
+         : null,
+   );
+   // Earned mastery derived from outcome, retries, hints, and pace. Applied
+   // automatically on leave (or updated immediately when a debrief is saved).
+   let suggestedMastery = $derived<Mastery>(
+      submittedDebriefClassification
+         ? earnedMasteryFromAttempt(
+              submittedDebriefClassification,
+              answerState.triesUsed,
+           )
+         : answerState.correct
+           ? answerState.triesUsed > 0
+              ? "learning"
+              : "confident"
+           : "needs_work",
    );
    let activePaceState = $derived(
       activeTargetPace && !answerState.submitted && isLatest
@@ -1461,11 +1558,24 @@
 
       try {
          await resetOfflineRatingCenterAfterSync();
-         const result = await trainerSource.queryProblems({
-            settings,
-            session,
-            ratingCenter,
-         });
+         let result: PracticeResult;
+         if (!isTest && settings.problemIds?.length) {
+            const nextId = settings.problemIds.find((id) => !session.shownIds.has(id));
+            if (nextId != null) {
+               const loaded = await trainerSource.getProblem(nextId);
+               result = loaded
+                  ? { problem: loaded.problem, progress: loaded.progress, source: "review" }
+                  : { problem: null, progress: null, source: "review" };
+            } else {
+               result = { problem: null, progress: null, source: "review" };
+            }
+         } else {
+            result = await trainerSource.queryProblems({
+               settings,
+               session,
+               ratingCenter,
+            });
+         }
          if (token !== loadToken) return;
 
          if (result.problem) {
@@ -1636,6 +1746,8 @@
       }
 
       const submittedCanonicalId = problem.canonical_id ?? problem.id;
+      const submittedTargetMs = activeTargetPace ? activeTargetPace.seconds * 1000 : null;
+      const submittedHintsUsed = hintLevel;
       let recorded: Promise<TrainerSubmissionResult> | null = null;
       if (user || trainerSource.kind === "offline" || trainerSource.kind === "guest") {
          recorded = trainerSource.recordSubmission({
@@ -1650,6 +1762,8 @@
             sessionId: currentSessionId,
             // Wrong tries burned before this final outcome (0 = first-try).
             triesUsed: answerState.triesUsed,
+            hintsUsed: submittedHintsUsed,
+            targetMs: submittedTargetMs,
          });
          submissionWrites.set(problem.id, recorded);
          // The offline result is the durability acknowledgement. Revealing a
@@ -1721,6 +1835,35 @@
             sessionAttemptCount += 1;
             clearCurrentProblem(); // answered → now lives in submissions
          }
+         // Auto-graduate a queued problem when solved cleanly (cold & within target pace).
+         if (user && trainerSource.kind === "online" && problem) {
+            const cls = classifyAttempt(
+               {
+                  isCorrect,
+                  skipped: false,
+                  elapsedMs: elapsed,
+                  hintsUsed: submittedHintsUsed,
+                  targetMs: submittedTargetMs,
+               },
+               problem,
+            );
+            if (cls.shouldAutoGraduate) {
+               void graduateRequeuedProblem(supabase, user.id, submittedCanonicalId)
+                  .then((graduated) => {
+                     if (graduated) {
+                        if (currentDebrief?.problem_id === submittedCanonicalId) {
+                           currentDebrief = {
+                              ...currentDebrief,
+                              requeue_after: null,
+                              requeue_reason: null,
+                           };
+                        }
+                        toasts.success("Graduated from re-solve queue");
+                     }
+                  })
+                  .catch(() => undefined);
+            }
+         }
       }
    }
 
@@ -1758,6 +1901,8 @@
             elapsedMs: elapsed,
             source: currentSource,
             sessionId: currentSessionId,
+            hintsUsed: hintLevel,
+            targetMs: activeTargetPace ? activeTargetPace.seconds * 1000 : null,
          });
          submissionWrites.set(problem.id, recorded);
          if (capabilities.coach) {
@@ -2331,6 +2476,8 @@
                {isCustomSet}
                targetPaceMode={settingsForm.targetPaceMode}
                targetPaceSeconds={settingsForm.targetPaceSeconds}
+               {supabase}
+               userId={user?.id ?? null}
             />
          {:else if isTest && history.length === 0}
             <div
@@ -2357,28 +2504,42 @@
                <div
                   class="flex size-10 items-center justify-center rounded-full bg-surface-container text-muted-foreground"
                >
-                  <Icon name="filter_alt_off" fontsize={20} />
+                  <Icon name={isFixedPracticeQueue ? "task_alt" : "filter_alt_off"} fontsize={20} />
                </div>
                <div class="flex max-w-3xl flex-col gap-1">
-                  <h2 class="text-sm font-semibold">No matching problems</h2>
-                  <p class="text-xs text-muted-foreground">
-                     No more problems match your scope, history and session options.
-                     Adjust your filters, or reset this session's shown problems.
-                  </p>
+                  <h2 class="text-sm font-semibold">
+                     {isFixedPracticeQueue ? "Queue complete" : "No matching problems"}
+                  </h2>
+                  {#if !isFixedPracticeQueue}
+                     <p class="text-xs text-muted-foreground">
+                        No more problems match your scope, history and session options.
+                        Adjust your filters, or reset this session's shown problems.
+                     </p>
+                  {/if}
                </div>
                <div class="flex items-center gap-2">
-                  <Button size="sm" onclick={resetSession} class="gap-1.5">
-                     <Icon name="restart_alt" />
-                     Reset shown problems
-                  </Button>
-                  <Button variant="outline" size="sm" onclick={() => utilityPanel.open("practice-settings")}>Adjust filters</Button>
-                  <Button
-                     variant="outline"
-                     size="sm"
-                     onclick={() => loadProblem()}
-                  >
-                     Try again
-                  </Button>
+                  {#if isFixedPracticeQueue}
+                     <Button size="sm" href={resolve("progress?view=review")}>
+                        Back to Review
+                     </Button>
+                     <Button variant="outline" size="sm" onclick={resetSession} class="gap-1.5">
+                        <Icon name="restart_alt" />
+                        Run queue again
+                     </Button>
+                  {:else}
+                     <Button size="sm" onclick={resetSession} class="gap-1.5">
+                        <Icon name="restart_alt" />
+                        Reset shown problems
+                     </Button>
+                     <Button variant="outline" size="sm" onclick={() => utilityPanel.open("practice-settings")}>Adjust filters</Button>
+                     <Button
+                        variant="outline"
+                        size="sm"
+                        onclick={() => loadProblem()}
+                     >
+                        Try again
+                     </Button>
+                  {/if}
                </div>
             </div>
          {:else}
@@ -2502,6 +2663,34 @@
                            bind:clientHeight={null, measureAnswerBox}
                            class="flex w-full max-w-[48rem] shrink-0 flex-col gap-1.5"
                         >
+                           {#if !isTest && !answerState.submitted && currentDebrief?.takeaway}
+                              <div class="flex items-center justify-between gap-2 text-xs">
+                                 {#if notePeekedForId === displayedProblemId}
+                                    <div class="flex w-full items-start justify-between gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-foreground">
+                                       <span class="min-w-0">
+                                          <span class="font-medium text-muted-foreground">Previous note: </span>
+                                          {currentDebrief.takeaway}
+                                       </span>
+                                       <button
+                                          type="button"
+                                          class="shrink-0 text-muted-foreground underline hover:text-foreground"
+                                          onclick={() => { notePeekedForId = null; }}
+                                       >
+                                          Hide
+                                       </button>
+                                    </div>
+                                 {:else}
+                                    <button
+                                       type="button"
+                                       class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-container-low hover:text-foreground"
+                                       onclick={() => { notePeekedForId = displayedProblemId; }}
+                                    >
+                                       <Icon name="lightbulb" fontsize={14} />
+                                       Show note
+                                    </button>
+                                 {/if}
+                              </div>
+                           {/if}
                            {#if showPaceCheckpoint && activeTargetPace && problem}
                               <div
                                  class="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-unsure/40 bg-unsure-container/30 px-3 py-2 text-xs text-foreground"
@@ -2512,10 +2701,10 @@
                                     <Icon name="schedule" fontsize={15} class="shrink-0 text-unsure" />
                                     <span class="min-w-0">
                                        <span class="font-medium">
-                                          {formatPaceDuration(activeTargetPace.seconds)} target reached
+                                          {formatPaceDuration(activeTargetPace.seconds)} reached
                                        </span>
                                        <span class="text-muted-foreground">
-                                          ({activeTargetPace.label}) — still on a live path?
+                                          · {activeTargetPace.label}
                                        </span>
                                     </span>
                                  </div>
@@ -2529,7 +2718,7 @@
                                              toggleCoachMode();
                                           }}
                                        >
-                                          Ask Coach
+                                          Coach
                                        </Button>
                                     {/if}
                                     <Button
@@ -2540,7 +2729,7 @@
                                           void handleSkip();
                                        }}
                                     >
-                                       Skip & view solution
+                                       Skip
                                     </Button>
                                     <Button
                                        variant="ghost"
@@ -2549,7 +2738,7 @@
                                           checkpointDismissedForId = displayedProblemId;
                                        }}
                                     >
-                                       Keep going
+                                       Dismiss
                                     </Button>
                                  </div>
                               </div>
@@ -2595,48 +2784,35 @@
                            {/key}
                         </div>
 
-                        {#if behavior.gradeImmediately && answerState.submitted && answerState.correct !== null}
-                           <ProblemOrganization
-                              class="w-full max-w-[48rem]"
-                              problemId={problem.id}
-                              mastery={currentProgress?.mastery ?? null}
-                              engagement={currentProgress?.engagement ?? null}
-                              prompt={!currentProgress?.mastery}
-                              promptPresentation="persistent"
-                              {suggestedMastery}
-                              saveMastery={user || trainerSource.kind === "offline" ? async (value) => {
-                                 await trainerSource.setMastery(
-                                    displayedProblemId,
-                                    value,
-                                    await submissionDependencies(displayedProblemId),
-                                 );
-                              } : undefined}
-                              saveEngagement={user || trainerSource.kind === "offline" ? async (value) => {
-                                 await trainerSource.setEngagement(
-                                    displayedProblemId,
-                                    value,
-                                    await submissionDependencies(displayedProblemId),
-                                 );
-                              } : undefined}
-                              onchange={(state) => {
-                                 masteryTouched = true;
-                                 currentProgress = currentProgress ?? {
-                                    times_seen: 1,
-                                    times_reviewed: 1,
-                                    times_correct: answerState.correct ? 1 : 0,
-                                    times_skipped: 0,
-                                    last_submission_at: new Date().toISOString(),
-                                    last_reviewed_at: new Date().toISOString(),
-                                    last_correct: answerState.correct,
-                                    next_review_at: null,
-                                    solved: answerState.correct === true,
-                                    mastery: null,
-                                    engagement: null,
-                                 };
-                                 currentProgress.mastery = state.mastery;
-                                 currentProgress.engagement = state.engagement;
-                              }}
-                           />
+                        {#if behavior.gradeImmediately && answerState.submitted && user && trainerSource.kind === "online" && submittedDebriefAttempt}
+                           {#if submittedDebriefClassification?.needsAttention || debriefExpandedForId === displayedProblemId}
+                              <ProblemDebriefCard
+                                 class="w-full max-w-[48rem]"
+                                 compact
+                                 {supabase}
+                                 userId={user.id}
+                                 {problem}
+                                 attempt={submittedDebriefAttempt}
+                                 debrief={currentDebrief}
+                                 onsaved={(saved) => {
+                                    currentDebrief = saved;
+                                 }}
+                                 onmasterysync={(synced) => {
+                                    masteryTouched = true;
+                                    if (currentProgress) currentProgress.mastery = synced;
+                                 }}
+                              />
+                           {:else}
+                              <div class="flex w-full max-w-[48rem] justify-end">
+                                 <button
+                                    type="button"
+                                    class="text-xs text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+                                    onclick={() => { debriefExpandedForId = displayedProblemId; }}
+                                 >
+                                    {currentDebrief?.takeaway ? "Edit note" : "Add note"}
+                                 </button>
+                              </div>
+                           {/if}
                         {/if}
 
                         <!-- Official worked solutions, revealed once the problem

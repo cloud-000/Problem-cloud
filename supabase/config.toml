@@ -70,6 +70,7 @@ schema_paths = [
     "./schemas/problems.sql",
     "./schemas/practice_sessions.sql",
     "./schemas/submissions.sql",
+    "./schemas/problem_debriefs.sql",
     # After problems/submissions: work threads anchor on problems(id) and phase 3
     # links a concluded thread to submissions(id).
     "./schemas/ai_coach.sql",

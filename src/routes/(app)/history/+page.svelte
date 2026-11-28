@@ -1,5 +1,7 @@
 <script lang="ts">
     import type { PageData } from "./$types";
+    import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { StatusTag } from "#lib/components/status-tag/index.js";
@@ -8,16 +10,28 @@
     import { Select } from "#lib/components/select/index.js";
     import { DatePicker } from "#lib/components/date-picker/index.js";
     import { ProblemReview } from "#lib/components/problem/index.js";
+    import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
-    import { TriStateSwitch, type TriState } from "#lib/components/toggle/index.js";
-    import {
-        fetchRecentSubmissions,
-        reviewEntryFromSubmission,
-        type RecentSubmissionRow,
-    } from "#lib/progress.js";
-    import ProgressNav from "../progress/ProgressNav.svelte";
+    import { Switch, TriStateSwitch, type TriState } from "#lib/components/toggle/index.js";
+    import { fetchAllSeries, topicLabel } from "#lib/library.js";
+    import { reviewEntryFromSubmission } from "#lib/progress.js";
     import { submissionOutcome } from "#lib/problem-response.js";
+    import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
+    import { startSession } from "#lib/sessions.js";
+    import { defaultPracticeSettings } from "#lib/trainer.js";
+    import { toasts } from "#lib/state/toast.svelte.js";
+    import { cn, problemLabel } from "#lib/utils.js";
+    import {
+        BOTTLENECK_LABELS,
+        BOTTLENECK_OPTIONS,
+        fetchReviewWorkspace,
+        groupSubmissionsByProblem,
+        type ProblemDebrief,
+        type ProblemLogItem,
+        type SubmissionWithPace,
+    } from "#lib/debrief.js";
+    import ProgressNav from "../progress/ProgressNav.svelte";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
@@ -25,33 +39,54 @@
     const MIN_RATING = 500;
     const MAX_RATING = 2500;
 
-    // Filter state
+    // View mode: grouped by problem (default) or raw chronological attempts.
+    let viewMode = $state<"problems" | "attempts">("problems");
+
+    // Shared + problem-log filters
+    let seriesOptions = $state<{ value: string; label: string }[]>([]);
+    let selectedSeriesIds = $state<string[]>([]);
     let selectedOutcomes = $state<string[]>([]);
+    let selectedFlags = $state<string[]>([]);
+    let selectedBottlenecks = $state<string[]>([]);
+    let hasTakeawayOnly = $state(false);
     let timeRange = $state("all");
     let startDate = $state("");
     let endDate = $state("");
     let ratingRange = $state<[number, number]>([MIN_RATING, MAX_RATING]);
     let hasSolutionsFilter = $state<TriState>("neutral");
-    let limit = $state(100);
+    let limit = $state(200);
 
     // Data state
-    let submissions = $state<RecentSubmissionRow[]>([]);
+    let submissions = $state<SubmissionWithPace[]>([]);
+    let debriefs = $state<ProblemDebrief[]>([]);
+    let extraProblems = $state<Map<number, ProblemLogItem["problem"]>>(new Map());
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
+    let startingResolve = $state(false);
 
-    // Collapsed/Expanded card state
+    // Expanded ids (canonical problem id in "problems" mode, submission id in "attempts" mode)
     let expandedIds = $state(new Set<number>());
 
     function toggleExpand(id: number) {
-        if (expandedIds.has(id)) {
-            expandedIds.delete(id);
-        } else {
-            expandedIds.add(id);
-        }
-        expandedIds = new Set(expandedIds);
+        const next = new Set(expandedIds);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        expandedIds = next;
     }
 
-    // Load data from Supabase
+    $effect(() => {
+        let cancelled = false;
+        fetchAllSeries(supabase)
+            .then((rows) => {
+                if (cancelled) return;
+                seriesOptions = rows.map((s) => ({ value: String(s.id), label: s.name }));
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    });
+
     async function loadData() {
         if (!user) {
             loading = false;
@@ -59,144 +94,172 @@
         }
         loading = true;
         try {
-            const res = await fetchRecentSubmissions(supabase, limit);
-            submissions = res;
+            const ws = await fetchReviewWorkspace(supabase, user.id, limit);
+            submissions = ws.submissions;
+            debriefs = ws.debriefs;
+            const extras = new Map<number, ProblemLogItem["problem"]>();
+            for (const item of ws.items) {
+                if (item.attempts.length === 0) extras.set(item.canonicalId, item.problem);
+            }
+            extraProblems = extras;
             errorMsg = null;
         } catch (e) {
-            errorMsg = (e as Error).message || "Failed to load submissions";
+            errorMsg = (e as Error).message || "Failed to load problem log";
         } finally {
             loading = false;
         }
     }
 
     $effect(() => {
-        loadData();
+        void loadData();
     });
 
-    // Client-side filtering logic
-    let filteredSubmissions = $derived.by(() => {
-        return submissions.filter((sub) => {
-            // 1. Filter by outcome
-            if (selectedOutcomes.length > 0) {
-                const outcome = submissionOutcome(sub);
-                if (!selectedOutcomes.includes(outcome)) {
+    function mergeSavedDebrief(saved: ProblemDebrief) {
+        const idx = debriefs.findIndex((d) => d.problem_id === saved.problem_id);
+        if (idx >= 0) debriefs = debriefs.map((d, i) => (i === idx ? saved : d));
+        else debriefs = [saved, ...debriefs];
+    }
+
+    function matchesTimeRange(iso: string): boolean {
+        const created = new Date(iso);
+        if (timeRange === "today") {
+            const todayStart = new Date();
+            todayStart.setHours(0, 0, 0, 0);
+            return created >= todayStart;
+        }
+        if (timeRange === "week") {
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 7);
+            return created >= cutoff;
+        }
+        if (timeRange === "month") {
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 30);
+            return created >= cutoff;
+        }
+        if (timeRange === "custom") {
+            if (startDate) {
+                const start = new Date(startDate);
+                start.setHours(0, 0, 0, 0);
+                if (created < start) return false;
+            }
+            if (endDate) {
+                const end = new Date(endDate);
+                end.setHours(23, 59, 59, 999);
+                if (created > end) return false;
+            }
+        }
+        return true;
+    }
+
+    function matchesSeries(seriesId: number | null | undefined): boolean {
+        if (selectedSeriesIds.length === 0) return true;
+        return seriesId != null && selectedSeriesIds.includes(String(seriesId));
+    }
+
+    function matchesRating(rating: number | null | undefined): boolean {
+        if (ratingRange[0] <= MIN_RATING && ratingRange[1] >= MAX_RATING) return true;
+        if (rating == null) return false;
+        return rating >= ratingRange[0] && rating <= ratingRange[1];
+    }
+
+    function matchesHasSolutions(solutions: string[] | null | undefined): boolean {
+        if (hasSolutionsFilter === "neutral") return true;
+        const has = (solutions?.length ?? 0) > 0;
+        return hasSolutionsFilter === "on" ? has : !has;
+    }
+
+    // Grouped problem log items
+    let allProblemItems = $derived(
+        groupSubmissionsByProblem(submissions, debriefs, extraProblems),
+    );
+
+    let filteredProblemItems = $derived.by(() =>
+        allProblemItems.filter((item) => {
+            if (!matchesSeries(item.problem.tests?.series_id)) return false;
+            if (!matchesRating(item.problem.rating?.rating)) return false;
+            if (!matchesHasSolutions(item.problem.official_solutions)) return false;
+            if (item.latestSubmission && !matchesTimeRange(item.latestSubmission.created_at)) {
+                return false;
+            }
+            if (selectedOutcomes.length > 0 && item.latestSubmission) {
+                if (!selectedOutcomes.includes(submissionOutcome(item.latestSubmission))) {
                     return false;
                 }
             }
-
-            // 2. Filter by time range
-            const created = new Date(sub.created_at);
-            if (timeRange === "today") {
-                const todayStart = new Date();
-                todayStart.setHours(0, 0, 0, 0);
-                if (created < todayStart) return false;
-            } else if (timeRange === "week") {
-                const oneWeekAgo = new Date();
-                oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-                if (created < oneWeekAgo) return false;
-            } else if (timeRange === "month") {
-                const oneMonthAgo = new Date();
-                oneMonthAgo.setDate(oneMonthAgo.getDate() - 30);
-                if (created < oneMonthAgo) return false;
-            } else if (timeRange === "custom") {
-                if (startDate) {
-                    const start = new Date(startDate);
-                    start.setHours(0, 0, 0, 0);
-                    if (created < start) return false;
-                }
-                if (endDate) {
-                    const end = new Date(endDate);
-                    end.setHours(23, 59, 59, 999);
-                    if (created > end) return false;
-                }
-            }
-
-            // 3. Filter by rating
-            if (ratingRange[0] > MIN_RATING || ratingRange[1] < MAX_RATING) {
-                const subRating = sub.problems?.rating?.rating;
-                if (subRating == null) {
+            if (selectedFlags.length > 0) {
+                const hits = selectedFlags.some((flag) => {
+                    if (flag === "slow") return item.hasSlowAttempt;
+                    if (flag === "missed") return item.hasMissedAttempt;
+                    if (flag === "hinted") return item.hasHintedAttempt;
+                    if (flag === "needs_debrief") return item.needsDebrief;
+                    if (flag === "queued") return item.requeueState !== "none";
                     return false;
-                }
-                if (subRating < ratingRange[0] || subRating > ratingRange[1]) {
+                });
+                if (!hits) return false;
+            }
+            if (selectedBottlenecks.length > 0) {
+                if (!item.debrief?.bottleneck || !selectedBottlenecks.includes(item.debrief.bottleneck)) {
                     return false;
                 }
             }
-
-            // 4. Filter by has solutions
-            if (hasSolutionsFilter !== "neutral") {
-                const hasSolution = (sub.problems?.official_solutions?.length ?? 0) > 0;
-                if (hasSolutionsFilter === "on" && !hasSolution) {
-                    return false;
-                }
-                if (hasSolutionsFilter === "off" && hasSolution) {
-                    return false;
-                }
-            }
-
+            if (hasTakeawayOnly && !item.debrief?.takeaway?.trim()) return false;
             return true;
-        });
-    });
+        }),
+    );
 
-    // Dynamic stats computation over filtered set
+    // Raw attempts view
+    let filteredSubmissions = $derived.by(() =>
+        submissions.filter((sub) => {
+            if (selectedOutcomes.length > 0) {
+                if (!selectedOutcomes.includes(submissionOutcome(sub))) return false;
+            }
+            if (!matchesTimeRange(sub.created_at)) return false;
+            if (!matchesSeries(sub.problems?.tests?.series_id)) return false;
+            if (!matchesRating(sub.problems?.rating?.rating)) return false;
+            if (!matchesHasSolutions(sub.problems?.official_solutions)) return false;
+            return true;
+        }),
+    );
+
+    // Summary stats over active filtered set
     let stats = $derived.by(() => {
-        const total = filteredSubmissions.length;
-
-        const graded = filteredSubmissions.filter(
-            (s) => !s.skipped && s.is_correct !== null,
-        );
+        const subs =
+            viewMode === "problems"
+                ? filteredProblemItems.flatMap((i) => i.attempts)
+                : filteredSubmissions;
+        const graded = subs.filter((s) => !s.skipped && s.is_correct !== null);
         const correct = graded.filter((s) => s.is_correct === true).length;
-
         const accuracy =
-            graded.length === 0
-                ? "0%"
-                : `${Math.round((correct / graded.length) * 100)}%`;
-
-        // Solved count (unique problems solved correctly)
-        const solvedSet = new Set(
-            filteredSubmissions
-                .filter((s) => s.is_correct)
-                .map((s) => s.problem_id),
-        );
-        const solved = solvedSet.size;
-
-        // Time spent
-        const totalMs = filteredSubmissions.reduce(
-            (acc, s) => acc + (s.elapsed_ms ?? 0),
-            0,
-        );
-
-        const formatTotalTime = (ms: number) => {
-            const totalSec = Math.floor(ms / 1000);
-            const hrs = Math.floor(totalSec / 3600);
-            const mins = Math.floor((totalSec % 3600) / 60);
-            const secs = totalSec % 60;
-            if (hrs > 0) {
-                return `${hrs}h ${mins}m`;
-            }
-            if (mins > 0) {
-                return `${mins}m ${secs}s`;
-            }
-            return `${secs}s`;
+            graded.length === 0 ? "—" : `${Math.round((correct / graded.length) * 100)}%`;
+        const distinctCount =
+            viewMode === "problems"
+                ? filteredProblemItems.length
+                : new Set(subs.map((s) => s.problem_id)).size;
+        const slowProblems = filteredProblemItems.filter((i) => i.hasSlowAttempt).length;
+        const totalMs = subs.reduce((acc, s) => acc + (s.elapsed_ms ?? 0), 0);
+        const totalSec = Math.floor(totalMs / 1000);
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const timeSpent =
+            hrs > 0 ? `${hrs}h ${mins}m` : mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+        return {
+            distinctCount,
+            attempts: subs.length,
+            accuracy,
+            slowProblems,
+            timeSpent,
         };
-        const timeSpent = formatTotalTime(totalMs);
-
-        return { total, accuracy, solved, timeSpent };
     });
 
-    // Formatting date headers
     function getDayLabel(dateStr: string): string {
         const date = new Date(dateStr);
         const today = new Date();
         const yesterday = new Date();
         yesterday.setDate(yesterday.getDate() - 1);
-
-        if (date.toDateString() === today.toDateString()) {
-            return "Today";
-        }
-        if (date.toDateString() === yesterday.toDateString()) {
-            return "Yesterday";
-        }
-
+        if (date.toDateString() === today.toDateString()) return "Today";
+        if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
         return date.toLocaleDateString("en-US", {
             weekday: "long",
             year: "numeric",
@@ -205,25 +268,21 @@
         });
     }
 
-    // Grouping filtered list by calendar day
     let groupedSubmissions = $derived.by(() => {
-        const groupsMap: Record<string, RecentSubmissionRow[]> = {};
+        const groupsMap: Record<string, SubmissionWithPace[]> = {};
         for (const sub of filteredSubmissions) {
             const label = getDayLabel(sub.created_at);
-            if (!groupsMap[label]) {
-                groupsMap[label] = [];
-            }
-            groupsMap[label].push(sub);
+            (groupsMap[label] ??= []).push(sub);
         }
-        return Object.entries(groupsMap).map(([dayLabel, items]) => ({
-            dayLabel,
-            items,
-        }));
+        return Object.entries(groupsMap).map(([dayLabel, items]) => ({ dayLabel, items }));
     });
 
-    // Clear filters
     let hasActiveFilters = $derived(
-        selectedOutcomes.length > 0 ||
+        selectedSeriesIds.length > 0 ||
+            selectedOutcomes.length > 0 ||
+            selectedFlags.length > 0 ||
+            selectedBottlenecks.length > 0 ||
+            hasTakeawayOnly ||
             timeRange !== "all" ||
             startDate !== "" ||
             endDate !== "" ||
@@ -233,7 +292,11 @@
     );
 
     function resetFilters() {
+        selectedSeriesIds = [];
         selectedOutcomes = [];
+        selectedFlags = [];
+        selectedBottlenecks = [];
+        hasTakeawayOnly = false;
         timeRange = "all";
         startDate = "";
         endDate = "";
@@ -241,12 +304,12 @@
         hasSolutionsFilter = "neutral";
     }
 
-    // Mini elapsed time formatter for each history row
-    function formatElapsed(ms: number | null) {
+    function formatCompactElapsed(ms: number | null) {
         if (ms == null) return "0s";
         const totalSeconds = Math.floor(ms / 1000);
         const minutes = Math.floor(totalSeconds / 60);
         const seconds = totalSeconds % 60;
+        if (minutes >= 10) return `${minutes}m`;
         return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
     }
 
@@ -255,6 +318,26 @@
             hour: "numeric",
             minute: "2-digit",
         });
+    }
+
+    async function resolveProblemsBlind(targetItems: ProblemLogItem[], title?: string) {
+        if (!user || startingResolve || targetItems.length === 0) return;
+        startingResolve = true;
+        try {
+            const ids = targetItems.slice(0, 25).map((item) => item.problem.id);
+            const session = await startSession(supabase, user.id, {
+                name: title ?? `Re-solve log (${ids.length})`,
+                settings: {
+                    ...defaultPracticeSettings(),
+                    problemIds: ids,
+                    targetPaceMode: "auto",
+                },
+            });
+            await goto(resolve(`practice?session=${session.id}`));
+        } catch (e) {
+            toasts.error((e as Error).message || "Failed to start re-solve session.");
+            startingResolve = false;
+        }
     }
 
     const selectOptions = [
@@ -271,16 +354,40 @@
         { value: "ungraded", label: "Ungraded" },
         { value: "skipped", label: "Skipped" },
     ];
+
+    const flagOptions = [
+        { value: "slow", label: "Slow solve" },
+        { value: "missed", label: "Ever missed" },
+        { value: "hinted", label: "Used hints" },
+        { value: "needs_debrief", label: "Needs debrief" },
+        { value: "queued", label: "In re-solve queue" },
+    ];
+
+    const bottleneckOptions = BOTTLENECK_OPTIONS.map((o) => ({
+        value: o.value,
+        label: o.label,
+    }));
 </script>
 
-<svelte:head><title>History · ProblemCloud</title></svelte:head>
+<svelte:head><title>Problem Log · ProblemCloud</title></svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header
-        title="History"
-    >
+    <Page.Header title="Problem Log">
         {#snippet actions()}
-            <Button href="/practice" size="lg">Start targeted practice</Button>
+            <div class="flex flex-wrap items-center gap-2">
+                {#if user && viewMode === "problems" && filteredProblemItems.length > 0}
+                    <Button
+                        variant="outline"
+                        disabled={startingResolve}
+                        onclick={() => void resolveProblemsBlind(filteredProblemItems)}
+                    >
+                        {startingResolve
+                            ? "Starting…"
+                            : `Re-solve filtered (${Math.min(25, filteredProblemItems.length)})`}
+                    </Button>
+                {/if}
+                <Button href="/practice" size="lg">Start targeted practice</Button>
+            </div>
         {/snippet}
     </Page.Header>
 
@@ -289,27 +396,64 @@
     {#if !user}
         <div class="flex flex-col items-center gap-4 py-16 text-center">
             <div>
-                <h2 class="type-section-title text-foreground">Sign in to view your history</h2>
+                <h2 class="type-section-title text-foreground">Sign in to view your problem log</h2>
                 <p class="mt-1 type-secondary text-muted-foreground">
-                    Your submission history is recorded automatically while you practice.
+                    Your attempt progression, pace, and takeaways are recorded automatically.
                 </p>
             </div>
             <Button href="/auth/login">Log in</Button>
         </div>
     {:else}
         <Page.Section>
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
+                <div
+                    class="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-surface-container-low p-1"
+                    role="tablist"
+                    aria-label="History view mode"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={viewMode === "problems"}
+                        onclick={() => { viewMode = "problems"; expandedIds = new Set(); }}
+                        class={cn(
+                            "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                            viewMode === "problems"
+                                ? "bg-surface-container-lowest text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        By problem ({filteredProblemItems.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={viewMode === "attempts"}
+                        onclick={() => { viewMode = "attempts"; expandedIds = new Set(); }}
+                        class={cn(
+                            "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                            viewMode === "attempts"
+                                ? "bg-surface-container-lowest text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        All attempts ({filteredSubmissions.length})
+                    </button>
+                </div>
+            </div>
+
             <div class="grid grid-cols-2 border-y border-border md:grid-cols-4">
                 <div class="py-4 pr-4">
-                    <div class="type-code text-foreground">{stats.total}</div>
-                    <div class="type-caption text-muted-foreground">attempts</div>
+                    <div class="type-code text-foreground">{stats.distinctCount}</div>
+                    <div class="type-caption text-muted-foreground">problems</div>
                 </div>
                 <div class="border-l border-border py-4 pl-4 md:px-5">
                     <div class="type-code text-foreground">{stats.accuracy}</div>
                     <div class="type-caption text-muted-foreground">accuracy</div>
                 </div>
                 <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
-                    <div class="type-code text-foreground">{stats.solved}</div>
-                    <div class="type-caption text-muted-foreground">solved</div>
+                    <div class="type-code text-foreground">{stats.slowProblems}</div>
+                    <div class="type-caption text-muted-foreground">with slow solves</div>
                 </div>
                 <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
                     <div class="type-code text-foreground">{stats.timeSpent}</div>
@@ -321,7 +465,17 @@
         <Page.Toolbar>
             <div class="grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Outcome</span>
+                    <span class="type-caption text-muted-foreground">Series</span>
+                    <Combobox
+                        options={seriesOptions}
+                        strict
+                        bind:value={selectedSeriesIds}
+                        placeholder="All series"
+                        inputPlaceholder="Add series…"
+                    />
+                </label>
+                <label class="flex min-w-0 flex-col gap-1.5">
+                    <span class="type-caption text-muted-foreground">Latest outcome</span>
                     <Combobox
                         options={outcomeOptions}
                         strict
@@ -330,6 +484,28 @@
                         inputPlaceholder="Add outcome…"
                     />
                 </label>
+                {#if viewMode === "problems"}
+                    <label class="flex min-w-0 flex-col gap-1.5">
+                        <span class="type-caption text-muted-foreground">Flags</span>
+                        <Combobox
+                            options={flagOptions}
+                            strict
+                            bind:value={selectedFlags}
+                            placeholder="Any"
+                            inputPlaceholder="Add flag…"
+                        />
+                    </label>
+                    <label class="flex min-w-0 flex-col gap-1.5">
+                        <span class="type-caption text-muted-foreground">Bottleneck</span>
+                        <Combobox
+                            options={bottleneckOptions}
+                            strict
+                            bind:value={selectedBottlenecks}
+                            placeholder="Any"
+                            inputPlaceholder="Add bottleneck…"
+                        />
+                    </label>
+                {/if}
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Time range</span>
                     <Select options={selectOptions} bind:value={timeRange} />
@@ -361,6 +537,17 @@
                         </span>
                     </div>
                 </div>
+                {#if viewMode === "problems"}
+                    <div class="flex min-w-0 flex-col gap-1.5">
+                        <span class="type-caption text-muted-foreground">Notes</span>
+                        <div class="flex min-h-9 items-center gap-2">
+                            <Switch bind:checked={hasTakeawayOnly} size="sm" aria-label="Has takeaway only" />
+                            <span class="type-caption text-muted-foreground">
+                                {hasTakeawayOnly ? "With note" : "Any"}
+                            </span>
+                        </div>
+                    </div>
+                {/if}
                 {#if timeRange === "custom"}
                     <label class="flex min-w-0 flex-col gap-1.5">
                         <span class="type-caption text-muted-foreground">Start date</span>
@@ -378,27 +565,158 @@
         </Page.Toolbar>
 
         {#if loading && submissions.length === 0}
-            <div class="space-y-8" role="status" aria-label="Loading history">
-                <section>
-                    <Skeleton class="h-6 w-32 rounded-md" />
-                    <div class="mt-3 border-t border-border divide-y divide-border">
-                        {#each Array(5) as _, i (i)}
-                            <div class="grid min-h-16 w-full gap-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-5 sm:px-2">
-                                <Skeleton class="h-6 w-16 rounded-full shrink-0" />
-                                <div class="min-w-0 space-y-1">
-                                    <Skeleton class="h-4 w-48 rounded-sm" />
-                                    <Skeleton class="h-3 w-32 rounded-sm" />
-                                </div>
-                                <Skeleton class="h-4 w-12 rounded-sm" />
-                                <Skeleton class="size-6 rounded-md shrink-0" />
-                            </div>
-                        {/each}
+            <div class="space-y-4" role="status" aria-label="Loading problem log">
+                {#each Array(5) as _, i (i)}
+                    <div class="flex items-center justify-between gap-4 border-b border-border py-4">
+                        <div class="space-y-1.5">
+                            <Skeleton class="h-4 w-48 rounded-sm" />
+                            <Skeleton class="h-3 w-72 rounded-sm" />
+                        </div>
+                        <Skeleton class="h-4 w-20 rounded-sm" />
                     </div>
-                </section>
-                <span class="sr-only">Loading history…</span>
+                {/each}
+                <span class="sr-only">Loading problem log…</span>
             </div>
         {:else if errorMsg}
             <p class="rounded-lg bg-destructive/10 p-4 type-secondary text-destructive">{errorMsg}</p>
+        {:else if viewMode === "problems"}
+            {#if filteredProblemItems.length === 0}
+                <div class="flex flex-col items-center gap-4 py-16 text-center">
+                    <h2 class="type-section-title text-foreground">No matching problems</h2>
+                    {#if hasActiveFilters}
+                        <Button onclick={resetFilters}>Clear filters</Button>
+                    {:else}
+                        <Button href="/practice">Practice</Button>
+                    {/if}
+                </div>
+            {:else}
+                <div class="border-t border-border animate-fade-in">
+                    {#each filteredProblemItems as item (item.canonicalId)}
+                        {@const isExpanded = expandedIds.has(item.canonicalId)}
+                        {@const latest = item.latestSubmission}
+                        {@const targetSec = item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds}
+                        <div class="border-b border-border">
+                            <button
+                                type="button"
+                                onclick={() => toggleExpand(item.canonicalId)}
+                                aria-expanded={isExpanded}
+                                class="grid w-full gap-3 py-4 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 sm:px-2"
+                            >
+                                {#if latest}
+                                    <StatusTag class="w-fit" status={submissionOutcome(latest)} />
+                                {:else}
+                                    <span class="rounded bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">Queued</span>
+                                {/if}
+                                <div class="min-w-0 space-y-1">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="type-body font-medium text-foreground">
+                                            {problemLabel(item.problem)}
+                                        </span>
+                                        {#if item.latestClassification?.isSlow}
+                                            <span class="rounded bg-unsure-container/80 px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container">
+                                                Slow
+                                            </span>
+                                        {/if}
+                                        {#if item.debrief?.bottleneck}
+                                            <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                                {BOTTLENECK_LABELS[item.debrief.bottleneck]}
+                                            </span>
+                                        {/if}
+                                        {#if item.requeueState === "due"}
+                                            <span class="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                                                Re-solve due
+                                            </span>
+                                        {:else if item.needsDebrief}
+                                            <span class="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                                Needs debrief
+                                            </span>
+                                        {/if}
+                                    </div>
+                                    {#if item.debrief?.takeaway}
+                                        <p class="truncate text-xs text-foreground/85">
+                                            {item.debrief.takeaway}
+                                        </p>
+                                    {/if}
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
+                                        {#if item.problem.topic}
+                                            <span class="font-sans">{topicLabel(item.problem.topic)}</span>
+                                            <span>·</span>
+                                        {/if}
+                                        <span>
+                                            {#each item.attempts as attempt, idx (attempt.id)}
+                                                {#if idx > 0} → {/if}
+                                                <span
+                                                    class={attempt.skipped
+                                                        ? "text-unsure"
+                                                        : attempt.is_correct
+                                                          ? "text-correct"
+                                                          : "text-destructive"}
+                                                >
+                                                    {attempt.skipped ? "↷" : attempt.is_correct ? "✓" : "✗"} {formatCompactElapsed(attempt.elapsed_ms)}
+                                                </span>
+                                            {/each}
+                                        </span>
+                                        <span>· target {formatPaceDuration(targetSec)}</span>
+                                    </div>
+                                </div>
+                                <span class="hidden sm:inline font-mono text-xs text-muted-foreground tabular-nums">
+                                    {item.attempts.length} {item.attempts.length === 1 ? "try" : "tries"}
+                                </span>
+                                <Icon
+                                    name={isExpanded ? "expand_less" : "expand_more"}
+                                    class="text-muted-foreground"
+                                />
+                            </button>
+
+                            {#if isExpanded}
+                                <div class="space-y-4 border-t border-border bg-surface-container-low/30 px-4 py-5">
+                                    <div class="flex justify-end">
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={startingResolve}
+                                            onclick={() =>
+                                                void resolveProblemsBlind(
+                                                    [item],
+                                                    `Re-solve: ${problemLabel(item.problem)}`,
+                                                )}
+                                        >
+                                            Re-solve
+                                        </Button>
+                                    </div>
+
+                                    {#if latest}
+                                        <ProblemReview
+                                            entry={reviewEntryFromSubmission(latest, item.problem)}
+                                            showHeader={false}
+                                            autoRevealSolution={false}
+                                            showOrganization={false}
+                                            class="border-0 bg-transparent p-0"
+                                        />
+                                    {/if}
+
+                                    <ProblemDebriefCard
+                                        {supabase}
+                                        userId={user.id}
+                                        problem={item.problem}
+                                        attempt={latest
+                                            ? {
+                                                  isCorrect: latest.is_correct,
+                                                  skipped: latest.skipped,
+                                                  elapsedMs: latest.elapsed_ms,
+                                                  hintsUsed: latest.hints_used ?? 0,
+                                                  targetMs: latest.target_ms ?? null,
+                                              }
+                                            : null}
+                                        debrief={item.debrief}
+                                        onsaved={mergeSavedDebrief}
+                                    />
+                                </div>
+                            {/if}
+                        </div>
+                    {/each}
+                </div>
+            {/if}
         {:else if filteredSubmissions.length === 0}
             <div class="flex flex-col items-center gap-4 py-16 text-center">
                 <div>
@@ -435,10 +753,7 @@
                                         aria-expanded={isExpanded}
                                         class="grid min-h-16 w-full gap-3 py-4 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-5 sm:px-2"
                                     >
-                                        <StatusTag
-                                            class="w-fit"
-                                            status={submissionOutcome(sub)}
-                                        />
+                                        <StatusTag class="w-fit" status={submissionOutcome(sub)} />
                                         <div class="min-w-0">
                                             <span class="type-body text-foreground">
                                                 {sub.problems?.tests?.name ?? "Practice problem"}
@@ -449,10 +764,13 @@
                                             <span class="mt-0.5 flex flex-wrap gap-x-2 type-caption text-muted-foreground">
                                                 <span>{formatTimeOfDay(sub.created_at)}</span>
                                                 <span>{sub.source}</span>
+                                                {#if (sub.hints_used ?? 0) > 0}
+                                                    <span>· {sub.hints_used} {sub.hints_used === 1 ? "hint" : "hints"}</span>
+                                                {/if}
                                             </span>
                                         </div>
                                         <span class="type-code text-muted-foreground">
-                                            {formatElapsed(sub.elapsed_ms)}
+                                            {formatCompactElapsed(sub.elapsed_ms)}
                                         </span>
                                         <Icon
                                             name={isExpanded ? "expand_less" : "expand_more"}
@@ -464,13 +782,10 @@
                                         <div class="border-t border-border bg-surface-container-low/30 px-4 py-5">
                                             {#if sub.problems}
                                                 <ProblemReview
-                                                    entry={reviewEntryFromSubmission(
-                                                        sub,
-                                                        sub.problems,
-                                                    )}
+                                                    entry={reviewEntryFromSubmission(sub, sub.problems)}
                                                     showHeader={false}
                                                     autoRevealSolution={false}
-                                                    showOrganization
+                                                    showOrganization={false}
                                                     class="border-0 bg-transparent p-0"
                                                 />
                                             {:else}
@@ -485,14 +800,14 @@
                         </div>
                     </section>
                 {/each}
+            </div>
+        {/if}
 
-                {#if submissions.length >= limit}
-                    <div class="flex justify-center">
-                        <Button variant="outline" onclick={() => (limit += 100)}>
-                            Load more attempts
-                        </Button>
-                    </div>
-                {/if}
+        {#if submissions.length >= limit}
+            <div class="mt-6 flex justify-center">
+                <Button variant="outline" onclick={() => (limit += 200)}>
+                    Load more history
+                </Button>
             </div>
         {/if}
     {/if}

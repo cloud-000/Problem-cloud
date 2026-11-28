@@ -238,7 +238,7 @@
             <span class={labelClass}>Tries per problem — {form.triesPerProblem}</span>
             <RangeSlider single bind:singleValue={form.triesPerProblem} min={TRIES_RANGE[0]} max={TRIES_RANGE[1]} step={1} label="Tries per problem" />
             <div class="flex flex-col gap-2">
-                <span class={labelClass}>Target pace (soft checkpoint)</span>
+                <span class={labelClass}>Target pace</span>
                 <Select options={paceModeOptions} value={form.targetPaceMode} onchange={changeTargetPaceMode} aria-label="Target pace" />
                 {#if form.targetPaceMode === "custom"}
                     <RangeSlider
@@ -252,7 +252,7 @@
                     />
                 {/if}
             </div>
-            <div class="flex items-center justify-between gap-3"><span class={labelClass}>Hard time limit (auto-finish)</span><Switch checked={form.perProblemSeconds != null} onclick={toggleTimedPractice} size="sm" aria-label="Hard time limit" /></div>
+            <div class="flex items-center justify-between gap-3"><span class={labelClass}>Time limit</span><Switch checked={form.perProblemSeconds != null} onclick={toggleTimedPractice} size="sm" aria-label="Time limit" /></div>
             {#if form.perProblemSeconds != null}
                 <RangeSlider single bind:singleValue={() => form.perProblemSeconds ?? 600, (value) => form.perProblemSeconds = value} min={15} max={3600} step={15} label="Hard time limit per problem" formatValue={formatPaceDuration} />
             {/if}

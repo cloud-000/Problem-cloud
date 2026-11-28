@@ -1,6 +1,6 @@
 # Training Loop — Timed Sets, Debrief, Review & Pace Progress
 
-> **Status:** Milestone 1 in progress. Milestones 2–3 specified below.
+> **Status:** Milestones 1–2 implemented. Milestone 3 next.
 >
 > Designed around getting competition math students (especially AIME/AMC) from
 > slow or inconsistent solving to reliable exam-pace execution.

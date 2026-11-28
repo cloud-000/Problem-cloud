@@ -1,12 +1,13 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import type { Attachment } from "svelte/attachments";
+    import type { SupabaseClient } from "@supabase/supabase-js";
+    import type { Database } from "#lib/types/database.types.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { StatusTag } from "#lib/components/status-tag/index.js";
     import { ProblemReview, ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
     import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { ProblemOrganization } from "#lib/components/problem-organization/index.js";
     import { CoachContextRegister, CoachInline } from "#lib/components/coach/index.js";
     import { type ProblemGridCell } from "#lib/components/problem-grid/index.js";
     import ReviewProblemNavigation from "./ReviewProblemNavigation.svelte";
@@ -20,6 +21,13 @@
         resolveSessionTargetPace,
         type TargetPaceMode,
     } from "#lib/pacing.js";
+    import {
+        BOTTLENECK_LABELS,
+        canonicalProblemId,
+        fetchUserDebriefs,
+        type ProblemDebrief,
+    } from "#lib/debrief.js";
+    import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { aopsProblemUrl, topicLabel } from "#lib/library.js";
     import { coach } from "#lib/state/coach.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
@@ -38,6 +46,8 @@
         isCustomSet = false,
         targetPaceMode = "auto",
         targetPaceSeconds = null,
+        supabase = null,
+        userId = null,
     }: {
         history: PracticeHistoryEntry[];
         summary: TestResultSummary;
@@ -46,6 +56,8 @@
         isCustomSet?: boolean;
         targetPaceMode?: TargetPaceMode;
         targetPaceSeconds?: number | null;
+        supabase?: SupabaseClient<Database> | null;
+        userId?: string | null;
     } = $props();
 
     let timeSelection = $state<TimeRangeSelection>(null);
@@ -103,8 +115,31 @@
 
     let focusedIndex = $state(0);
     let reviewOpen = $state(false);
+    let debriefOnly = $state(false);
+    let debriefsByProblem = $state<Record<number, ProblemDebrief>>({});
     let focusedEntry = $derived(history[focusedIndex]);
     let focusedOutcome = $derived(focusedEntry ? outcomeFor(focusedEntry) : null);
+    let focusedDebrief = $derived(
+        focusedEntry
+            ? (debriefsByProblem[canonicalProblemId(focusedEntry.problem)] ?? null)
+            : null,
+    );
+
+    $effect(() => {
+        if (!supabase || !userId) return;
+        let cancelled = false;
+        fetchUserDebriefs(supabase, userId)
+            .then((rows) => {
+                if (cancelled) return;
+                const map: Record<number, ProblemDebrief> = {};
+                for (const row of rows) map[row.problem_id] = row;
+                debriefsByProblem = map;
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
+    });
 
     let coachComposer = $state<HTMLTextAreaElement | null>(null);
     let coachExpanded = $derived(coach.enabled && coach.messages.length > 0);
@@ -144,13 +179,43 @@
     });
 
     function openProblem(index: number) {
+        debriefOnly = false;
         showProblem(index);
+        reviewOpen = true;
+    }
+
+    function startGuidedDebrief() {
+        if (attentionIndices.length === 0) return;
+        debriefOnly = true;
+        showProblem(attentionIndices[0]);
         reviewOpen = true;
     }
 
     function closeReview() {
         reviewOpen = false;
+        debriefOnly = false;
     }
+
+    function stepReview(delta: -1 | 1) {
+        const list = debriefOnly ? attentionIndices : history.map((_, i) => i);
+        const pos = list.indexOf(focusedIndex);
+        if (pos === -1) return;
+        const nextPos = pos + delta;
+        if (nextPos >= 0 && nextPos < list.length) {
+            showProblem(list[nextPos]);
+        }
+    }
+
+    let reviewStepper = $derived.by(() => {
+        const list = debriefOnly ? attentionIndices : history.map((_, i) => i);
+        const pos = list.indexOf(focusedIndex);
+        return {
+            pos: pos >= 0 ? pos : 0,
+            total: list.length,
+            hasPrev: pos > 0,
+            hasNext: pos >= 0 && pos < list.length - 1,
+        };
+    });
 
     function showProblem(index: number) {
         if (index < 0 || index >= history.length) return;
@@ -178,15 +243,15 @@
                 target.tagName === "TEXTAREA" ||
                 target.isContentEditable);
         if (!isInput) {
-            if (event.key === "ArrowLeft" && focusedIndex > 0) {
+            if (event.key === "ArrowLeft" && reviewStepper.hasPrev) {
                 event.preventDefault();
-                showProblem(focusedIndex - 1);
+                stepReview(-1);
             } else if (
                 event.key === "ArrowRight" &&
-                focusedIndex < history.length - 1
+                reviewStepper.hasNext
             ) {
                 event.preventDefault();
-                showProblem(focusedIndex + 1);
+                stepReview(1);
             }
         }
     }
@@ -231,6 +296,12 @@
     );
 
     let slowCount = $derived(processedHistory.filter((item) => item.slow).length);
+    let focusedItem = $derived(processedHistory[focusedIndex] ?? null);
+    let attentionIndices = $derived(
+        processedHistory
+            .filter((item) => item.state === "incorrect" || item.state === "skipped" || item.slow)
+            .map((item) => item.index),
+    );
 
     let yMax = $derived(
         Math.max(...processedHistory.map((h) => h.seconds), 30),
@@ -327,6 +398,15 @@
                     </h2>
                 </div>
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    {#if supabase && userId && attentionIndices.length > 0}
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            onclick={startGuidedDebrief}
+                        >
+                            Debrief ({attentionIndices.length})
+                        </Button>
+                    {/if}
                     <div
                         class="flex items-center gap-1 rounded-md bg-surface-container-low px-2 py-0.5 text-xs font-mono text-muted-foreground"
                         title={`Total time: ${formatElapsed(elapsedMs)}`}
@@ -544,11 +624,12 @@
 
         <div class="flex flex-col gap-3">
             {#each history as entry, index (entry.problem.id)}
-                <div id={`test-review-${index}`} class="scroll-mt-4">
+                {@const savedDebrief = debriefsByProblem[canonicalProblemId(entry.problem)]}
+                <div id={`test-review-${index}`} class="scroll-mt-4 flex flex-col gap-1.5">
                     <ProblemReview
                         {entry}
                         elapsedMs={entry.elapsedMs}
-                        showOrganization
+                        showOrganization={false}
                     >
                         {#snippet actions()}
                             <Button
@@ -563,6 +644,18 @@
                             </Button>
                         {/snippet}
                     </ProblemReview>
+                    {#if savedDebrief && (savedDebrief.bottleneck || savedDebrief.takeaway)}
+                        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-surface-container-low/50 px-3 py-1.5 text-xs text-muted-foreground">
+                            {#if savedDebrief.bottleneck}
+                                <span class="rounded bg-surface-container px-1.5 py-0.5 font-medium text-foreground">
+                                    {BOTTLENECK_LABELS[savedDebrief.bottleneck]}
+                                </span>
+                            {/if}
+                            {#if savedDebrief.takeaway}
+                                <span class="min-w-0 truncate text-foreground/90">{savedDebrief.takeaway}</span>
+                            {/if}
+                        </div>
+                    {/if}
                 </div>
             {/each}
         </div>
@@ -658,14 +751,14 @@
 
             <div class="flex items-center gap-1 sm:gap-2 shrink-0">
                 <span class="hidden sm:inline text-xs font-mono tabular-nums text-muted-foreground mr-1">
-                    {focusedIndex + 1} of {history.length}
+                    {debriefOnly ? "Debrief " : ""}{reviewStepper.pos + 1} of {reviewStepper.total}
                 </span>
 
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    disabled={focusedIndex === 0}
-                    onclick={() => showProblem(focusedIndex - 1)}
+                    disabled={!reviewStepper.hasPrev}
+                    onclick={() => stepReview(-1)}
                     aria-label="Previous problem"
                     title="Previous problem (←)"
                 >
@@ -675,8 +768,8 @@
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    disabled={focusedIndex === history.length - 1}
-                    onclick={() => showProblem(focusedIndex + 1)}
+                    disabled={!reviewStepper.hasNext}
+                    onclick={() => stepReview(1)}
                     aria-label="Next problem"
                     title="Next problem (→)"
                 >
@@ -746,21 +839,38 @@
                         />
                     </div>
 
-                    <!-- Organization (Familiarity / Mastery) -->
-                    <div class="border-t border-border/60 pt-4">
-                        <ProblemOrganization
-                            problemId={focusedEntry.problem.id}
-                            mastery={focusedEntry.progress?.mastery ?? null}
-                            engagement={focusedEntry.progress?.engagement ?? null}
-                            promptPresentation="persistent"
-                            onchange={(state) => {
+                    {#if supabase && userId}
+                        <ProblemDebriefCard
+                            {supabase}
+                            {userId}
+                            problem={focusedEntry.problem}
+                            attempt={{
+                                isCorrect: focusedEntry.correct,
+                                skipped: Boolean(focusedItem?.skipped),
+                                elapsedMs: recordedTime(focusedEntry.elapsedMs),
+                                hintsUsed: 0,
+                                targetMs: focusedItem?.targetPace
+                                    ? focusedItem.targetPace.seconds * 1000
+                                    : null,
+                            }}
+                            debrief={focusedDebrief}
+                            saveLabel={debriefOnly && reviewStepper.hasNext ? "Save & next" : "Save"}
+                            onsaved={(saved) => {
+                                debriefsByProblem = {
+                                    ...debriefsByProblem,
+                                    [saved.problem_id]: saved,
+                                };
+                                if (debriefOnly && reviewStepper.hasNext) {
+                                    stepReview(1);
+                                }
+                            }}
+                            onmasterysync={(synced) => {
                                 if (focusedEntry.progress) {
-                                    focusedEntry.progress.mastery = state.mastery;
-                                    focusedEntry.progress.engagement = state.engagement;
+                                    focusedEntry.progress.mastery = synced;
                                 }
                             }}
                         />
-                    </div>
+                    {/if}
 
                     <!-- Worked Solutions -->
                     {#if focusedEntry.problem.official_solutions && focusedEntry.problem.official_solutions.length > 0}

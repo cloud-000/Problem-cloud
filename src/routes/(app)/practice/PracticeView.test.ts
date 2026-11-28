@@ -13,6 +13,8 @@ import {
     type PracticeHistoryEntry,
 } from "./practice-state";
 import { applyTestOutcome, loadTestDraft, reconcileTestHistory, restoreTestDraft } from "./test-state";
+import { resolveSessionTargetPace } from "#lib/pacing.js";
+import { canonicalProblemId, classifyAttempt, earnedMasteryFromAttempt } from "#lib/debrief.js";
 
 // Execute the component's actual handler with its surrounding services supplied
 // by the test. This covers early-return ordering and try accounting without
@@ -59,13 +61,19 @@ function setup(isProblemMcq = false, options: {
         practiceAnswerKey,
         hasTriedPracticeAnswer,
         answerFeedback: { trigger },
-        toasts: { warning },
+        toasts: { warning, success: mock(() => {}) },
         startedAt: Date.now(),
         responseKind: isProblemMcq ? "mcq" : "short_answer",
         hasAnswer: options.hasAnswer ?? true,
         answersMatch,
         settingsForm: { triesPerProblem: 3 },
         hintsAvailable: false,
+        hintLevel: 0,
+        activeTargetPace: null,
+        currentDebrief: null,
+        supabase: null,
+        classifyAttempt,
+        graduateRequeuedProblem: mock(async () => false),
         user: { id: "test-user" },
         trainerSource: { kind: options.kind ?? "online", recordSubmission },
         currentSource: "practice",
@@ -388,6 +396,13 @@ describe("PracticeView test submission ratings", () => {
                     },
                 },
                 applyTestOutcome,
+                resolveSessionTargetPace,
+                classifyAttempt,
+                earnedMasteryFromAttempt,
+                canonicalProblemId,
+                graduateRequeuedProblem: mock(async () => false),
+                supabase: null,
+                settingsForm: { targetPaceMode: "auto", targetPaceSeconds: null },
                 clearStoredTestDraft: () => {},
                 localStorage: {},
                 commitCurrent: () => {},

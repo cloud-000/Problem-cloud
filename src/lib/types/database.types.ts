@@ -892,6 +892,71 @@ export type Database = {
           },
         ]
       }
+      problem_debriefs: {
+        Row: {
+          bottleneck: string | null
+          created_at: string
+          last_debriefed_at: string | null
+          problem_id: number
+          requeue_after: string | null
+          requeue_reason: string | null
+          takeaway: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          bottleneck?: string | null
+          created_at?: string
+          last_debriefed_at?: string | null
+          problem_id: number
+          requeue_after?: string | null
+          requeue_reason?: string | null
+          takeaway?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          bottleneck?: string | null
+          created_at?: string
+          last_debriefed_at?: string | null
+          problem_id?: number
+          requeue_after?: string | null
+          requeue_reason?: string | null
+          takeaway?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "problem_debriefs_problem_id_fkey"
+            columns: ["problem_id"]
+            isOneToOne: false
+            referencedRelation: "canonical_placements"
+            referencedColumns: ["placement_id"]
+          },
+          {
+            foreignKeyName: "problem_debriefs_problem_id_fkey"
+            columns: ["problem_id"]
+            isOneToOne: false
+            referencedRelation: "problems"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "problem_debriefs_problem_id_fkey"
+            columns: ["problem_id"]
+            isOneToOne: false
+            referencedRelation: "user_problem_index"
+            referencedColumns: ["problem_id"]
+          },
+          {
+            foreignKeyName: "problem_debriefs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       problem_progress: {
         Row: {
           created_at: string
@@ -1438,6 +1503,7 @@ export type Database = {
           encounter: number | null
           encounter_ms: number | null
           flagged: boolean
+          hints_used: number
           id: number
           is_correct: boolean | null
           occurred_at: string | null
@@ -1446,6 +1512,7 @@ export type Database = {
           session_id: number | null
           skipped: boolean
           source: string | null
+          target_ms: number | null
           tries_used: number
           user_id: string
         }
@@ -1458,6 +1525,7 @@ export type Database = {
           encounter?: number | null
           encounter_ms?: number | null
           flagged?: boolean
+          hints_used?: number
           id?: never
           is_correct?: boolean | null
           occurred_at?: string | null
@@ -1466,6 +1534,7 @@ export type Database = {
           session_id?: number | null
           skipped?: boolean
           source?: string | null
+          target_ms?: number | null
           tries_used?: number
           user_id: string
         }
@@ -1478,6 +1547,7 @@ export type Database = {
           encounter?: number | null
           encounter_ms?: number | null
           flagged?: boolean
+          hints_used?: number
           id?: never
           is_correct?: boolean | null
           occurred_at?: string | null
@@ -1486,6 +1556,7 @@ export type Database = {
           session_id?: number | null
           skipped?: boolean
           source?: string | null
+          target_ms?: number | null
           tries_used?: number
           user_id?: string
         }

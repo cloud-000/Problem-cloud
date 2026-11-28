@@ -33,5 +33,5 @@
         href={resolve('history')}
         aria-current={active === "history" ? "page" : undefined}
         class={cn(tabClass, active === "history" ? "border-foreground text-foreground" : "border-transparent")}
-    >History</a>
+    >Problem log</a>
 </nav>

@@ -297,6 +297,8 @@ export function createOnlineTrainerDataSource(input: {
                     flagged: entry.flagged,
                     elapsed_ms: entry.elapsedMs,
                     tries_used: entry.triesUsed ?? 0,
+                    hints_used: entry.hintsUsed ?? 0,
+                    target_ms: entry.targetMs ?? null,
                     source: "test",
                     session_id: session.id,
                 })),

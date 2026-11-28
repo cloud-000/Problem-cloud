@@ -109,10 +109,10 @@
     let practiceForm = $state(createPracticeSettingsForm());
 
     const setPoolOptions = [
-        { value: "never", label: "Never attempted (unseen)" },
+        { value: "never", label: "Never attempted" },
         { value: "missed", label: "Previously missed" },
         { value: "attempted", label: "Attempted before" },
-        { value: "any", label: "Any problem in scope" },
+        { value: "any", label: "Any" },
     ];
     const setPaceModeOptions = [
         { value: "auto", label: "Auto (contest band)" },
@@ -395,8 +395,7 @@
                     playerRating?.rating ?? null,
                 );
                 if (drawn.length === 0) {
-                    dialogError =
-                        "No problems match this scope and pool. Try broadening the range or switching to 'Any problem in scope'.";
+                    dialogError = "No matching problems in this scope.";
                     busy = false;
                     return;
                 }
@@ -628,37 +627,32 @@
                     {/if}
                 </Page.Section>
 
-                <Page.Section title="Timed mini-set">
-                    <div class="flex flex-col gap-4 border-t border-border/60 pt-4">
-                        <div class="flex items-center justify-between gap-6">
-                            <p class="type-secondary text-muted-foreground">
-                                Build a pooled-clock drill set from any contest band and see per-problem pacing at the end.
-                            </p>
-                            <Button
-                                variant="outline"
-                                onclick={() => openDialog("set")}
-                                disabled={busy}
-                                class="shrink-0"
-                            >
-                                Custom set
-                            </Button>
+                <Page.Section title="Timed set">
+                    {#snippet actions()}
+                        <Button
+                            variant="outline"
+                            onclick={() => openDialog("set")}
+                            disabled={busy}
+                            class="shrink-0"
+                        >
+                            Custom set
+                        </Button>
+                    {/snippet}
+                    {#if availablePresets.length > 0}
+                        <div class="flex flex-wrap gap-2 border-t border-border/60 pt-4">
+                            {#each availablePresets as item (item.preset.id)}
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onclick={() => openPresetDialog(item.preset, item.series)}
+                                    class="inline-flex flex-col items-start rounded-lg border border-border/60 bg-surface-container-lowest px-3 py-2 text-left transition-colors hover:border-border hover:bg-surface-container-low disabled:opacity-50"
+                                >
+                                    <span class="text-xs font-medium text-foreground">{item.preset.label}</span>
+                                    <span class="text-[11px] text-muted-foreground">{item.preset.subtitle}</span>
+                                </button>
+                            {/each}
                         </div>
-                        {#if availablePresets.length > 0}
-                            <div class="flex flex-wrap gap-2">
-                                {#each availablePresets as item (item.preset.id)}
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onclick={() => openPresetDialog(item.preset, item.series)}
-                                        class="inline-flex flex-col items-start rounded-lg border border-border/60 bg-surface-container-lowest px-3 py-2 text-left transition-colors hover:border-border hover:bg-surface-container-low disabled:opacity-50"
-                                    >
-                                        <span class="text-xs font-medium text-foreground">{item.preset.label}</span>
-                                        <span class="text-[11px] text-muted-foreground">{item.preset.subtitle}</span>
-                                    </button>
-                                {/each}
-                            </div>
-                        {/if}
-                    </div>
+                    {/if}
                 </Page.Section>
 
                 <Page.Section title="Create a session">
@@ -762,20 +756,17 @@
         {#if dialogFormat === "set"}
             <div class="flex flex-col gap-4 pt-1">
                 {#if availablePresets.length > 0}
-                    <div class="flex flex-col gap-1.5">
-                        <span class="text-xs font-medium text-muted-foreground">Quick presets</span>
-                        <div class="flex flex-wrap gap-1.5">
-                            {#each availablePresets as item (item.preset.id)}
-                                <button
-                                    type="button"
-                                    onclick={() => applyTimedSetPreset(item.preset, item.series)}
-                                    class="rounded-md border border-border/60 bg-surface-container-low px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
-                                >
-                                    {item.preset.label}
-                                    <span class="text-muted-foreground">· {item.preset.subtitle}</span>
-                                </button>
-                            {/each}
-                        </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        {#each availablePresets as item (item.preset.id)}
+                            <button
+                                type="button"
+                                onclick={() => applyTimedSetPreset(item.preset, item.series)}
+                                class="rounded-md border border-border/60 bg-surface-container-low px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
+                            >
+                                {item.preset.label}
+                                <span class="text-muted-foreground">· {item.preset.subtitle}</span>
+                            </button>
+                        {/each}
                     </div>
                 {/if}
 
