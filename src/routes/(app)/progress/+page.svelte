@@ -4,38 +4,48 @@
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { Button } from "#lib/components/button/index.js";
-    import { Combobox } from "#lib/components/combobox/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { Select } from "#lib/components/select/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
+    import { RatingChart } from "#lib/components/rating-chart/index.js";
     import {
-        fetchProgressBreakdown,
-        rankWeaknesses,
-        accuracy,
-        firstAccuracy,
-        avgTimeMs,
-        type BreakdownRow as TopicStat,
-    } from "#lib/progress-analytics.js";
-    import { startSession } from "#lib/sessions.js";
-    import { defaultPracticeSettings, defaultReviewSettings } from "#lib/trainer.js";
-    import {
-        topicLabel as topicName,
         fetchAllSeries,
+        fetchPlayerRating,
         fetchPlayerRatingHistory,
         RATING_PROVISIONAL_RD,
-        type ProblemRow,
+        topicLabel as topicName,
         type PlayerRatingPoint,
     } from "#lib/library.js";
-    import { RatingChart } from "#lib/components/rating-chart/index.js";
-    import SeriesReviewPanel from "./SeriesReviewPanel.svelte";
-    import ReviewWorkspace from "./ReviewWorkspace.svelte";
-    import ProgressNav, { type ProgressView } from "./ProgressNav.svelte";
+    import { fetchGoals, primaryGoal } from "#lib/goals/index.js";
     import {
-        fetchDueReviews,
-        fetchProblemStateSummary,
-        type ProblemStateSummary,
-    } from "#lib/progress.js";
+        contestBandsForSeries,
+        estimateSetMinutes,
+        formatPaceDuration,
+        type ContestBand,
+    } from "#lib/pacing.js";
+    import {
+        fetchUserDebriefs,
+        type ProblemDebrief,
+    } from "#lib/debrief.js";
+    import {
+        computeBandBreakdown,
+        computeBottleneckStats,
+        computeHomeTrainingPulse,
+        computeTopicPace,
+        computeWeeklyTrend,
+        fetchPaceSubmissions,
+        median,
+        projectAimeScore,
+        type PaceSubmissionRow,
+    } from "#lib/pace-analytics.js";
+    import { startSession } from "#lib/sessions.js";
+    import { toasts } from "#lib/state/toast.svelte.js";
+    import {
+        defaultPracticeSettings,
+        defaultTimedSetSettings,
+        drawProblemSet,
+    } from "#lib/trainer.js";
     import {
         CONTEXTUAL_TIP,
         acknowledgeTip,
@@ -46,87 +56,112 @@
         shouldShowTip,
         type OnboardingState,
     } from "#lib/onboarding/index.js";
+    import { cn } from "#lib/utils.js";
     import ContextualTip from "../ContextualTip.svelte";
+    import ProgressNav, { type ProgressView } from "./ProgressNav.svelte";
+    import ReviewWorkspace from "./ReviewWorkspace.svelte";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
 
     let onboarding = $state<OnboardingState>(emptyOnboarding());
-
-    let rows = $state<TopicStat[]>([]);
-    // Full rating climb (all-time); sliced to the selected range for display.
+    let allSubmissions = $state<PaceSubmissionRow[]>([]);
+    let debriefs = $state<ProblemDebrief[]>([]);
     let ratingHistory = $state<PlayerRatingPoint[]>([]);
-    let stateSummary = $state<ProblemStateSummary | null>(null);
-    let dueReviews = $state<ProblemRow[]>([]);
-    let dueLoading = $state(true);
-    let dueError = $state<string | null>(null);
-    let showReviewTip = $derived(
-        shouldShowTip(
-            onboarding.acknowledgedTips,
-            CONTEXTUAL_TIP.firstReview,
-            !dueLoading && dueReviews.length > 0,
-        ),
-    );
+    let seriesList = $state<{ id: number; name: string }[]>([]);
+    let selectedSeriesId = $state<string>(""); // "" = all series
+    let seriesInitialized = $state(false);
+    let range = $state("all");
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
-    // Topic currently spinning up a drill session (disables its button).
-    let drilling = $state<string | null>(null);
-    let startingReview = $state(false);
-    let activeView = $derived.by<ProgressView>(() => {
-        const view = page.url.searchParams.get("view");
-        return view === "review" || view === "matrix" ? view : "overview";
+    let launchingKey = $state<string | null>(null);
+
+    let rawView = $derived(page.url.searchParams.get("view"));
+    let activeView = $derived<ProgressView>(
+        rawView === "review" ? "review" : "overview",
+    );
+
+    // Preserve legacy `/progress?view=matrix` links by forwarding to Library -> Coverage.
+    $effect(() => {
+        if (rawView !== "matrix") return;
+        const series = page.url.searchParams.get("series");
+        const target = series
+            ? (`library?tab=coverage&series=${series}` as `library?${string}`)
+            : ("library?tab=coverage" as `library?${string}`);
+        void goto(resolve(target), { replaceState: true });
     });
 
-    // Series lens for the overview: empty = all series. The breakdown RPC takes a
-    // multi-series array; the state summary is single-series, so it only narrows
-    // when exactly one series is picked (all-time otherwise).
-    let seriesOptions = $state<{ value: string; label: string }[]>([]);
-    let selectedSeriesIds = $state<string[]>([]);
-
-    // Time range → optional `from` bound handed to the RPC.
-    let range = $state("all");
     const rangeOptions = [
-        { value: "all", label: "All Time" },
-        { value: "week", label: "Past 7 Days" },
-        { value: "month", label: "Past 30 Days" },
+        { value: "all", label: "All time" },
+        { value: "month", label: "Past 30 days" },
+        { value: "week", label: "Past 7 days" },
     ];
-    function rangeFrom(r: string): string | undefined {
-        if (r === "week") return new Date(Date.now() - 7 * 864e5).toISOString();
-        if (r === "month")
-            return new Date(Date.now() - 30 * 864e5).toISOString();
-        return undefined;
+
+    function rangeCutoffMs(r: string): number | null {
+        if (r === "week") return Date.now() - 7 * 86_400_000;
+        if (r === "month") return Date.now() - 30 * 86_400_000;
+        return null;
     }
 
-    // Stored topic code → display name (falls back to the raw code).
     const topicLabel = (key: string) => topicName(key) ?? key;
-
-    const pct = (v: number | null) =>
-        v == null ? "—" : `${Math.round(v * 100)}%`;
+    const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)}%`);
     function fmtTime(ms: number | null): string {
         if (ms == null) return "—";
-        const s = Math.round(ms / 1000);
-        if (s < 60) return `${s}s`;
-        return `${Math.floor(s / 60)}m ${s % 60}s`;
+        return formatPaceDuration(ms / 1000);
     }
 
-    async function load(from?: string, seriesIds: number[] = []) {
+    let seriesOptions = $derived([
+        { value: "", label: "All series" },
+        ...seriesList.map((s) => ({ value: String(s.id), label: s.name })),
+    ]);
+
+    let selectedSeries = $derived(
+        selectedSeriesId
+            ? (seriesList.find((s) => String(s.id) === selectedSeriesId) ?? null)
+            : null,
+    );
+
+    async function load() {
         if (!user) {
             loading = false;
             return;
         }
         loading = true;
         try {
-            [rows, ratingHistory, stateSummary] = await Promise.all([
-                fetchProgressBreakdown(supabase, "topic", {
-                    from,
-                    seriesIds: seriesIds.length ? seriesIds : undefined,
-                }),
+            const [subs, userDebriefs, ratings, series, goals, ob] = await Promise.all([
+                fetchPaceSubmissions(supabase, { limit: 1000 }),
+                fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
                 fetchPlayerRatingHistory(supabase, user.id),
-                fetchProblemStateSummary(
-                    supabase,
-                    seriesIds.length === 1 ? seriesIds[0] : null,
-                ),
+                fetchAllSeries(supabase),
+                fetchGoals(supabase).catch(() => []),
+                fetchOnboarding(supabase, user.id).catch(() => emptyOnboarding()),
             ]);
+
+            allSubmissions = subs;
+            debriefs = userDebriefs;
+            ratingHistory = ratings;
+            seriesList = series.map((s) => ({ id: s.id, name: s.name }));
+            onboarding = ob;
+
+            // Default the series lens to the primary goal's series or the most
+            // recently practiced contest series with bands (e.g. AIME / AMC).
+            if (!seriesInitialized) {
+                seriesInitialized = true;
+                const lead = primaryGoal(goals);
+                const leadSeries = lead?.scope.seriesIds?.[0];
+                if (leadSeries && series.some((s) => String(s.id) === leadSeries)) {
+                    selectedSeriesId = leadSeries;
+                } else {
+                    const recentBanded = subs.find(
+                        (s) =>
+                            s.series_id != null &&
+                            contestBandsForSeries(s.series_name, s.test_format) != null,
+                    );
+                    if (recentBanded?.series_id != null) {
+                        selectedSeriesId = String(recentBanded.series_id);
+                    }
+                }
+            }
             errorMsg = null;
         } catch (e) {
             errorMsg = (e as Error).message || "Failed to load progress";
@@ -135,175 +170,211 @@
         }
     }
 
-    // Series options for the overview lens (public list; empty = all series).
     $effect(() => {
-        let cancelled = false;
-        fetchAllSeries(supabase)
-            .then((series) => {
-                if (cancelled) return;
-                seriesOptions = series.map((s) => ({
-                    value: String(s.id),
-                    label: s.name,
-                }));
-            })
-            .catch(() => {});
-        return () => {
-            cancelled = true;
-        };
+        if (user) void load();
+        else loading = false;
     });
 
-    // (Re)load on mount and whenever the range or series lens changes.
-    $effect(() => {
-        void load(rangeFrom(range), selectedSeriesIds.map(Number));
+    // Filtered submissions for the active series + time range.
+    let seriesFiltered = $derived.by(() => {
+        if (!selectedSeriesId) return allSubmissions;
+        const id = Number(selectedSeriesId);
+        return allSubmissions.filter((s) => s.series_id === id);
     });
 
-    $effect(() => {
-        if (!user) return;
-        const client = supabase;
-        const userId = user.id;
-        let cancelled = false;
-        fetchOnboarding(client, userId)
-            .then((state) => {
-                if (!cancelled) onboarding = state;
-            })
-            .catch(() => undefined);
-        return () => {
-            cancelled = true;
-        };
+    let scopedSubmissions = $derived.by(() => {
+        const cutoff = rangeCutoffMs(range);
+        if (cutoff == null) return seriesFiltered;
+        return seriesFiltered.filter((s) => new Date(s.created_at).getTime() >= cutoff);
     });
 
-    $effect(() => {
-        if (!user) {
-            dueReviews = [];
-            dueLoading = false;
-            return;
-        }
-        let cancelled = false;
-        dueLoading = true;
-        fetchDueReviews(supabase)
-            .then((problems) => {
-                if (cancelled) return;
-                dueReviews = problems;
-                dueError = null;
-            })
-            .catch((error) => {
-                if (cancelled) return;
-                dueError = (error as Error).message || "Failed to load reviews";
-            })
-            .finally(() => {
-                if (!cancelled) dueLoading = false;
-            });
-        return () => {
-            cancelled = true;
-        };
-    });
-
-    // Overall totals, aggregated from the single topic query (topics are disjoint
-    // per problem, so summing distinct_problems gives the true total).
-    let totals = $derived.by(() =>
-        rows.reduce(
-            (a, r) => ({
-                graded: a.graded + r.graded,
-                correct: a.correct + r.correct,
-                firstGraded: a.firstGraded + r.first_graded,
-                firstCorrect: a.firstCorrect + r.first_correct,
-                distinct: a.distinct + r.distinct_problems,
-                timeMs: a.timeMs + r.graded_time_ms,
-                timed: a.timed + r.graded_timed,
-            }),
-            {
-                graded: 0,
-                correct: 0,
-                firstGraded: 0,
-                firstCorrect: 0,
-                distinct: 0,
-                timeMs: 0,
-                timed: 0,
-            },
+    let pulse = $derived(
+        computeHomeTrainingPulse(
+            allSubmissions,
+            debriefs,
+            selectedSeries ? selectedSeries.id : null,
         ),
     );
 
-    let overallFirst = $derived(
-        totals.firstGraded > 0
-            ? totals.firstCorrect / totals.firstGraded
-            : null,
+    let showReviewTip = $derived(
+        shouldShowTip(
+            onboarding.acknowledgedTips,
+            CONTEXTUAL_TIP.firstReview,
+            !loading && (pulse.needsDebriefCount > 0 || pulse.dueResolveCount > 0),
+        ),
     );
-    let overallAcc = $derived(
-        totals.graded > 0 ? totals.correct / totals.graded : null,
-    );
-    let overallAvg = $derived(
-        totals.timed > 0 ? totals.timeMs / totals.timed : null,
-    );
-
-    // Rating climb sliced to the selected range (the RPC handles the topic side;
-    // the history is filtered client-side against the same `from` bound).
-    let visibleHistory = $derived.by(() => {
-        const from = rangeFrom(range);
-        if (!from) return ratingHistory;
-        return ratingHistory.filter((p) => p.at >= from);
-    });
-    // Net rating change across the visible slice.
-    let ratingDelta = $derived(
-        visibleHistory.length >= 2
-            ? visibleHistory[visibleHistory.length - 1].rating -
-                  visibleHistory[0].rating
-            : null,
-    );
-    // The latest rating is still low-confidence while RD stays high.
-    let ratingProvisional = $derived(
-        visibleHistory.length > 0 &&
-            visibleHistory[visibleHistory.length - 1].rd >=
-                RATING_PROVISIONAL_RD,
-    );
-    let latestRating = $derived(
-        visibleHistory.length > 0
-        ? visibleHistory[visibleHistory.length - 1].rating
-            : null,
-    );
-
-    // Weakest topics (min-volume floored, weakest first) for the Focus panel.
-    let weaknesses = $derived(rankWeaknesses(rows).slice(0, 4));
-    // Full topic list, most-practiced first.
-    let topicRows = $derived([...rows].sort((a, b) => b.graded - a.graded));
-
-    function subFor(r: TopicStat): string {
-        const probs = `${r.distinct_problems} problem${r.distinct_problems === 1 ? "" : "s"}`;
-        return `${probs} · ${r.graded} attempt${r.graded === 1 ? "" : "s"}`;
-    }
-
-    // Spin up a topic-scoped practice session and jump into it. Reuses the exact
-    // session-creation path as the hub (startSession → /practice?session=<id>),
-    // just with the topic filter pre-applied.
-    async function drill(topicKey: string) {
-        if (!user || drilling) return;
-        drilling = topicKey;
-        try {
-            const settings = { ...defaultPracticeSettings(), topic: [topicKey] };
-            const session = await startSession(supabase, user.id, { name: `Drill: ${topicLabel(topicKey)}`, settings });
-
-            await goto(resolve(`practice?session=${session.id}`));
-        } catch(e) {
-            errorMsg = (e as Error).message || "Failed to start drill";
-            drilling = null;
-        }
-    }
 
     function dismissReviewTip() {
         onboarding = acknowledgeTipInState(onboarding, CONTEXTUAL_TIP.firstReview);
         acknowledgeTip(CONTEXTUAL_TIP.firstReview);
     }
 
-    async function startReview() {
-        if (!user || startingReview) return;
-        startingReview = true;
-        try {
-            const settings = defaultReviewSettings();
-            const session = await startSession(supabase, user.id, { name: "Review", settings });
+    // Core KPIs over the active slice
+    let summaryStats = $derived.by(() => {
+        const distinct = new Set(scopedSubmissions.map((s) => s.canonical_id)).size;
+        const graded = scopedSubmissions.filter((s) => !s.skipped && s.is_correct !== null);
+        const coldCorrect = graded.filter(
+            (s) => s.is_correct === true && s.tries_used === 0 && s.hints_used === 0,
+        ).length;
+        const times = graded
+            .map((s) => s.elapsed_ms)
+            .filter((t): t is number => t != null && t > 0);
+        const onPace = computeTopicPace(scopedSubmissions).reduce(
+            (acc, row) => ({
+                num: acc.num + (row.onPaceRate ?? 0) * row.graded,
+                den: acc.den + row.graded,
+            }),
+            { num: 0, den: 0 },
+        );
+        return {
+            distinct,
+            graded: graded.length,
+            coldAccuracy: graded.length > 0 ? coldCorrect / graded.length : null,
+            medianTimeMs: median(times),
+            onPaceRate: onPace.den > 0 ? onPace.num / onPace.den : null,
+        };
+    });
 
+    let bandRows = $derived(
+        selectedSeries
+            ? computeBandBreakdown(scopedSubmissions, selectedSeries.name)
+            : [],
+    );
+
+    let aimeProjection = $derived(
+        selectedSeries && /\baime\b/i.test(selectedSeries.name)
+            ? projectAimeScore(bandRows)
+            : null,
+    );
+
+    // Weekly trend uses all-time for the selected series so the 6-week curve is intact.
+    let weeklyTrend = $derived(computeWeeklyTrend(seriesFiltered, 6));
+    let maxWeeklyGraded = $derived(
+        Math.max(1, ...weeklyTrend.map((w) => w.graded)),
+    );
+
+    let topicRows = $derived(computeTopicPace(scopedSubmissions));
+
+    let scopedCanonicalSet = $derived(
+        selectedSeriesId || range !== "all"
+            ? new Set(scopedSubmissions.map((s) => s.canonical_id))
+            : null,
+    );
+    let bottleneckStats = $derived(
+        computeBottleneckStats(debriefs, scopedCanonicalSet),
+    );
+
+    let visibleHistory = $derived.by(() => {
+        const cutoff = rangeCutoffMs(range);
+        if (cutoff == null) return ratingHistory;
+        return ratingHistory.filter((p) => new Date(p.at).getTime() >= cutoff);
+    });
+    let ratingDelta = $derived(
+        visibleHistory.length >= 2
+            ? visibleHistory[visibleHistory.length - 1].rating - visibleHistory[0].rating
+            : null,
+    );
+    let ratingProvisional = $derived(
+        visibleHistory.length > 0 &&
+            visibleHistory[visibleHistory.length - 1].rd >= RATING_PROVISIONAL_RD,
+    );
+    let latestRating = $derived(
+        visibleHistory.length > 0
+            ? visibleHistory[visibleHistory.length - 1].rating
+            : null,
+    );
+
+    function paceTone(ratio: number | null): string {
+        if (ratio == null) return "text-muted-foreground";
+        if (ratio >= 1.5) return "text-destructive";
+        if (ratio > 1.0) return "text-unsure";
+        return "text-correct";
+    }
+
+    async function launchBandTimedSet(band: ContestBand) {
+        if (!user || !selectedSeries || launchingKey) return;
+        const key = `band:${band.key}`;
+        launchingKey = key;
+        try {
+            const count =
+                band.minNumber >= 11
+                    ? 3
+                    : band.minNumber >= 6
+                      ? 4
+                      : 5;
+            const seriesIdStr = String(selectedSeries.id);
+            const scope = {
+                seriesIds: [seriesIdStr],
+                seriesScopes: {
+                    [seriesIdStr]: {
+                        divisions: [],
+                        formats: [],
+                        problemNumbers: [band.minNumber, band.maxNumber] as [number, number],
+                    },
+                },
+                topic: [] as string[],
+            };
+            const baseDraw = {
+                ...defaultPracticeSettings(),
+                ...scope,
+                adaptive: false,
+                timesReviewed: [0, 0] as [number, number],
+            };
+            const rating = await fetchPlayerRating(supabase, user.id).catch(() => null);
+            let drawn = await drawProblemSet(supabase, baseDraw, count, rating?.rating ?? null);
+            if (drawn.length === 0) {
+                drawn = await drawProblemSet(
+                    supabase,
+                    { ...baseDraw, timesReviewed: null },
+                    count,
+                    rating?.rating ?? null,
+                );
+            }
+            if (drawn.length === 0) {
+                toasts.warning("No matching problems found for this band.");
+                launchingKey = null;
+                return;
+            }
+            const minutes = estimateSetMinutes({
+                seriesName: selectedSeries.name,
+                problemNumbers: [band.minNumber, band.maxNumber],
+                count: drawn.length,
+            });
+            const settings = defaultTimedSetSettings(
+                drawn.map((p) => p.id),
+                minutes * 60,
+                { allowPause: false, targetPaceMode: "auto", scope },
+            );
+            const session = await startSession(supabase, user.id, {
+                name: `${selectedSeries.name} ${band.label} (${drawn.length})`,
+                settings,
+            });
             await goto(resolve(`practice?session=${session.id}`));
-        } catch(error) {
-            dueError = (error as Error).message || "Failed to start review";
-            startingReview = false;
+        } catch (e) {
+            toasts.error((e as Error).message || "Failed to start timed set");
+            launchingKey = null;
+        }
+    }
+
+    async function drillTopic(topicKey: string) {
+        if (!user || launchingKey) return;
+        launchingKey = `topic:${topicKey}`;
+        try {
+            const settings = {
+                ...defaultPracticeSettings(),
+                topic: [topicKey],
+                ...(selectedSeries
+                    ? { seriesIds: [String(selectedSeries.id)] }
+                    : {}),
+            };
+            const name = selectedSeries
+                ? `${selectedSeries.name} · ${topicLabel(topicKey)}`
+                : `Drill: ${topicLabel(topicKey)}`;
+            const session = await startSession(supabase, user.id, { name, settings });
+            await goto(resolve(`practice?session=${session.id}`));
+        } catch (e) {
+            toasts.error((e as Error).message || "Failed to start practice");
+            launchingKey = null;
         }
     }
 </script>
@@ -311,11 +382,9 @@
 <svelte:head><title>Progress · ProblemCloud</title></svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header
-        title="Progress"
-    >
+    <Page.Header title="Progress">
         {#snippet actions()}
-            <Button href="/practice" size="lg">Start targeted practice</Button>
+            <Button href="/practice" size="lg">Practice</Button>
         {/snippet}
     </Page.Header>
 
@@ -323,19 +392,9 @@
 
     {#if !user}
         <div class="flex flex-col items-center gap-4 py-16 text-center">
-            <div>
-                <h2 class="type-section-title text-foreground">
-                    Sign in to view your progress
-                </h2>
-                <p class="mt-1 type-secondary text-muted-foreground">
-                    Your accuracy, pace, review schedule, and topic development
-                    will appear here.
-                </p>
-            </div>
+            <h2 class="type-section-title text-foreground">Sign in to view your progress</h2>
             <Button href="/auth/login">Log in</Button>
         </div>
-    {:else if activeView === "matrix"}
-        <div class="2xl:-mx-[120px] 2xl:w-[calc(100%+240px)]"><SeriesReviewPanel supabase={supabase} /></div>
     {:else if activeView === "review"}
         <Page.Section title="Review">
             {#if showReviewTip}
@@ -352,173 +411,222 @@
             <div class="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-end">
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Series</span>
-                    <Combobox
-                        bind:value={selectedSeriesIds}
+                    <Select
                         options={seriesOptions}
-                        strict
+                        bind:value={selectedSeriesId}
                         placeholder="All series"
-                        inputPlaceholder="Add series…"
                     />
                 </label>
                 <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Time range</span>
-                    <Select
-                        options={rangeOptions}
-                        bind:value={range}
-                        placeholder="Select range…"
-                    />
+                    <span class="type-caption text-muted-foreground">Range</span>
+                    <Select options={rangeOptions} bind:value={range} />
                 </label>
             </div>
         </Page.Toolbar>
 
-        {#if loading && rows.length === 0}
-            <div class="relative space-y-8" role="status" aria-label="Loading progress">
-                <section
-                    class="grid gap-6 border-b border-border pb-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                >
-                    <div class="min-w-0 space-y-2">
-                        <Skeleton class="h-3 w-32 rounded-sm" />
-                        <Skeleton class="h-6 w-64 rounded-md" />
-                        <Skeleton class="h-4 w-96 max-w-full rounded-sm" />
-                    </div>
-                    <div class="sm:text-right space-y-1">
-                        <Skeleton class="h-10 w-16 ml-auto rounded-md" />
-                        <Skeleton class="h-3 w-20 ml-auto rounded-sm" />
-                    </div>
-                </section>
-
-                <div class="grid gap-10 lg:grid-cols-[1.08fr_0.92fr]">
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between">
-                            <Skeleton class="h-5 w-28 rounded-md" />
-                            <Skeleton class="h-4 w-20 rounded-sm" />
-                        </div>
-                        <div class="border-t border-border divide-y divide-border">
-                            {#each Array(3) as _, i (i)}
-                                <div class="py-4 space-y-3">
-                                    <div class="flex justify-between items-baseline">
-                                        <div class="space-y-1">
-                                            <Skeleton class="h-4 w-36 rounded-sm" />
-                                            <Skeleton class="h-3 w-24 rounded-sm" />
-                                        </div>
-                                        <Skeleton class="h-4 w-12 rounded-sm" />
-                                    </div>
-                                    <Skeleton class="h-1.5 w-full rounded-full" />
-                                </div>
-                            {/each}
-                        </div>
-                    </div>
-
-                    <div class="space-y-4">
-                        <Skeleton class="h-5 w-32 rounded-md" />
-                        <div class="rounded-xl border border-border bg-surface-container-lowest p-5 space-y-4">
-                            {#each Array(4) as _, i (i)}
-                                <div class="space-y-2">
-                                    <div class="flex justify-between">
-                                        <Skeleton class="h-3 w-24 rounded-sm" />
-                                        <Skeleton class="h-3 w-12 rounded-sm" />
-                                    </div>
-                                    <Skeleton class="h-2 w-full rounded-full" />
-                                </div>
-                            {/each}
-                        </div>
-                    </div>
+        {#if loading && allSubmissions.length === 0}
+            <div class="space-y-6" role="status" aria-label="Loading progress">
+                <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+                    {#each Array(4) as _, i (i)}
+                        <Skeleton class="h-16 rounded-lg" />
+                    {/each}
                 </div>
+                <Skeleton class="h-56 w-full rounded-xl" />
                 <span class="sr-only">Loading progress…</span>
             </div>
         {:else if errorMsg}
             <p class="rounded-lg bg-destructive/10 p-4 type-secondary text-destructive">
                 {errorMsg}
             </p>
-        {:else if rows.length === 0}
+        {:else if allSubmissions.length === 0}
             <div class="flex flex-col items-center gap-4 py-16 text-center">
-                <div>
-                    <h2 class="type-section-title text-foreground">No progress yet</h2>
-                    <p class="mt-1 type-secondary text-muted-foreground">
-                        Attempt some problems and your topic breakdown will appear here.
-                    </p>
-                </div>
-                <Button href="/practice">Start practicing</Button>
+                <h2 class="type-section-title text-foreground">No progress yet</h2>
+                <Button href="/practice">Practice</Button>
             </div>
         {:else}
             <div class="space-y-8 animate-fade-in">
-                <section
-                    class="grid gap-6 border-b border-border pb-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                    aria-labelledby="next-step-heading"
-                >
-                    <div>
-                        <p class="type-caption text-muted-foreground">Recommended next step</p>
-                    <h2 id="next-step-heading" class="mt-1 type-section-title text-foreground">
-                            {#if stateSummary?.review_due}
-                            Review {stateSummary.review_due}
-                            {stateSummary.review_due === 1 ? "problem" : "problems"} due now
-                            {:else if weaknesses[0]}
-                                Practice {topicLabel(weaknesses[0].bucket_label)}
-                            {:else}
-                                Continue building your progress
-                            {/if}
-                        </h2>
-                        <p class="mt-1 type-secondary text-muted-foreground">
-                            {#if weaknesses[0]}
-                                Start with {topicLabel(weaknesses[0].bucket_label)}—the clearest opportunity in this range.
-                            {:else}
-                                Another focused session will make your next recommendation more precise.
-                            {/if}
-                        </p>
+                {#if pulse.needsDebriefCount > 0 || pulse.dueResolveCount > 0}
+                    <div class="flex flex-wrap items-center gap-2">
+                        {#if pulse.needsDebriefCount > 0}
+                            <a
+                                href={resolve("progress?view=review")}
+                                class="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-container-lowest px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                            >
+                                <span>Needs debrief</span>
+                                <span class="rounded bg-unsure-container px-1.5 py-0.5 font-mono text-[11px] text-on-unsure-container tabular-nums">
+                                    {pulse.needsDebriefCount}
+                                </span>
+                            </a>
+                        {/if}
+                        {#if pulse.dueResolveCount > 0}
+                            <a
+                                href={resolve("progress?view=review")}
+                                class="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-container-lowest px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                            >
+                                <span>Re-solve due</span>
+                                <span class="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                                    {pulse.dueResolveCount}
+                                </span>
+                            </a>
+                        {/if}
                     </div>
-                    <div class="sm:text-right">
-                    <div class="type-display font-mono tabular-nums text-foreground">
-                        {stateSummary?.review_due ?? 0}
-                    </div>
-                        <a
-                            href={resolve('progress?view=review')}
-                            class="type-caption text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
-                        >review due</a>
-                    </div>
-                </section>
+                {/if}
 
-                <div class="grid gap-10 lg:grid-cols-[1.08fr_0.92fr]">
-                    <Page.Section title="Focus areas">
+                <!-- Core 4-stat summary -->
+                <div class="grid grid-cols-2 border-y border-border md:grid-cols-4">
+                    <div class="py-4 pr-4">
+                        <div class="type-code text-foreground">{summaryStats.distinct}</div>
+                        <div class="type-caption text-muted-foreground">problems</div>
+                    </div>
+                    <div class="border-l border-border py-4 pl-4 md:px-5">
+                        <div class="type-code text-foreground">{pct(summaryStats.coldAccuracy)}</div>
+                        <div class="type-caption text-muted-foreground">cold accuracy</div>
+                    </div>
+                    <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
+                        <div class="type-code text-foreground">{fmtTime(summaryStats.medianTimeMs)}</div>
+                        <div class="type-caption text-muted-foreground">median time</div>
+                    </div>
+                    <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
+                        <div class="type-code text-foreground">{pct(summaryStats.onPaceRate)}</div>
+                        <div class="type-caption text-muted-foreground">on target</div>
+                    </div>
+                </div>
+
+                <!-- Contest Band x Speed Table -->
+                {#if bandRows.length > 0 && selectedSeries}
+                    <Page.Section title={`${selectedSeries.name} by number`}>
                         {#snippet actions()}
                             <a
-                                href={resolve('progress?view=review')}
-                                class="type-secondary text-foreground underline decoration-border underline-offset-4"
-                            >Open review</a>
+                                href={resolve(`library?tab=coverage&series=${selectedSeries.id}`)}
+                                class="type-caption text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+                            >
+                                Coverage
+                            </a>
                         {/snippet}
-                        <div class="border-t border-border">
-                            {#each weaknesses.slice(0, 3) as topic (topic.bucket_key)}
-                                <div class="border-b border-border py-4">
-                                    <div class="flex items-baseline justify-between gap-4">
-                                        <div>
-                                        <h3 class="type-body text-foreground">
-                                            {topicLabel(topic.bucket_label)}
-                                        </h3>
-                                        <p class="type-caption text-muted-foreground">
-                                            {subFor(topic)}
-                                        </p>
-                                        </div>
-                                    <span class="type-code text-foreground">
-                                        {pct(firstAccuracy(topic))}
-                                    </span>
-                                    </div>
 
-                                    <div
-                                        class="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
+                        {#if aimeProjection}
+                            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border/70 bg-surface-container-lowest px-4 py-3 text-xs">
+                                <div>
+                                    <span class="text-muted-foreground">180m projection</span>
+                                    <span class="ml-2 font-mono text-sm font-semibold text-foreground tabular-nums">
+                                        ~{aimeProjection.projectedScore} / 15
+                                    </span>
+                                </div>
+                                <div>
+                                    <span class="text-muted-foreground">#1–5 time</span>
+                                    <span
+                                        class={cn(
+                                            "ml-2 font-mono font-semibold tabular-nums",
+                                            aimeProjection.firstFiveMinutes > aimeProjection.firstFiveTargetMinutes * 1.4
+                                                ? "text-destructive"
+                                                : aimeProjection.firstFiveMinutes > aimeProjection.firstFiveTargetMinutes
+                                                  ? "text-unsure"
+                                                  : "text-correct",
+                                        )}
                                     >
+                                        ~{aimeProjection.firstFiveMinutes}m
+                                    </span>
+                                    <span class="font-mono text-muted-foreground">
+                                        / {aimeProjection.firstFiveTargetMinutes}m
+                                    </span>
+                                </div>
+                                {#if aimeProjection.biggestLever}
+                                    <div class="text-muted-foreground">
+                                        Biggest lever:
+                                        <span class="font-medium text-foreground">
+                                            {aimeProjection.biggestLever.bandLabel}
+                                        </span>
+                                        <span class="font-mono">
+                                            ({aimeProjection.biggestLever.currentMinutes}m → {aimeProjection.biggestLever.targetMinutes}m saves ~{aimeProjection.biggestLever.minutesSaved}m)
+                                        </span>
+                                    </div>
+                                {/if}
+                            </div>
+                        {/if}
+
+                        <div class="overflow-x-auto border-y border-border">
+                            <table class="w-full min-w-[34rem] text-left text-xs">
+                                <thead>
+                                    <tr class="border-b border-border text-muted-foreground">
+                                        <th class="py-2.5 pr-4 font-medium">Band</th>
+                                        <th class="py-2.5 px-3 font-medium">Seen</th>
+                                        <th class="py-2.5 px-3 font-medium">Cold %</th>
+                                        <th class="py-2.5 px-3 font-medium">Median / Target</th>
+                                        <th class="py-2.5 px-3 font-medium">On target</th>
+                                        <th class="py-2.5 pl-3 text-right font-medium"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-border">
+                                    {#each bandRows as row (row.band.key)}
+                                        <tr>
+                                            <td class="py-3 pr-4 font-medium text-foreground">
+                                                {row.band.label}
+                                            </td>
+                                            <td class="py-3 px-3 font-mono text-muted-foreground tabular-nums">
+                                                {row.distinctProblems}
+                                            </td>
+                                            <td class="py-3 px-3 font-mono text-foreground tabular-nums">
+                                                {pct(row.coldAccuracy)}
+                                            </td>
+                                            <td class="py-3 px-3 font-mono tabular-nums">
+                                                <span class={cn("font-semibold", paceTone(row.paceRatio))}>
+                                                    {fmtTime(row.medianTimeMs)}
+                                                </span>
+                                                <span class="text-muted-foreground">
+                                                    / {formatPaceDuration(row.band.targetSeconds)}
+                                                </span>
+                                                {#if row.slowCount > 0}
+                                                    <span class="ml-1.5 rounded bg-unsure-container/70 px-1.5 py-0.5 text-[10px] font-medium text-on-unsure-container">
+                                                        {row.slowCount} slow
+                                                    </span>
+                                                {/if}
+                                            </td>
+                                            <td class="py-3 px-3 font-mono text-foreground tabular-nums">
+                                                {pct(row.onPaceRate)}
+                                            </td>
+                                            <td class="py-3 pl-3 text-right">
+                                                <Button
+                                                    variant="outline"
+                                                    size="xs"
+                                                    disabled={launchingKey != null}
+                                                    onclick={() => void launchBandTimedSet(row.band)}
+                                                >
+                                                    {launchingKey === `band:${row.band.key}`
+                                                        ? "Starting…"
+                                                        : "Timed set"}
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    {/each}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Page.Section>
+                {/if}
+
+                <!-- Weekly Trend + Rating -->
+                <div class="grid gap-10 lg:grid-cols-[1.08fr_0.92fr]">
+                    <Page.Section title="Weekly volume & median time">
+                        <div class="grid grid-cols-6 gap-2 rounded-xl border border-border/70 bg-surface-container-lowest p-4">
+                            {#each weeklyTrend as wk (wk.weekStartIso)}
+                                {@const barPct = Math.round((wk.graded / maxWeeklyGraded) * 100)}
+                                <div class="flex flex-col items-center gap-1.5">
+                                    <span class="font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                                        {wk.graded}
+                                    </span>
+                                    <div class="flex h-24 w-full items-end justify-center rounded bg-surface-container-low/70 p-1">
                                         <div
-                                            class="h-full rounded-full bg-primary"
-                                            style:width={`${Math.round((firstAccuracy(topic) ?? 0) * 100)}%`}
+                                            class="w-full max-w-8 rounded-xs bg-primary transition-all"
+                                            style:height={`${wk.graded > 0 ? Math.max(10, barPct) : 0}%`}
+                                            title={`${wk.label}: ${wk.graded} graded · ${fmtTime(wk.medianTimeMs)} median`}
                                         ></div>
                                     </div>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onclick={() => drill(topic.bucket_key)}
-                                        disabled={drilling === topic.bucket_key}
-                                        class="mt-2 -ml-2"
-                                >
-                                    {drilling === topic.bucket_key ? "Starting…" : "Practice topic"}
-                                </Button>
+                                    <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                        {fmtTime(wk.medianTimeMs)}
+                                    </span>
+                                    <span class="text-[10px] text-muted-foreground">
+                                        {wk.label}
+                                    </span>
                                 </div>
                             {/each}
                         </div>
@@ -527,11 +635,11 @@
                     <Page.Section title="Rating">
                         {#snippet actions()}
                             <span class="type-code text-foreground">
-                                {latestRating == null ? "—" : Math.round(latestRating)} 
+                                {latestRating == null ? "—" : Math.round(latestRating)}
                                 {#if ratingDelta != null && ratingDelta !== 0}
-                                <span class={ratingDelta > 0 ? "text-correct" : "text-destructive"}>
-                                    {ratingDelta > 0 ? "+" : ""}{Math.round(ratingDelta)}
-                                </span>
+                                    <span class={ratingDelta > 0 ? "text-correct" : "text-destructive"}>
+                                        {ratingDelta > 0 ? "+" : ""}{Math.round(ratingDelta)}
+                                    </span>
                                 {/if}
                             </span>
                         {/snippet}
@@ -543,102 +651,89 @@
                                 bandOpacity={0.5}
                             />
                             {#if ratingProvisional}
-                            <p class="type-caption text-muted-foreground">
-                                Provisional while rating deviation remains high.
-                            </p>
+                                <p class="type-caption text-muted-foreground">Provisional</p>
                             {/if}
                         {:else}
-                        <p class="py-10 type-secondary text-muted-foreground">
-                            No rated matches in this range.
-                        </p>
+                            <p class="py-10 type-secondary text-muted-foreground">
+                                No rated matches in this range.
+                            </p>
                         {/if}
                     </Page.Section>
                 </div>
 
-            <div class="grid grid-cols-2 border-y border-border md:grid-cols-4">
-                    <div class="py-4 pr-4">
-                        <div class="type-code text-foreground">{totals.distinct}</div>
-                        <div class="type-caption text-muted-foreground">problems</div>
-                    </div>
-                    <div class="border-l border-border py-4 pl-4 md:px-5">
-                        <div class="type-code text-foreground">{pct(overallFirst)}</div>
-                        <div class="type-caption text-muted-foreground">first try</div>
-                    </div>
-                <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
-                        <div class="type-code text-foreground">{pct(overallAcc)}</div>
-                        <div class="type-caption text-muted-foreground">eventual</div>
-                    </div>
-                <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
-                        <div class="type-code text-foreground">{fmtTime(overallAvg)}</div>
-                        <div class="type-caption text-muted-foreground">average time</div>
-                    </div>
-                </div>
-
-                {#if stateSummary}
-                    <Page.Section title="Problem state">
-                        <div
-                            class="grid grid-cols-2 border-y border-border md:grid-cols-4"
-                        >
-                            <div class="py-4 pr-4">
-                                <div class="type-code text-foreground">{stateSummary.unassessed}</div>
-                                <div class="type-caption text-muted-foreground">unassessed</div>
-                            </div>
-                            <div class="border-l border-border py-4 pl-4 md:px-5">
-                                <div class="type-code text-destructive">{stateSummary.needs_work}</div>
-                                <div class="type-caption text-muted-foreground">needs work</div>
-                            </div>
-                        <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
-                                <div class="type-code text-unsure">{stateSummary.learning}</div>
-                                <div class="type-caption text-muted-foreground">learning</div>
-                            </div>
-                        <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
-                                <div class="type-code text-correct">{stateSummary.confident}</div>
-                                <div class="type-caption text-muted-foreground">confident</div>
-                            </div>
+                <!-- Bottlenecks (from debriefs) -->
+                {#if bottleneckStats.length > 0}
+                    <Page.Section title="Bottlenecks">
+                        {#snippet actions()}
+                            <a
+                                href={resolve("history")}
+                                class="type-caption text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+                            >
+                                Problem log
+                            </a>
+                        {/snippet}
+                        <div class="space-y-3 border-y border-border py-4">
+                            {#each bottleneckStats as stat (stat.bottleneck)}
+                                <div class="space-y-1">
+                                    <div class="flex items-baseline justify-between text-xs">
+                                        <span class="font-medium text-foreground">{stat.label}</span>
+                                        <span class="font-mono text-muted-foreground tabular-nums">
+                                            {stat.count} · {Math.round(stat.share * 100)}%
+                                        </span>
+                                    </div>
+                                    <div class="h-1.5 overflow-hidden rounded-full bg-muted">
+                                        <div
+                                            class="h-full rounded-full bg-foreground/75"
+                                            style:width={`${Math.round(stat.share * 100)}%`}
+                                        ></div>
+                                    </div>
+                                </div>
+                            {/each}
                         </div>
-                        <p class="type-secondary text-muted-foreground">
-                        Working on <span class="text-foreground">{stateSummary.working}</span>
-                        · Revisit <span class="text-foreground">{stateSummary.revisit}</span>
-                        · Later <span class="text-foreground">{stateSummary.later}</span>
-                        · Ignored <span class="text-foreground">{stateSummary.ignored}</span>
-                        </p>
                     </Page.Section>
                 {/if}
 
-            <Page.Section
-                title="By topic"
-            >
-                    <div class="border-t border-border">
-                        {#each topicRows as topic (topic.bucket_key)}
-                            <div
-                                class="grid gap-3 border-b border-border py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-center sm:gap-6"
-                            >
-                                <div class="min-w-0">
-                                <h3 class="type-body text-foreground">
-                                    {topicLabel(topic.bucket_label)}
-                                </h3>
-                                    <p class="type-caption text-muted-foreground">{subFor(topic)}</p>
+                <!-- By topic (with median time & on-target %) -->
+                {#if topicRows.length > 0}
+                    <Page.Section title="By topic">
+                        <div class="border-t border-border">
+                            {#each topicRows as topic (topic.topic)}
+                                <div
+                                    class="grid gap-3 border-b border-border py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:items-center sm:gap-6"
+                                >
+                                    <div class="min-w-0">
+                                        <h3 class="type-body text-foreground">
+                                            {topicLabel(topic.topic)}
+                                        </h3>
+                                        <p class="type-caption text-muted-foreground">
+                                            {topic.distinctProblems} {topic.distinctProblems === 1 ? "problem" : "problems"} · {topic.graded} graded
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <div class="type-code text-foreground">{pct(topic.coldAccuracy)}</div>
+                                        <div class="type-caption text-muted-foreground">cold</div>
+                                    </div>
+                                    <div>
+                                        <div class="type-code text-foreground">{fmtTime(topic.medianTimeMs)}</div>
+                                        <div class="type-caption text-muted-foreground">median</div>
+                                    </div>
+                                    <div>
+                                        <div class="type-code text-foreground">{pct(topic.onPaceRate)}</div>
+                                        <div class="type-caption text-muted-foreground">on target</div>
+                                    </div>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onclick={() => void drillTopic(topic.topic)}
+                                        disabled={launchingKey != null}
+                                    >
+                                        {launchingKey === `topic:${topic.topic}` ? "Starting…" : "Practice"}
+                                    </Button>
                                 </div>
-                                <div>
-                                    <div class="type-code text-foreground">{pct(firstAccuracy(topic))}</div>
-                                    <div class="type-caption text-muted-foreground">first try</div>
-                                </div>
-                                <div>
-                                    <div class="type-code text-foreground">{pct(accuracy(topic))}</div>
-                                    <div class="type-caption text-muted-foreground">eventual</div>
-                                </div>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onclick={() => drill(topic.bucket_key)}
-                                    disabled={drilling === topic.bucket_key}
-                            >
-                                Practice
-                            </Button>
-                            </div>
-                        {/each}
-                    </div>
-                </Page.Section>
+                            {/each}
+                        </div>
+                    </Page.Section>
+                {/if}
             </div>
         {/if}
     {/if}

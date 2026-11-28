@@ -1,3 +1,5 @@
+> **Status: Archived / superseded.** Replaced by the flattened Practice, automatic Review, and one-page Progress flow. Do not follow this document for UX or navigation decisions. See `CLAUDE.md` (UX & Flow Principles) and `docs/training-loop.md`.
+
 # Onboarding and Home — product design
 
 > **Status:** Phases 1–3 implemented. Getting started ranking lives in

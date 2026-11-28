@@ -9,6 +9,13 @@
     import { toasts } from "#lib/state/toast.svelte.js";
     import { fetchAllSeries, fetchPlayerRating, type PlayerRating } from "#lib/library.js";
     import { fetchProblemStateSummary, type ProblemStateSummary } from "#lib/progress.js";
+    import { fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
+    import {
+        computeHomeTrainingPulse,
+        fetchPaceSubmissions,
+        type PaceSubmissionRow,
+    } from "#lib/pace-analytics.js";
+    import { formatPaceDuration } from "#lib/pacing.js";
     import { fetchSessions, startSession, type PracticeSessionRow } from "#lib/sessions.js";
 
     import {
@@ -68,6 +75,8 @@
 
     let rating = $state<PlayerRating | null>(null);
     let summary = $state<ProblemStateSummary | null>(null);
+    let paceSubmissions = $state<PaceSubmissionRow[]>([]);
+    let userDebriefs = $state<ProblemDebrief[]>([]);
     let activeSession = $state<PracticeSessionRow | null>(null);
     let loading = $state(true);
     let onboarding = $state<OnboardingState>(emptyOnboarding());
@@ -147,6 +156,20 @@
             rating,
             nextUpKind: next.action.kind,
         }),
+    );
+    let leadSeriesId = $derived.by<number | null>(() => {
+        const raw = mainGoal?.scope.seriesIds?.[0];
+        if (!raw) return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+    });
+    let trainingPulse = $derived(
+        computeHomeTrainingPulse(paceSubmissions, userDebriefs, leadSeriesId),
+    );
+    let showProgressSection = $derived(
+        progressMetrics.length > 0 ||
+            paceSubmissions.length > 0 ||
+            trainingPulse.dueResolveCount > 0,
     );
     let goalAction = $derived(
         next.action.kind === "goal_practice" ? next.action : null,
@@ -296,8 +319,15 @@
         loading = true;
         onboardingFailed = false;
         try {
-            const [nextRating, nextSummary, activeSessions, nextOnboarding, coachExists] =
-                await Promise.all([
+            const [
+                nextRating,
+                nextSummary,
+                activeSessions,
+                nextOnboarding,
+                coachExists,
+                nextPaceSubs,
+                nextDebriefs,
+            ] = await Promise.all([
                 fetchPlayerRating(supabase, user.id),
                 fetchProblemStateSummary(supabase),
                 fetchSessions(supabase, { status: "active" }),
@@ -305,11 +335,15 @@
                     onboardingFailed = true;
                     return emptyOnboarding();
                 }),
-                    fetchHasCoachConversation(supabase).catch(() => false),
+                fetchHasCoachConversation(supabase).catch(() => false),
+                fetchPaceSubmissions(supabase, { limit: 400 }).catch(() => [] as PaceSubmissionRow[]),
+                fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
             ]);
 
             rating = nextRating;
             summary = nextSummary;
+            paceSubmissions = nextPaceSubs;
+            userDebriefs = nextDebriefs;
             activeSession = activeSessions[0] ?? null;
             hasCoachConversation = coachExists;
             const scratch = restoreDocument("whiteboard:scratch");
@@ -572,7 +606,7 @@
                 </Page.Section>
             {/if}
 
-            {#if progressMetrics.length > 0}
+            {#if showProgressSection}
                 <Page.Section title="Progress">
                     {#snippet actions()}
                         <Button
@@ -582,41 +616,92 @@
                         >View progress <Icon name="arrow_forward" /></Button>
                     {/snippet}
 
-                    <dl
-                        class={cn(
-                            "grid border-y border-border",
-                            progressMetrics.length > 1 &&
-                                "sm:divide-x sm:divide-border",
-                            progressMetrics.length === 2 && "sm:grid-cols-2",
-                            progressMetrics.length >= 3 && "sm:grid-cols-3",
-                        )}
-                    >
-                        {#each progressMetrics as metric, index (metric.key)}
-                            <div
-                                class={[
-                                    "py-4",
-                                    index > 0 && "border-t border-border sm:border-t-0",
-                                    progressMetrics.length > 1 &&
-                                        (index === 0
-                                            ? "sm:pr-5"
-                                            : index === progressMetrics.length - 1
-                                              ? "sm:pl-5"
-                                              : "sm:px-5"),
-                                ]}
-                            >
+                    {#if trainingPulse.needsDebriefCount > 0 || trainingPulse.dueResolveCount > 0}
+                        <div class="mb-3 flex flex-wrap items-center gap-2">
+                            {#if trainingPulse.needsDebriefCount > 0}
+                                <a
+                                    href={resolve('progress?view=review')}
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                >
+                                    <span>Debrief</span>
+                                    <span class="rounded bg-unsure-container px-1.5 py-0.5 font-mono text-[11px] text-on-unsure-container tabular-nums">
+                                        {trainingPulse.needsDebriefCount}
+                                    </span>
+                                </a>
+                            {/if}
+                            {#if trainingPulse.dueResolveCount > 0}
+                                <a
+                                    href={resolve('progress?view=review')}
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                >
+                                    <span>Re-solve due</span>
+                                    <span class="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                                        {trainingPulse.dueResolveCount}
+                                    </span>
+                                </a>
+                            {/if}
+                        </div>
+                    {/if}
+
+                    <dl class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
+                        <div class="py-4 pr-4 sm:pr-5">
+                            <dt class="type-caption text-muted-foreground">This week</dt>
+                            <dd class="mt-1 type-display text-foreground">
+                                {trainingPulse.weekSolved}
+                            </dd>
+                            <p class="mt-1 type-caption text-muted-foreground">
+                                solved{#if trainingPulse.prevWeekSolved > 0} · {trainingPulse.weekDelta >= 0 ? "+" : ""}{trainingPulse.weekDelta} vs last wk{/if}
+                            </p>
+                        </div>
+
+                        {#if trainingPulse.focusBand}
+                            <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
                                 <dt class="type-caption text-muted-foreground">
-                                    {metric.label}
+                                    {trainingPulse.focusBand.seriesName} {trainingPulse.focusBand.bandLabel}
                                 </dt>
                                 <dd class="mt-1 type-display text-foreground">
-                                    {metric.value}
+                                    {formatPaceDuration(trainingPulse.focusBand.medianTimeMs / 1000)}
                                 </dd>
-                                {#if metric.caption}
-                                    <p class="mt-1 type-caption text-muted-foreground">
-                                        {metric.caption}
-                                    </p>
-                                {/if}
+                                <p class="mt-1 type-caption text-muted-foreground">
+                                    target {formatPaceDuration(trainingPulse.focusBand.targetSeconds)}
+                                    {#if trainingPulse.focusBand.deltaMs != null && Math.abs(trainingPulse.focusBand.deltaMs) >= 30_000}
+                                        · {trainingPulse.focusBand.deltaMs < 0 ? "↓" : "↑"}{formatPaceDuration(Math.abs(trainingPulse.focusBand.deltaMs) / 1000)}
+                                    {/if}
+                                </p>
                             </div>
-                        {/each}
+                        {:else if trainingPulse.onPaceRate30d != null}
+                            <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
+                                <dt class="type-caption text-muted-foreground">On target (30d)</dt>
+                                <dd class="mt-1 type-display text-foreground">
+                                    {Math.round(trainingPulse.onPaceRate30d * 100)}%
+                                </dd>
+                                <p class="mt-1 type-caption text-muted-foreground">
+                                    {trainingPulse.onPaceSample30d} graded
+                                </p>
+                            </div>
+                        {/if}
+
+                        {#if rating && progressMetrics.some((m) => m.key === "rating")}
+                            <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
+                                <dt class="type-caption text-muted-foreground">Rating</dt>
+                                <dd class="mt-1 type-display text-foreground">
+                                    {Math.round(rating.rating)}
+                                </dd>
+                                <p class="mt-1 type-caption text-muted-foreground">
+                                    ±{Math.round(rating.rd)}
+                                </p>
+                            </div>
+                        {:else if trainingPulse.focusBand && trainingPulse.onPaceRate30d != null}
+                            <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
+                                <dt class="type-caption text-muted-foreground">On target (30d)</dt>
+                                <dd class="mt-1 type-display text-foreground">
+                                    {Math.round(trainingPulse.onPaceRate30d * 100)}%
+                                </dd>
+                                <p class="mt-1 type-caption text-muted-foreground">
+                                    {trainingPulse.onPaceSample30d} graded
+                                </p>
+                            </div>
+                        {/if}
                     </dl>
                 </Page.Section>
             {/if}

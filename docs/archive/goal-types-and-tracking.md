@@ -1,3 +1,5 @@
+> **Status: Archived / superseded for product UX & navigation.** The goal domain layer (`src/lib/goals/`) still exists for reference, but Goals no longer drive top-level navigation, Home routing, or Practice entry. See `CLAUDE.md` (UX & Flow Principles) and `docs/training-loop.md`.
+
 # Kinds of goals
 
 > Status: product catalog. What a student can commit to, and what each kind of

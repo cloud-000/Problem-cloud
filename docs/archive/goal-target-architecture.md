@@ -1,3 +1,5 @@
+> **Status: Archived / superseded for product UX & navigation.** The goal domain layer (`src/lib/goals/`) still exists for reference, but Goals no longer drive top-level navigation, Home routing, or Practice entry. See `CLAUDE.md` (UX & Flow Principles) and `docs/training-loop.md`.
+
 # Goal target architecture
 
 > Status: architecture proposal. Revised 2026-08-10 against the live schema.

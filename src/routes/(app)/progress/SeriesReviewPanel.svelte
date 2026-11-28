@@ -35,7 +35,13 @@
     } from "#lib/onboarding/index.js";
     import ContextualTip from "../ContextualTip.svelte";
 
-    let { supabase }: { supabase: SupabaseClient<Database> } = $props();
+    let {
+        supabase,
+        routeBase = "library",
+    }: {
+        supabase: SupabaseClient<Database>;
+        routeBase?: "library" | "progress";
+    } = $props();
     let userId = $derived(page.data.user?.id as string | undefined);
 
     let onboarding = $state<OnboardingState>(emptyOnboarding());
@@ -137,7 +143,10 @@
         if (seriesId === current) return;
         const url = new URL(page.url.href);
         url.searchParams.set("series", seriesId);
-        const route = `progress${url.search}` as `progress?${string}`;
+        if (routeBase === "library") {
+            url.searchParams.set("tab", "coverage");
+        }
+        const route = `${routeBase}${url.search}` as `${"library" | "progress"}?${string}`;
         untrack(() => goto(resolve(route), { shallow: true, replace: true, state: page.state }));
     });
 

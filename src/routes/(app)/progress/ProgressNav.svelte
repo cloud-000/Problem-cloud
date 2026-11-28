@@ -2,7 +2,7 @@
     import { resolve } from "$app/paths";
     import { cn } from "#lib/utils.js";
 
-    export type ProgressView = "overview" | "review" | "matrix" | "history";
+    export type ProgressView = "overview" | "review" | "history";
 
     let { active }: { active: ProgressView } = $props();
 
@@ -24,11 +24,6 @@
         aria-current={active === "review" ? "page" : undefined}
         class={cn(tabClass, active === "review" ? "border-foreground text-foreground" : "border-transparent")}
     >Review</a>
-    <a
-        href={resolve('progress?view=matrix')}
-        aria-current={active === "matrix" ? "page" : undefined}
-        class={cn(tabClass, active === "matrix" ? "border-foreground text-foreground" : "border-transparent")}
-    >Series matrix</a>
     <a
         href={resolve('history')}
         aria-current={active === "history" ? "page" : undefined}

@@ -1,3 +1,5 @@
+> **Status: Archived / superseded.** Replaced by the flattened Practice, automatic Review, and one-page Progress flow. Do not follow this document for UX or navigation decisions. See `CLAUDE.md` (UX & Flow Principles) and `docs/training-loop.md`.
+
 # Practice selection and settings
 
 Online practice has one selection path. The former New, Due Review, Skipped,
