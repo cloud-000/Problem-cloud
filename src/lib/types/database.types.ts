@@ -1094,6 +1094,9 @@ export type Database = {
           rating: number
           rd: number
           scope: string
+          seed_rating: number | null
+          seed_rd: number | null
+          seed_version: string | null
           updated_at: string
         }
         Insert: {
@@ -1104,6 +1107,9 @@ export type Database = {
           rating?: number
           rd?: number
           scope?: string
+          seed_rating?: number | null
+          seed_rd?: number | null
+          seed_version?: string | null
           updated_at?: string
         }
         Update: {
@@ -1114,6 +1120,9 @@ export type Database = {
           rating?: number
           rd?: number
           scope?: string
+          seed_rating?: number | null
+          seed_rd?: number | null
+          seed_version?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1949,6 +1958,10 @@ export type Database = {
         Args: { p_period_start?: string; p_user_ids?: string[] }
         Returns: number
       }
+      apply_problem_rating_seeds: {
+        Args: { p_overwrite?: boolean; p_seeds: Json; p_version: string }
+        Returns: Json
+      }
       backfill_content_sync_keys: { Args: never; Returns: undefined }
       canonicalize_existing_user_data: {
         Args: never
@@ -2093,6 +2106,10 @@ export type Database = {
             }
             Returns: Json
           }
+      problem_match_weight: {
+        Args: { first_result: boolean; weight: number }
+        Returns: number
+      }
       problem_state_summary: {
         Args: { p_series_id?: number }
         Returns: {

@@ -1,4 +1,4 @@
-# Skill Ratings — Live Per-Submission Glicko (v3)
+# Skill Ratings — Live Per-Submission Glicko
 
 Reference for the player/problem rating system. Source of truth is
 `supabase/schemas/ratings.sql` (declarative); this doc explains **what it does, why,
@@ -12,8 +12,16 @@ Every **player** and every canonical/standalone **problem** is a Glicko competit
 a rating `R` and a rating deviation `RD` (uncertainty). Duplicate alias placements do
 not get competitors of their own: `problems.canonical_id` identifies the row whose
 rating they share. Every graded submission is a **match**: correct = the player beat
-the problem, incorrect = the problem beat the player. Problem difficulty is **not
-authored** — it emerges entirely from play. Everyone seeds at `R = 1500`, `RD = 350`.
+the problem, incorrect = the problem beat the player. Players start at
+`R = 1500`, `RD = 350`. Each canonical problem can carry a versioned contest
+seed from the scraper. Otherwise the problem also starts at the global defaults.
+
+Only a solver's first rated result on a canonical problem contributes evidence
+about that problem. The problem side uses `0.1 × min(w, 1)` on that result and
+zero on later results from the same solver. With the default RD ceiling, one
+solver can move a problem by less than 71 points. The player side keeps its
+normal weight, including the existing repeat-encounter decay. Solve-time
+calibration also uses correct first rated results.
 
 This is **Glicko-1 run with one-match periods** — the way live chess servers run it.
 There are no rating-period buckets: both sides of a match update immediately off each
@@ -96,7 +104,7 @@ triggers/recompute do). RLS mirrors `problems`/`profiles`.
 | Table | Grain | Key columns |
 | --- | --- | --- |
 | `player_ratings` | one row per (user, scope) | `rating`, `rd`, `matches`, `last_match_at` |
-| `problem_ratings` | one row per (canonical/standalone problem, scope) | `rating`, `rd`, `attempts`, `last_match_at` |
+| `problem_ratings` | one row per (canonical/standalone problem, scope) | `rating`, `rd`, `attempts`, `last_match_at`, nullable `seed_rating`, `seed_rd`, `seed_version` |
 | `problem_rating_stats` | one row per problem | `solve_count`, `ln_time_ewma` (the causal time normalizer) |
 | `rating_params` | single row | every tuning knob (§5) |
 | `player_rating_history` / `problem_rating_history` | one row per rated match per side | `at`, `rating`, `rd`, `submission_id` |
@@ -148,13 +156,16 @@ R'   = R + (q / (1/RD² + q²·info))·Δ
 RD'  = sqrt(1 / (1/RD² + q²·info)), clamped to [rd_floor, seed_rd]
 ```
 
+The player uses the weight from §4b. The problem uses
+`problem_match_weight(w, first_result)` with the same rating formula.
+
 ### 4d. Live application (`handle_submission_rating`, AFTER INSERT)
 
 Skip if skipped/ungraded or the encounter was already solved (re-solving in the same
 sitting is practice, not evidence). Otherwise: upsert-seed + lock the player row then
 the problem row (fixed order — no deadlocks), inflate, grade, rate both sides, bump
 `matches`/`attempts`/`last_match_at`, append history, and advance the problem's
-EWMA/solve count on a resolving solve. The whole body is exception-guarded down to a
+EWMA/solve count on a solver's correct first rated result. The whole body is exception-guarded down to a
 `warning`: **a rating bug never blocks the submission log** — the replay repairs.
 Measured cost: ~10 ms per insert (all three triggers included).
 
@@ -168,7 +179,22 @@ rows, then reset canonical ratings/stats/history to seeds (TRUNCATE, not DELETE 
 Supabase's `safeupdate` hook); (3) fold over graded submissions in `(created_at, id)`
 order using the same pure functions and the same `real` quantization as the trigger;
 (4) persist. Returns
-`{ players, problems, matches }`.
+`{ players, problems, matches }`. The rebuild locks submission writes until it
+finishes. It uses the stored seed for both the on-disk reset and the working table.
+
+### 4f. Contest seed import
+
+The scraper's `seed-ratings-export` writes a call to
+`apply_problem_rating_seeds()`. It resolves stable content keys to canonical
+problems and records the starting rating, deviation, and policy version. The
+default import fills missing seeds and replaces pre-migration placeholders.
+Use `--overwrite-seeds` to apply a new policy to already-seeded problems. A
+change to a played problem's seed triggers a rebuild in the same transaction.
+
+For the initial rollout, apply the schema migration and import the full
+existing version-1 policy before running an admin rebuild or opening writes.
+The migration preserves the seeds of unplayed problems from the old mutable
+ratings. The full import recovers the seeds of played problems from the scraper.
 
 ---
 
@@ -200,6 +226,10 @@ so just recompute after.
 ---
 
 ## 6. Verification (2026-07-07, v3)
+
+The table below records the original v3 measurements. The later seed and
+independent-solver changes are covered by
+[`problem_rating_seeds.test.sql`](../supabase/tests/problem_rating_seeds.test.sql).
 
 Fixture: `supabase/snippets/seed_synthetic_ratings.sql` (manual tool, not part of
 `db reset`). It now exercises the **live path** — every insert fires the triggers — and
@@ -279,3 +309,139 @@ Fixture: `supabase/snippets/seed_synthetic_ratings.sql` (manual tool, not part o
   was ~−100. Raised to 1.1 (punitive; §5/§7) and re-graded via `recompute_ratings()`
   (40 matches). The §6 struggle-then-solve and guess-guard-loss figures were measured at
   0.3 and predate this; the live≡replay determinism (§6 row 1) is unaffected.
+
+## 10. Contest seed evaluation (2026-11-21)
+
+The read-only production snapshot had 256 submissions with matching rating
+history, 235 from Cloudy. The local replay held test and practice grading fixed
+and used the new independent-solver weights in every variant.
+
+For each of the 482 problems shared by AMC 10 and AMC 12, compare the two
+placement seeds before assigning the shared canonical seed. Hold AMC 12's
+existing curve fixed and fit a line to AMC 10 positions against the counterpart
+AMC 12 seeds. For each comparison, leave out the shared problem's contest year
+from the fit. Across all years, the fitted AMC 10 endpoints are approximately
+965 and 1855, versus 900 and 1900 today. The out-of-year mean absolute gap falls
+from 83 to 74 points. There are still 27 pairs at least 200 points apart.
+
+Replay matches in receipt order. For each held-out October 1 onward first
+attempt, score the pre-match probability against the recorded outcome. The held-out
+AMC sample has 139 outcomes, including 132 solves. Cloudy supplied 133 of the
+139 outcomes. Lower Brier score and log loss indicate better prediction.
+
+| AMC seed policy | Brier score | Log loss |
+| --- | ---: | ---: |
+| Current curves and canonical placement | 0.0545 | 0.2396 |
+| Current curves, mean of shared placements | 0.0552 | 0.2421 |
+| Halfway to fitted AMC 10 curve, mean of shared placements | 0.0548 | 0.2402 |
+| Fitted AMC 10 curve, mean of shared placements | 0.0545 | 0.2384 |
+| Fitted AMC 10 curve and canonical placement | 0.0538 | 0.2376 |
+
+The fitted curve is the next AMC candidate. Keep the version-1 curves for
+the initial persistence rollout. The prediction sample is dominated by one
+player and excludes timed-test blanks. AIME Mocks and MATHCOUNTS Team have
+zero rated outcomes in the snapshot. HMMT has seven, and Cloudy's AIME first
+attempts stop at #10. Those formats need independent or external item-level
+evidence to calibrate their curves.
+
+## 11. Catalog-wide seed audit (2026-11-22)
+
+The catalog has 30,755 canonical problems across 23 series. Only 252 have a
+rated attempt. The scraper interpolates between configured endpoints using
+each paper's first and last imported positions. All 2,033 papers and all
+problem placements have zero in the legacy `difficulty` field. The existing
+curve evaluation tests a change to AMC 10's endpoints. Item-level evidence
+tests the ordering produced inside a paper and exposes a separate problem.
+
+- **Published outcomes.** Compare the canonical seeds with the rates of
+  correct responses from all official students in the four 2010 AMC 10/12
+  papers. Of 1,200 within-paper pairs, 154 are ordered in the opposite
+  direction from the observed correct-response rate and two tie on seed.
+  On AMC 10B, #15 is seeded at 1483 and was answered correctly by 64.62% of
+  contestants. #21 is seeded at 1458 and was answered correctly by 7.79%.
+  The same problem can also have different correct-response rates across
+  cohorts. For example, #9 on 10A and #6 on 12A are a canonical pair, with
+  rates of 60.00% and 76.97%.
+  [MAA 2010 results, Table IX](https://pdfcoffee.com/2010hssummary-pdf-free.html)
+- **Cloudy practice.** Compare each first graded exposure from practice at
+  canonical seeds 1300–1599. Cloudy solved 40 of 41 AMC 10/12 items and 10 of
+  12 AIME items. Median recorded solve times were 244 and 313 seconds,
+  respectively. The practice sample is self-selected, and the AIME sample is
+  small.
+- **Cloudy timed tests.** Across five submitted AMC 10 tests, the Glicko
+  expectation using the player rating at the start of each paper and the
+  canonical seeds sums to 118 of 125. Cloudy recorded 72 solves, five wrong
+  answers, and 48 blanks. This is a diagnostic comparison between the
+  existing answer model and full-paper performance under a time budget.
+- **Formats across the catalog.** Every AIME Mock uses the general fallback.
+  MATHCOUNTS Team uses the same range across levels. HMMT February uses the
+  same positional curve for individual, Guts, and proof-team papers. Some
+  source material supports better distinctions. HMMT publishes separate
+  format descriptions and point tiers on Guts papers.
+  [HMMT formats](https://beta.hmmt.org/www/tournaments/testing) ·
+  [2024 February Guts paper](https://hmmt-archive.s3.amazonaws.com/tournaments/2024/feb/guts/problems.pdf)
+
+For the next scraper policy, define the solo calibration target as a correct
+first exposure under stated conditions. Store item-level evidence and
+provenance by stable content key. Use published response counts to establish
+ordering within papers. Link papers using vetted common problems and a model
+that accounts for the participating cohorts. Use published round tiers and
+reviewed comparisons when response counts are missing. Keep the positional
+estimate as a provisional fallback and use the documented paper span where
+available. Evaluate on held-out papers and solvers, with separate reporting
+for timed blanks, submitted wrong answers, and selected practice. Proof and
+team rounds need their own evidence before interpreting their numbers on a
+solo scale.
+
+## 12. Candidate seed policy for a catalog reset (2026-11-22)
+
+AMCtrivial uses stepped position bands for AMC and AIME. Its AMC/AIME
+function receives a year and does not use it. Its tournament archive can
+provide per-problem labels. Its scale is useful for editorial comparisons,
+such as AIME #1–2 lining up with AMC 10 #19–20 or AMC 12 #14–16. The comparison
+does not establish a conversion to Glicko points.
+[AMCtrivial's difficulty source](https://github.com/vqbc/trivial/blob/2232ace7600cd5de4a58ffd12d82d4af46809b0a/src/lib/problems.js#L29-L116)
+
+### What to change by scope
+
+| Scope | Candidate change | Evidence |
+| --- | --- | --- |
+| AMC 10 | Keep the existing positional shape as the fallback. Add item and paper adjustments first. | Across 13 AMC 10 papers, a five-band curve trained leaving out each contest year raised normalized shape MAE from 0.154 to 0.163. |
+| AMC 12 since 2000 | Test a faster rise in the middle. Keep #3 and #23 near the current reference ratings in the first comparison. | The two 2010 papers suggest these placement-curve changes before canonical or item adjustments. #8 goes from 1321 to about 1379, #13 from 1550 to 1654, and #18 from 1779 to 1874. The two-paper sample cannot set the final knots. |
+| AIME | Simulate +250 points at #1–2, tapering to zero by #11. Keep late AIME under review. | In the replay of Cloudy's eight October-onward first AIME attempts, Brier score moves from 0.1298 to 0.1277. No first attempt in the account reaches #11–15. |
+| Historical papers | Separate known format eras and use the official paper length. Add offsets for specific years or papers only when independent evidence supports them. | AHSME changed length and section structure. In the AMC 10 sample, adding a linear year term to predict mean correct-response rate improved held-out error from 3.19 to 3.03 percentage points. The data cannot separate item difficulty, cohort, and scoring changes. |
+| HMMT and MATHCOUNTS | Use individual, team, and proof scopes. Try official Guts point tiers and distinct MATHCOUNTS levels or rounds. | Organizer scales and formats are available. They provide ordering evidence within a scope. |
+| Mocks | Use the intended competition as a provisional family if the source identifies it. Retain broad uncertainty and allow reviewed item overrides. | Mock papers have heterogeneous coverage and near-zero first-attempt data. |
+
+For the AMC trial, normalize each paper's five position bands by the
+first-to-last difference of their mean log-odds of a correct response. Fit
+the middle bands on the remaining papers and compare against evenly spaced
+bands. The older AMC 10 tables are from the MAA's Problem Book VIII. The
+published 2005 A/B numeric tables duplicate the corresponding 2004 tables,
+and one 2006 A row totals 90.98%, so those three papers were excluded. The
+four 2010 tables come from the MAA report. The normalized curve trial evaluates
+the shape after fixing endpoints. A correct response under timed exam
+conditions is influenced by both attempt selection and mathematical difficulty.
+[MAA Contest Problem Book VIII](https://www.cambridge.org/core/books/contest-problem-book-viii/38578DAB7BCA67492495C5AE0DF5CF0A) ·
+[MAA 2010 results](https://pdfcoffee.com/2010hssummary-pdf-free.html) ·
+[AHSME format history](https://www.ams.org/bookstore/pspdf/prb-34-pref.pdf)
+
+### Scraper and rollout
+
+1. Add monotone interpolation between position knots keyed by series, format,
+   division, and documented era. Base normalized position on the expected
+   span where known. Keep a low-confidence fallback for unresolved formats.
+2. Layer a paper offset when its anchor observations warrant one. Shrink it
+   toward the parent scope for small samples. Add a paper-specific late slope
+   only when there is evidence at both ends of the paper. Use item evidence
+   to move individual questions in either direction. Shared placements
+   contribute to a single canonical seed.
+3. Generate a version-2 comparison for all canonical problems containing the
+   old seed, candidate, delta, evidence source, and uncertainty by stable key.
+   Evaluate full papers and years held out from fitting. Check in-app
+   outcomes by held-out solver and mode, counting timed blanks separately.
+   Review large changes and the evidence coverage before accepting the export.
+4. After validation, run the scraper export with `--overwrite-seeds` under
+   the new policy version. Import it using §4f so ProblemCloud rebuilds rating
+   history from the existing submissions. Retain the version-1 export for
+   rollback. This trial made no production changes.

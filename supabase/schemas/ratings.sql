@@ -15,9 +15,11 @@
 -- stored that the replay cannot reconstruct.
 --
 -- Model contract:
---   * Seeds        — new competitor starts at rating 1500, rd 350 (max
---                    uncertainty). There is no authored-difficulty prior; a
---                    problem's rating emerges entirely from play.
+--   * Seeds        — players start at rating 1500, RD 350. Canonical problems
+--                    use persisted, versioned contest seeds when available.
+--   * Evidence     — each solver's first rated result can move the problem, at
+--                    one tenth of the usual weight or less. Repeat results
+--                    still affect the player, subject to the encounter rules.
 --   * `scope`      — 'overall' for the single global rating. Per-topic ratings
 --                    ('algebra', 'geometry', …) are added later purely as extra
 --                    rows under a different scope; no schema change needed.
@@ -109,12 +111,21 @@ create table public.problem_ratings (
   scope         text    not null default 'overall',
   rating        real    not null default 1500,
   rd            real    not null default 350,
+  seed_rating   real,
+  seed_rd       real,
+  seed_version  text,
   attempts      integer not null default 0,            -- rated attempts counted into this rating
   last_match_at timestamp with time zone,
   created_at    timestamp with time zone not null default now(),
   updated_at    timestamp with time zone not null default now(),
   primary key (problem_id, scope),
-  constraint problem_ratings_scope_not_empty check (char_length(scope) > 0)
+  constraint problem_ratings_scope_not_empty check (char_length(scope) > 0),
+  constraint problem_ratings_valid_seed check (
+    (seed_rating is null and seed_rd is null and seed_version is null)
+    or (seed_rating is not null and seed_rating > '-Infinity'::real and seed_rating < 'Infinity'::real
+        and seed_rd is not null and seed_rd > 0 and seed_rd < 'Infinity'::real
+        and seed_version is not null and btrim(seed_version) <> '')
+  )
 );
 
 -- Matchmaking: "unseen problems within +/- X of my rating" scans by (scope, rating).
@@ -329,6 +340,17 @@ begin
 end;
 $$;
 
+-- Only the first rated result for a solver/problem pair is independent
+-- evidence about the problem. At RD <= 350 a weight of 0.1 bounds the problem
+-- movement from one solver to less than 71 points, even for an extreme upset.
+create or replace function public.problem_match_weight(weight real, first_result boolean)
+returns double precision
+language sql immutable
+set search_path = ''
+as $$
+  select case when first_result then least(weight::double precision, 1.0) * 0.1 else 0.0 end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Live path: submission triggers
 -- ---------------------------------------------------------------------------
@@ -403,6 +425,7 @@ declare
   qr      public.problem_ratings;
   st      public.problem_rating_stats;
   mcq     boolean;
+  first_result boolean;
   gr      record;  -- (s, w)
   pn      record;  -- new player (rating, rd)
   qn      record;  -- new problem (rating, rd)
@@ -451,6 +474,17 @@ begin
 
   select (choices is not null) into mcq from public.problems where id = new.problem_id;
 
+  -- The player row lock serializes this check even when two requests allocate
+  -- submission IDs in a different order from the one in which they are rated.
+  select not exists (
+    select 1 from public.submissions s
+      join public.player_rating_history h
+        on h.user_id = s.user_id and h.scope = 'overall'
+       and h.at = s.created_at and h.submission_id = s.id
+     where s.user_id = new.user_id and s.problem_id = new.problem_id
+       and not s.skipped and s.is_correct is not null
+  ) into first_result;
+
   p_rd := public.glicko_inflate(pr.rd,
             extract(epoch from new.created_at - coalesce(pr.last_match_at, new.created_at))::double precision, par);
   q_rd := public.glicko_inflate(qr.rd,
@@ -461,7 +495,10 @@ begin
     coalesce(mcq, false), new.elapsed_ms, st.solve_count, st.ln_time_ewma, par);
 
   select * into pn from public.glicko_rate(pr.rating, p_rd, qr.rating, q_rd, gr.s, gr.w, par);
-  select * into qn from public.glicko_rate(qr.rating, q_rd, pr.rating, p_rd, 1.0 - gr.s, gr.w, par);
+  select * into qn from public.glicko_rate(
+    qr.rating, q_rd, pr.rating, p_rd, 1.0 - gr.s,
+    public.problem_match_weight(gr.w, first_result), par
+  );
 
   update public.player_ratings
      set rating = pn.new_rating, rd = pn.new_rd, matches = matches + 1,
@@ -477,7 +514,7 @@ begin
   insert into public.problem_rating_history (problem_id, scope, at, rating, rd, submission_id)
     values (new.problem_id, 'overall', new.created_at, qn.new_rating, qn.new_rd, new.id);
 
-  if coalesce(new.is_correct, false) and coalesce(new.encounter_ms, 0) > 0 then
+  if first_result and new.is_correct and coalesce(new.encounter_ms, 0) > 0 then
     update public.problem_rating_stats
        set solve_count  = solve_count + 1,
            ln_time_ewma = case
@@ -487,7 +524,7 @@ begin
            end,
            updated_at = now()
      where problem_id = new.problem_id;
-  elsif coalesce(new.is_correct, false) then
+  elsif first_result and new.is_correct then
     update public.problem_rating_stats
        set solve_count = solve_count + 1, updated_at = now()
      where problem_id = new.problem_id;
@@ -537,6 +574,8 @@ declare
   q_rd      double precision;
   n_matches bigint := 0;
 begin
+  -- Serialize rebuilds and seed imports with the live submission trigger.
+  lock table public.submissions in share row exclusive mode;
   par := public.rating_params();
 
   -- 1. Re-derive the encounter annotations from the log (window-function
@@ -598,7 +637,8 @@ begin
     and p.canonical_id is not null;
 
   update public.problem_ratings
-     set rating = par.seed_rating, rd = par.seed_rd, attempts = 0,
+     set rating = coalesce(seed_rating, par.seed_rating),
+         rd = coalesce(seed_rd, par.seed_rd), attempts = 0,
          last_match_at = null, updated_at = now()
    where scope = 'overall';
   insert into public.problem_ratings (problem_id, scope, rating, rd)
@@ -624,11 +664,12 @@ begin
 
   create temp table qs on commit drop as
     select distinct s.problem_id as pid,
-           par.seed_rating::real as rating, par.seed_rd::real as rd,
+           r.rating, r.rd,
            0 as attempts, null::timestamptz as last_at,
            (p.choices is not null) as is_mcq
       from public.submissions s
       join public.problems p on p.id = s.problem_id
+      join public.problem_ratings r on r.problem_id = s.problem_id and r.scope = 'overall'
      where s.skipped = false and s.is_correct is not null;
   create unique index on qs(pid);
 
@@ -646,6 +687,9 @@ begin
     select s.id, s.user_id as uid, s.problem_id as pid, s.created_at,
            s.is_correct as correct,
            s.elapsed_ms, s.encounter as k, s.attempt as a, s.encounter_ms,
+           row_number() over (
+             partition by s.user_id, s.problem_id order by s.created_at, s.id
+           ) = 1 as first_result,
            coalesce(bool_or(s.is_correct) over (
              partition by s.user_id, s.problem_id, s.encounter
              order by s.created_at, s.id
@@ -671,7 +715,10 @@ begin
       qsr.is_mcq, rec.elapsed_ms, str.solve_count, str.ln_ewma, par);
 
     select * into pn from public.glicko_rate(psr.rating, p_rd, qsr.rating, q_rd, gr.s, gr.w, par);
-    select * into qn from public.glicko_rate(qsr.rating, q_rd, psr.rating, p_rd, 1.0 - gr.s, gr.w, par);
+    select * into qn from public.glicko_rate(
+      qsr.rating, q_rd, psr.rating, p_rd, 1.0 - gr.s,
+      public.problem_match_weight(gr.w, rec.first_result), par
+    );
 
     update ps set rating = pn.new_rating, rd = pn.new_rd,
                   matches = matches + 1, last_at = rec.created_at
@@ -685,7 +732,7 @@ begin
     insert into public.problem_rating_history (problem_id, scope, at, rating, rd, submission_id)
       values (rec.pid, 'overall', rec.created_at, qn.new_rating, qn.new_rd, rec.id);
 
-    if rec.correct then
+    if rec.first_result and rec.correct then
       update st
          set solve_count = solve_count + 1,
              ln_ewma = case
@@ -724,6 +771,59 @@ $$;
 -- Batch/admin operation only — not exposed to app clients.
 revoke all on function public.recompute_ratings() from public;
 grant execute on function public.recompute_ratings() to service_role;
+
+-- Write the scraper's canonical seeds by stable content key. Publish new
+-- priors and rebuild affected history in the same transaction.
+create or replace function public.apply_problem_rating_seeds(
+  p_seeds jsonb, p_version text, p_overwrite boolean default false
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  seed_count bigint;
+  needs_replay boolean;
+  replay jsonb;
+begin
+  if p_version is null or btrim(p_version) = '' or p_version = 'legacy-unplayed' then
+    raise exception 'a contest seed version is required';
+  end if;
+
+  lock table public.submissions in share row exclusive mode;
+
+  with changed as (
+    insert into public.problem_ratings as r
+      (problem_id, scope, seed_rating, seed_rd, seed_version, rating, rd)
+    select p.id, 'overall', v.rating, v.rd, p_version, v.rating, v.rd
+    from jsonb_to_recordset(p_seeds) as v(sync_key text, rating real, rd real)
+    join public.problems p on p.sync_key = v.sync_key and p.canonical_id is null
+    on conflict (problem_id, scope) do update
+       set seed_rating = excluded.seed_rating,
+           seed_rd = excluded.seed_rd,
+           seed_version = excluded.seed_version,
+           rating = case when r.attempts = 0 then excluded.seed_rating else r.rating end,
+           rd = case when r.attempts = 0 then excluded.seed_rd else r.rd end,
+           updated_at = now()
+     where (r.seed_version is null or r.seed_version = 'legacy-unplayed' or p_overwrite)
+       and (r.seed_rating, r.seed_rd, r.seed_version) is distinct from
+           (excluded.seed_rating, excluded.seed_rd, excluded.seed_version)
+    returning attempts
+  )
+  select count(*), coalesce(bool_or(attempts > 0), false)
+    into seed_count, needs_replay
+    from changed;
+
+  if needs_replay then
+    replay := public.recompute_ratings();
+  end if;
+  return jsonb_build_object('seeds', seed_count, 'replay', replay);
+end;
+$$;
+
+revoke all on function public.apply_problem_rating_seeds(jsonb, text, boolean) from public;
+grant execute on function public.apply_problem_rating_seeds(jsonb, text, boolean) to service_role;
 
 -- Admin entry point for the app. `recompute_ratings` is service_role-only (a full
 -- rebuild), but the app's Supabase client runs as `authenticated`; this thin
