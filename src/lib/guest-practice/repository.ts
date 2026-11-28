@@ -117,9 +117,16 @@ export class GuestPracticeRepository {
         return { ...row, id: id as number };
     }
 
-    async save(session: GuestSession): Promise<void> {
+    async update(id: number, changes: Partial<Omit<
+        GuestSession, "id" | "started_at" | "times_seen" | "times_reviewed" | "times_correct" | "times_skipped" | "total_time_ms"
+    >>): Promise<void> {
+        // Read and merge in one transaction so timer, attempt and settings writes
+        // cannot overwrite each other's fields with an older session snapshot.
         const tx = this.#db.transaction("sessions", "readwrite");
-        await request(tx.objectStore("sessions").put(session));
+        const store = tx.objectStore("sessions");
+        const session = await request(store.get(id)) as GuestSession | undefined;
+        if (!session) throw new Error("This guest practice session no longer exists.");
+        await request(store.put({ ...session, ...changes }));
         await complete(tx);
     }
 

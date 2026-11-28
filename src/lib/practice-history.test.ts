@@ -4,7 +4,7 @@ import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import {
     MAX_HISTORY_COUNT, applyPracticeHistoryFilters, createSession, defaultPracticeSettings,
-    defaultReviewSettings, nextPracticeProblem, normalizePracticeHistory,
+    defaultReviewSettings, nextGuestPracticeProblem, nextPracticeProblem, normalizePracticeHistory,
 } from "#lib/trainer.js";
 
 function recordedFilters() {
@@ -109,6 +109,102 @@ function candidate(id: number, attempts: number, answerIndex = 0): ProblemRow {
         }],
     } as unknown as ProblemRow;
 }
+
+describe("guest practice draw", () => {
+    test("applies each series' own scope and problem requirements to the public query", async () => {
+        const { supabase, requests } = catalog([], (_url, request) =>
+            request.method === "HEAD"
+                ? new Response(null, { headers: { "Content-Range": "0-0/1" } })
+                : Response.json([{
+                      ...candidate(18, 0), canonical_id: 4, n: 20,
+                      answer_status: "source_missing", choices: null, answer_index: -1,
+                      official_solutions: [],
+                  }]),
+        );
+        const session = createSession();
+        session.shownIds.add(9);
+        const result = await nextGuestPracticeProblem(supabase, {
+            ...defaultPracticeSettings(),
+            seriesIds: ["10", "15"],
+            seriesScopes: {
+                "10": { divisions: ["State"], formats: [], problemNumbers: [21, 25] },
+                "15": { divisions: [], formats: ["Sprint"], yearRange: [2010, 2020] },
+            },
+            topic: ["A"],
+            verifiedOnly: true,
+            computational: false,
+            answerAvailability: "without",
+            solutionAvailability: "without",
+        }, session);
+
+        expect(result.problem?.canonical_id).toBe(4);
+        expect(requests).toHaveLength(2);
+        for (const url of requests) {
+            expect(url.pathname).toBe("/rest/v1/problems");
+            const params = url.searchParams;
+            expect(params.get("select")).toContain("s10:tests(),s15:tests()");
+            expect(params.get("s10.series_id")).toBe("eq.10");
+            expect(params.get("s10.division")).toBe("in.(State)");
+            expect(params.get("s15.series_id")).toBe("eq.15");
+            expect(params.get("s15.format")).toBe("in.(Sprint)");
+            expect(params.getAll("s15.year")).toEqual(["gte.2010", "lte.2020"]);
+            expect(params.get("id")).toBe("not.in.(9)");
+            expect(params.getAll("or")).toEqual([
+                "(and(n.gte.20,n.lte.24,s10.not.is.null),s15.not.is.null)",
+                "(canonical_id.is.null,canonical_id.not.in.(9))",
+                "(official_solutions.is.null,official_solutions.eq.{})",
+            ]);
+            expect(params.get("topic")).toBe("in.(A)");
+            expect(params.get("verified")).toBe("eq.true");
+            expect(params.get("is_computational")).toBe("eq.false");
+            expect(params.get("answer_status")).toBe("in.(source_missing,needs_review)");
+        }
+    });
+
+    test("series-only scope filters parent problem rows", async () => {
+        const { supabase, requests } = catalog([], () =>
+            new Response(null, { headers: { "Content-Range": "*/0" } }),
+        );
+        await nextGuestPracticeProblem(supabase, {
+            ...defaultPracticeSettings(),
+            seriesIds: ["10"],
+        }, createSession());
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].searchParams.get("select")).toContain("tests!inner(");
+        expect(requests[0].searchParams.get("tests.series_id")).toBe("in.(10)");
+    });
+
+    test("continues beyond the first 100 candidates when earlier keys are unusable", async () => {
+        const rows = Array.from({ length: 101 }, (_, index) => candidate(index + 1, 0, index === 100 ? 0 : 9));
+        const { supabase, requests } = catalog([], (url, request) => {
+            if (request.method === "HEAD") {
+                return new Response(null, { headers: { "Content-Range": "0-100/101" } });
+            }
+            const offset = Number(url.searchParams.get("offset"));
+            const limit = Number(url.searchParams.get("limit"));
+            return Response.json(rows.slice(offset, offset + limit));
+        });
+        const random = Math.random;
+        Math.random = () => 0;
+        try {
+            const result = await nextGuestPracticeProblem(supabase, {
+                ...defaultPracticeSettings(),
+                solutionAvailability: "with",
+            }, createSession());
+            expect(result.problem?.id).toBe(101);
+        } finally {
+            Math.random = random;
+        }
+
+        expect(requests.slice(1).map((url) => url.searchParams.get("offset"))).toEqual(["0", "25", "50", "75", "100"]);
+        for (const url of requests) {
+            expect(url.searchParams.get("canonical_id")).toBe("is.null");
+            expect(url.searchParams.get("answer_status")).toBe("eq.known");
+            expect(url.searchParams.get("official_solutions")).toBe("neq.{}");
+        }
+    });
+});
 
 describe("unified practice draw", () => {
     test("previously attempted problems remain eligible with a future due date", async () => {

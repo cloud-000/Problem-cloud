@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import {
     TESTS_EMBED,
+    TESTS_EMBED_INNER,
     PROGRESS_SELECT,
     RATING_SELECT,
     CANONICAL_STATE_SELECT,
@@ -685,6 +686,64 @@ async function drawMatchingProblem(
         }
     }
     return null;
+}
+
+/** Catalog-only draw for visitors without access to the per-user index. */
+export async function nextGuestPracticeProblem(
+    supabase: Supabase,
+    settings: PracticeSettings,
+    session: PracticeSession,
+): Promise<PracticeResult> {
+    const scoped = Boolean(settings.seriesIds?.length);
+    const testsEmbed = scoped && !hasProblemNumberScope(settings)
+        ? TESTS_EMBED_INNER
+        : TESTS_EMBED;
+    const select = `*, ${testsEmbed}${seriesScopeSelectAliases(settings)}`;
+    const answerAvailability = settings.answerAvailability ?? "with";
+    const exclude = exclusionList(session.shownIds);
+
+    function candidates(options?: { count: "exact"; head: true }) {
+        let query = supabase.from("problems").select(select, options).not("statement", "is", null);
+        if (scoped) query = applySeriesScopeFilter(query, settings);
+        else query = query.is("canonical_id", null);
+        if (exclude) {
+            query = query.not("id", "in", exclude);
+            if (scoped) query = query.or(`canonical_id.is.null,canonical_id.not.in.${exclude}`);
+        }
+        if (settings.topic.length) query = query.in("topic", settings.topic);
+        if (settings.verifiedOnly) query = query.eq("verified", true);
+        if (settings.computational != null) query = query.eq("is_computational", settings.computational);
+        if (answerAvailability === "with") {
+            query = query.eq("answer_status", "known").gte("answer_index", 0).not("choices", "is", null);
+        } else if (answerAvailability === "without") {
+            query = query.in("answer_status", ["source_missing", "needs_review"]);
+        }
+        if (settings.solutionAvailability === "with") {
+            query = query.filter("official_solutions", "neq", "{}");
+        } else if (settings.solutionAvailability === "without") {
+            query = query.or("official_solutions.is.null,official_solutions.eq.{}");
+        }
+        return query;
+    }
+
+    const { count, error } = await candidates({ count: "exact", head: true });
+    if (error) throw error;
+    if (count) {
+        const offset = Math.floor(Math.random() * count);
+        for (const [start, end] of [[offset, count], [0, offset]]) {
+            for (let from = start; from < end; from += FALLBACK_PAGE_SIZE) {
+                const { data, error: pageError } = await candidates().order("id")
+                    .range(from, Math.min(end, from + FALLBACK_PAGE_SIZE) - 1);
+                if (pageError) throw pageError;
+                const problem = ((data ?? []) as unknown as ProblemRow[]).find((row) =>
+                    row.statement?.trim() &&
+                    (answerAvailability !== "with" || hasComparableAnswer(row)),
+                );
+                if (problem) return { problem, source: "practice", progress: null };
+            }
+        }
+    }
+    return { problem: null, source: "practice", progress: null };
 }
 
 /** Nearest-rated fallback preserves every explicit scope/history requirement. */

@@ -34,6 +34,7 @@ import {
 import {
     ADAPTIVE_RANGE_DEFAULT,
     RATING_RANGE,
+    nextGuestPracticeProblem,
     nextPracticeProblem,
     fetchTestProblems,
     type PracticeResult,
@@ -58,7 +59,6 @@ import type {
 } from "#lib/offline/types.js";
 import { BROWSE_INTENT } from "#lib/offline/types.js";
 import { guestPracticeRepository, type GuestSession } from "#lib/guest-practice/repository.js";
-import { hasComparableAnswer } from "#lib/problem-response.js";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -376,33 +376,17 @@ export function createGuestTrainerDataSource(input: {
     return {
         kind: "guest",
         capabilities: GUEST_TRAINER_CAPABILITIES,
-        async queryProblems({ settings, session: draw }) {
-            let query = supabase.from("problems").select(`*, ${TESTS_EMBED}`).is("canonical_id", null).limit(100);
-            if (settings.topic.length) query = query.in("topic", settings.topic);
-            if (settings.verifiedOnly) query = query.eq("verified", true);
-            if (settings.computational != null) query = query.eq("is_computational", settings.computational);
-            const { data, error } = await query;
-            if (error) throw error;
-            const candidates = ((data ?? []) as ProblemRow[]).filter((row) =>
-                !draw.shownIds.has(row.id) &&
-                (settings.answerAvailability !== "with" || hasComparableAnswer(row)) &&
-                (settings.answerAvailability !== "without" || !hasComparableAnswer(row)),
-            );
-            return {
-                problem: candidates[Math.floor(Math.random() * candidates.length)] ?? null,
-                source: "practice",
-                progress: null,
-            };
-        },
+        queryProblems: ({ settings, session }) => nextGuestPracticeProblem(supabase, settings, session),
         getProblem: problem,
         async getEffectiveProgress() { return null; },
         async getPlayerRating() { return null; },
         async loadSession() {
             const attempts = await (await repository).attempts(sessionId);
+            const saved = await session();
             return {
-                row: guestSessionRow(await session()),
+                row: guestSessionRow(saved),
                 localSubmissions: attempts.map((entry) => ({ canonicalId: entry.canonicalId })) as LocalSubmissionV1[],
-                draft: (await session()).draft,
+                draft: saved.draft,
             };
         },
         async getSeriesOptions() {
@@ -416,7 +400,7 @@ export function createGuestTrainerDataSource(input: {
         async getSessionHistory() { return []; },
         async getTestProblems() { throw new Error("Mock tests require an account."); },
         async recordTestSubmissions() { throw new Error("Mock tests require an account."); },
-        async updateSettings(settings) { await (await repository).save({ ...(await session()), settings }); },
+        async updateSettings(settings) { await (await repository).update(sessionId, { settings }); },
         async recordSubmission(input) {
             await (await repository).record({
                 sessionId,
@@ -435,16 +419,16 @@ export function createGuestTrainerDataSource(input: {
         async setMastery() {},
         async setEngagement() {},
         async setCurrentProblem(problemId, elapsedMs) {
-            await (await repository).save({
-                ...(await session()), current_problem_id: problemId,
+            await (await repository).update(sessionId, {
+                current_problem_id: problemId,
                 current_elapsed_ms: Math.max(0, Math.round(elapsedMs)),
             });
         },
         async saveAnswerDraft(draft) {
-            await (await repository).save({ ...(await session()), draft });
+            await (await repository).update(sessionId, { draft });
         },
         async finishSession() {
-            await (await repository).save({ ...(await session()), status: "ended", ended_at: new Date().toISOString() });
+            await (await repository).update(sessionId, { status: "ended", ended_at: new Date().toISOString() });
         },
         async syncVersion() { return null; },
     };

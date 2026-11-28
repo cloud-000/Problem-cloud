@@ -33,7 +33,7 @@
     }
     async function open(session: GuestSession) {
         const repository = await guestPracticeRepository();
-        if (session.status === "ended") await repository.save({ ...session, status: "active", ended_at: null });
+        if (session.status === "ended") await repository.update(session.id, { status: "active", ended_at: null });
         await goto(resolve(`practice?session=guest:${session.id}`));
     }
     async function remove(session: GuestSession) {

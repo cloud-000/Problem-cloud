@@ -1592,7 +1592,7 @@
       let recorded: Promise<TrainerSubmissionResult> | null = null;
       if (user || trainerSource.kind === "offline" || trainerSource.kind === "guest") {
          recorded = trainerSource.recordSubmission({
-            problemId: problem.id,
+            problemId: trainerSource.kind === "guest" ? submittedCanonicalId : problem.id,
             selectedChoice: answerState.selectedChoice,
             answer: isProblemMcq ? null : answerState.answer,
             isCorrect,
@@ -1703,7 +1703,7 @@
 
       if (user || trainerSource.kind === "offline" || trainerSource.kind === "guest") {
          const recorded = trainerSource.recordSubmission({
-            problemId: problem.id,
+            problemId: trainerSource.kind === "guest" ? (problem.canonical_id ?? problem.id) : problem.id,
             selectedChoice: null,
             isCorrect: null,
             skipped: true,
