@@ -317,11 +317,6 @@
                         {:else if responseMode === "unsupported"}
                             {@render badge(responseKind === "construction" ? "Construction" : "Interactive")}
                         {/if}
-                        {#if isReferenceAnswerMissing(problem)}
-                            <span class="inline-flex items-center gap-1 rounded-full border border-unsure/25 bg-unsure/10 px-2 py-0.5 type-caption text-unsure">
-                                <Icon name="warning" fontsize="0.85rem" /> Reference answer missing
-                            </span>
-                        {/if}
                     </div>
                 </div>
             </div>
@@ -498,6 +493,9 @@
                         <Icon name="ink_eraser" fontsize="0.9rem" />
                         Right-click or use × to eliminate
                     </span>
+                {/if}
+                {#if isReferenceAnswerMissing(problem)}
+                    <p class="type-caption text-muted-foreground">Answer key unavailable</p>
                 {/if}
 
                 {#key problem.id}

@@ -252,11 +252,8 @@
                         {@render badge(`Test ${test.id}`)}
                         {#if test.is_computational}{@render badge("Computational")}{/if}
                         {#if test.missing_answers_count > 0}
-                            <span
-                                class="inline-flex items-center gap-1 rounded-full bg-unsure-container px-2 py-0.5 type-caption text-on-unsure-container"
-                            >
-                                <Icon name="warning" fontsize={14} fill={true} />
-                                Missing {test.missing_answers_count} answers
+                            <span class="type-caption text-muted-foreground">
+                                {test.missing_answers_count} missing answer {test.missing_answers_count === 1 ? "key" : "keys"}
                             </span>
                         {/if}
                     </span>
