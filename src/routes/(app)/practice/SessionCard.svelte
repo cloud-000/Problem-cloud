@@ -13,7 +13,7 @@
         reviewEntryFromSubmission,
         type RecentSubmissionRow,
     } from "#lib/progress.js";
-    import { fetchProblemsByIds, fetchTestProblems } from "#lib/trainer.js";
+    import { fetchProblemsByIds, fetchTestProblems, type PracticeSettings } from "#lib/trainer.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import DownloadOfflineModal from "./DownloadOfflineModal.svelte";
 
@@ -37,9 +37,12 @@
         userId: string;
     } = $props();
 
-    // Session format from the settings snapshot (older sessions predate it).
-    const isTest = $derived(
-        (session.settings as { format?: string } | null)?.format === "test",
+    const settings = $derived(
+        session.settings as Partial<Pick<PracticeSettings, "format" | "testId" | "problemIds">> | null,
+    );
+    const isTest = $derived(settings?.format === "test");
+    const sessionType = $derived(
+        settings?.testId != null ? "Mock test" : settings?.problemIds?.length ? "Timed set" : "Test",
     );
     // Self-contained per-card UI state.
     let expanded = $state(false);
@@ -96,12 +99,8 @@
                     supabase,
                     session.id,
                 );
-                const settingsSnapshot = session.settings as {
-                    testId?: number | null;
-                    problemIds?: number[] | null;
-                } | null;
-                const testId = settingsSnapshot?.testId;
-                const problemIds = settingsSnapshot?.problemIds;
+                const testId = settings?.testId;
+                const problemIds = settings?.problemIds;
                 if (testId != null) {
                     try {
                         const testProblems = await fetchTestProblems(supabase, testId);
@@ -126,7 +125,6 @@
     }
 
     function accuracy(s: PracticeSessionRow): string {
-        if (s.times_reviewed === 0) return "—";
         return `${Math.round((s.times_correct / s.times_reviewed) * 100)}%`;
     }
 
@@ -150,6 +148,20 @@
         });
     }
 </script>
+
+{#snippet activity()}
+    {#if session.times_seen === 0}
+        <span>No attempts</span>
+    {:else}
+        <span>{session.times_seen} {session.times_seen === 1 ? "attempt" : "attempts"}</span>
+        {#if session.times_reviewed > 0}
+            <span aria-hidden="true">·</span>
+            <span>{accuracy(session)}<span class="sr-only"> accuracy</span></span>
+        {/if}
+        <span aria-hidden="true">·</span>
+        <span>{formatTime(session.total_time_ms)}</span>
+    {/if}
+{/snippet}
 
 <div class={featured ? "bg-surface-container-low" : "border-b border-border/60 last:border-b-0"}>
     <!-- Session summary row -->
@@ -210,66 +222,42 @@
             <button
                 type="button"
                 onclick={toggleExpand}
-                class="flex items-center gap-3 min-w-0 flex-1 text-left outline-none cursor-pointer select-none"
+                aria-expanded={expanded}
+                class="group flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-                <div class="flex flex-col min-w-0">
-                    <span class="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                        <span class="truncate">
-                            {session.name ?? "Untitled session"}
-                        </span>
+                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span class="truncate text-sm font-medium text-foreground group-hover:underline">
+                        {session.name ?? "Untitled session"}
+                    </span>
+                    <span class="flex flex-wrap items-center gap-x-2 type-caption text-muted-foreground">
                         {#if isTest}
-                            <span
-                            class="type-caption inline-flex shrink-0 items-center gap-1 text-muted-foreground"
-                            >
-                                <Icon name="quiz" class="size-[1em]" />
-                                Test
+                            <span class="rounded-full bg-surface-container-high px-2 py-0.5 text-foreground">
+                                {sessionType}
                             </span>
                         {/if}
+                        <time datetime={session.started_at}>{formatDate(session.started_at)}</time>
                     </span>
-                    <span class="type-caption mt-0.5 text-muted-foreground">
-                        {formatDate(session.started_at)}
-                    </span>
-                </div>
+                </span>
+                <span class="hidden shrink-0 items-center gap-1.5 type-caption text-muted-foreground tabular-nums sm:flex">
+                    {@render activity()}
+                </span>
+                <Icon
+                    name={expanded ? "expand_less" : "expand_more"}
+                    class="shrink-0 text-muted-foreground group-hover:text-foreground"
+                    aria-hidden="true"
+                />
             </button>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <span class="hidden type-caption font-mono text-muted-foreground sm:inline">
-                    {session.times_seen} attempts
-                </span>
-                <span class="hidden type-caption font-mono text-muted-foreground sm:inline">
-                    {accuracy(session)}
-                </span>
-                <span class="hidden type-caption font-mono text-muted-foreground md:inline">
-                    {formatTime(session.total_time_ms)}
-                </span>
-
-                <!-- More actions (rename / delete) -->
-                <DropdownMenu options={menuOptions}>
-                    <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label="More actions"
-                        class="cursor-pointer"
-                    >
-                        <Icon
-                            name="more_vert"
-                            class="size-[1.1em] leading-none"
-                        />
-                    </Button>
-                </DropdownMenu>
-
-                <button
-                    type="button"
-                    onclick={toggleExpand}
-                    aria-label={expanded ? "Collapse" : "Expand"}
-                    class="inline-flex items-center text-muted-foreground"
+            <DropdownMenu options={menuOptions}>
+                <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="More actions"
+                    class="shrink-0 cursor-pointer"
                 >
-                    <Icon
-                        name={expanded ? "expand_less" : "expand_more"}
-                        class="transition-transform duration-200"
-                    />
-                </button>
-            </div>
+                    <Icon name="more_vert" class="size-[1.1em] leading-none" />
+                </Button>
+            </DropdownMenu>
         </div>
     {/if}
 
@@ -278,23 +266,11 @@
         <div
             class="space-y-4 border-t border-border/60 px-4 py-5"
         >
-            <!-- Stat chips (always visible on small screens too) -->
-            <div
-                class="flex flex-wrap gap-x-4 gap-y-1 type-caption font-mono text-muted-foreground sm:hidden"
-            >
-                <span
-                    class="inline-flex items-center"
-                    >{session.times_seen} attempts</span
-                >
-                <span
-                    class="inline-flex items-center"
-                    >{accuracy(session)} acc</span
-                >
-                <span
-                    class="inline-flex items-center"
-                    >{formatTime(session.total_time_ms)}</span
-                >
-            </div>
+            {#if session.times_seen > 0}
+                <div class="flex flex-wrap items-center gap-1.5 type-caption text-muted-foreground tabular-nums sm:hidden">
+                    {@render activity()}
+                </div>
+            {/if}
 
             {#if submissions === null || submissions === undefined}
                 <div
