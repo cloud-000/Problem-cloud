@@ -7,10 +7,29 @@
         type NormalizedSelectOption,
     } from "./select.js";
 
-    export type SelectProps = WithElementRef<
+    type ButtonSelectProps = WithElementRef<
         Omit<HTMLAttributes<HTMLButtonElement>, "onchange" | "value">,
         HTMLButtonElement
     > & {
+        /** Show a search field inside the dropdown. */
+        searchable?: boolean;
+        searchPlaceholder?: string;
+        triggerContent?: Snippet<[NormalizedSelectOption]>;
+    };
+
+    type InlineSelectProps = Pick<HTMLAttributes<HTMLInputElement>,
+        "id" | "aria-label" | "aria-labelledby" | "aria-describedby"
+    > & {
+        /** Use the field itself to filter options. */
+        searchable: "inline";
+        ref?: never;
+        searchPlaceholder?: never;
+        triggerContent?: never;
+    };
+
+    export type SelectProps = (ButtonSelectProps | InlineSelectProps) & {
+        class?: string;
+        "data-slot"?: string;
         /** Bindable selected value */
         value?: string;
         /** List of options */
@@ -23,12 +42,6 @@
         "aria-invalid"?: boolean | "true" | "false" | null;
         /** Callback when value changes */
         onchange?: (value: string) => void;
-        /** Show a search field inside the dropdown that filters options as you type */
-        searchable?: boolean;
-        /** Placeholder for the search field (only used when `searchable`) */
-        searchPlaceholder?: string;
-        /** Custom snippet for trigger display label */
-        triggerContent?: Snippet<[NormalizedSelectOption]>;
         /** Custom snippet for rendering list options */
         optionItem?: Snippet<
             [NormalizedSelectOption, { active: boolean; selected: boolean }]
@@ -74,7 +87,7 @@
     let activeIndex = $state(-1);
     let optionEls: HTMLLIElement[] = $state([]);
     let containerEl = $state<HTMLDivElement | null>(null);
-    let query = $state("");
+    let query = $state<string | null>(null);
     let searchEl = $state<HTMLInputElement | null>(null);
     // Pointer is down on the listbox. Not reactive — only event handlers read it.
     let listPointer = false;
@@ -89,10 +102,11 @@
 
     // --- derived option model ---
     const allOptions = $derived(coerceOptions(options));
+    const inlineSearch = $derived(searchable === "inline");
     // The visible list is what keyboard nav, ids, and activeIndex all address, so a
     // filtered-out option can never be reached by an arrow key or committed by Enter.
     const visibleOptions = $derived(
-        searchable ? filterOptions(allOptions, query) : allOptions,
+        searchable ? filterOptions(allOptions, query ?? "") : allOptions,
     );
     const sections = $derived(groupOptions(visibleOptions));
     // Resolved against every option, not just the visible ones: the trigger must keep
@@ -107,7 +121,7 @@
     $effect(() => {
         if (!open) {
             activeIndex = -1;
-            query = "";
+            query = null;
         }
     });
 
@@ -123,7 +137,7 @@
     // The search field is the point of opening a searchable dropdown; focus it so the
     // user can type immediately rather than having to click into it.
     $effect(() => {
-        if (open && searchable) searchEl?.focus();
+        if (open && searchable === true) searchEl?.focus();
     });
 
     // Automatically scroll highlighted option into view
@@ -158,7 +172,7 @@
         value = option.value;
         open = false;
         onchange?.(option.value);
-        ref?.focus();
+        (inlineSearch ? searchEl : ref)?.focus();
     }
 
     function toggleOpen() {
@@ -191,10 +205,11 @@
                 else commitActive();
                 return true;
             case "Escape":
-                e.preventDefault();
+                if (!inlineSearch || open) e.preventDefault();
                 if (open) {
+                    if (inlineSearch) e.stopPropagation();
                     open = false;
-                    ref?.focus();
+                    if (!inlineSearch) ref?.focus();
                 }
                 return true;
             case "Tab":
@@ -217,7 +232,7 @@
     }
 
     function handleSearchKeydown(e: KeyboardEvent) {
-        if (disabled) return;
+        if (disabled || e.isComposing) return;
         handleNavKeydown(e);
     }
 
@@ -239,6 +254,8 @@
             listPointer = false;
         });
     }
+
+    const fieldClass = "dark:bg-input/30 border-input focus:border-ring focus:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 w-full rounded-md border bg-transparent px-2.5 py-1 text-sm shadow-xs transition-[color,box-shadow] focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
 </script>
 
 <svelte:window
@@ -254,50 +271,93 @@
     class={cn("relative w-full min-w-0", className)}
     onfocusout={handleFocusOut}
 >
-    <button
-        bind:this={ref}
-        type="button"
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        aria-haspopup="listbox"
-        aria-activedescendant={open && activeIndex >= 0
-            ? itemId(activeIndex)
-            : undefined}
-        aria-invalid={ariaInvalid}
-        {disabled}
-        data-slot={dataSlot}
-        class="dark:bg-input/30 border-input focus:border-ring focus:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 rounded-md border bg-transparent px-2.5 py-1 text-sm shadow-xs transition-[color,box-shadow] focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none flex items-center justify-between cursor-pointer w-full text-left select-none"
-        onkeydown={handleKeydown}
-        onclick={toggleOpen}
-        {...restProps}
-    >
-        {#if selectedOption}
-            {#if triggerContent}
-                {@render triggerContent(selectedOption)}
-            {:else}
-                <span class="truncate pr-4">{selectedOption.label}</span>
-            {/if}
-        {:else}
-            <span class="text-muted-foreground truncate pr-4"
-                >{placeholder}</span
-            >
-        {/if}
-
+    {#if inlineSearch}
+        <input
+            bind:this={searchEl}
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listboxId}
+            aria-haspopup="listbox"
+            aria-autocomplete="list"
+            aria-activedescendant={open && activeIndex >= 0 ? itemId(activeIndex) : undefined}
+            aria-invalid={ariaInvalid}
+            {disabled}
+            {placeholder}
+            autocomplete="off"
+            spellcheck={false}
+            data-slot={dataSlot}
+            class={cn(fieldClass, "pr-9 placeholder:text-muted-foreground")}
+            value={query ?? selectedOption?.label ?? ""}
+            onfocus={() => searchEl?.select()}
+            onclick={() => {
+                if (!open) {
+                    open = true;
+                    searchEl?.select();
+                }
+            }}
+            oninput={(e) => {
+                query = e.currentTarget.value;
+                open = true;
+            }}
+            onkeydown={handleSearchKeydown}
+            id={restProps.id}
+            aria-label={restProps["aria-label"] ?? placeholder}
+            aria-labelledby={restProps["aria-labelledby"]}
+            aria-describedby={restProps["aria-describedby"]}
+        />
         <Icon
             fontsize={20}
-            class={cn(
-                "transition-transform duration-200 text-muted-foreground origin-center shrink-0",
-                open && "rotate-180",
-            )} name="keyboard_arrow_down" />
-    </button>
+            name="keyboard_arrow_down"
+            aria-hidden="true"
+            class={cn("pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground transition-transform duration-200", open && "rotate-180")}
+        />
+    {:else}
+        <button
+            bind:this={ref}
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listboxId}
+            aria-haspopup="listbox"
+            aria-activedescendant={open && activeIndex >= 0
+                ? itemId(activeIndex)
+                : undefined}
+            aria-invalid={ariaInvalid}
+            {disabled}
+            data-slot={dataSlot}
+            class={cn(fieldClass, "flex cursor-pointer select-none items-center justify-between text-left")}
+            onkeydown={handleKeydown}
+            onclick={toggleOpen}
+            {...restProps}
+        >
+            {#if selectedOption}
+                {#if triggerContent}
+                    {@render triggerContent(selectedOption)}
+                {:else}
+                    <span class="truncate pr-4">{selectedOption.label}</span>
+                {/if}
+            {:else}
+                <span class="text-muted-foreground truncate pr-4"
+                    >{placeholder}</span
+                >
+            {/if}
+
+            <Icon
+                fontsize={20}
+                class={cn(
+                    "transition-transform duration-200 text-muted-foreground origin-center shrink-0",
+                    open && "rotate-180",
+                )} name="keyboard_arrow_down" />
+        </button>
+    {/if}
 
     {#if open && (allOptions.length > 0 || searchable)}
         <div
             data-slot="select-popover"
             class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-md border border-border bg-surface-container-low shadow-md"
         >
-            {#if searchable}
+            {#if searchable === true}
                 <div class="border-b border-border/50 p-1">
                     <input
                         bind:this={searchEl}

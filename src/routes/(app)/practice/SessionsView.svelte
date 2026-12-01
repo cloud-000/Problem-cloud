@@ -893,6 +893,8 @@
                         options={seriesOptions}
                         value={selectedSeriesId}
                         placeholder="Choose a series"
+                        searchable="inline"
+                        aria-label="Series"
                         onchange={onSeriesChange}
                     />
                 </div>
@@ -909,6 +911,8 @@
                             ? "Select a series first"
                             : "Choose a test"}
                         disabled={selectedSeriesId === ""}
+                        searchable="inline"
+                        aria-label="Test"
                         onchange={onTestChange}
                     />
                 </div>
