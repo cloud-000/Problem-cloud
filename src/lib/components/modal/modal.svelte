@@ -135,7 +135,7 @@
         >
             <!-- Header -->
             <div class={cn(
-                "flex items-center justify-between border-b border-border/60 px-md py-sm",
+                "flex shrink-0 items-center justify-between border-b border-border/60 px-md py-sm",
                 size !== "full" && "rounded-t-xl"
             )}>
                 <div class="flex flex-col gap-0.5">
@@ -163,8 +163,10 @@
 
             <!-- Body -->
             <div class={cn(
-                "flex-1 px-md py-md text-sm text-foreground",
-                overflowVisible ? "overflow-visible" : "overflow-y-auto"
+                "min-h-0 min-w-0 flex-1 px-md py-md text-sm text-foreground",
+                overflowVisible
+                    ? "overflow-visible"
+                    : "overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]"
             )}>
                 {@render children?.()}
             </div>
@@ -172,7 +174,7 @@
             <!-- Footer -->
             {#if footer}
                 <div class={cn(
-                    "flex items-center justify-end gap-sm border-t border-border/60 px-md py-sm bg-surface-container-low/40",
+                    "flex shrink-0 items-center justify-end gap-sm border-t border-border/60 px-md py-sm bg-surface-container-low/40",
                     size !== "full" && "rounded-b-xl"
                 )}>
                     {@render footer()}

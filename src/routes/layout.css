@@ -396,6 +396,10 @@
    3. BASE STYLES
    ========================================================================== */
 @layer base {
+    html {
+        scrollbar-color: color-mix(in oklab, var(--muted-foreground) 65%, transparent) transparent;
+    }
+
     html,
     body {
         background-color: var(--surface-container-low);
