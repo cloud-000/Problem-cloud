@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "#lib/types/database.types.js";
 import { defaultPracticeSettings, createSession } from "#lib/trainer.js";
 import { createMemoryStorage } from "#lib/offline/memory.js";
 import { OfflineRepository } from "#lib/offline/repository.js";
@@ -13,11 +15,51 @@ import {
 import {
     createDownloadedTrainerDataSource,
     createOfflineTrainerDataSource,
+    createOnlineTrainerDataSource,
     GUEST_TRAINER_CAPABILITIES,
 } from "#lib/trainer-data-source.js";
 import { bindOfflinePracticePackage } from "#lib/offline/practice-binding.js";
 
 const USER = "00000000-0000-4000-8000-0000000000aa";
+
+for (const sessionParam of ["root", "42"]) {
+    test(`a signed-out session link (${sessionParam}) serves a public problem`, async () => {
+        const supabase = createClient<Database>("https://catalog.test", "guest-key", {
+            auth: { persistSession: false },
+            global: {
+                fetch: async (input, init) => {
+                    const request = new Request(input, init);
+                    const url = new URL(request.url);
+                    if (url.pathname !== "/rest/v1/problems" ||
+                        url.searchParams.get("select")?.includes("problem_progress")) {
+                        return new Response(null, { status: 401 });
+                    }
+                    if (request.method === "HEAD") {
+                        return new Response(null, { headers: { "Content-Range": "0-0/1" } });
+                    }
+                    return Response.json([{
+                        id: 17, statement: "What is 6 × 7?", choices: ["42"],
+                        answer_status: "known", answer_index: 0,
+                    }]);
+                },
+            },
+        });
+        const source = createOnlineTrainerDataSource({ supabase, userId: null, sessionParam });
+
+        expect(await source.loadSession()).toBeNull();
+        const result = await source.queryProblems({
+            settings: defaultPracticeSettings(),
+            session: createSession(),
+            ratingCenter: null,
+        });
+        expect(result.problem?.id).toBe(17);
+        expect(result.progress).toBeNull();
+
+        const loaded = await source.getProblem(17);
+        expect(loaded?.problem.id).toBe(17);
+        expect(loaded?.progress).toBeNull();
+    });
+}
 
 async function ready() {
     const repository = new OfflineRepository({ storage: createMemoryStorage() });

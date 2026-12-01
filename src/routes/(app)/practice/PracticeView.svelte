@@ -1601,7 +1601,7 @@
          }
       } catch (e) {
          if (token !== loadToken) return;
-         error = (e as Error).message;
+         error = (e as Error | null)?.message ?? "";
          answerState.elapsedMs = Date.now() - now;
       } finally {
          if (token === loadToken) loading = false;
@@ -2442,7 +2442,7 @@
                   </div>
                </div>
             </div>
-         {:else if error}
+         {:else if error !== null}
             <div
                class="flex-1 flex flex-col items-center justify-center gap-4 text-center"
             >
@@ -2457,7 +2457,9 @@
                         ? "Could not load the test"
                         : "Could not load a problem"}
                   </h2>
-                  <p class="text-xs text-muted-foreground">{error}</p>
+                  {#if error}
+                     <p class="text-xs text-muted-foreground">{error}</p>
+                  {/if}
                </div>
                {#if isTest}
                   <Button size="sm" onclick={() => window.location.reload()}

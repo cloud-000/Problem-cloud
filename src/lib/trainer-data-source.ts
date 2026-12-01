@@ -217,6 +217,20 @@ export interface TrainerDataSource {
     syncVersion(): Promise<string | null>;
 }
 
+async function fetchGuestTrainerProblem(
+    supabase: Supabase,
+    problemId: number,
+): Promise<TrainerProblem | null> {
+    const { data, error } = await supabase
+        .from("problems")
+        .select(`*, ${TESTS_EMBED}`)
+        .eq("id", problemId)
+        .maybeSingle();
+    if (error) throw error;
+    const row = data as ProblemRow | null;
+    return row ? { problem: row, progress: null, rating: null } : null;
+}
+
 export function createOnlineTrainerDataSource(input: {
     supabase: Supabase;
     userId: string | null;
@@ -237,6 +251,7 @@ export function createOnlineTrainerDataSource(input: {
     }
 
     async function problem(problemId: number): Promise<TrainerProblem | null> {
+        if (userId === null) return fetchGuestTrainerProblem(supabase, problemId);
         const rows = await fetchByIds(supabase, "problems", [problemId]);
         const row = rows[0] as ProblemRow | undefined;
         return row
@@ -248,7 +263,9 @@ export function createOnlineTrainerDataSource(input: {
         kind: "online",
         capabilities: ONLINE_TRAINER_CAPABILITIES,
         queryProblems: ({ settings, session, ratingCenter }) =>
-            nextPracticeProblem(supabase, settings, session, ratingCenter),
+            userId === null
+                ? nextGuestPracticeProblem(supabase, settings, session)
+                : nextPracticeProblem(supabase, settings, session, ratingCenter),
         getProblem: problem,
         async getEffectiveProgress(problemId) {
             return (await problem(problemId))?.progress ?? null;
@@ -365,24 +382,11 @@ export function createGuestTrainerDataSource(input: {
         if (!value) throw new Error("Guest practice session not found on this device.");
         return value;
     };
-    const problem = async (problemId: number): Promise<TrainerProblem | null> => {
-        // Do not use fetchByIds here: its account view embeds problem_progress
-        // and ratings, which anonymous visitors are not allowed to read.
-        const { data, error } = await supabase
-            .from("problems")
-            .select(`*, ${TESTS_EMBED}`)
-            .eq("id", problemId)
-            .maybeSingle();
-        if (error) throw error;
-        const row = data as ProblemRow | null;
-        return row ? { problem: row, progress: null, rating: null } : null;
-    };
-
     return {
         kind: "guest",
         capabilities: GUEST_TRAINER_CAPABILITIES,
         queryProblems: ({ settings, session }) => nextGuestPracticeProblem(supabase, settings, session),
-        getProblem: problem,
+        getProblem: (problemId) => fetchGuestTrainerProblem(supabase, problemId),
         async getEffectiveProgress() { return null; },
         async getPlayerRating() { return null; },
         async loadSession() {
