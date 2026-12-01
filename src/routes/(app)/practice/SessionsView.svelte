@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { PageData } from "./$types";
-    import { afterNavigate, goto } from "$app/navigation";
+    import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { Button } from "#lib/components/button/index.js";
@@ -48,12 +48,20 @@
         type TimedSetPreset,
     } from "#lib/pacing.js";
     import {
-        parsePracticeLaunch,
-        type PracticeLaunchIntent,
+        clearSessionDraft,
+        draftRequiresAccount,
+        parseSessionDraft,
+        withSessionPresetReturn,
+        writeSessionDraft,
+        type SessionDraft,
     } from "#lib/practice-launch.js";
     import { cn } from "#lib/utils.js";
-    import { onMount } from "svelte";
+    import { toasts } from "#lib/state/toast.svelte.js";
+    import { guestPracticeRepository } from "#lib/guest-practice/repository.js";
+    import { markGuestSeenAppShell } from "#lib/guest-app-shell.js";
+    import { onDestroy, onMount, untrack } from "svelte";
     import SessionCard from "./SessionCard.svelte";
+    import GuestSessionsView from "./GuestSessionsView.svelte";
     import PracticeFilters from "./PracticeFilters.svelte";
     import Track from "./Track.svelte";
     import { createPracticeSettingsForm, practiceSettingsFromForm } from "./practice-settings";
@@ -87,6 +95,8 @@
     let selectedTestId = $state<string>("");
     // Slider value in the resolved rule's unit (min/pair, sec/problem, or total min).
     let unitValue = $state(0);
+    let mockTimeManual = $state(false);
+    let invalidMockTime = $state<number | null>(null);
     let unlimited = $state(false);
     // Segmented pacing only: strict expiry hard-locks + auto-advances each segment
     // at 0:00; lenient lets the clock run red and overrun until the user submits.
@@ -105,6 +115,12 @@
     let setPaceMode = $state<TargetPaceMode>("auto");
     let setPaceSeconds = $state(CUSTOM_PACE_DEFAULT_SECONDS);
     let dialogError = $state<string | null>(null);
+    let draftLoading = $state(false);
+    let seriesLoaded = $state(false);
+    let seriesRequest: Promise<void> | undefined;
+    let testRequest = 0;
+    let draftRevision = 0;
+    let openingDraft = false;
     // Shared scope, history, and session options; the same form is used in-session.
     let practiceForm = $state(createPracticeSettingsForm());
 
@@ -165,7 +181,7 @@
         })),
     );
     let selectedTest = $derived(
-        tests.find((t) => String(t.id) === selectedTestId) ?? null,
+        seriesTests.find((t) => String(t.id) === selectedTestId) ?? null,
     );
     let selectedSeriesName = $derived(
         series.find((s) => String(s.id) === selectedSeriesId)?.name ?? null,
@@ -195,10 +211,11 @@
     // reveal makes sense — a pair or a pooled clock reveals nothing mid-run.
     let isCountdownRule = $derived(rule?.mode === "per-problem-seconds");
 
-    let canCreate = $derived(
-        dialogFormat === "practice" ||
-            dialogFormat === "set" ||
-            (selectedSeriesId !== "" && selectedTestId !== ""),
+    let missingScope = $derived(seriesLoaded && dialogFormat !== "test" &&
+        practiceForm.seriesIds.some((id) => !seriesOptions.some((option) => option.value === id)),
+    );
+    let canCreate = $derived(!draftLoading && !missingScope &&
+        (dialogFormat !== "test" || (selectedTest != null && invalidMockTime == null)),
     );
 
     function resetDialog(format: "practice" | "set" | "test" = "practice") {
@@ -208,7 +225,10 @@
         selectedSeriesId = "";
         selectedTestId = "";
         tests = [];
+        testsLoading = false;
         unitValue = 0;
+        mockTimeManual = false;
+        invalidMockTime = null;
         unlimited = false;
         strictTiming = true;
         allowPause = false;
@@ -224,8 +244,9 @@
     }
 
     function openDialog(format: "practice" | "set" | "test" = "practice") {
-        if (!user || busy) return;
+        if (busy) return;
         resetDialog(format);
+        openingDraft = true;
         dialogOpen = true;
         if (series.length === 0) loadSeries();
     }
@@ -257,38 +278,50 @@
         if (!user || busy) return;
         resetDialog("set");
         applyTimedSetPreset(preset, matchedSeries);
+        openingDraft = true;
         dialogOpen = true;
     }
 
-    async function loadSeries() {
-        try {
-            series = await fetchAllSeries(supabase);
-        } catch (e) {
-            errorMsg = (e as Error).message || "Failed to load series";
-        }
+    function loadSeries() {
+        seriesRequest ??= fetchAllSeries(supabase).then((result) => {
+            series = result;
+            seriesLoaded = true;
+        }).catch((error: Error) => {
+            seriesRequest = undefined;
+            errorMsg = error.message || "Failed to load series";
+        });
+        return seriesRequest;
     }
 
     async function onSeriesChange(value: string) {
+        const request = ++testRequest;
         selectedSeriesId = value;
         selectedTestId = "";
+        invalidMockTime = null;
         tests = [];
+        testsLoading = false;
+        dialogError = null;
         if (!value) return;
         testsLoading = true;
         try {
-            tests = await fetchTestsForSeries(supabase, value);
+            const result = await fetchTestsForSeries(supabase, value);
+            if (request === testRequest) tests = result;
         } catch (e) {
-            errorMsg = (e as Error).message || "Failed to load tests";
+            if (request === testRequest) dialogError = (e as Error).message || "Failed to load tests";
         } finally {
-            testsLoading = false;
+            if (request === testRequest) testsLoading = false;
         }
     }
 
     // Seed the time slider from the chosen test's timing rule.
     function onTestChange(value: string) {
         selectedTestId = value;
-        const test = tests.find((t) => String(t.id) === value);
+        const test = seriesTests.find((t) => String(t.id) === value);
         if (!test) return;
+        dialogError = null;
         unlimited = false;
+        mockTimeManual = false;
+        invalidMockTime = null;
         unitValue = resolveTimingRule({
             seriesName: selectedSeriesName,
             format: test.format,
@@ -297,37 +330,179 @@
         }).unitDefault;
     }
 
-    async function applyLaunchIntent(intent: PracticeLaunchIntent) {
-        if (!user || busy) return;
-        switch (intent.kind) {
-            case "mock-test":
-                resetDialog("test");
-                dialogOpen = true;
-                if (series.length === 0) await loadSeries();
-                await onSeriesChange(String(intent.seriesId));
-                onTestChange(String(intent.testId));
-                break;
+    async function applyDraft(draft: SessionDraft, revision: number) {
+        resetDialog(draft.kind === "timed" ? "set" : draft.kind === "mock" ? "test" : "practice");
+        dialogName = draft.name ?? "";
+        dialogOpen = true;
+        if (draft.kind === "practice") {
+            practiceForm = createPracticeSettingsForm(draft.settings);
+            return;
+        }
+
+        allowPause = draft.allowPause;
+        setPaceMode = draft.pace.targetPaceMode ?? "auto";
+        setPaceSeconds = draft.pace.targetPaceSeconds ?? CUSTOM_PACE_DEFAULT_SECONDS;
+        if (draft.kind === "timed") {
+            practiceForm = createPracticeSettingsForm(draft.scope);
+            setCount = draft.count;
+            setPool = draft.pool;
+            setUnlimited = draft.minutes === "unlimited";
+            if (typeof draft.minutes === "number") {
+                setMinutes = draft.minutes;
+                setMinutesManual = true;
+            }
+            return;
+        }
+
+        strictTiming = draft.strictTiming;
+        revealPerSegment = draft.revealPerSegment;
+        if (draft.seriesId != null) {
+            const seriesId = String(draft.seriesId);
+            await loadSeries();
+            if (revision !== draftRevision) return;
+            if (seriesOptions.some((option) => option.value === seriesId)) {
+                await onSeriesChange(seriesId);
+                if (revision !== draftRevision) return;
+                if (draft.testId != null) {
+                    const testId = String(draft.testId);
+                    selectedTestId = testId;
+                    if (selectedTest) onTestChange(testId);
+                    else dialogError ??= "The test in this preset is unavailable. Choose another test.";
+                }
+            } else {
+                selectedSeriesId = seriesId;
+                selectedTestId = draft.testId?.toString() ?? "";
+                dialogError = "The series in this preset is unavailable. Choose another series.";
+            }
+        }
+        unlimited = draft.time === "unlimited";
+        if (typeof draft.time === "number") {
+            if (rule && draft.time >= rule.unitMin && draft.time <= rule.unitMax &&
+                (draft.time - rule.unitMin) % rule.unitStep === 0) {
+                unitValue = draft.time;
+                mockTimeManual = true;
+            } else {
+                invalidMockTime = draft.time;
+                if (rule) dialogError = "This preset's time is unavailable for the selected test. Adjust the time before starting.";
+            }
         }
     }
 
-    // Launch parameters are one-shot commands: consume them, immediately replace
-    // the current history entry with a clean URL, then configure the modal through
-    // the same selection handlers used by direct interaction.
-    afterNavigate(({ shallow, type }) => {
-        if (shallow && type === 'goto') return;
-
-        const parsed = parsePracticeLaunch(new URL(page.url.href));
-        if (!parsed.hadLaunchParams) return;
-        const cleanedRoute = parsed.cleanedUrl.search
-            ? `practice${parsed.cleanedUrl.search}${parsed.cleanedUrl.hash}` as `practice?${string}`
-            : parsed.cleanedUrl.hash
-                ? `practice${parsed.cleanedUrl.hash}` as `practice#${string}`
-                : "practice";
-
-        goto(resolve(cleanedRoute), { shallow: true, replace: true, state: page.state });
-
-        if (parsed.intent) void applyLaunchIntent(parsed.intent);
+    const currentDraft = $derived.by<SessionDraft>(() => {
+        const name = dialogName;
+        if (dialogFormat === "practice") {
+            return { kind: "practice", name, settings: practiceSettingsFromForm(practiceForm) };
+        }
+        const pace = { targetPaceMode: setPaceMode, targetPaceSeconds: setPaceSeconds };
+        if (dialogFormat === "set") {
+            const { topic, seriesIds, seriesScopes } = practiceSettingsFromForm(practiceForm);
+            return {
+                kind: "timed", name, scope: { topic, seriesIds, seriesScopes },
+                count: setCount, pool: setPool, allowPause, pace,
+                minutes: setUnlimited ? "unlimited" : setMinutesManual ? setMinutes : undefined,
+            };
+        }
+        return {
+            kind: "mock", name, allowPause, strictTiming, revealPerSegment, pace,
+            seriesId: selectedSeriesId ? Number(selectedSeriesId) : undefined,
+            testId: selectedTestId ? Number(selectedTestId) : undefined,
+            time: unlimited ? "unlimited" : invalidMockTime ?? (mockTimeManual ? unitValue : undefined),
+        };
     });
+
+    const currentUrl = () => new URL((page.shallow?.url ?? page.url).href);
+    const needsAccount = $derived(!user && draftRequiresAccount(currentDraft));
+    const signInHref = $derived.by(() => {
+        const preset = writeSessionDraft(currentUrl(), currentDraft);
+        return withSessionPresetReturn(resolve('auth/login'), `${preset.pathname}${preset.search}${preset.hash}`);
+    });
+    let authoredUrl: string | undefined;
+    let urlWrites = Promise.resolve();
+    function queueUrlWrite(write: () => Promise<void>) {
+        urlWrites = urlWrites.then(write).catch((error: Error) => { toasts.error(error.message); });
+    }
+
+    async function navigateDraft(url: URL, replace: boolean, sessionDraftOpened = page.state.sessionDraftOpened) {
+        authoredUrl = url.href;
+        try {
+            await goto(url, { shallow: true, replace, state: { ...page.state, sessionDraftOpened } });
+        } finally {
+            if (currentUrl().href !== url.href) authoredUrl = undefined;
+        }
+    }
+
+    $effect(() => {
+        if (!dialogOpen || draftLoading || busy) return;
+        const draft = currentDraft;
+        const revision = draftRevision;
+        const timer = setTimeout(() => queueUrlWrite(async () => {
+            if (revision !== draftRevision || !dialogOpen || busy) return;
+            const url = currentUrl();
+            const next = writeSessionDraft(url, draft);
+            if (next.href === url.href) return;
+            const push = openingDraft;
+            await navigateDraft(next, !push, push || page.state.sessionDraftOpened);
+            if (revision === draftRevision) openingDraft = false;
+        }), openingDraft ? 0 : 150);
+        return () => clearTimeout(timer);
+    });
+
+    function closeDraft() {
+        const revision = ++draftRevision;
+        ++testRequest;
+        openingDraft = false;
+        draftLoading = false;
+        dialogOpen = false;
+        queueUrlWrite(async () => {
+            if (revision !== draftRevision) return;
+            const url = currentUrl();
+            const cleaned = clearSessionDraft(url);
+            if (cleaned.href === url.href) return;
+            if (page.state.sessionDraftOpened) history.back();
+            else await navigateDraft(cleaned, true);
+        });
+    }
+
+    async function copyPreset() {
+        try {
+            const url = currentUrl();
+            url.search = "";
+            url.hash = "";
+            await navigator.clipboard.writeText(writeSessionDraft(url, currentDraft).href);
+            toasts.success("Preset link copied.");
+        } catch {
+            toasts.error("Could not copy the preset link. You can copy it from the address bar.");
+        }
+    }
+
+    function restoreDraft(url: URL) {
+        const revision = ++draftRevision;
+        ++testRequest;
+        openingDraft = false;
+        const { draft, error } = parseSessionDraft(url);
+        if (!draft) {
+            draftLoading = false;
+            dialogOpen = false;
+            if (error) toasts.error(error);
+            return;
+        }
+        draftLoading = true;
+        void applyDraft(draft, revision).finally(() => {
+            if (revision === draftRevision) draftLoading = false;
+        });
+    }
+
+    $effect(() => {
+        // Shallow Back/Forward updates page state without calling afterNavigate.
+        const url = currentUrl();
+        if (url.href === authoredUrl) {
+            authoredUrl = undefined;
+            return;
+        }
+        untrack(() => restoreDraft(url));
+    });
+
+    onDestroy(() => { ++draftRevision; ++testRequest; });
 
     async function loadSessions() {
         if (!user) {
@@ -368,15 +543,23 @@
     }
 
     async function confirmCreate() {
-        if (!user || busy || !canCreate) return;
+        if (busy || !canCreate || needsAccount) return;
         busy = true;
         dialogError = null;
         try {
             let name = dialogName.trim() || null;
             let settings: PracticeSettings = practiceSettingsFromForm(practiceForm);
-            if (dialogFormat === "set") {
+            if (!user) {
+                const repository = await guestPracticeRepository();
+                const row = await repository.create({ name, settings: { ...settings, adaptive: false } });
+                markGuestSeenAppShell();
+                await goto(resolve(`practice?session=guest:${row.id}`), { replace: true });
+                return;
+            }
+            const draft = currentDraft;
+            if (draft.kind === "timed") {
                 const drawSettings: PracticeSettings = {
-                    ...settings,
+                    ...practiceSettingsFromForm(createPracticeSettingsForm(draft.scope)),
                     adaptive: false,
                     timesReviewed:
                         setPool === "never"
@@ -451,7 +634,7 @@
 
             const row = await startSession(supabase, user.id, { name, settings });
 
-            await goto(resolve(`practice?session=${row.id}`));
+            await goto(resolve(`practice?session=${row.id}`), { replace: true });
         } catch(e) {
             dialogError = (e as Error).message || "Failed to start session";
             busy = false;
@@ -513,34 +696,12 @@
     }
 </script>
 
-<Page.Root width="standard">
-    <Page.Header
-        title="Practice"
-    />
+{#if !user}
+    <GuestSessionsView onCreate={() => openDialog()} />
+{:else}
+    <Page.Root width="standard">
+        <Page.Header title="Practice" />
 
-    {#if !user}
-        <div
-            class="flex flex-col items-start gap-4 border-t border-border/60 py-10"
-        >
-            <div class="max-w-3xl">
-                <h2 class="type-section-title">
-                    Sign in to practice and track sessions
-                </h2>
-                <p class="mt-1 type-secondary text-muted-foreground">
-                    Sessions group a run of practice with their own settings and
-                    stats.
-                </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <Button variant="outline" onclick={practiceFreely}>
-                    Quick practice
-                </Button>
-                <Button href="/auth/login" variant="primary">
-                    Log In
-                </Button>
-            </div>
-        </div>
-    {:else}
         {#if loading && sessions.length === 0}
             <div class="border-y border-border/60 divide-y divide-border/60" role="status" aria-label="Loading sessions">
                 {#each Array(3) as _, i (i)}
@@ -688,12 +849,12 @@
                 </Page.Section>
             </div>
         {/if}
-    {/if}
-</Page.Root>
+    </Page.Root>
+{/if}
 
 <!-- New-session dialog -->
 <Modal
-    bind:open={dialogOpen}
+    bind:open={() => dialogOpen, (open) => { if (!open) closeDraft(); }}
     title="Start a new session"
     size="md"
     class="flex flex-col min-h-0"
@@ -742,13 +903,26 @@
                 {dialogError}
             </p>
         {/if}
+        {#if missingScope}
+            <p class="text-xs text-destructive" role="alert">A series in this preset is unavailable. Remove it to start.</p>
+        {/if}
+
+        {#if needsAccount}
+            <p class="text-xs text-muted-foreground">
+                {dialogFormat === "practice"
+                    ? "Sign in to start with these history or rating filters."
+                    : "Timed sets and mock tests require an account."}
+            </p>
+        {/if}
 
         <!-- The same practice controls as the in-session settings panel. -->
         {#if dialogFormat === "practice"}
             <PracticeFilters
                 bind:form={practiceForm}
                 seriesOptions={seriesOptions}
-                supabase={supabase}
+                {supabase}
+                historyAvailable={!!user}
+                adaptiveAvailable={!!user}
             />
         {/if}
 
@@ -876,7 +1050,7 @@
 
         <!-- Test options -->
         {#if dialogFormat === "test"}
-            {#if testsLoading}
+            {#if testsLoading || draftLoading}
                 <div
                     class="flex items-center gap-2 text-xs text-muted-foreground py-2"
                 >
@@ -910,7 +1084,7 @@
                         placeholder={selectedSeriesId === ""
                             ? "Select a series first"
                             : "Choose a test"}
-                        disabled={selectedSeriesId === ""}
+                        disabled={selectedSeriesName == null}
                         searchable="inline"
                         aria-label="Test"
                         onchange={onTestChange}
@@ -924,7 +1098,11 @@
                         >Unlimited time</span
                     >
                 </div>
-                <Switch bind:checked={unlimited} size="sm" />
+                <Switch bind:checked={() => unlimited, (value) => {
+                    unlimited = value;
+                    if (invalidMockTime != null) dialogError = null;
+                    invalidMockTime = null;
+                }} size="sm" />
             </div>
 
             {#if !unlimited && rule}
@@ -934,7 +1112,12 @@
                     </span>
                     <RangeSlider
                         single
-                        bind:singleValue={unitValue}
+                        bind:singleValue={() => unitValue, (value) => {
+                            unitValue = value;
+                            mockTimeManual = true;
+                            if (invalidMockTime != null) dialogError = null;
+                            invalidMockTime = null;
+                        }}
                         min={rule.unitMin}
                         max={rule.unitMax}
                         step={rule.unitStep}
@@ -990,19 +1173,23 @@
         {/if}
     </div>
     {#snippet footer()}
+        <Button variant="ghost" size="sm" class="mr-auto" aria-label="Copy preset link" onclick={copyPreset} disabled={draftLoading}>
+            Copy link
+        </Button>
         <Button
             variant="ghost"
             size="sm"
-            onclick={() => dialogOpen = false}
+            onclick={closeDraft}
         >Cancel</Button>
 
-        <Button
-            size="sm"
-            variant="primary"
-            onclick={confirmCreate}
-            disabled={busy || !canCreate}
-        >
-            Start
-        </Button>
+        {#if needsAccount}
+            <Button size="sm" variant="primary" href={signInHref} disabled={draftLoading}>
+                Sign in
+            </Button>
+        {:else}
+            <Button size="sm" variant="primary" onclick={confirmCreate} disabled={busy || !canCreate}>
+                Start
+            </Button>
+        {/if}
     {/snippet}
 </Modal>

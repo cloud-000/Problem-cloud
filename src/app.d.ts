@@ -3,6 +3,9 @@ import type { Database } from "./lib/types/database.types";
 
 declare global {
     namespace App {
+        interface PageState {
+            sessionDraftOpened?: boolean;
+        }
         interface Locals {
             supabase: SupabaseClient<Database>;
             safeGetSession: () => Promise<{

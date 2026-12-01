@@ -1,5 +1,7 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { withSessionPresetReturn } from "#lib/practice-launch.js";
     import { Button } from "#lib/components/button/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { getAuthForm } from "../form-state";
@@ -8,6 +10,7 @@
     let { data, form }: { data: { oauthMessage: string | null }; form: ActionData } = $props();
 
     const authForm = getAuthForm();
+    const returnTo = $derived(page.url.searchParams.get("next"));
 </script>
 
 <svelte:head><title>Log in — ProblemCloud</title></svelte:head>
@@ -49,7 +52,7 @@
 
 <Button type="submit" size="lg" class="w-full" disabled={authForm.submitting}>Log in</Button>
 
-<Button type="submit" formaction="?/google" formnovalidate variant="outline" size="lg" class="w-full" disabled={authForm.submitting} data-sveltekit-reload>
+<Button type="submit" formaction={withSessionPresetReturn("?/google", returnTo)} formnovalidate variant="outline" size="lg" class="w-full" disabled={authForm.submitting} data-sveltekit-reload>
     Continue with Google
 </Button>
 
@@ -57,7 +60,7 @@
     Don’t have an account? 
 
     <a
-        href={resolve('auth/signup')}
+        href={withSessionPresetReturn(resolve('auth/signup'), returnTo)}
         class="font-medium text-primary-foreground underline-offset-4 hover:underline"
     >Create account</a>
 </p>

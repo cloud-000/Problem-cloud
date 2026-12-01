@@ -6,8 +6,10 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { defaultPracticeSettings } from "#lib/trainer.js";
+    import { markGuestSeenAppShell } from "#lib/guest-app-shell.js";
     import { guestPracticeRepository, type GuestSession } from "#lib/guest-practice/repository.js";
 
+    let { onCreate }: { onCreate: () => void } = $props();
     let sessions = $state<GuestSession[]>([]);
     let error = $state<string | null>(null);
     let busy = $state(false);
@@ -40,7 +42,10 @@
         await (await guestPracticeRepository()).remove(session.id);
         await load();
     }
-    onMount(() => { void load(); });
+    onMount(() => {
+        markGuestSeenAppShell();
+        void load();
+    });
 </script>
 
 <Page.Root width="standard">
@@ -49,7 +54,10 @@
         <div class="border-l-2 border-destructive py-2 pl-4 text-sm text-destructive">{error}</div>
     {/if}
     <Page.Section title="Quick practice" description="Start a browser-local free-practice session.">
-        <Button onclick={start} disabled={busy}>Start practice <Icon name="arrow_forward" /></Button>
+        <div class="flex flex-wrap gap-2">
+            <Button onclick={start} disabled={busy}>Start practice <Icon name="arrow_forward" /></Button>
+            <Button variant="outline" onclick={onCreate} disabled={busy}>Create session</Button>
+        </div>
     </Page.Section>
     <Page.Section title="Saved on this device" description="Clearing browser data can remove these sessions.">
         {#if sessions.length === 0}

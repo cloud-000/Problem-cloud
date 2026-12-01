@@ -3,7 +3,6 @@
     import type { PageData } from "./$types";
     import DownloadedPracticeRoute from "./DownloadedPracticeRoute.svelte";
     import GuestPracticeRoute from "./GuestPracticeRoute.svelte";
-    import GuestSessionsView from "./GuestSessionsView.svelte";
     import OnlinePracticeRoute from "./OnlinePracticeRoute.svelte";
     import SessionsView from "./SessionsView.svelte";
 
@@ -26,11 +25,7 @@
 {:else if !data.user && sessionParam?.startsWith("guest:")}
     <GuestPracticeRoute {data} {sessionParam} />
 {:else if sessionParam == null}
-    {#if data.user}
-        <SessionsView {data} />
-    {:else}
-        <GuestSessionsView />
-    {/if}
+    <SessionsView {data} />
 {:else}
     <OnlinePracticeRoute {data} {sessionParam} />
 {/if}

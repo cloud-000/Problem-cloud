@@ -5,7 +5,9 @@ import {
     oauthCallbackURL,
     redirectToOAuth,
     setOAuthSignupIntent,
+    setOAuthPresetReturn,
     takeOAuthSignupIntent,
+    takeOAuthPresetReturn,
 } from "./oauth";
 
 function cookieJar(initial?: string) {
@@ -56,6 +58,17 @@ describe("OAuth signup handoff", () => {
         expect(oauthCallbackURL(new URL("https://practice.example/auth/signup"))).toBe(
             "https://practice.example/auth/callback",
         );
+    });
+
+    test("carries a validated preset through the Google callback once", () => {
+        const cookies = cookieJar();
+        const url = new URL("https://practice.example/auth/login?/google");
+        const next = "/practice?create=mock&v=1&series=7&test=42";
+        url.searchParams.set("next", next);
+        expect(setOAuthPresetReturn(cookies as never, url)).toBe(true);
+        expect(cookies.writes[0].options).toMatchObject({ path: "/auth/callback", httpOnly: true, sameSite: "lax", secure: true });
+        expect(takeOAuthPresetReturn(cookies as never)).toBe(next);
+        expect(takeOAuthPresetReturn(cookies as never)).toBeNull();
     });
 
     test("redirects externally without throwing redirect_external_not_allowed", () => {

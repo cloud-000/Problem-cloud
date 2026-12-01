@@ -4,13 +4,14 @@
     import { page } from "$app/state";
     import { Icon } from "#lib/components/icon/index.js";
     import { offlineMode } from "#lib/state/offline-mode.svelte.js";
+    import { withSessionPresetReturn } from "#lib/practice-launch.js";
     import { setAuthForm } from "./form-state";
 
     let { children } = $props();
 
     let action = $derived(
         page.url.pathname === "/auth/login" || page.url.pathname === "/auth/signup"
-            ? "?/password"
+            ? withSessionPresetReturn("?/password", page.url.searchParams.get("next"))
             : undefined,
     );
 

@@ -9,15 +9,18 @@
 import { redirect } from "@sveltejs/kit";
 import type { LayoutServerLoad } from "./$types";
 import { hasGuestSeenAppShell } from "#lib/guest-app-shell.js";
+import { withSessionPresetReturn } from "#lib/practice-launch.js";
 import { aiCoachEnabled } from "#lib/server/ai/config.js";
 
 export const load: LayoutServerLoad = async ({
     locals: { session, user, supabase },
     cookies,
+    route,
+    url,
 }) => {
-    if (!user && !hasGuestSeenAppShell(cookies)) {
-        redirect(303, "/welcome");
-    }
+    const sharedSession = route.id === "/(app)/practice" &&
+        (url.searchParams.has("create") || url.searchParams.has("mock_test"));
+    if (!user && !hasGuestSeenAppShell(cookies) && !sharedSession) redirect(303, "/welcome");
 
     let profile = null;
     if (user) {
@@ -29,7 +32,8 @@ export const load: LayoutServerLoad = async ({
         profile = profileData;
 
         if (!profile?.username) {
-            redirect(303, "/auth/complete-profile");
+            const next = sharedSession ? `${url.pathname}${url.search}` : null;
+            redirect(303, withSessionPresetReturn("/auth/complete-profile", next));
         }
     }
 

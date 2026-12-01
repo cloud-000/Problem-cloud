@@ -1,5 +1,7 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { withSessionPresetReturn } from "#lib/practice-launch.js";
     import { AUTH_MAIL_FROM } from "#lib/auth.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
@@ -10,6 +12,7 @@
     let { form }: { form: ActionData } = $props();
 
     const authForm = getAuthForm();
+    const returnTo = $derived(page.url.searchParams.get("next"));
 
     let password = $state("");
     let passwordConfirm = $state("");
@@ -45,7 +48,7 @@
             Already confirmed? 
 
             <a
-                href={resolve('auth/login')}
+                href={withSessionPresetReturn(resolve('auth/login'), returnTo)}
                 class="font-medium text-primary-foreground underline-offset-4 hover:underline"
             >Log in</a>
         </p>
@@ -133,7 +136,7 @@
 
     <Button type="submit" size="lg" class="w-full" disabled={authForm.submitting}>Create account</Button>
 
-    <Button type="submit" formaction="?/google" formnovalidate variant="outline" size="lg" class="w-full" disabled={authForm.submitting} data-sveltekit-reload>
+    <Button type="submit" formaction={withSessionPresetReturn("?/google", returnTo)} formnovalidate variant="outline" size="lg" class="w-full" disabled={authForm.submitting} data-sveltekit-reload>
         Sign up with Google
     </Button>
 
@@ -141,7 +144,7 @@
         Already have an account? 
 
         <a
-            href={resolve('auth/login')}
+            href={withSessionPresetReturn(resolve('auth/login'), returnTo)}
             class="font-medium text-primary-foreground underline-offset-4 hover:underline"
         >Log in</a>
     </p>

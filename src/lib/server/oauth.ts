@@ -1,8 +1,31 @@
 import { redirect, type Cookies } from "@sveltejs/kit";
 import { authFailureMessage } from "#lib/auth.js";
+import { sessionPresetReturnPath } from "#lib/practice-launch.js";
 
 export const OAUTH_PROVIDER = "google" as const;
 export const OAUTH_SIGNUP_COOKIE = "pc_oauth_signup";
+const OAUTH_PRESET_COOKIE = "pc_oauth_preset";
+
+export function setOAuthPresetReturn(cookies: Cookies, url: URL): boolean {
+    const path = "/auth/callback";
+    const next = sessionPresetReturnPath(url.searchParams.get("next"));
+    if (!next) {
+        cookies.delete(OAUTH_PRESET_COOKIE, { path });
+        return true;
+    }
+    // Leave room for the cookie name and attributes under the browser's 4 KiB limit.
+    if (encodeURIComponent(next).length > 3900) return false;
+    cookies.set(OAUTH_PRESET_COOKIE, next, {
+        path, httpOnly: true, sameSite: "lax", secure: url.protocol === "https:", maxAge: 10 * 60,
+    });
+    return true;
+}
+
+export function takeOAuthPresetReturn(cookies: Cookies): string | null {
+    const next = cookies.get(OAUTH_PRESET_COOKIE);
+    cookies.delete(OAUTH_PRESET_COOKIE, { path: "/auth/callback" });
+    return sessionPresetReturnPath(next ?? null);
+}
 
 type OAuthSignupIntent = {
     provider: typeof OAUTH_PROVIDER;
