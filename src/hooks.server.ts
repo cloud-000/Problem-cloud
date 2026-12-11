@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 import { createServerClient } from "@supabase/ssr";
-import type { Session, User } from "@supabase/supabase-js";
+import { readVerifiedSession } from "#lib/server/verified-session.js";
 import { sequence, type Handle } from "@sveltejs/kit/hooks";
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY } from "$app/env/public";
 import type { Database } from "#lib/types/database.types.js";
@@ -24,52 +24,7 @@ const supabase: Handle = async ({ event, resolve }) => {
         },
     );
 
-    // Validates the JWT locally (or via getUser as fallback) — never trust
-    // getSession() alone on the server, since cookie data can be spoofed.
-    event.locals.safeGetSession = async () => {
-        const { data: claimsData, error } =
-            await event.locals.supabase.auth.getClaims();
-        if (error || !claimsData?.claims) {
-            return { session: null, user: null };
-        }
-        const {
-            data: { session: rawSession },
-        } = await event.locals.supabase.auth.getSession();
-
-        const claims = claimsData.claims as any;
-        const user: User = {
-            id: claims.sub ?? "",
-            created_at: claims.created_at || (claims.iat
-                ? new Date(claims.iat * 1000).toISOString()
-                : new Date().toISOString()),
-            aud: claims.aud ?? "authenticated",
-            role: claims.role,
-            email: claims.email,
-            email_confirmed_at: claims.email_verified
-                ? new Date().toISOString()
-                : undefined,
-            phone: claims.phone,
-            app_metadata: claims.app_metadata || {},
-            user_metadata: claims.user_metadata || {},
-            is_anonymous: claims.is_anonymous,
-        };
-
-        // Rebuild the session with our JWT-validated `user`, reading only the
-        // token fields — never `rawSession.user`, whose warning proxy would
-        // trip on serialization downstream (getSession()'s user is untrusted).
-        const session: Session | null = rawSession
-            ? {
-                  access_token: rawSession.access_token,
-                  refresh_token: rawSession.refresh_token,
-                  expires_in: rawSession.expires_in,
-                  expires_at: rawSession.expires_at,
-                  token_type: rawSession.token_type,
-                  user,
-              }
-            : null;
-
-        return { session, user };
-    };
+    event.locals.safeGetSession = () => readVerifiedSession(event.locals.supabase.auth);
 
     return resolve(event, {
         filterSerializedResponseHeaders(name) {
