@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type { ContextSnapshot, FactRef, FactWarning, ResolvedFact, ScopeRef } from "./facts";
+import type { ContextSnapshot, FactRef, FactWarning, ProblemAnswerContext, ResolvedFact, ScopeRef } from "./facts";
 import type { NormalizedAIMessage } from "../types";
 import type { Policy } from "./policy";
+import { hasComparableAnswer, resolveResponseKind } from "#lib/problem-response.js";
 import { boundCoachHistory } from "../conversations";
 import {
     fitContextSections,
@@ -15,6 +16,9 @@ import {
 import { NOTICE, SECTION_JOIN_CHARS } from "../prompt";
 
 type Supabase = SupabaseClient<Database>;
+type ProblemAnswerFields = Pick<Database["public"]["Tables"]["problems"]["Row"],
+    "response_kind" | "answer_status" | "choices" | "answer_index"
+>;
 export const HISTORY_CONTEXT_MAX_CHARS = 12_000;
 const REQUIRED_GROUP_MIN_CHARS = 96;
 
@@ -47,6 +51,32 @@ async function contextData<T>(
     }
 }
 
+function problemAnswerContext(row: ProblemAnswerFields): ProblemAnswerContext {
+    const kind = resolveResponseKind(row);
+    const [first, second, ...rest] = row.choices ?? [];
+    const comparable = hasComparableAnswer({
+        ...row,
+        answer_status: row.answer_status ?? "known",
+    });
+
+    if (kind === "mcq" && first != null && second != null) {
+        return {
+            kind: "multiple-choice",
+            options: [first, second, ...rest],
+            correctIndex: comparable ? row.answer_index : null,
+        };
+    }
+    if (
+        (kind === "short_answer" || kind === "estimation") &&
+        row.choices?.length === 1 &&
+        first?.trim() &&
+        comparable
+    ) {
+        return { kind: "short-value", value: first };
+    }
+    return { kind: "statement-only" };
+}
+
 /** Resolves durable refs; missing rows degrade, while query failures remain retryable. */
 export async function resolveFacts(
     supabase: Supabase,
@@ -60,7 +90,7 @@ export async function resolveFacts(
                     "the problem",
                     supabase
                         .from("problems")
-                        .select("id, statement, choices, answer_index")
+                        .select("id, statement, choices, answer_index, response_kind, answer_status")
                         .eq("id", ref.id)
                         .maybeSingle(),
                 );
@@ -69,23 +99,15 @@ export async function resolveFacts(
                         kind: "problem",
                         id: ref.id,
                         statement: NOTICE.problemUnavailable,
-                        choices: null,
-                        answerIndex: null,
+                        answer: { kind: "statement-only" },
                         warnings: [missing(`Problem ${ref.id}`)],
                     };
                 }
-                const row = data as unknown as {
-                    id: number;
-                    statement: string | null;
-                    choices: string[] | null;
-                    answer_index: number | null;
-                };
                 return {
                     kind: "problem",
-                    id: row.id,
-                    statement: row.statement ?? NOTICE.statementUnavailable,
-                    choices: row.choices,
-                    answerIndex: row.answer_index,
+                    id: data.id,
+                    statement: data.statement ?? NOTICE.statementUnavailable,
+                    answer: problemAnswerContext(data),
                     warnings: [],
                 };
             }

@@ -1,7 +1,6 @@
 import type { Policy } from "./context/policy";
 import type { FactWarning, ProblemFact, ResolvedFact, SeriesFact, TestFact } from "./context/facts";
 import { type Doc, group, prefixed, text } from "./context/fit";
-import { isMultipleChoice } from "#lib/utils.js";
 
 /**
  * Everything the model reads, and the shape it reads it in.
@@ -132,42 +131,19 @@ const PROBLEM_TAIL_CHARS = 1_600;
 const notices = (warnings: FactWarning[]): Doc[] =>
     warnings.map((warning) => field(FIELD.notice, warning.message));
 
-/**
- * Options only exist for a genuine multiple-choice problem.
- *
- * `isMultipleChoice` is the answer-key guard, not a formatting nicety: a single-entry
- * `choices` array is a computational free-response problem whose lone element *is the
- * answer*. Lettering it would invent an option the student never saw ("A. 42" on a
- * free-response question) and smuggle the answer in unlabelled — it belongs on the
- * answer field below, where the policy can decide whether it is sent at all.
- *
- * The letters are worth keeping for real MCQ: they are the same labels the trainer puts
- * on screen, so a student writing "I picked C" refers to something the model can see.
- */
-function choiceLines(fact: ProblemFact): Doc[] {
-    if (!isMultipleChoice(fact.choices)) return [];
-    return (fact.choices ?? []).map((choice, index) => line(`${choiceLabel(index)} ${choice}`));
+function choiceLines(answer: ProblemFact["answer"]): Doc[] {
+    return answer.kind === "multiple-choice"
+        ? answer.options.map((choice, index) => line(`${choiceLabel(index)} ${choice}`))
+        : [];
 }
 
-/**
- * The answer key, so hints can aim at the right idea instead of guessing at it.
- *
- * Withheld entirely under `test-locked` rather than asked for politely. That policy's
- * whole job is to keep the key away from a student mid-test, and BYOK means the model
- * may be small, local, or uncensored — a prompt instruction is not a control. Absent
- * data is.
- *
- * A multiple-choice answer reads as its letter, matching how the student names it. A
- * free-response answer is the value itself, since there is no letter to refer to.
- */
-function answerLines(fact: ProblemFact, policy: Policy): Doc[] {
+function answerLines(answer: ProblemFact["answer"], policy: Policy): Doc[] {
     if (policy === "test-locked") return [];
-    const choices = fact.choices ?? [];
-    const index = fact.answerIndex;
-    if (index == null || index < 0 || index >= choices.length) return [];
-    return [
-        field(FIELD.answer, isMultipleChoice(choices) ? choiceLetter(index) : choices[index]),
-    ];
+    if (answer.kind === "short-value") return [field(FIELD.answer, answer.value)];
+    if (answer.kind === "multiple-choice" && answer.correctIndex != null) {
+        return [field(FIELD.answer, choiceLetter(answer.correctIndex))];
+    }
+    return [];
 }
 
 /**
@@ -187,8 +163,8 @@ function problemDoc(fact: ProblemFact, policy: Policy): Doc {
                 text(fact.statement, ELISION.statement, { priority: 0 }),
                 lines(
                     [
-                        ...choiceLines(fact),
-                        ...answerLines(fact, policy),
+                        ...choiceLines(fact.answer),
+                        ...answerLines(fact.answer, policy),
                         ...notices(fact.warnings),
                     ],
                     { cap: PROBLEM_TAIL_CHARS, priority: 1 },

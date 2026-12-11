@@ -7,16 +7,14 @@ const problem: ProblemFact = {
     kind: "problem",
     id: 42,
     statement: "What is $6\\cdot 7$?",
-    choices: ["40", "41", "42", "43"],
-    answerIndex: 2,
+    answer: { kind: "multiple-choice", options: ["40", "41", "42", "43"], correctIndex: 2 },
     warnings: [],
 };
 
 const freeResponse: ProblemFact = {
     ...problem,
     statement: "Compute the remainder when $7^{100}$ is divided by 13.",
-    choices: ["9"],
-    answerIndex: 0,
+    answer: { kind: "short-value", value: "9" },
 };
 
 describe("typed context rendering", () => {
@@ -61,25 +59,30 @@ describe("typed context rendering", () => {
     });
 
     test("an unknown answer renders no answer field", () => {
-        for (const answerIndex of [null, -1, 99]) {
-            expect(renderProblem({ ...problem, answerIndex })).not.toContain(FIELD.answer);
-        }
+        expect(renderProblem({
+            ...problem,
+            answer: { kind: "multiple-choice", options: ["40", "41"], correctIndex: null },
+        })).not.toContain(FIELD.answer);
     });
 
-    test("an answerless stub renders no options either", () => {
-        for (const choices of [[], null]) {
-            const rendered = renderProblem({ ...problem, choices, answerIndex: null });
-            expect(rendered).toBe(`[${TAG.problem}]\n${problem.statement}`);
-        }
+    test("a statement-only problem renders no options or key", () => {
+        expect(renderProblem({ ...problem, answer: { kind: "statement-only" } }))
+            .toBe(`[${TAG.problem}]\n${problem.statement}`);
     });
 
     test("oversized choices stay identifiable and truncate visibly", () => {
+        const detail = "detail ".repeat(300);
         const rendered = renderProblem(
             {
                 ...problem,
-                choices: ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"].map(
-                    (choice) => `${choice} ${"detail ".repeat(300)}`,
-                ),
+                answer: {
+                    kind: "multiple-choice",
+                    options: [
+                        `Alpha ${detail}`, `Beta ${detail}`, `Gamma ${detail}`,
+                        `Delta ${detail}`, `Epsilon ${detail}`,
+                    ],
+                    correctIndex: null,
+                },
             },
         );
 

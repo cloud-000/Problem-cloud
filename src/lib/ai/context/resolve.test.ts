@@ -31,17 +31,23 @@ function stubSupabase(
         from(table: string) {
             calls.push(table);
             let id: number | undefined;
+            let columns: string[];
             const chain = {
-                select: () => chain,
+                select: (projection: string) => {
+                    columns = projection.split(", ");
+                    return chain;
+                },
                 eq: (_column: string, value: number) => {
                     id = value;
                     return chain;
                 },
                 maybeSingle: () => {
                     if (id !== undefined) requestedIds.push(id);
-                    return Promise.resolve({
-                        data: rows.find((row) => (row as { id?: number }).id === id) ?? null,
-                    });
+                    const row = rows.find((entry) => (entry as { id?: number }).id === id);
+                    const data = row
+                        ? Object.fromEntries(Object.entries(row).filter(([key]) => columns.includes(key)))
+                        : null;
+                    return Promise.resolve({ data });
                 },
             };
             return chain;
@@ -92,6 +98,40 @@ function occurrences(values: string[], needle: string): number {
 }
 
 describe("context frame compiler", () => {
+    test("uses the recorded response kind and key status in the provider request", async () => {
+        const rows = [
+            { ...problem(1, "Proof statement", ["legacy value", "stale option"], 0), response_kind: "proof", answer_status: "known" },
+            { ...problem(2, "MCQ statement", ["First option", "Second option"], 1), response_kind: "mcq", answer_status: "source_missing" },
+            { ...problem(3, "Estimation statement", ["estimate key"], 0), response_kind: "estimation", answer_status: "known" },
+            { ...problem(4, "Short-answer statement", ["ambiguous key", "leftover option"], 0), response_kind: "short_answer", answer_status: "known" },
+            problem(5, "Legacy short answer", ["legacy key"], 0),
+            { ...problem(6, "Malformed key", ["fractional index"], 0.5), response_kind: "short_answer", answer_status: "known" },
+        ];
+        const historical = rows.filter(({ id }) => id !== 3)
+            .map(({ id }) => user(`Turn ${id}`, snapshot(id)));
+        const compiled = await compileContextFrames(stubSupabase(rows), historical, snapshot(3));
+        const messages = toProviderMessages(compiled.history, "Can you give me a hint?", "Coach", compiled.renderedContext);
+        const text = messages.map(({ content }) => content).join("\n");
+
+        expect(text).toContain("Proof statement");
+        expect(text).toContain("A. First option");
+        expect(text).toContain("B. Second option");
+        expect(text).toContain("Answer: estimate key");
+        expect(text).toContain("Answer: legacy key");
+        for (const hidden of ["legacy value", "stale option", "Answer: B", "ambiguous key", "leftover option", "fractional index"]) {
+            expect(text).not.toContain(hidden);
+        }
+
+        const locked = await compileContextFrames(stubSupabase(rows), historical, snapshot(3, "test-locked"));
+        const lockedMessages = toProviderMessages(locked.history, "Can you give me a hint?", "Coach", locked.renderedContext);
+        const lockedText = lockedMessages.map(({ content }) => content).join("\n");
+        expect(lockedText).toContain("B. Second option");
+        expect(lockedText).not.toContain("Answer:");
+        expect(lockedText).not.toContain("estimate key");
+        expect(lockedText).not.toContain("legacy key");
+        expect(lockedMessages.at(-1)?.content).toBe("Can you give me a hint?");
+    });
+
     test("distinguishes a missing row from a resolver failure", async () => {
         const missing = await resolveFacts(stubSupabase([]), [{ kind: "problem", id: 42 }]);
         expect(missing[0]?.kind).toBe("problem");

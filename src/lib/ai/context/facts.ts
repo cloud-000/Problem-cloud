@@ -41,17 +41,16 @@ export interface FactWarning {
     message: string;
 }
 
+export type ProblemAnswerContext =
+    | { kind: "multiple-choice"; options: [string, string, ...string[]]; correctIndex: number | null }
+    | { kind: "short-value"; value: string }
+    | { kind: "statement-only" };
+
 export interface ProblemFact {
     kind: "problem";
     id: number;
     statement: string;
-    choices: string[] | null;
-    /**
-     * Index into `choices` of the correct answer, or null when unknown (`-1`/null in
-     * the column). Whether it is ever rendered is a policy decision made in
-     * `#lib/ai/prompt.ts` — an active test never sees it.
-     */
-    answerIndex: number | null;
+    answer: ProblemAnswerContext;
     warnings: FactWarning[];
 }
 
