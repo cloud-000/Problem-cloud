@@ -16,6 +16,7 @@
 		"vendor:check": "bun scripts/vendor-assets.ts --if-missing",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"db:types": "bun scripts/generate-db-types.ts",
 		"perf:measure": "bun scripts/perf/measure.ts"
 	},
 	"devDependencies": {
