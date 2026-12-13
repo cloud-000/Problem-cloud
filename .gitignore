@@ -41,7 +41,6 @@ supabase/dead-migrations
 
 # AI
 CLAUDE.md
-AGENTS.md
 GEMINI.md
 tmp
 /prototypes/
