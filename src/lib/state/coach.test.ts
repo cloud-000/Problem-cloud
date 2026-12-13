@@ -106,6 +106,7 @@ mock.module("#lib/ai/providers/client-registry.js", () => ({
 interface RecordedRequest {
     url: string;
     body: Record<string, unknown>;
+    authorization: string | null;
 }
 
 let bootstrapCalls = 0;
@@ -132,7 +133,11 @@ const json = (body: unknown, status = 200) =>
 globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (init?.body) {
-        recorded.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+        recorded.push({
+            url,
+            body: JSON.parse(String(init.body)) as Record<string, unknown>,
+            authorization: new Headers(init.headers).get("authorization"),
+        });
     }
     if (url.includes("/api/ai/bootstrap")) {
         bootstrapCalls += 1;
@@ -587,6 +592,26 @@ describe("coach conversation identity", () => {
         recorded = [];
         persistStatus = 200;
         streamGate = null;
+    });
+
+    test("a browser-owned key never reaches the app while saving a BYOK turn", async () => {
+        const apiKey = "fixture-browser-only-credential";
+        wireConnections = [
+            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey },
+        ];
+        streamGate = Promise.withResolvers<void>();
+        const sending = coach.send("Explain");
+        await tick();
+        try {
+            expect(chatCalls()).toHaveLength(0);
+            expect(persistCalls()).toHaveLength(0);
+        } finally {
+            streamGate.resolve();
+            await sending;
+        }
+        expect(chatCalls()).toHaveLength(0);
+        expect(persistCalls()).toHaveLength(1);
+        expect(JSON.stringify(recorded)).not.toContain(apiKey);
     });
 
     for (const reason of ["length", "other"] as const) test(`keeps ${reason} in the displayed transcript and saved turn`, async () => {
