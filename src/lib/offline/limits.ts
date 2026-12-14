@@ -1,5 +1,5 @@
 /**
- * V1 package, page, and sync limits (`docs/offline-contracts.md` §9).
+ * V1 package, page, and sync limits.
  *
  * These are conservative defaults. Corpus and device measurements may change
  * their *values* before release; they do not change the wire or repository

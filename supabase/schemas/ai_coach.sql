@@ -25,7 +25,7 @@ create table public.ai_conversations (
   id               uuid primary key default gen_random_uuid(),
   user_id          uuid not null references public.profiles(id) on delete cascade,
   title            text not null default 'New conversation',
-  -- Which family this thread belongs to (docs/ai-coach-sessions.md §1). Drives resume
+  -- Which family this thread belongs to. Drives resume
   -- behavior and retention. A one-shot never reaches this table at all.
   kind             text not null default 'assist' check (kind in ('work', 'assist')),
   -- What a work thread is about; null for assist. Anchored on the CANONICAL problem
@@ -49,7 +49,7 @@ create table public.ai_conversations (
   -- thread worked in all afternoon would read as stale.
   last_active_at   timestamp with time zone not null default now(),
   -- When this thread stopped being the LIVE one for its anchor, freeing the unique
-  -- index slot below (docs/ai-coach-sessions.md §5). Three things set it: the sitting
+  -- index slot below. Three things set it: the sitting
   -- concluded and the student moved on, the thread went stale, or the student answered
   -- "start new chat".
   --

@@ -3,7 +3,7 @@
  *
  * Each family maps to one `security invoker` RPC taking an array of requests
  * and returning one row per request, so a goals list of any size costs at most
- * four calls (`docs/goals.md` §8). Scope resolution happens inside those
+ * four calls. Scope resolution happens inside those
  * functions, through `goal_scope_canonicals` — never re-derived here.
  */
 
@@ -227,7 +227,7 @@ export async function createGoal(
  * Stamp achievement, once. `achieved_at is null` in the filter is what makes
  * this idempotent and first-writer-wins across tabs: achievement is sticky, so
  * a second observation must never move the date, and later catalog drift must
- * never clear it (`docs/goals.md` §7).
+ * never clear it.
  *
  * The client stamping this is a settled decision (§11): a server RPC would need
  * a second implementation of every evaluator in SQL, and the only thing it

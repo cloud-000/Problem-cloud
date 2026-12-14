@@ -1,17 +1,3 @@
-/**
- * The V1 offline wire and repository contracts, transcribed from
- * [`docs/offline-contracts.md`](../../../docs/offline-contracts.md).
- *
- * These are **types only**. A TypeScript assertion is not validation, and every
- * shape here crosses a trust boundary at least once (network payload, durable
- * browser storage that survives a schema change, a message from another tab), so
- * nothing in the app may cast into these types — go through the parsers in
- * `parse.ts` instead.
- *
- * If a code change needs a different wire shape, query meaning, persistence
- * rule, or sync result, update the contract document before or with it.
- */
-
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { PlayerRating } from "#lib/library.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";

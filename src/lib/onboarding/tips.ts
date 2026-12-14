@@ -1,7 +1,7 @@
 /**
  * One-time acknowledgement ids. Gesture tips (`getting-started:…`) complete
  * Getting started items that have no product table. Feature tips (`tip:…`)
- * are the contextual introductions in `docs/onboarding-and-home.md` §5.2.
+ * introduce features in context.
  */
 
 import type { OnboardingState } from "./types";

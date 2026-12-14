@@ -1,5 +1,5 @@
 /**
- * Connectivity is a state machine, not a boolean (`docs/offline.md` §3c).
+ * Connectivity is a state machine, not a boolean.
  *
  * `navigator.onLine` is only a hint — it reports whether a network interface
  * exists, not whether this application can be reached, and it is famously true

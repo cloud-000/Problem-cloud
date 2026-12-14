@@ -1,4 +1,3 @@
-/** Repeatable local measurements for docs/offline.md §13. */
 import { buildFixturePackage, GEOMETRY_SCOPE, geometryFixtureProblems } from "../src/lib/offline/fixtures";
 import { runPracticeQuery, type QueryCandidate } from "../src/lib/offline/query";
 import type { OfflinePlacementV1, OfflineProblemV1, PracticeQueryV1 } from "../src/lib/offline/types";

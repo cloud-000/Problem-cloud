@@ -1,6 +1,5 @@
 -- Offline v1 server spine: immutable scope packages, checkout provenance, and
--- one closed transactional sync surface. The browser contract is documented in
--- docs/offline-contracts.md; this file is the declarative source of truth.
+-- one closed transactional sync surface. Browser payloads are parsed in src/lib/offline/contracts.ts.
 
 create table public.offline_checkouts (
   id uuid primary key default gen_random_uuid(),

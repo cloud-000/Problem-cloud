@@ -63,7 +63,7 @@
 
     // The timezone is captured when the goal is authored and stored on it, never
     // read per-device: a streak that breaks depending on where you open the app
-    // is not a streak (`docs/goals.md` §6).
+    // is not a streak.
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     const TYPE_OPTIONS: { value: GoalTargetType; label: string; group: string }[] = [

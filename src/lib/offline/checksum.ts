@@ -1,9 +1,7 @@
 /**
  * Page checksums: RFC 8785 (JSON Canonicalization Scheme) + SHA-256, base64url.
  *
- * `docs/offline-contracts.md` §2c pins the digest to a *canonical* serialization
- * rather than to the bytes on the wire, for one concrete reason: the checksum
- * has to survive the transport. HTTP compression, a proxy re-encoding, and a
+ * The canonical serialization lets the checksum survive transport changes. HTTP compression, a proxy re-encoding, and a
  * different key order from a JSON serializer all change the bytes without
  * changing the page — and a checksum that fails on any of those would make a
  * correct retry look like a corrupt one, which is precisely the case the staged

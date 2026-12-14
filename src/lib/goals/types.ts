@@ -1,8 +1,7 @@
 /**
  * Goals: the domain types.
  *
- * `docs/goals.md` defines what a goal is; `docs/goal-target-architecture.md`
- * defines the mechanism these types implement. The short version: a target is
+ * A target is
  * plain JSON in the database, a discriminated union here, and a registry entry
  * at runtime (see `registry.ts`), and evaluation is two-phase — a target
  * declares what data it needs, the page batches those requests across every
@@ -55,7 +54,7 @@ export function createGoalScope(): GoalScope {
  * How a volume goal's period is measured. The distinction is not cosmetic:
  * since-creation and rolling goals can be achieved once and stay achieved,
  * while a calendar period re-evaluates each cycle — so the creation flow must
- * say which one the student is choosing (`docs/goals.md` §6).
+ * say which one the student is choosing.
  */
 export type VolumePeriod =
     | { kind: "rolling"; days: number }

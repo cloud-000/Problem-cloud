@@ -1,6 +1,6 @@
 /**
  * The short first-run tour. Interactive product mocks, no live-control
- * spotlights (`docs/onboarding-and-home.md` §5.1).
+ * spotlights.
  */
 
 export const TOUR_STEP_COUNT = 5;

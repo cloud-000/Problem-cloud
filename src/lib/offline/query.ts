@@ -1,5 +1,5 @@
 /**
- * The local practice-query engine (`docs/offline-contracts.md` §4).
+ * The local practice-query engine.
  *
  * This module is pure. It takes a candidate set the repository has already
  * bounded by package membership and applies trainer *meaning* — never IndexedDB
@@ -47,7 +47,7 @@ type Filters = PracticeQueryV1["filters"];
  * Scope matching is **placement-aware**, mirroring `goal_scope_canonicals`: a
  * canonical enters a scope through *a* placement, possibly an alias placement
  * under another test entirely. Testing the canonical's own test metadata is a
- * different (and wrong) question — see `docs/goals.md` §3.
+ * different question.
  *
  * Division/format vocabulary is per-series, so the series clause is an
  * OR-of-ANDs: each selected series brings its own narrowing, and one series'

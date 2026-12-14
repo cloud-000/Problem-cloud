@@ -12,7 +12,7 @@ function rowIdParam(raw: string | null): number | null | undefined {
 }
 
 /**
- * The live work thread for an anchor, if the user has one (docs/ai-coach-sessions.md §2).
+ * The live work thread for an anchor, if the user has one.
  *
  * This is what makes "you have an existing session — continue or start new chat?"
  * possible: the unique index guarantees at most one row per (user, problem, sitting), so

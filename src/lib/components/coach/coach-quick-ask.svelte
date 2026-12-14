@@ -2,7 +2,7 @@
     import type { FloatingPlacement } from "#lib/components/floating/index.js";
 
     export interface CoachQuickAskProps {
-        /** Only `center` (the anchorless chord) is used today; see floating/DOCS.md. */
+        /** Only `center` (the anchorless chord) is used today. */
         placement?: FloatingPlacement;
         anchor?: HTMLElement | null;
     }

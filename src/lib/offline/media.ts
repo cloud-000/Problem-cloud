@@ -2,8 +2,7 @@
  * Revision-scoped media caches.
  *
  * Problem images live in **CacheStorage**, keyed by package revision
- * (`offline-media-<packageRevision>`), not in IndexedDB. Two reasons, both from
- * `docs/offline.md` §4:
+ * (`offline-media-<packageRevision>`), not in IndexedDB. The two constraints are:
  *
  * - the service worker can answer a request for the *original* URL out of a
  *   cache, which is what makes an offline `<img src="https://cdn…">` resolve at

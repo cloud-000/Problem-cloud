@@ -19,7 +19,7 @@ declare global {
          * Every field here is supplied by the `(app)` layout load and is
          * therefore **absent outside the authenticated shell** — the splash
          * group has its own anonymous client, and `/offline` has no load at
-         * all (`docs/offline.md` §3). They are optional so a component reading
+         * all. They are optional so a component reading
          * `page.data.*` has to acknowledge that rather than assume the app
          * shell is above it.
          */

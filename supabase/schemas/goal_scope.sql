@@ -1,8 +1,7 @@
 -- Goal scope resolution: the single definition of "which problems does this
 -- slice of the catalog contain, and can we grade them?"
 --
--- `docs/goals.md` §3–§5 is the product spec; this file is the authoritative
--- implementation of it. Three objects, deliberately layered:
+-- The scope resolver uses three objects:
 --
 --   * `is_gradeable(...)`      — eligibility, as an immutable function (§4).
 --   * `canonical_placements`   — one row per (placement, canonical) carrying the
@@ -16,7 +15,7 @@
 -- catalog (`problems`/`tests`), so it is `security invoker` throughout and adds
 -- no new read surface. Goals-owned tables arrive in a later file.
 
--- Eligibility, defined once (`docs/goals.md` §4). The TypeScript twin is
+-- Eligibility, defined once. The TypeScript twin is
 -- `hasComparableAnswer` (`src/lib/problem-response.ts`) plus the trainer's
 -- non-blank-statement floor; this function is the definition and that one is
 -- the mirror. `choices` is overloaded — length 1 means the lone element IS the
@@ -60,8 +59,7 @@ create index problems_id_gradeable_idx
 -- contributes one row per test it appears under, all carrying the same
 -- `canonical_id`.
 --
--- Two different rows supply the two different facts, and mixing them up is the
--- bug `docs/goals.md` §4 warns about:
+-- Placement and canonical rows supply different facts:
 --
 --   * contest coordinates (series/division/format/year) and `topic` come from
 --     the PLACEMENT — the whole point is that a canonical can be reached
@@ -95,10 +93,10 @@ join public.problems c on c.id = coalesce(p.canonical_id, p.id);
 
 -- NOTE: pgdelta DROP+CREATEs a view on any body change and does NOT re-emit its
 -- grants. Any regenerated migration touching this view must re-add the grant by
--- hand (see supabase/SYNC.md).
+-- hand.
 grant select on public.canonical_placements to authenticated;
 
--- THE scope resolver (`docs/goals.md` §3). Takes a `GoalScope` — structurally
+-- THE scope resolver. Takes a `GoalScope` — structurally
 -- the practice Track — and answers, for every canonical the scope reaches,
 -- whether it is gradeable.
 --

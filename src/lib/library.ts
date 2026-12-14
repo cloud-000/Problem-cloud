@@ -233,8 +233,7 @@ export async function fetchProblemRating(
 // --- Glicko match math (client-side mirror of the DB rating functions) ---------
 // These reproduce `glicko_g` / `glicko_e` from the SQL rating pipeline so the
 // trainer can preview a match (expected score, projected swing) before the DB
-// grades it live. Kept in sync with supabase/schemas/ratings.sql; see
-// docs/ratings.md §4c for the authoritative match math.
+// grades it live. The authoritative match math lives in supabase/schemas/ratings.sql.
 
 /** Glicko scaling constant: ln(10) / 400. */
 const GLICKO_Q = Math.LN10 / 400;

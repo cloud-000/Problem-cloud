@@ -15,7 +15,7 @@
   The root layout is presentation-only, and must stay that way. Its data would
   be attached to every document in the app — including the credential-free
   `/offline-shell` entry the service worker caches — so the authenticated session /
-  profile load lives under `(app)` instead (`docs/offline.md` §3a).
+  profile load lives under `(app)` instead.
 -->
 <svelte:head><title>ProblemCloud</title></svelte:head>
 

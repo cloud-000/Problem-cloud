@@ -93,7 +93,7 @@ function classify(
 ): PromotedGoal | null {
     const { goal, result } = snapshot;
     const status = goalStatus(goal);
-    // Archived goals are readable but no longer promoted (`docs/goals.md` §7).
+    // Archived goals are readable but no longer promoted.
     if (status === "archived") return null;
 
     if (status === "achieved") {

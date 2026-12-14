@@ -1,8 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 /**
- * The complete v1 acceptance scenario from docs/offline-contracts.md §10.
- *
  * This fixture-backed path deliberately runs through real browser IndexedDB,
  * CacheStorage-facing package installation, page reloads, a closed/reopened
  * page, the shipped trainer UI, parsed HTTP sync responses, and retry identity.

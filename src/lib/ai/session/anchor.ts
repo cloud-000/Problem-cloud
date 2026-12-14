@@ -1,5 +1,5 @@
 /**
- * Work-thread anchors (docs/ai-coach-sessions.md §4).
+ * Work-thread anchors.
  *
  * An anchor answers "which sitting is this thread about". It is deliberately a
  * *pre-hoc approximation of an encounter*: the trainer writes its one `submissions`

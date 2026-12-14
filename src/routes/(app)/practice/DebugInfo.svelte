@@ -279,7 +279,7 @@
                     <div class="flex items-center justify-between gap-4 py-0.5">
                         <span
                             class="text-muted-foreground font-mono"
-                            title="Idealized: full weight (w=1), decisive win/loss, no RD inflation. Live deltas are usually smaller once effort/retry/guess weighting and timed scoring apply (see docs/ratings.md §4)."
+                            title="Idealized: full weight (w=1), decisive win/loss, no RD inflation. Live deltas are usually smaller once effort/retry/guess weighting and timed scoring apply."
                         >
                             Projected Δ (win / loss)
                         </span>

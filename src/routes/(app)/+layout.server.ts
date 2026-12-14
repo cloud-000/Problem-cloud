@@ -3,7 +3,7 @@
  * route root — because its payload contains the serialized `Session` (access and
  * refresh tokens) and the user's profile. A root load would attach that payload
  * to every document in the app, including the credential-free `/offline-shell` entry
- * the service worker must be able to cache (`docs/offline.md` §3a). Keep the root
+ * the service worker must be able to cache. Keep the root
  * layout presentation-only.
  */
 import { redirect } from "@sveltejs/kit";

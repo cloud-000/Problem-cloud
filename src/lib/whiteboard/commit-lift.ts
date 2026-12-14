@@ -1,6 +1,5 @@
 /**
- * Pipeline A → Document: lifting a `ToolCommit` to one Document transaction
- * (ARCHITECTURE.md §3.2, INVARIANTS.md §4).
+ * Pipeline A → Document: lifting a `ToolCommit` to one Document transaction.
  *
  * This module is the *only* place a tool's committed delta becomes a Document
  * mutation. It replaced the retired Scene → Document reconciliation seam, so it

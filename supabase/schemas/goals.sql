@@ -1,8 +1,6 @@
 -- Goals: the commitment, and the four family evaluators that measure it.
 --
--- `docs/goals.md` is the product spec and `docs/goal-target-architecture.md` the
--- mechanism. Scope resolution lives one file up in `goal_scope.sql` and is the
--- ONLY way any query here decides what is in scope (§8).
+-- Scope resolution lives in `goal_scope.sql`.
 --
 -- The shape of this file follows from one rule in §8: a goals list costs one
 -- round trip per FAMILY, not per goal. So there is no `goal_progress(goal_id)`.
@@ -98,8 +96,7 @@ create policy "Users can delete their own goals."
 -- `achieved_at` IS client-writable. The alternative — a security-definer RPC
 -- that re-evaluates and stamps — would require a second implementation of every
 -- evaluator in SQL, and the only thing it would prevent is a student lying to
--- themselves about their own private goal (`docs/goals.md` §11, settled
--- 2026-08-10). The client stamps it with `... where achieved_at is null`, which
+-- themselves about their own private goal. The client stamps it with `... where achieved_at is null`, which
 -- makes the write idempotent and first-writer-wins across tabs.
 grant select, insert, delete on public.goals to authenticated;
 grant update (title, scope, target, deadline, achieved_at, archived_at, updated_at)
@@ -184,7 +181,7 @@ create or replace trigger update_goals_before_modify
 --
 -- "Graded" means `not skipped and is_correct is not null` throughout: exactly
 -- what `times_reviewed` counts, so the set and event families agree on what an
--- attempt is (`docs/attempt-concepts.md`).
+-- attempt is.
 
 -- Set family: `attempted_*` and `solved_*` (§6).
 --

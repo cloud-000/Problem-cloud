@@ -2,7 +2,7 @@
  * The practice handoff: a goal's scope, handed to the trainer unchanged.
  *
  * This is the payoff of `GoalScope` being structurally the practice `TrackValue`
- * (`docs/goals.md` §3) — the three scope axes cross over by assignment, and the
+ * — the three scope axes cross over by assignment, and the
  * only thing this module decides is *which* problems in that scope still count
  * as remaining, expressed in the draw filters the trainer already has.
  *

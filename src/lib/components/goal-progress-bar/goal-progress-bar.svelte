@@ -15,7 +15,7 @@
 
     // An unmeasurable window fills by its sample, not by its metric: it says how
     // close the number is to existing, which is the only honest thing to show
-    // when the number itself does not exist yet (`docs/goals.md` §6).
+    // when the number itself does not exist yet.
     let fill = $derived.by(() => {
         if (!result) return 0;
         if (result.status === "insufficient_data") {

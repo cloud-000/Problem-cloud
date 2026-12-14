@@ -583,7 +583,7 @@ describe("WhiteboardStore selection gestures", () => {
     });
 });
 
-// Pipeline ownership is decided once, on pointer-down (ARCHITECTURE.md §3.1);
+// Pipeline ownership is decided once, on pointer-down;
 // these pin that a gesture cannot change pipelines once it has started.
 describe("WhiteboardStore pointer routing", () => {
     test("an active creation tool owns a gesture that starts on a smart feature", () => {

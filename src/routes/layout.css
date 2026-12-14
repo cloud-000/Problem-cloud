@@ -1,7 +1,6 @@
 /* The text faces are vendored into `static/fonts/` and linked from `app.html`
    (`/fonts/text.css`), not imported from Google Fonts. Offline mode needs every
-   critical rendering asset same-origin so the service worker can precache it —
-   see docs/offline.md §4 and `bun scripts/vendor-assets.ts`. */
+   critical rendering asset same-origin so the service worker can precache it. See `scripts/vendor-assets.ts`. */
 
 @import "tailwindcss";
 @plugin '@tailwindcss/forms';

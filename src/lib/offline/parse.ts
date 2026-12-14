@@ -1,8 +1,7 @@
 /**
  * Runtime validation for everything that crosses into offline storage.
  *
- * `docs/offline-contracts.md` §1 is explicit that "a TypeScript assertion alone
- * is not validation". Offline data outlives the code that wrote it — a package
+ * Offline data outlives the code that wrote it — a package
  * staged by one deployment is read by the next, an outbox record must survive a
  * schema upgrade, and a page arrives over the network — so every one of those
  * boundaries parses rather than casts.
@@ -58,8 +57,7 @@ export const finiteNumber: Parser<number> = (value, path = "") =>
 
 /**
  * A database integer id. Integers outside the safe range are rejected rather
- * than silently rounded — `docs/offline-contracts.md` §1 requires it, and a
- * rounded id would key local records to the wrong problem.
+ * than rounded because a rounded id would key local records to the wrong problem.
  */
 export const integer: Parser<number> = (value, path = "") => {
     const n = finiteNumber(value, path);

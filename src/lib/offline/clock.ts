@@ -1,5 +1,5 @@
 /**
- * Durable local ordering (`docs/offline.md` §7a).
+ * Durable local ordering.
  *
  * `performance.now()` alone is not durable: it resets across reloads, browser
  * restarts, and tabs. So every local event carries three things — a monotonic

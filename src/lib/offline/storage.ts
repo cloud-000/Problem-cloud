@@ -3,11 +3,8 @@
  *
  * Two implementations exist: `idb.ts` (the real, versioned IndexedDB database)
  * and `memory.ts` (an in-process backend with the same transaction semantics).
- * The seam is not indirection for its own sake — the repository's hard
- * guarantees are *transactional* ("if any step fails, none becomes visible",
- * `docs/offline-contracts.md` §5), and those have to be provable in `bun test`,
- * which has no IndexedDB. The memory backend therefore implements rollback for
- * real rather than pretending, and Playwright exercises the IndexedDB one.
+ * If any step fails, none becomes visible. The memory backend implements
+ * rollback so Bun can exercise that guarantee. Playwright covers the IndexedDB backend.
  *
  * Keys are always arrays, even single-component ones, so a compound key and a
  * simple key are the same shape everywhere and no call site has to remember

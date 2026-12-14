@@ -1,5 +1,5 @@
 /**
- * StyleModel — the whiteboard's presentation-style concern (ARCHITECTURE.md §5).
+ * StyleModel — the whiteboard's presentation-style concern.
  *
  * Owns pen/tool defaults, the inspector's tool-property surface, and the
  * property-edit lifecycle (begin/commit/cancel). Everything below is either a

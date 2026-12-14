@@ -1,5 +1,5 @@
 /**
- * PersistenceIO — the whiteboard's serialization boundary (ARCHITECTURE.md §5).
+ * PersistenceIO — the whiteboard's serialization boundary.
  *
  * Framework-neutral: no Svelte runes, no reactive state. It owns the two ways a
  * board leaves and re-enters memory — the Asymptote codec (`toAsy` / parse) and

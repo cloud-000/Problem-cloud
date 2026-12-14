@@ -2,7 +2,7 @@
  * Phase one and phase three: turning goals into batched data requests, and
  * results back into progress.
  *
- * The whole point is stated in `docs/goals.md` §8: a goals list costs one round
+ * A goals list costs one round
  * trip per FAMILY, not per goal. Two goals over the same scope in the same
  * family fetch once, and a goal card renders from data it did not fetch itself.
  * Evaluating per goal would make a list of eight goals eight round trips and

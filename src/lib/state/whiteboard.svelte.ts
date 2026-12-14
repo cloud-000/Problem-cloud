@@ -574,7 +574,7 @@ export class WhiteboardStore {
 
     // --- persistence I/O (delegates to PersistenceIO) -------------------------
     // Reactive glue only; the codec + localStorage logic lives in
-    // `#lib/whiteboard/persistence.js`. See ARCHITECTURE.md §5.
+    // `#lib/whiteboard/persistence.js`.
 
     toAsy(): string {
         return documentToAsy(documentSnapshot(this.document));

@@ -1,5 +1,5 @@
 /**
- * Work-thread lifecycle (docs/ai-coach-sessions.md §5).
+ * Work-thread lifecycle.
  *
  * Deliberately a pure, isolated module: the rule is expected to change. Everything
  * that decides whether a thread is offered back to the user, or released from its

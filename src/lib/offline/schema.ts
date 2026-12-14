@@ -1,5 +1,5 @@
 /**
- * The versioned offline database schema (`docs/offline-contracts.md` §3).
+ * The versioned offline database schema.
  *
  * Every record is keyed by `userId`. That is not a convenience — the active
  * offline user is a separate pointer in `meta`, never an inference from

@@ -1,5 +1,5 @@
 /**
- * Pipeline B — smart gestures (ARCHITECTURE.md §3).
+ * Pipeline B — smart gestures.
  *
  * The constraint-driven half of the two-pipeline boundary: dragging a smart
  * feature, and translating / resizing / rotating a smart selection. Each

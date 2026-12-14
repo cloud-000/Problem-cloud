@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * The production-browser harness (`docs/offline-contracts.md` §9).
+ * The production-browser harness.
  *
  * Offline behavior is the one part of this app that unit tests structurally
  * cannot reach: a service worker, a real IndexedDB upgrade, a browser restart,

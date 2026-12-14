@@ -1,5 +1,5 @@
 /**
- * SelectionModel — the whiteboard's selection concern (ARCHITECTURE.md §5).
+ * SelectionModel — the whiteboard's selection concern.
  *
  * Owns item selection, feature (point/curve) selection, and the marquee
  * (plus the marquee's candidate `selectionPreview`) as reactive `$state`. It is

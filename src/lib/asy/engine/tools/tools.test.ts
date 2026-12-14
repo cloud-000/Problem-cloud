@@ -10,7 +10,7 @@ import type { Pair, Scene, SceneElement } from "../../scene/types";
 
 /**
  * Tools now describe their commit as a `ToolCommit` delta rather than a whole
- * Scene (see whiteboard `ARCHITECTURE.md` §4). `committed` extracts the elements
+ * Scene. `committed` extracts the elements
  * an add/replace gesture carries (the only kinds these assertions inspect), and
  * `sceneAfter` reconstructs the resulting Scene so multi-step tests can keep
  * feeding each committed state into the next gesture.

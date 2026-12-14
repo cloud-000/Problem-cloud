@@ -1,8 +1,7 @@
 import type { WorkAnchorState } from "#lib/ai/session/lifecycle.js";
 
 /**
- * The trainer's record of the sitting its Coach thread is anchored to
- * (docs/ai-coach-sessions.md §4, §5).
+ * The trainer's record of the sitting its Coach thread is anchored to.
  *
  * This is deliberately **not** the same thing as "is the Coach on screen". Hiding the
  * Coach does not leave the anchor — the student is still on the problem, so reopening

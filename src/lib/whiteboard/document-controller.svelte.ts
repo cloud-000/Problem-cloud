@@ -1,5 +1,5 @@
 /**
- * DocumentController — the whiteboard's document lifecycle (ARCHITECTURE.md §5).
+ * DocumentController — the whiteboard's document lifecycle.
  *
  * Owns the single source of truth (`WhiteboardDocument`), its snapshot history,
  * and the one-directional projection to a `Scene`. It is the only place that

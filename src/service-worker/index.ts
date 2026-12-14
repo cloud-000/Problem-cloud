@@ -3,7 +3,7 @@
 /// <reference lib="webworker" />
 
 /**
- * The minimal offline service worker (`docs/offline.md` §3b).
+ * The minimal offline service worker.
  *
  * Its job is small and its restraint is the point:
  *

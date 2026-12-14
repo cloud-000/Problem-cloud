@@ -1,4 +1,4 @@
--- Scope resolution + eligibility semantics (`docs/goals.md` §3–§5, §12).
+-- Scope resolution + eligibility semantics.
 --
 -- Fixture: two series with different vocabularies, one duplicated problem whose
 -- alias lives under the OTHER series, and a spread of ungradeable rows. The

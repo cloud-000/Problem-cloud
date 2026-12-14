@@ -1,5 +1,5 @@
 /**
- * Pipeline A → Document lift (ARCHITECTURE.md §3.2, INVARIANTS.md §4).
+ * Pipeline A → Document lift.
  *
  * Every `ToolCommit` kind must produce exactly one correct Document
  * transaction, and the smart/baked partition must follow the tool: line,

@@ -1,4 +1,4 @@
--- Private first-run acknowledgement. `docs/onboarding-and-home.md` §6.
+-- Private first-run acknowledgement.
 --
 -- `profiles` is world-readable, so tour progress and tip acknowledgements
 -- cannot live there. This row is self-only: keyed by the student, created

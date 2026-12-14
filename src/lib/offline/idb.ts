@@ -1,7 +1,7 @@
 /**
  * The real, versioned IndexedDB backend.
  *
- * Two rules from `docs/offline-contracts.md` §3 shape everything here:
+ * Two rules keep upgrades and package installation consistent:
  *
  * 1. **Schema upgrades are additive and transactional.** `upgradeSchema` creates
  *    stores and indexes that a given version introduced and never drops one, so

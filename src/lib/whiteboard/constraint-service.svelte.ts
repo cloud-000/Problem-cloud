@@ -1,6 +1,5 @@
 /**
- * ConstraintService — relation, dimension, and solver orchestration
- * (ARCHITECTURE.md §5).
+ * ConstraintService — relation, dimension, and solver orchestration.
  *
  * The service owns the reactive constraint/dimension selection and solver
  * feedback state. It reads the current Document and feature selection through

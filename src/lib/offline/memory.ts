@@ -2,7 +2,7 @@
  * An in-process {@link OfflineStorage} with real transaction semantics.
  *
  * This exists so the repository's atomicity claims are testable. "If any step
- * fails, none becomes visible" (`docs/offline-contracts.md` §5) is the whole
+ * fails, none becomes visible" is the whole
  * point of `recordSubmission` and of staged installation, and a fake that
  * applies writes as they arrive would pass every test while the guarantee was
  * broken. So: writes land in a per-transaction overlay and are published only

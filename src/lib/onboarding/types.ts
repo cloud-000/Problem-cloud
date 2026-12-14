@@ -1,7 +1,7 @@
 /**
  * First-run acknowledgement. Product facts (sessions, submissions, goals)
  * stay in their own tables; this is only what the student has seen or
- * dismissed (`docs/onboarding-and-home.md` §6).
+ * dismissed.
  */
 
 export const ONBOARDING_CONTENT_VERSION = 1;

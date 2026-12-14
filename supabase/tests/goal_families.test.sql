@@ -1,4 +1,4 @@
--- The four family evaluators (`docs/goals.md` §6, §8).
+-- The four family evaluators.
 --
 -- Each family gets its own series so one family's fixture can never leak into
 -- another's counts, and every request array is deliberately more than one

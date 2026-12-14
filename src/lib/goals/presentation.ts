@@ -1,9 +1,8 @@
 /**
  * Number-to-prose for the goals surfaces.
  *
- * `GoalProgressResult` deliberately carries no presentation strings
- * (`docs/goal-target-architecture.md` §5): the domain layer does not know how
- * much room a card has. This module is that missing layer, kept pure and out of
+ * `GoalProgressResult` deliberately carries no presentation strings: the domain
+ * layer does not know how much room a card has. This module is that missing layer, kept pure and out of
  * the components so the goals list, the detail view and the home page all read
  * the same sentence — and so the awkward cases (an `at_most` speed target, an
  * `insufficient_data` window, a scope with per-series narrowing) are settled
@@ -707,7 +706,7 @@ export function targetKey(target: unknown): string {
 /**
  * Whether an edit changes what the goal MEANS. Title and deadline preserve
  * achievement; scope and the finish line do not, so an achieved goal must
- * explicitly reopen (`docs/goals.md` §7).
+ * explicitly reopen.
  */
 export function isMaterialEdit(
     goal: Pick<Goal, "scope" | "target">,

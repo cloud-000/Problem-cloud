@@ -1,7 +1,6 @@
 /**
- * Getting started ranking. Home and tests share this definition of done
- * (`docs/onboarding-and-home.md` §3.2). Product records win; acknowledged
- * tips cover gestures that have no table.
+ * Getting started ranking. Home and tests share this definition of done.
+ * Product records win; acknowledged tips cover gestures that have no table.
  */
 
 import { GETTING_STARTED_TIP, hasAcknowledgedTip } from "./tips";

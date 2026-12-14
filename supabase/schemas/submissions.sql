@@ -37,7 +37,7 @@ create table public.submissions (
   -- (the trainer only logs a problem's final outcome, so intermediate wrong
   -- tries never become their own rows — this preserves the first-try signal that
   -- would otherwise be lost). Analytics-only: the rating pipeline ignores it and
-  -- keys off `attempt`/`encounter` instead (see ratings.sql, docs/ratings.md §5).
+  -- keys off `attempt`/`encounter` instead (see ratings.sql).
   tries_used      integer not null default 0,
   -- Hint ladder rungs spent before this final outcome (0 = solved cold).
   -- Analytics/review signal only; ratings ignore it.

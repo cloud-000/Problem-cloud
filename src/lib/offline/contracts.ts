@@ -1,10 +1,8 @@
 /**
  * Runtime parsers for the V1 offline contracts.
  *
- * One parser per boundary shape, built from `parse.ts`. The rule from
- * `docs/offline-contracts.md` §2d — "the endpoint uses an explicit select and
- * runtime validator, never `*`, so a new database column cannot silently alter
- * the protocol" — has a browser half, and this is it: what the parsers below
+ * Explicit selects and runtime validation keep new database columns out of the
+ * protocol. What the parsers below
  * keep *is* the durable projection. A column added upstream reaches local
  * storage only by being added here first.
  */

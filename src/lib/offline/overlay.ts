@@ -1,5 +1,5 @@
 /**
- * Snapshot plus overlay equals effective state (`docs/offline-contracts.md` §5).
+ * Snapshot plus overlay equals effective state.
  *
  * ```text
  * downloaded server snapshot

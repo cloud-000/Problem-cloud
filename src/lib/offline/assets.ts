@@ -1,8 +1,7 @@
 /**
  * Which images a problem needs to render.
  *
- * Problem-authored media is **package data, not build data** (`docs/offline.md`
- * §4): the fonts and KaTeX are vendored once per deployment, but a statement's
+ * Problem-authored media is **package data, not build data**. The fonts and KaTeX are vendored once per deployment, but a statement's
  * Asymptote render lives on a third-party CDN and is only known once the problem
  * is downloaded. A package is not ready until every one of these is present, so
  * getting this list wrong ships a problem with a hole in it — which the contract

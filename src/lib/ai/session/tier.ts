@@ -1,5 +1,5 @@
 /**
- * Conversation tiers (docs/ai-coach-sessions.md §1).
+ * Conversation tiers.
  *
  * A tier is decided by *where the Coach was summoned and whether it was escalated*,
  * never by a user-facing toggle. Kept as a pure module — no runes, no fetch — so the

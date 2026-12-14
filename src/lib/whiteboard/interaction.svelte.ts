@@ -1,6 +1,5 @@
 /**
- * InteractionController — pointer routing and the two-pipeline boundary
- * (ARCHITECTURE.md §3, §5).
+ * InteractionController — pointer routing and the two-pipeline boundary.
  *
  * Ownership is decided **once, on pointer-down**, by a single hit-test
  * (`#routePointerDown`): a smart feature / smart selection takes Pipeline B
@@ -261,7 +260,7 @@ export class InteractionController {
     // --- pipeline ownership (decided once, here) -------------------------------
 
     /**
-     * The single ownership branch (ARCHITECTURE.md §3.1). One hit-test, one
+     * The single ownership branch. One hit-test, one
      * decision; nothing downstream re-opens it.
      */
     #routePointerDown(

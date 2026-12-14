@@ -153,7 +153,7 @@ export interface ToolContext {
  * What a committed gesture changed, expressed as a Document-level intent rather
  * than a whole authoritative Scene. The store LIFTS this to a single
  * `WhiteboardDocument` transaction at the pipeline edge — there is no
- * Scene→Document reconciliation (see whiteboard `ARCHITECTURE.md` §4):
+ * Scene→Document reconciliation:
  *   - `add`     — new geometry; creation tools. The store bakes it, or (line /
  *                 rectangle / point) lifts it to a smart sketch item.
  *   - `replace` — existing baked elements re-emitted with new geometry; select
