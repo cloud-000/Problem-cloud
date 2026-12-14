@@ -302,7 +302,7 @@
                     {disabled}
                     aria-pressed={selected}
                     class={cn(
-                        "flex min-h-10 w-full items-start gap-2.5 rounded-md border border-border bg-background py-2.5 pr-12 pl-3 text-left text-base shadow-xs transition-all duration-200 ease-in-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 hover:-translate-y-0.5 hover:shadow-md hover:bg-muted/30 hover:border-muted-foreground/30 active:scale-[0.98]",
+                        "flex min-h-12 md:min-h-11 w-full items-start gap-3 md:gap-2.5 rounded-xl md:rounded-md border border-border bg-background py-3 md:py-2.5 pr-12 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-all duration-200 ease-in-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 hover:-translate-y-0.5 hover:shadow-md hover:bg-muted/30 hover:border-muted-foreground/30 active:scale-[0.98]",
                         selected &&
                             "border-primary bg-primary/30 hover:bg-primary/40 hover:border-primary-foreground/40",
                         correct && "border-correct bg-correct/10",
@@ -324,7 +324,7 @@
                 >
                     <span
                         class={cn(
-                            "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold select-none transition-all duration-200",
+                            "flex size-7 md:size-6 shrink-0 items-center justify-center rounded-full text-[13px] md:text-xs font-semibold select-none transition-all duration-200",
                             selected
                                 ? "bg-primary-foreground text-background"
                                 : "bg-surface-container text-muted-foreground/80",
@@ -402,7 +402,7 @@
         rows={8}
         placeholder="Write your proof…"
         aria-label="Proof response"
-        class="min-h-44 w-full resize-y rounded-lg border border-input bg-transparent p-3 font-mono text-sm leading-6 text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-input/30"
+        class="min-h-44 w-full resize-y rounded-lg border border-input bg-transparent p-3.5 md:p-3 font-mono text-base md:text-sm leading-6 text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-input/30"
     ></textarea>
     <p class="text-xs text-muted-foreground">
         Proofs are saved as submitted work and are not graded yet.
@@ -431,7 +431,7 @@
                 onclick={startEditing}
                 onfocus={startEditing}
                 class={cn(
-                    "dark:bg-input/30 border-input h-9 rounded-md border bg-transparent px-2.5 py-1 text-base shadow-xs w-full min-w-0 text-center flex items-center justify-center cursor-pointer transition-all hover:bg-muted/10 md:text-sm text-foreground",
+                    "dark:bg-input/30 border-input h-11 md:h-[var(--density-control-h,2.25rem)] rounded-lg md:rounded-md border bg-transparent px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs w-full min-w-0 text-center flex items-center justify-center cursor-pointer transition-all hover:bg-muted/10 md:text-[var(--density-text-sm,0.875rem)] text-foreground",
                     hasOutcome && isCorrect && "border-correct bg-correct/10",
                     hasOutcome && !isCorrect && "border-destructive bg-destructive/10",
                 )}

@@ -52,12 +52,12 @@
     >
         <div class="flex items-start gap-2.5">
             <span
-                class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-surface-container text-muted-foreground"
+                class="mt-0.5 flex size-8 md:size-7 shrink-0 items-center justify-center rounded-lg bg-surface-container text-muted-foreground"
             >
-                <Icon name="history" fontsize={16} />
+                <Icon name="history" fontsize={17} />
             </span>
             <div class="min-w-0 flex-1">
-                <p class="text-xs font-medium text-foreground">
+                <p class="text-sm md:text-xs font-medium text-foreground">
                     {#if offered.concluded}
                         <!-- The sitting is over, so this is a review of what they
                              struggled with, not work to pick back up. -->
@@ -67,20 +67,19 @@
                     {/if}
                 </p>
                 {#if offered.preview}
-                    <p class="mt-0.5 truncate text-xs leading-5 text-muted-foreground">
+                    <p class="mt-0.5 truncate text-[13px] md:text-xs leading-5 text-muted-foreground">
                         {offered.preview}
                     </p>
                 {/if}
             </div>
         </div>
-        <div class="flex items-center gap-2 pl-9.5">
-            <Button size="sm" class="text-xs" disabled={busy} onclick={() => choose(true)}>
+        <div class="flex items-center gap-2 pl-10.5 md:pl-9.5">
+            <Button size="sm" disabled={busy} onclick={() => choose(true)}>
                 {offered.concluded ? "Open that chat" : "Continue"}
             </Button>
             <Button
                 size="sm"
                 variant="outline"
-                class="text-xs"
                 disabled={busy}
                 onclick={() => choose(false)}
             >

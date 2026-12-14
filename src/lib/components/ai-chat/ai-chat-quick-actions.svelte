@@ -51,15 +51,15 @@
                 class={cn(
                     "flex items-center gap-2 text-left backdrop-blur-(--backdrop-blur) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                     layout === "stack"
-                        ? "min-h-11 w-full rounded-xl bg-surface-container-low/30 px-3.5 py-2.5 text-sm leading-5 hover:bg-surface-container/45"
-                        : "min-h-11 md:min-h-8 shrink-0 whitespace-nowrap rounded-full bg-surface-container-low/30 px-3 py-1.5 text-xs leading-4 hover:bg-surface-container/45",
+                        ? "min-h-12 md:min-h-11 w-full rounded-xl border border-border/50 bg-surface-container-lowest/85 px-4 py-3 md:py-2.5 text-[15px] md:text-sm leading-5 hover:bg-surface-container"
+                        : "min-h-10 md:min-h-8 shrink-0 whitespace-nowrap rounded-full border border-border/60 bg-surface-container-lowest/90 px-3.5 md:px-3 py-2 md:py-1.5 text-[13px] md:text-xs font-medium leading-4 hover:bg-surface-container",
                 )}
                 onclick={() => onselect(action)}
             >
                 {#if action.icon}
                     <Icon
                         name={action.icon}
-                        fontsize={layout === "stack" ? 18 : 15}
+                        fontsize={layout === "stack" ? 20 : 16}
                         class="shrink-0 text-muted-foreground"
                     />
                 {/if}

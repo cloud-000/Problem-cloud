@@ -70,13 +70,13 @@
             <button
                 type="button"
                 onclick={() => run(onOpenTests)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">Tests</div>
-                    <p class="text-xs text-muted-foreground">Timed sets and results</p>
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">Tests</div>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">Timed sets and results</p>
                 </div>
-                <Icon name="chevron_right" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="chevron_right" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -84,17 +84,17 @@
             <button
                 type="button"
                 onclick={() => run(onOpenReview)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">Review</div>
-                    <p class="text-xs text-muted-foreground">
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">Review</div>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">
                         {dueCount > 0
                             ? `${dueCount} due today`
                             : "Scheduled blind retries"}
                     </p>
                 </div>
-                <Icon name="chevron_right" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="chevron_right" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -102,13 +102,13 @@
             <button
                 type="button"
                 onclick={() => run(onOpenRecent)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">Recent problems</div>
-                    <p class="text-xs text-muted-foreground">Unfinished work and bookmarks</p>
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">Recent problems</div>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">Unfinished work and bookmarks</p>
                 </div>
-                <Icon name="history" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="history" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -117,19 +117,19 @@
                 type="button"
                 disabled={bookmarkBusy}
                 onclick={() => run(onToggleBookmark)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">
                         {bookmarked ? "Remove bookmark" : "Bookmark problem"}
                     </div>
-                    <p class="text-xs text-muted-foreground">
+                    <p class="text-[13px] md:text-xs text-muted-foreground">
                         {bookmarked ? "Saved in Recent → Bookmarks" : "Save this problem for later"}
                     </p>
                 </div>
                 <Icon
                     name="bookmark"
-                    fontsize={16}
+                    fontsize={18}
                     fill={bookmarked}
                     class={bookmarked ? "shrink-0 text-primary-foreground" : "shrink-0 text-muted-foreground"}
                 />
@@ -142,17 +142,17 @@
             <button
                 type="button"
                 onclick={() => run(onToggleTimer)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">
                         {showTimer ? "Hide timer" : "Show timer"}
                     </div>
-                    <p class="text-xs text-muted-foreground">
+                    <p class="text-[13px] md:text-xs text-muted-foreground">
                         Time still pauses when you leave.
                     </p>
                 </div>
-                <Icon name="timer" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="timer" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -160,16 +160,16 @@
             <button
                 type="button"
                 onclick={() => run(onOpenPreferences)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">Solver preferences</div>
-                    <p class="text-xs text-muted-foreground">
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">Solver preferences</div>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">
                         {triesPerProblem} {triesPerProblem === 1 ? "try" : "tries"} ·
                         {hideSourceUntilSolved ? "source hidden" : "source visible"}
                     </p>
                 </div>
-                <Icon name="tune" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="tune" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -177,19 +177,19 @@
             <button
                 type="button"
                 onclick={() => run(onToggleFocusMode)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">
                         {focusMode ? "Disable Focus Mode" : "Focus Mode"}
                     </div>
-                    <p class="text-xs text-muted-foreground">
+                    <p class="text-[13px] md:text-xs text-muted-foreground">
                         {focusMode ? "Restore track bar and controls" : "Hide topbar clutter while solving"}
                     </p>
                 </div>
                 <Icon
                     name={focusMode ? "center_focus_strong" : "center_focus_weak"}
-                    fontsize={16}
+                    fontsize={18}
                     fill={focusMode}
                     class="shrink-0 text-muted-foreground"
                 />
@@ -200,13 +200,13 @@
             <button
                 type="button"
                 onclick={() => run(onSkip)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-foreground">Skip problem</div>
-                    <p class="text-xs text-muted-foreground">Keep your work and move to another</p>
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">Skip problem</div>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">Keep your work and move to another</p>
                 </div>
-                <Icon name="skip_next" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="skip_next" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -217,12 +217,12 @@
                 type="button"
                 disabled={!canReport}
                 onclick={() => run(onReport)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
             >
-                <span class="text-sm font-medium text-foreground">
+                <span class="text-[15px] md:text-sm font-medium text-foreground">
                     {canReport ? "Report problem" : "Report (online only)"}
                 </span>
-                <Icon name="report" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="report" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -230,12 +230,12 @@
             <button
                 type="button"
                 onclick={() => run(onToggleDebug)}
-                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
-                <span class="text-sm font-medium text-foreground">
+                <span class="text-[15px] md:text-sm font-medium text-foreground">
                     {debugActive ? "Disable Debug" : "Debug"}
                 </span>
-                <Icon name="bug_report" fontsize={16} class="shrink-0 text-muted-foreground" />
+                <Icon name="bug_report" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
     </div>

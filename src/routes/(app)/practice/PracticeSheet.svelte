@@ -171,21 +171,21 @@
             transition:fly={{ y: -6, duration: 150, easing: cubicOut }}
         >
             <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
-                <h2 class="text-[15px] font-semibold tracking-tight text-foreground">
+                <h2 class="text-base md:text-[15px] font-semibold tracking-tight text-foreground">
                     {title}
                 </h2>
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="size-8 rounded-full text-muted-foreground hover:text-foreground"
+                    class="rounded-full text-muted-foreground hover:text-foreground"
                     onclick={close}
                     aria-label="Close"
                 >
-                    <Icon name="close" fontsize={16} />
+                    <Icon name="close" fontsize={19} />
                 </Button>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 text-sm text-foreground [scrollbar-width:thin]">
+            <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 text-[15px] md:text-sm text-foreground [scrollbar-width:thin]">
                 {@render children?.()}
             </div>
         </section>

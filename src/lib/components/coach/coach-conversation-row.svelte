@@ -82,21 +82,21 @@
         title={disabled ? disabledReason : undefined}
         onclick={() => onselect(conversation.id)}
     >
-        <span class="flex w-full items-center gap-1.5">
+        <span class="flex w-full items-center gap-2">
             {#if active}
-                <span class="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
+                <span class="size-2 shrink-0 rounded-full bg-primary-foreground" aria-hidden="true"></span>
             {/if}
-            <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+            <span class="min-w-0 flex-1 truncate text-[15px] md:text-[13px] font-medium text-foreground">
                 {conversation.title}
             </span>
             {#if loading}
-                <Icon name="progress_activity" fontsize={14} class="shrink-0 animate-spin text-muted-foreground" />
+                <Icon name="progress_activity" fontsize={15} class="shrink-0 animate-spin text-muted-foreground" />
             {:else}
                 <span class="shrink-0 text-xs text-muted-foreground">{updatedLabel}</span>
             {/if}
         </span>
         {#if conversation.preview}
-            <span class="line-clamp-1 text-xs text-muted-foreground">
+            <span class="line-clamp-1 text-[13px] md:text-xs text-muted-foreground">
                 {conversation.preview}
             </span>
         {/if}

@@ -104,7 +104,7 @@
                 <a
                     href={resolve("")}
                     onclick={close}
-                    class="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    class="inline-flex items-center gap-2 rounded-md text-base md:text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <Icon
                         name="cloud"
@@ -121,11 +121,11 @@
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="size-8 rounded-full text-muted-foreground hover:text-foreground"
+                    class="rounded-full text-muted-foreground hover:text-foreground"
                     onclick={close}
                     aria-label="Close navigation"
                 >
-                    <Icon name="close" fontsize={16} />
+                    <Icon name="close" fontsize={19} />
                 </Button>
             </div>
 
@@ -137,7 +137,7 @@
                             onclick={close}
                             aria-current={tab.active ? "page" : undefined}
                             class={cn(
-                                "flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "flex min-h-12 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab.active
                                     ? "bg-primary text-primary-foreground"
                                     : "bg-surface-container-low/60 text-foreground hover:bg-surface-container",
@@ -166,7 +166,7 @@
                                 onclick={close}
                                 aria-current={tab.active ? "page" : undefined}
                                 class={cn(
-                                    "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     tab.active
                                         ? "bg-primary text-primary-foreground"
                                         : "text-foreground hover:bg-muted/70",
@@ -203,7 +203,7 @@
                                     disabled={option.disabled}
                                     onclick={(event) => runAccountOption(option, event)}
                                     class={cn(
-                                        "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+                                        "flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[15px] font-medium transition-colors outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
                                         option.color ?? "text-foreground",
                                     )}
                                 >

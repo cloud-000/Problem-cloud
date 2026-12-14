@@ -171,9 +171,9 @@
                         activeTab = tab.id;
                     }}
                     class={cn(
-                        "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "min-h-9 md:min-h-0 rounded-lg md:rounded-md px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         selected
-                            ? "bg-background text-foreground shadow-xs"
+                            ? "bg-surface-container-lowest text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >
@@ -189,7 +189,7 @@
                     onclick={() => {
                         localTrackOnly = !localTrackOnly;
                     }}
-                    class="inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    class="inline-flex min-h-9 md:min-h-0 min-w-0 items-center gap-1 rounded-md px-2.5 md:px-2 py-1.5 text-sm md:text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     title="Switch unfinished queue scope"
                 >
                     <span class="truncate">
@@ -236,19 +236,19 @@
                                 type="button"
                                 onclick={() => openItem(attempt.id)}
                                 class={cn(
-                                    "flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                                    "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                                     isHere
                                         ? "bg-primary text-primary-foreground"
                                         : "text-foreground hover:bg-muted/70",
                                 )}
                             >
                                 <div class="min-w-0 flex-1">
-                                    <div class="truncate text-sm font-medium">
+                                    <div class="truncate text-[15px] md:text-sm font-medium">
                                         {attempt.isRetry ? `Retry · ${attempt.sourceLabel}` : attempt.sourceLabel}
                                     </div>
                                     <p
                                         class={cn(
-                                            "truncate text-xs",
+                                            "truncate text-[13px] md:text-xs",
                                             isHere
                                                 ? "text-primary-foreground/80"
                                                 : "text-muted-foreground",

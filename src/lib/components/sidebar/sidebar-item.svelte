@@ -43,7 +43,7 @@
         class: className,
         href,
         active = false,
-        activeClass = "bg-surface-container-high text-primary font-semibold sidebar-item-active before:absolute before:left-0 before:top-1/4 before:h-1/2 before:w-[3px] before:rounded-r-full before:bg-primary",
+        activeClass = "bg-surface-container-high text-primary-foreground font-semibold sidebar-item-active before:absolute before:left-0 before:top-1/4 before:h-1/2 before:w-[3px] before:rounded-r-full before:bg-primary-foreground",
         hoverClass = "hover:bg-surface-container hover:text-foreground",
         icon,
         label,
@@ -93,7 +93,7 @@
             {...restProps}
         >
             {#if icon}
-                <Icon class={cn("shrink-0 transition-colors", active ? "text-primary" : "text-muted-foreground group-hover/sidebar-item:text-foreground")} name={icon} />
+                <Icon class={cn("shrink-0 transition-colors", active ? "text-primary-foreground" : "text-muted-foreground group-hover/sidebar-item:text-foreground")} name={icon} />
             {/if}
             {#if sidebar.expanded}
                 <span class="truncate transition-opacity duration-200">{label || ""}</span>
@@ -112,7 +112,7 @@
             {...restProps}
         >
             {#if icon}
-                <Icon class={cn("shrink-0 transition-colors", active ? "text-primary" : "text-muted-foreground group-hover/sidebar-item:text-foreground")} name={icon} />
+                <Icon class={cn("shrink-0 transition-colors", active ? "text-primary-foreground" : "text-muted-foreground group-hover/sidebar-item:text-foreground")} name={icon} />
             {/if}
             {#if sidebar.expanded}
                 <span class="truncate transition-opacity duration-200">{label || ""}</span>

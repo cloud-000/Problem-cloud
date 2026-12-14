@@ -87,14 +87,14 @@
      error banner opt back in. -->
 <div
     class={cn(
-        "pointer-events-none shrink-0 bg-transparent px-3",
-        compact ? "pb-2 pt-1" : "pb-3 pt-2",
+        "pointer-events-none shrink-0 bg-transparent px-4",
+        compact ? "pb-3 pt-1.5" : "pb-3.5 pt-2",
         className,
     )}
 >
     {#if controller.error}
         <div
-            class="pointer-events-auto mb-2 flex items-start justify-between gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            class="pointer-events-auto mb-2 flex items-start justify-between gap-2 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] md:text-xs text-destructive"
         >
             <span>{controller.error.message}</span>
             {#if controller.error.retryable}
@@ -113,8 +113,8 @@
          `items-end` so they stay pinned to the last line as the draft grows. -->
     <div
         class={cn(
-            "pointer-events-auto overflow-visible border border-border/50 bg-surface-container-lowest shadow-xs transition-colors focus-within:border-border/80 focus-within:shadow-md",
-            compact ? "flex items-end gap-1 rounded-xl p-1" : "rounded-2xl",
+            "pointer-events-auto overflow-visible border border-border/80 bg-surface-container-lowest shadow-sm transition-colors focus-within:border-ring/70 focus-within:shadow-md",
+            compact ? "flex items-end gap-1.5 rounded-2xl p-1.5 pl-3.5" : "rounded-2xl",
         )}
     >
         <textarea
@@ -122,10 +122,10 @@
             bind:value={controller.draft}
             rows="1"
             class={cn(
-                "block max-h-40 resize-none border-0 bg-transparent text-base md:text-sm leading-5 shadow-none outline-none ring-0 placeholder:text-muted-foreground focus:border-0 focus:ring-0",
+                "block max-h-40 resize-none border-0 bg-transparent text-base md:text-[var(--density-text-chat,0.9375rem)] leading-6 shadow-none outline-none ring-0 placeholder:text-muted-foreground/80 focus:border-0 focus:ring-0",
                 compact
-                    ? "min-h-11 md:min-h-8 w-full min-w-0 flex-1 px-2 py-3 md:py-1.5"
-                    : "min-h-12 w-full px-3.5 pb-1 pt-3",
+                    ? "min-h-10 md:min-h-9 w-full min-w-0 flex-1 px-0 py-2 md:py-1.5"
+                    : "min-h-12 w-full px-4 pb-1.5 pt-3.5",
             )}
             {placeholder}
             aria-label={`Message ${assistantLabel}`}
@@ -137,7 +137,7 @@
             <AIChatModelPicker {controller} compact />
             {@render sendButton()}
         {:else}
-            <div class="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1">
+            <div class="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
                 <AIChatModelPicker {controller} />
                 {@render sendButton()}
             </div>
@@ -149,7 +149,7 @@
     <Button
         variant="primary"
         size="icon-sm"
-        class="size-11 md:size-8 shrink-0 rounded-full shadow-none transition-transform enabled:hover:scale-105"
+        class="size-10 md:size-8 shrink-0 rounded-full shadow-none transition-transform enabled:hover:scale-105"
         onclick={() =>
             controller.streaming ? controller.stop() : controller.send()}
         disabled={!controller.streaming && !controller.draft.trim()}
@@ -157,7 +157,7 @@
     >
         <Icon
             name={controller.streaming ? "stop" : "arrow_upward"}
-            fontsize={16}
+            fontsize={19}
             fill
         />
     </Button>

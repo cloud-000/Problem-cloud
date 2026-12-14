@@ -391,6 +391,36 @@
     }
 }
 
+/* Native mobile reading scale: lift secondary copy (14px -> 15px) and captions
+   (12px -> 13px) on phones so labels and metadata match touch-screen legibility
+   without altering desktop density. */
+@media (max-width: 767px) {
+    :root {
+        --type-secondary-size: 0.9375rem;
+        --type-caption-size: 0.8125rem;
+    }
+}
+
+/* Experimental desktop comfortable density (Settings -> Appearance -> Interface density).
+   Lifts desktop typography, buttons, inputs, and chat scale harmoniously while
+   keeping Compact as the default desktop preset. */
+@media (min-width: 768px) {
+    html[data-density="comfortable"] {
+        --type-body-size: 1.0625rem;
+        --type-secondary-size: 0.9375rem;
+        --type-caption-size: 0.8125rem;
+        --type-problem-size: 1.1875rem;
+        --density-control-h: 2.5rem;
+        --density-control-sm-h: 2.25rem;
+        --density-control-xs-h: 1.875rem;
+        --density-control-lg-h: 2.75rem;
+        --density-topbar-h: 3.5rem;
+        --density-text-sm: 0.9375rem;
+        --density-text-xs: 0.875rem;
+        --density-text-chat: 1rem;
+    }
+}
+
 /* ==========================================================================
    3. BASE STYLES
    ========================================================================== */

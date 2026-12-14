@@ -10,6 +10,8 @@
          * repeating the byline on every turn reads as several different coaches.
          */
         continues?: boolean;
+        /** Hide the assistant speaker header when the surrounding sheet already names it. */
+        showAssistantByline?: boolean;
     }
 </script>
 
@@ -24,6 +26,7 @@
         message,
         assistantLabel = "Coach",
         continues = false,
+        showAssistantByline = true,
     }: AIChatMessageProps = $props();
 
     let answered = $derived(
@@ -39,17 +42,17 @@
 
 <article
     class={cn(
-        "ai-chat-message flex min-w-0 max-w-full flex-col text-sm",
+        "ai-chat-message flex min-w-0 flex-col text-base md:text-[var(--density-text-chat,0.9375rem)]",
         message.role === "user"
-            ? "ml-auto max-w-[88%] rounded-2xl rounded-br-sm border border-border/40 bg-surface-container-low px-3.5 py-2 text-foreground"
-            : "py-1 text-foreground",
-        continues ? "mt-1" : "mt-4 first:mt-0",
+            ? "ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md border border-border/60 bg-surface-container-low px-4 py-2.5 text-foreground"
+            : "max-w-full py-1 text-foreground",
+        continues ? "mt-1.5" : "mt-5 first:mt-0",
     )}
 >
-    {#if message.role === "assistant" && !continues}
-        <div class="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <div class="flex size-4 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <Icon name="auto_awesome" fontsize={12} fill />
+    {#if message.role === "assistant" && !continues && showAssistantByline}
+        <div class="mb-1.5 flex items-center gap-2 text-[13px] md:text-xs font-medium text-muted-foreground">
+            <div class="flex size-5 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <Icon name="auto_awesome" fontsize={13} fill />
             </div>
             <span>{assistantLabel}</span>
         </div>
@@ -58,7 +61,7 @@
         <AIChatReasoning trace={message.reasoning} {answered} />
     {/if}
     {#if awaitingFirstToken}
-        <div class="flex items-center gap-1 py-1" aria-label="Thinking">
+        <div class="flex items-center gap-1.5 py-1.5" aria-label="Thinking">
             {#each [0, 1, 2] as dot (dot)}
                 <span
                     class="size-1.5 animate-pulse rounded-full bg-muted-foreground/60"
@@ -73,28 +76,28 @@
                 <MathStatement
                     text={part.text}
                     format="markdown"
-                    class="leading-6 text-foreground"
+                    class="leading-[1.65] text-foreground"
                 />
             {:else}
                 <p class="whitespace-pre-wrap leading-relaxed text-foreground break-words [overflow-wrap:anywhere]">{part.text.trim()}</p>
             {/if}
         {:else if part.type === "completion"}
             {#if completionNotice(part.reason)}
-                <p class="mt-2 rounded-lg border border-unsure/30 bg-unsure/10 px-2.5 py-2 text-xs text-foreground" role="status">
+                <p class="mt-2.5 rounded-xl border border-unsure/30 bg-unsure/10 px-3 py-2 text-[13px] md:text-xs text-foreground" role="status">
                     {completionNotice(part.reason)}
                 </p>
             {/if}
         {:else if part.type === "status"}
-            <p class="mt-1.5 text-xs text-muted-foreground">{part.label}</p>
+            <p class="mt-1.5 text-[13px] md:text-xs text-muted-foreground">{part.label}</p>
         {:else if part.type === "error"}
             <p
-                class="mt-1.5 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive"
+                class="mt-1.5 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] md:text-xs text-destructive"
             >
                 {part.message}
             </p>
         {:else if part.type === "tool"}
             <div
-                class="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-border/40 bg-surface-container px-3 py-1.5 text-xs text-muted-foreground"
+                class="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-surface-container px-3.5 py-2 text-[13px] md:text-xs text-muted-foreground"
             >
                 <span class="truncate">{part.summary}</span>
                 <span class="shrink-0 font-medium capitalize">{part.status}</span>
@@ -105,7 +108,7 @@
         <!-- A caret rather than a dot on its own line: the answer is still being
              written, and the mark belongs at the end of the writing. -->
         <span
-            class="ai-chat-caret mt-0.5 inline-block h-4 w-[2px] rounded-full bg-primary align-text-bottom"
+            class="ai-chat-caret mt-0.5 inline-block h-4 w-[2px] rounded-full bg-primary-foreground align-text-bottom"
             aria-hidden="true"
         ></span>
     {/if}

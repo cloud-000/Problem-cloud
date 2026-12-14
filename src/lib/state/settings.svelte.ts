@@ -8,11 +8,40 @@ function persisted(key: string, initial: boolean): boolean {
     }
 }
 
-function persist(key: string, value: boolean | number): void {
+function persist(key: string, value: boolean | number | string): void {
     if (typeof window === "undefined") return;
     try {
         localStorage.setItem(key, String(value));
     } catch (_) {}
+}
+
+export type InterfaceDensity = "compact" | "comfortable";
+
+export const densityOptions: { value: InterfaceDensity; label: string }[] = [
+    { value: "compact", label: "Compact · Default" },
+    { value: "comfortable", label: "Comfortable · Larger" },
+];
+
+function interfaceDensity(value: string | null): InterfaceDensity {
+    return value === "comfortable" ? "comfortable" : "compact";
+}
+
+function persistedDensity(): InterfaceDensity {
+    if (typeof window === "undefined") return "compact";
+    try {
+        return interfaceDensity(localStorage.getItem("settings:density"));
+    } catch (_) {
+        return "compact";
+    }
+}
+
+function applyDensityAttribute(density: InterfaceDensity): void {
+    if (typeof document === "undefined") return;
+    if (density === "comfortable") {
+        document.documentElement.setAttribute("data-density", density);
+    } else {
+        document.documentElement.removeAttribute("data-density");
+    }
 }
 
 export const readingSizeOptions = [
@@ -38,6 +67,21 @@ function persistedReadingSize(): number {
 
 class SettingsStore {
     #readingTextScale = $state(persistedReadingSize());
+    #density = $state<InterfaceDensity>(persistedDensity());
+
+    constructor() {
+        applyDensityAttribute(this.#density);
+    }
+
+    get density(): InterfaceDensity {
+        return this.#density;
+    }
+
+    set density(value: InterfaceDensity) {
+        this.#density = interfaceDensity(value);
+        persist("settings:density", this.#density);
+        applyDensityAttribute(this.#density);
+    }
 
     get readingTextScale() {
         return this.#readingTextScale;

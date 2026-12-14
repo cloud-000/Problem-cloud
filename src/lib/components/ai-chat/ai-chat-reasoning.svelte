@@ -31,19 +31,21 @@
     let label = $derived(trace.endedAt ? `Thought for ${seconds}s` : "Thinking…");
 </script>
 
-<div class="my-1.5 min-w-0 max-w-full rounded-xl border border-border/40 bg-surface-container-lowest/60">
+<div
+    class="my-2 min-w-0 max-w-full rounded-xl border border-border/50 bg-surface-container-low/70 {open ? 'w-full' : 'w-fit'}"
+>
     <button
         type="button"
-        class="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        class="flex min-h-9 md:min-h-8 w-full items-center gap-2 px-3 py-1.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={open}
         onclick={() => (overridden = !open)}
     >
-        <Icon name="neurology" fontsize={14} />
+        <Icon name="neurology" fontsize={16} class="shrink-0" />
         <span class:animate-pulse={!trace.endedAt}>{label}</span>
         <Icon
             name="expand_more"
-            fontsize={16}
-            class="ml-auto transition-transform {open ? 'rotate-180' : ''}"
+            fontsize={18}
+            class="ml-auto shrink-0 transition-transform {open ? 'rotate-180' : ''}"
         />
     </button>
     {#if open}
@@ -52,7 +54,7 @@
         <MathStatement
             text={trace.text}
             format="markdown"
-            class="border-t border-border/30 px-2.5 py-2 text-xs leading-5 text-muted-foreground"
+            class="border-t border-border/40 px-3.5 py-2.5 text-sm md:text-xs leading-6 md:leading-5 text-muted-foreground"
         />
     {/if}
 </div>

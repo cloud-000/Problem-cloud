@@ -85,13 +85,13 @@
 </script>
 
 <div
-    class="flex w-full max-w-[48rem] flex-col gap-2.5 border-t border-border/60 pt-3 text-xs text-muted-foreground"
+    class="flex w-full max-w-[48rem] flex-col gap-3 md:gap-2.5 border-t border-border/60 pt-3.5 md:pt-3 text-[13px] md:text-xs text-muted-foreground"
 >
     <!-- Row 1: Outcome summary + Review / Note controls -->
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1" role="status">
-            <span class={cn("text-sm", statusTone)}>{statusText}</span>
-            <span class="font-mono text-xs tabular-nums text-muted-foreground">
+            <span class={cn("text-[15px] md:text-sm", statusTone)}>{statusText}</span>
+            <span class="font-mono text-[13px] md:text-xs tabular-nums text-muted-foreground">
                 {#if answerLabel}
                     {gaveUp ? `Answer ${answerLabel}` : answerLabel} ·
                 {/if}
@@ -101,13 +101,13 @@
 
         <div class="flex flex-wrap items-center gap-1">
             {#if isPastAttempt}
-                <span class="px-1.5 text-xs text-muted-foreground">Past attempt</span>
+                <span class="px-1.5 text-[13px] md:text-xs text-muted-foreground">Past attempt</span>
             {:else if canReview}
                 <Button
                     variant="ghost"
                     size="xs"
                     class={cn(
-                        "gap-1 font-medium text-muted-foreground hover:text-foreground",
+                        "h-9 md:h-7 gap-1.5 md:gap-1 font-medium text-muted-foreground hover:text-foreground",
                         inReview && "text-primary-foreground hover:text-primary-foreground",
                     )}
                     aria-pressed={inReview}
@@ -115,7 +115,7 @@
                     onclick={() => onToggleReview?.()}
                 >
                     {#if inReview}
-                        <Icon name="check" fontsize={14} class="shrink-0" />
+                        <Icon name="check" fontsize={15} class="shrink-0" />
                         <span>{reviewLabel ?? "Retry tomorrow"}</span>
                     {:else}
                         <span>Add to review</span>
@@ -128,7 +128,7 @@
                     variant="ghost"
                     size="xs"
                     class={cn(
-                        "font-normal text-muted-foreground hover:text-foreground",
+                        "h-9 md:h-7 font-medium md:font-normal text-muted-foreground hover:text-foreground",
                         noteOpen && "bg-muted/70 text-foreground",
                     )}
                     onclick={onToggleNote}
@@ -147,10 +147,10 @@
                     <Button
                         variant="ghost"
                         size="xs"
-                        class="gap-1.5 -ml-1.5 font-medium text-muted-foreground hover:text-foreground"
+                        class="h-9 md:h-7 gap-1.5 -ml-2 md:-ml-1.5 font-medium text-muted-foreground hover:text-foreground"
                         onclick={onToggleSolution}
                     >
-                        <Icon name="book_5" fontsize={14} class="shrink-0" />
+                        <Icon name="book_5" fontsize={16} class="shrink-0" />
                         <span>{solutionOpen ? "Hide solution" : "See solution"}</span>
                     </Button>
                 {/if}
@@ -166,7 +166,7 @@
                         <Button
                             variant="ghost"
                             size="xs"
-                            class="font-medium text-muted-foreground hover:text-foreground"
+                            class="h-9 md:h-7 font-medium text-muted-foreground hover:text-foreground"
                             disabled={!option.enabled}
                             onclick={() => onSteer?.(option.id)}
                         >

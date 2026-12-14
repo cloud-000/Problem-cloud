@@ -1314,7 +1314,7 @@
                                 transition:fade={{ duration: 150 }}
                             >
                                 <div
-                                    class="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"
+                                    class="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground"
                                 >
                                     <Icon
                                         name={segmentSize === 1 ? "bolt" : "layers"}

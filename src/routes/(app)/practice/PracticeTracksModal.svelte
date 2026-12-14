@@ -337,17 +337,17 @@
                         type="button"
                         onclick={() => handleChooseTrack(track.id)}
                         class={cn(
-                            "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                             isActive
                                 ? "bg-primary text-primary-foreground"
                                 : "text-foreground hover:bg-muted/70",
                         )}
                     >
                         <div class="min-w-0 flex-1">
-                            <div class="text-sm font-medium">{track.name}</div>
+                            <div class="text-[15px] md:text-sm font-medium">{track.name}</div>
                             <p
                                 class={cn(
-                                    "truncate text-xs",
+                                    "truncate text-[13px] md:text-xs",
                                     isActive
                                         ? "text-primary-foreground/80"
                                         : "text-muted-foreground",
@@ -381,9 +381,9 @@
                         onclick={() => openEditor(null)}
                         aria-label="New track"
                         title="New track"
-                        class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        class="inline-flex min-h-9 md:min-h-0 items-center gap-1 rounded-md px-2.5 md:px-1.5 py-1 md:py-0.5 text-sm md:text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
-                        <Icon name="add" fontsize={14} aria-hidden="true" />
+                        <Icon name="add" fontsize={16} aria-hidden="true" />
                         <span>New</span>
                     </button>
                 </div>
@@ -399,17 +399,17 @@
                                 type="button"
                                 onclick={() => handleChooseTrack(track.id)}
                                 class={cn(
-                                    "flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                                    "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                                     isActive
                                         ? "bg-primary text-primary-foreground"
                                         : "text-foreground hover:bg-muted/70",
                                 )}
                             >
                                 <div class="min-w-0 flex-1">
-                                    <div class="truncate text-sm font-medium">{track.name}</div>
+                                    <div class="truncate text-[15px] md:text-sm font-medium">{track.name}</div>
                                     <p
                                         class={cn(
-                                            "truncate text-xs",
+                                            "truncate text-[13px] md:text-xs",
                                             isActive
                                                 ? "text-primary-foreground/80"
                                                 : "text-muted-foreground",

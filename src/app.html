@@ -26,6 +26,10 @@
                     if (theme) {
                         document.documentElement.setAttribute("data-theme", theme);
                     }
+                    var density = localStorage.getItem("settings:density");
+                    if (density === "comfortable") {
+                        document.documentElement.setAttribute("data-density", density);
+                    }
                     var style = localStorage.getItem("theme:style");
                     if (style && theme && theme !== "light") {
                         document.documentElement.style.cssText = style;

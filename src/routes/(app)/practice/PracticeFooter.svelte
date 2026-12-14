@@ -122,8 +122,8 @@
 
 <footer
     class={cn(
-        "sticky bottom-0 z-30 grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-border/60 bg-background px-3 py-2 sm:px-4",
-        isMobilePortrait && "pb-[calc(0.25rem+var(--safe-area-bottom))]",
+        "sticky bottom-0 z-30 grid min-h-15 md:min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-border/60 bg-background px-4 py-2.5 md:py-2",
+        isMobilePortrait && "pb-[calc(0.375rem+var(--safe-area-bottom))]",
         coachMode && coachExpanded && mobileQuery.current && "hidden",
     )}
 >
@@ -135,9 +135,9 @@
                 onclick={onBack}
                 aria-label="Previous problem"
                 title="Previous problem"
-                class="h-9 px-2 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4 disabled:opacity-30"
+                class="h-10 md:h-9 px-2.5 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30"
             >
-                <Icon name="arrow_back" fontsize={16} />
+                <Icon name="arrow_back" fontsize={19} />
             </Button>
         {/if}
 
@@ -147,9 +147,9 @@
                 onclick={canGoForward ? onForward : isLatest ? (onAnother ?? onSkip) : onForward}
                 aria-label={canGoForward ? "Next problem" : isLatest ? "Skip and keep work" : "Next problem"}
                 title={canGoForward ? "Next problem" : isLatest ? "Skip and keep work" : "Next problem"}
-                class="h-9 gap-1.5 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
+                class="h-10 md:h-9 gap-1.5 px-2.5 text-sm md:text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
             >
-                <Icon name={canGoForward ? "arrow_forward" : isLatest ? "skip_next" : "arrow_forward"} fontsize={16} />
+                <Icon name={canGoForward ? "arrow_forward" : isLatest ? "skip_next" : "arrow_forward"} fontsize={19} />
                 {#if !canGoForward && isLatest}
                     <span class="hidden sm:inline">Skip</span>
                 {/if}
@@ -163,13 +163,13 @@
                 aria-label="Report problem or suggest an answer"
                 title="Report problem or suggest an answer"
                 class={cn(
-                    "h-9 px-2 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4 disabled:opacity-30",
+                    "h-10 md:h-9 px-2.5 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30",
                     submitted && "text-unsure hover:text-unsure",
                 )}
                 style="--attention-color: var(--color-unsure)"
             >
                 <span class:report-attention-icon={submitted} class="flex">
-                    <Icon name="report" />
+                    <Icon name="report" fontsize={19} />
                 </span>
             </Button>
         {/if}
@@ -178,7 +178,7 @@
     <div class="flex min-w-0 items-center justify-center">
         {#if coachAvailable && view.mode !== "test"}
             <div
-                class="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
+                class="inline-flex items-center gap-0.5 rounded-xl md:rounded-lg bg-muted p-1 md:p-0.5"
                 role="tablist"
                 aria-label="Solver mode"
             >
@@ -191,9 +191,9 @@
                         if (coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "min-h-8 md:min-h-[var(--density-control-xs-h,0px)] rounded-lg md:rounded-md px-3.5 md:px-2.5 py-1.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         !coachMode
-                            ? "bg-background text-foreground shadow-xs"
+                            ? "bg-surface-container-lowest text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >
@@ -208,13 +208,13 @@
                         if (!coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "inline-flex min-h-8 md:min-h-[var(--density-control-xs-h,0px)] items-center gap-1.5 md:gap-1 rounded-lg md:rounded-md px-3.5 md:px-2.5 py-1.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         coachMode
-                            ? "bg-background text-foreground shadow-xs"
+                            ? "bg-surface-container-lowest text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >
-                    <Icon name="auto_awesome" fontsize={14} class="shrink-0" />
+                    <Icon name="auto_awesome" fontsize={15} class="shrink-0" />
                     <span>Coach</span>
                 </button>
             </div>
@@ -244,7 +244,7 @@
                         variant="primary"
                         onclick={() => onAdvanceSegment?.()}
                         disabled={submittingTest || paused}
-                        class="h-9 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                        class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
                     >
                         {#if !segmentRevealed}
                             Submit
@@ -261,7 +261,7 @@
                         variant="primary"
                         onclick={onSubmitTest}
                         disabled={submittingTest || paused}
-                        class="h-9 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                        class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
                     >
                         <Icon name="done_all" />
                         Submit test
@@ -271,7 +271,7 @@
                         variant="primary"
                         onclick={() => onAdvanceSegment?.()}
                         disabled={submittingTest || paused}
-                        class="h-9 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                        class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
                     >
                         Submit &amp; continue
                         <Icon name="arrow_forward" />
@@ -282,7 +282,7 @@
                     variant="primary"
                     onclick={onForward}
                     disabled={paused}
-                    class="h-9 gap-1.5 px-4 text-xs font-semibold"
+                    class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
                 >
                     Next problem
                     <Icon name="arrow_forward" />
@@ -292,7 +292,7 @@
                     variant="primary"
                     onclick={onSubmitTest}
                     disabled={submittingTest || paused}
-                    class="h-9 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                    class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
                 >
                     <Icon name="done_all" />
                     Submit test
@@ -302,7 +302,7 @@
             <Button
                 variant="outline"
                 onclick={onJumpToLatest}
-                class="h-9 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >
                 Latest
                 <Icon name="last_page" />
@@ -344,7 +344,7 @@
             <Button
                 variant="primary"
                 onclick={onLoadProblem}
-                class="h-9 shrink-0 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >
                 <span>{nextLabel}</span>
                 <Icon name="arrow_forward" />
@@ -364,7 +364,7 @@
                 variant="primary"
                 disabled={cannotSubmit}
                 onclick={onSubmitAnswer}
-                class="h-9 shrink-0 rounded-lg px-4 py-2 text-xs font-semibold"
+                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-xl md:rounded-lg px-5 md:px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >
                 Submit
             </Button>

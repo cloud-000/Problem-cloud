@@ -118,23 +118,23 @@
 
 <div class="flex h-full w-full overflow-hidden bg-background">
     <main class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header class="flex h-12 shrink-0 items-center gap-1 border-b border-border/40 px-3 [&_button]:min-h-11 md:[&_button]:min-h-8">
-            <div class="mr-auto flex items-center gap-2">
+        <header class="flex h-14 md:h-12 shrink-0 items-center gap-1 border-b border-border/40 px-4 md:px-3">
+            <div class="mr-auto flex items-center gap-2.5 md:gap-2">
                 <div
-                    class="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary"
+                    class="flex size-7 md:size-6 items-center justify-center rounded-lg md:rounded-md bg-primary text-primary-foreground"
                 >
-                    <Icon name="auto_awesome" fontsize={15} fill />
+                    <Icon name="auto_awesome" fontsize={16} fill />
                 </div>
-                <h1 class="text-sm font-semibold tracking-tight text-foreground">Coach</h1>
+                <h1 class="text-base md:text-sm font-semibold tracking-tight text-foreground">Coach</h1>
             </div>
 
             <Button
                 variant="ghost"
                 size="sm"
-                class="gap-1.5 text-xs"
+                class="gap-1.5"
                 onclick={() => coach.newConversation()}
             >
-                <Icon name="add_comment" fontsize={16} />
+                <Icon name="add_comment" fontsize={18} />
                 New chat
             </Button>
 
@@ -153,10 +153,10 @@
                         aria-expanded={coach.historyViewOpen}
                         class={coach.historyViewOpen
                             ? "bg-surface-container text-foreground"
-                            : undefined}
+                            : "text-muted-foreground hover:text-foreground"}
                         title="Conversation history"
                     >
-                        <Icon name="history" fontsize={16} />
+                        <Icon name="history" fontsize={19} />
                     </Button>
                 {:else}
                     <Button
@@ -166,7 +166,7 @@
                         aria-label="Conversation history unavailable"
                         title="Turn on “Save conversations” to browse your history."
                     >
-                        <Icon name="history" fontsize={16} />
+                        <Icon name="history" fontsize={19} />
                     </Button>
                 {/if}
             </div>

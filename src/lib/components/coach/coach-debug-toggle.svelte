@@ -24,14 +24,14 @@
     <div
         data-slot="coach-debug-toggle"
         class={cn(
-            "flex shrink-0 items-center gap-2 border-b border-dashed border-border/50 px-3 py-1.5 sm:px-4",
+            "flex shrink-0 items-center gap-2 border-b border-dashed border-border/50 px-4 py-2",
             className,
         )}
     >
-        <Icon name="terminal" fontsize={13} class="shrink-0 text-muted-foreground" />
+        <Icon name="terminal" fontsize={14} class="shrink-0 text-muted-foreground" />
         <label
             for="coach-model-request-switch"
-            class="min-w-0 cursor-pointer font-mono text-[11px] text-muted-foreground"
+            class="min-w-0 cursor-pointer font-mono text-xs text-muted-foreground"
         >
             Show model messages
         </label>

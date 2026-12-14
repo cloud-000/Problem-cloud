@@ -135,7 +135,7 @@
         >
             <!-- Header -->
             <div class={cn(
-                "flex shrink-0 items-center justify-between border-b border-border/60 px-md py-sm",
+                "flex shrink-0 items-center justify-between border-b border-border/60 px-5 py-3.5 md:px-md md:py-sm",
                 size !== "full" && "rounded-t-xl"
             )}>
                 <div class="flex flex-col gap-0.5">
@@ -145,7 +145,7 @@
                         </h2>
                     {/if}
                     {#if description}
-                        <p id="modal-desc" class="text-xs text-muted-foreground">
+                        <p id="modal-desc" class="text-sm md:text-xs text-muted-foreground">
                             {description}
                         </p>
                     {/if}
@@ -157,13 +157,13 @@
                     onclick={close}
                     aria-label="Close dialog"
                 >
-                    <Icon name="close" />
+                    <Icon name="close" fontsize={20} />
                 </Button>
             </div>
 
             <!-- Body -->
             <div class={cn(
-                "min-h-0 min-w-0 flex-1 px-md py-md text-sm text-foreground",
+                "min-h-0 min-w-0 flex-1 px-5 py-4 md:px-md md:py-md text-[15px] md:text-sm text-foreground",
                 overflowVisible
                     ? "overflow-visible"
                     : "overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]"

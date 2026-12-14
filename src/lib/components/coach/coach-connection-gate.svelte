@@ -24,17 +24,15 @@
             Create an account to use free AI.
         </a>
     {/if}
-    <div class="mt-4 flex items-center gap-2">
+    <div class="mt-5 flex items-center gap-2.5">
         <Button
             size="sm"
-            class="text-xs"
             onclick={() => coach.initialize(true)}
         >Retry connection</Button>
 
         <Button
             size="sm"
             variant="outline"
-            class="text-xs"
             href={resolve('settings#ai')}
         >AI settings</Button>
     </div>

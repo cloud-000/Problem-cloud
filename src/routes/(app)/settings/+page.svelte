@@ -8,7 +8,7 @@
     import { Switch } from "#lib/components/toggle/index.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { settings, readingSizeOptions } from "#lib/state/settings.svelte.js";
+    import { settings, readingSizeOptions, densityOptions, type InterfaceDensity } from "#lib/state/settings.svelte.js";
     import { Theme } from "#lib/utils/Theme.svelte.js";
     import AIConnectionsSection from "./AIConnectionsSection.svelte";
     import FeedbackModal from "./FeedbackModal.svelte";
@@ -118,6 +118,30 @@
                     <MathStatement
                         text="Find the positive value of $x$ such that $x^2 + 3x = 10$."
                         class="type-problem text-foreground"
+                    />
+                </div>
+            </div>
+            <div class="flex flex-col gap-3 border-t border-border/60 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label for="interface-density" class="type-body font-medium text-foreground">
+                            Interface density
+                        </label>
+                        <span class="rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            Experimental
+                        </span>
+                    </div>
+                    <p id="interface-density-description" class="mt-0.5 type-secondary text-muted-foreground">
+                        Switch desktop controls, menus, and chat between Compact and a roomier Comfortable scale on this device.
+                    </p>
+                </div>
+                <div class="w-full shrink-0 sm:w-56">
+                    <Select
+                        id="interface-density"
+                        aria-describedby="interface-density-description"
+                        value={settings.density}
+                        options={densityOptions}
+                        onchange={(value) => settings.density = value as InterfaceDensity}
                     />
                 </div>
             </div>

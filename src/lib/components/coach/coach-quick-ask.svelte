@@ -78,9 +78,9 @@
         class="pointer-events-auto flex max-h-[80dvh] min-h-0 flex-col overflow-y-auto overscroll-contain divide-y divide-border/30 rounded-2xl border border-border/60 bg-surface-container-lowest/85 shadow-2xl backdrop-blur-(--backdrop-blur)"
     >
         <!-- Top composer row -->
-        <div class="flex shrink-0 items-center gap-2 px-3 py-2">
+        <div class="flex shrink-0 items-center gap-2 px-3.5 py-2.5">
             <div
-                class="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"
+                class="flex size-7 md:size-6 shrink-0 items-center justify-center rounded-lg md:rounded-md bg-primary text-primary-foreground"
             >
                 <Icon name="auto_awesome" fontsize={16} fill />
             </div>
@@ -96,27 +96,27 @@
                     placeholder="Ask Coach…"
                     aria-label="Ask Coach"
                     onkeydown={keydown}
-                    class="flex-1 border-0 bg-transparent h-8 py-1 shadow-none focus-visible:ring-0 focus-visible:border-transparent dark:bg-transparent text-base md:text-sm leading-5 placeholder:text-muted-foreground"
+                    class="flex-1 border-0 bg-transparent h-10 md:h-8 py-1 shadow-none focus-visible:ring-0 focus-visible:border-transparent dark:bg-transparent text-base md:text-sm leading-5 placeholder:text-muted-foreground"
                 />
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="size-11 md:size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                    class="shrink-0 rounded-full text-muted-foreground hover:text-foreground"
                     onclick={() => (coach.streaming ? coach.stop() : coach.send())}
                     disabled={!coach.streaming && !coach.draft.trim()}
                     aria-label={coach.streaming ? "Stop response" : "Send message"}
                 >
-                    <Icon name={coach.streaming ? "stop" : "arrow_upward"} fontsize={16} fill />
+                    <Icon name={coach.streaming ? "stop" : "arrow_upward"} fontsize={19} fill />
                 </Button>
             {/if}
             <Button
                 variant="ghost"
                 size="icon-sm"
-                class="size-11 md:size-8 shrink-0 rounded-full text-muted-foreground"
+                class="shrink-0 rounded-full text-muted-foreground"
                 onclick={() => coach.closeQuickAsk()}
                 aria-label="Close Ask Coach"
             >
-                <Icon name="close" fontsize={16} />
+                <Icon name="close" fontsize={19} />
             </Button>
         </div>
 

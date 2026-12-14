@@ -393,7 +393,7 @@
         >
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <Icon name="task_alt" class="text-primary shrink-0" fontsize={20} />
+                    <Icon name="task_alt" class="text-primary-foreground shrink-0" fontsize={20} />
                     <h2 class="text-base sm:text-lg font-semibold truncate">
                         {isCustomSet ? "Timed set complete" : "Test complete"}
                     </h2>

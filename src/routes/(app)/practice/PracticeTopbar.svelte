@@ -190,14 +190,14 @@
             <Button
                 variant="ghost"
                 size="icon-sm"
-                class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
+                class="size-10 md:size-9 shrink-0 text-muted-foreground hover:text-foreground"
                 onclick={() => shell.openMobileNavSheet()}
                 aria-haspopup="dialog"
                 aria-expanded={shell.mobileNavSheetOpen}
                 aria-label="Open navigation"
                 title="Navigation"
             >
-                <Icon name="menu" fontsize={20} class={iconClass} />
+                <Icon name="menu" fontsize={22} class={iconClass} />
             </Button>
         {/if}
 
@@ -205,9 +205,9 @@
             <button
                 type="button"
                 onclick={onExitPass}
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="inline-flex h-10 md:h-9 shrink-0 items-center gap-1.5 rounded-lg md:rounded-md px-2.5 md:px-2 text-[15px] md:text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
-                <Icon name="arrow_back" fontsize={16} />
+                <Icon name="arrow_back" fontsize={18} />
                 <span class="max-w-36 truncate">{sessionName ?? "Practice"}</span>
             </button>
             <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground tabular-nums">
@@ -221,20 +221,20 @@
                     disabled={loading}
                     aria-haspopup="dialog"
                     aria-label={`Choose practice track · ${sessionName ?? "Practice"}`}
-                    class="inline-flex h-9 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                    class="inline-flex h-10 md:h-[var(--density-control-h,2.25rem)] min-w-0 max-w-64 items-center gap-1.5 rounded-lg md:rounded-md px-2.5 md:px-2 text-[15px] md:text-[var(--density-text-sm,0.875rem)] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
                     <span class="truncate">{sessionName ?? "Practice"}</span>
-                    <Icon name="keyboard_arrow_down" fontsize={16} class="shrink-0 text-muted-foreground" />
+                    <Icon name="keyboard_arrow_down" fontsize={18} class="shrink-0 text-muted-foreground" />
                 </button>
             {/if}
         {:else}
             <a
                 href={resolve(resolvedTestBackHref as "")}
-                class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                class="inline-flex size-10 md:size-9 shrink-0 items-center justify-center rounded-lg md:rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label={resolvedTestBackHref === "tests" ? "Back to Tests" : "Back"}
                 title={resolvedTestBackHref === "tests" ? "Back to Tests" : "Back"}
             >
-                <Icon name="arrow_back" class={iconClass} />
+                <Icon name="arrow_back" fontsize={20} class={iconClass} />
             </a>
 
             {#if !focusModeActive && sessionName}
@@ -279,7 +279,7 @@
                     type="button"
                     onclick={onTogglePause}
                     class={cn(
-                        "inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 font-mono text-xs tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "inline-flex h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 items-center gap-1.5 md:gap-1 rounded-lg md:rounded-md px-2 font-mono text-[13px] md:text-[var(--density-text-xs,0.75rem)] font-medium tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         clockTone,
                         !paused && autoPaused && "opacity-60",
                     )}
@@ -294,7 +294,7 @@
                 >
                     <Icon
                         name={paused ? "play_arrow" : "pause"}
-                        fontsize={15}
+                        fontsize={16}
                         class="shrink-0"
                     />
                     <span>
@@ -333,7 +333,7 @@
                 variant="ghost"
                 size="icon-sm"
                 class={cn(
-                    "size-9 text-muted-foreground hover:text-foreground",
+                    "size-10 md:size-9 text-muted-foreground hover:text-foreground",
                     (showWhiteboard || hasScratchInk) && "text-primary-foreground",
                     showWhiteboard && "bg-primary",
                 )}
@@ -343,7 +343,7 @@
                 aria-label="Scratchpad"
                 title={paused ? "Scratchpad is unavailable while paused" : "Scratchpad"}
             >
-                <Icon name="draw" fontsize={18} class={iconClass} fill={showWhiteboard} />
+                <Icon name="draw" fontsize={20} class={iconClass} fill={showWhiteboard} />
             </Button>
         {/if}
 
@@ -352,7 +352,7 @@
                 variant="ghost"
                 size="icon-sm"
                 class={cn(
-                    "hidden size-9 text-muted-foreground hover:text-foreground sm:inline-flex",
+                    "hidden size-10 md:size-9 text-muted-foreground hover:text-foreground sm:inline-flex",
                     bookmarked && "text-primary-foreground",
                 )}
                 onclick={onToggleBookmark}
@@ -361,7 +361,7 @@
                 aria-label={bookmarked ? "Remove bookmark" : "Bookmark"}
                 title={bookmarked ? "Remove bookmark" : "Bookmark"}
             >
-                <Icon name="bookmark" fontsize={18} class={iconClass} fill={bookmarked} />
+                <Icon name="bookmark" fontsize={20} class={iconClass} fill={bookmarked} />
             </Button>
         {/if}
 
@@ -373,7 +373,7 @@
                 aria-label="Recent problems"
                 title="Recent problems"
             >
-                <Icon name="history" fontsize={17} class="shrink-0" />
+                <Icon name="history" fontsize={18} class="shrink-0" />
                 <span class="hidden sm:inline">Recent</span>
             </button>
         {/if}
@@ -383,7 +383,7 @@
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="relative size-9 text-muted-foreground hover:text-foreground"
+                    class="relative size-10 md:size-9 text-muted-foreground hover:text-foreground"
                     onclick={(e) => onOpenMore(e.currentTarget)}
                     aria-haspopup="dialog"
                     aria-label={showDuePill
@@ -391,10 +391,10 @@
                         : "More Practice options"}
                     title="Options"
                 >
-                    <Icon name="more_horiz" fontsize={18} class={iconClass} />
+                    <Icon name="more_horiz" fontsize={20} class={iconClass} />
                     {#if showDuePill}
                         <span
-                            class="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-primary-foreground ring-2 ring-background sm:hidden"
+                            class="pointer-events-none absolute top-2 right-2 size-2 rounded-full bg-primary-foreground ring-2 ring-background sm:hidden"
                             aria-hidden="true"
                         ></span>
                     {/if}
@@ -404,11 +404,11 @@
                     <Button
                         variant="ghost"
                         size="icon-sm"
-                        class="size-9 text-muted-foreground hover:text-foreground"
+                        class="size-10 md:size-9 text-muted-foreground hover:text-foreground"
                         aria-label="More Practice options"
                         title="Options"
                     >
-                        <Icon name="more_horiz" fontsize={18} class={iconClass} />
+                        <Icon name="more_horiz" fontsize={20} class={iconClass} />
                     </Button>
                 </DropdownMenu>
             {/if}

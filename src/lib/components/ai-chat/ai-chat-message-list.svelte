@@ -19,6 +19,7 @@
          *  Use it to constrain message width while the scrollbar stays on the
          *  outer edge of the surface. */
         contentClass?: string;
+        showAssistantByline?: boolean;
     }
 </script>
 
@@ -35,6 +36,7 @@
         messageBefore,
         class: className,
         contentClass,
+        showAssistantByline = true,
     }: AIChatMessageListProps = $props();
     let container = $state<HTMLDivElement | null>(null);
     let contentHeight = $state(0);
@@ -92,7 +94,7 @@
     <div
         bind:this={container}
         {onscroll}
-        class={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pt-3 sm:px-4", className)}
+        class={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-3.5", className)}
         aria-label={conversationLabel}
     >
         <!-- Clearance for a composer floating over the transcript. It lives on the
@@ -110,6 +112,7 @@
                     {message}
                     {assistantLabel}
                     continues={controller.messages[index - 1]?.role === message.role}
+                    {showAssistantByline}
                 />
             {/each}
         </div>
@@ -118,12 +121,12 @@
     {#if !following && controller.messages.length > 0}
         <button
             type="button"
-            class="absolute left-1/2 z-20 flex size-11 md:size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border/60 bg-surface-container-lowest text-muted-foreground shadow-md transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none"
+            class="absolute left-1/2 z-20 flex size-11 md:size-9 -translate-x-1/2 items-center justify-center rounded-full border border-border/80 bg-surface-container-lowest text-muted-foreground shadow-lg transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none"
             style="bottom: calc(var(--ai-chat-composer-h, 0px) + 0.5rem);"
             aria-label="Jump to latest"
             onclick={() => scrollToBottom("smooth")}
         >
-            <Icon name="keyboard_arrow_down" fontsize={20} />
+            <Icon name="keyboard_arrow_down" fontsize={22} />
         </button>
     {/if}
 </div>

@@ -620,7 +620,7 @@
    <div class="flex flex-col flex-1 h-full overflow-hidden">
       {#if topbar.visible}
          <div
-            class="relative z-40 flex h-12 shrink-0 items-center justify-between gap-x-3 gap-y-2 border-b border-border/50 px-2 select-none"
+            class="relative z-40 flex h-14 md:h-[var(--density-topbar-h,3rem)] shrink-0 items-center justify-between gap-x-3 gap-y-2 border-b border-border/50 px-3 md:px-2 select-none"
          >
             <div
                class="absolute inset-0 bg-background backdrop-blur-(--backdrop-blur) -z-10"
@@ -632,14 +632,14 @@
                   {#if topbar.backHref}
                      <a
                         href={resolve(topbar.backHref.replace(/^\//, "") as "")}
-                        class="inline-flex items-center rounded-md h-8 px-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                        class="inline-flex items-center justify-center rounded-lg md:rounded-md size-10 md:h-8 md:w-auto md:px-1 text-sm md:text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         aria-label={topbar.backLabel || "Back"}
                      >
-                        <Icon name="arrow_back" class="size-5" />
+                        <Icon name="arrow_back" fontsize={20} class="size-5" />
                      </a>
                   {/if}
                   {#if topbar.title}
-                     <h1 class="text-sm font-semibold">
+                     <h1 class="text-base md:text-sm font-semibold">
                         {topbar.title}
                      </h1>
                   {/if}

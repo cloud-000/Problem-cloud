@@ -473,7 +473,7 @@
                                                 class={cn(
                                                     "flex size-10 items-center justify-center rounded-md hover:bg-surface-container",
                                                     goal.user_vote === 1
-                                                        ? "text-primary"
+                                                        ? "text-primary-foreground"
                                                         : "text-muted-foreground hover:text-foreground",
                                                 )}
                                                 aria-label={goal.user_vote === 1
@@ -491,7 +491,7 @@
                                                 class={cn(
                                                     "type-code min-w-8 text-center",
                                                     goal.net_score > 0
-                                                        ? "text-primary"
+                                                        ? "text-primary-foreground"
                                                     : goal.net_score < 0
                                                           ? "text-destructive"
                                                           : "text-muted-foreground",

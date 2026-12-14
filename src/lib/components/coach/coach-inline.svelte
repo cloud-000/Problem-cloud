@@ -26,6 +26,7 @@
         /** Problem statement collapse state in the trainer. */
         statementCollapsed?: boolean;
         onToggleStatement?: () => void;
+        onSetStatementCollapsed?: (collapsed: boolean) => void;
         onClose?: () => void;
         closeLabel?: string;
     }
@@ -59,6 +60,7 @@
         class: className,
         statementCollapsed = false,
         onToggleStatement,
+        onSetStatementCollapsed,
         onClose,
         closeLabel = "Answer",
     }: CoachInlineProps = $props();
@@ -70,6 +72,53 @@
     let composerHeight = $state(0);
     let headerHeight = $state(0);
     const mobileQuery = new MediaQuery("(max-width: 767px)", false);
+
+    // Drag/tap gesture on the Coach sheet seam: dragging upward expands Coach
+    // (collapses the problem shelf); dragging downward restores the problem shelf.
+    let dragStartY: number | null = null;
+    let dragCommitted = false;
+
+    function setCollapsed(next: boolean) {
+        if (onSetStatementCollapsed) {
+            onSetStatementCollapsed(next);
+        } else if (next !== statementCollapsed) {
+            onToggleStatement?.();
+        }
+    }
+
+    function handleSeamPointerDown(event: PointerEvent) {
+        if (!onToggleStatement && !onSetStatementCollapsed) return;
+        dragStartY = event.clientY;
+        dragCommitted = false;
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    }
+
+    function handleSeamPointerMove(event: PointerEvent) {
+        if (dragStartY === null || dragCommitted) return;
+        const deltaY = event.clientY - dragStartY;
+        if (deltaY <= -24) {
+            dragCommitted = true;
+            setCollapsed(true);
+        } else if (deltaY >= 24) {
+            dragCommitted = true;
+            setCollapsed(false);
+        }
+    }
+
+    function handleSeamPointerUp(event: PointerEvent) {
+        if ((event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) {
+            (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+        }
+        dragStartY = null;
+    }
+
+    function handleSeamClick() {
+        if (dragCommitted) {
+            dragCommitted = false;
+            return;
+        }
+        setCollapsed(!statementCollapsed);
+    }
 
     $effect(() => {
         chromeHeight = compact || coach.historyViewOpen ? 0 : headerHeight + composerHeight;
@@ -89,23 +138,22 @@
     data-slot="coach-inline"
     data-compact={compact ? "" : undefined}
     class={cn(
-        "relative flex min-h-0 flex-col bg-transparent",
-        compact ? "h-auto" : "h-full",
+        "relative flex min-h-0 flex-col",
+        compact
+            ? "h-auto bg-transparent"
+            : "h-full rounded-t-2xl border-t border-border/75 bg-background shadow-[0_-10px_28px_-14px_rgba(0,0,0,0.32)]",
         className,
     )}
     style="--ai-chat-composer-h: {compact || coach.historyViewOpen ? 0 : composerHeight}px;"
     aria-label="Coach mode"
 >
     {#if coach.loading && !coach.initialized}
-        {#if !compact && onClose}
-            <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
-                <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
-                {@render closeButton()}
-            </div>
+        {#if !compact}
+            {@render sheetHeader(false)}
         {/if}
         <div
             class={cn(
-                "flex items-center justify-center text-xs text-muted-foreground",
+                "flex items-center justify-center text-sm md:text-xs text-muted-foreground",
                 compact ? "min-h-24" : "flex-1",
             )}
             aria-live="polite"
@@ -114,76 +162,13 @@
         </div>
     {:else if !coach.bootstrap || coach.connectionBlocked}
         {#if onClose}
-            <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
-                <div class="flex items-center gap-2">
-                    <div class="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">
-                        <Icon name="auto_awesome" fontsize={15} fill />
-                    </div>
-                    <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
-                </div>
-                {@render closeButton()}
-            </div>
+            {@render sheetHeader(false)}
         {/if}
         <CoachConnectionGate />
     {:else}
         <div bind:clientHeight={headerHeight} class="shrink-0">
             {#if !compact}
-                <!-- Inline Coach toolbar with statement toggle, new conversation, history, and exit -->
-                <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
-                    <div class="flex items-center gap-2">
-                        <div class="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">
-                            <Icon name="auto_awesome" fontsize={15} fill />
-                        </div>
-                        <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
-                    </div>
-
-                    <div class="flex items-center gap-1">
-                        {#if onToggleStatement}
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="size-8"
-                                onclick={onToggleStatement}
-                                aria-label={statementCollapsed ? "Show problem statement" : "Collapse problem statement"}
-                                title={statementCollapsed ? "Show problem statement" : "Collapse problem statement"}
-                            >
-                                <Icon name={statementCollapsed ? "visibility" : "visibility_off"} fontsize={16} />
-                            </Button>
-                        {/if}
-
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            class="size-8"
-                            onclick={() => coach.newConversation()}
-                            aria-label="New conversation"
-                            title="New conversation"
-                            disabled={coach.streaming}
-                        >
-                            <Icon name="add_comment" fontsize={16} />
-                        </Button>
-
-                        {#if coach.historyEnabled}
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                onclick={() => coach.historyViewOpen
-                                    ? coach.closeConversationList()
-                                    : coach.openConversationList()}
-                                aria-label="Conversation history"
-                                aria-expanded={coach.historyViewOpen}
-                                class={cn("size-8", coach.historyViewOpen && "bg-surface-container text-foreground")}
-                                title="Conversation history"
-                            >
-                                <Icon name="history" fontsize={16} />
-                            </Button>
-                        {/if}
-
-                        {#if onClose}
-                            {@render closeButton()}
-                        {/if}
-                    </div>
-                </div>
+                {@render sheetHeader(true)}
 
                 <div class={cn(rail, "shrink-0")}>
                     <CoachDebugToggle />
@@ -193,7 +178,7 @@
             {#if coach.resumePrompt}
                 <!-- Above the transcript, not over it: the choice is which thread to attach
                      to, and the blank Coach behind it is already usable. -->
-                <div class={cn(rail, "shrink-0 px-3 pb-1 sm:px-4")}>
+                <div class={cn(rail, "shrink-0 px-4 pb-1 pt-2")}>
                     <CoachResumePrompt />
                 </div>
             {/if}
@@ -216,6 +201,7 @@
                 controller={coach}
                 assistantLabel="Coach"
                 conversationLabel="Coach conversation"
+                showAssistantByline={false}
                 class="[scrollbar-gutter:stable_both-edges]"
                 contentClass={rail}
             />
@@ -241,7 +227,7 @@
                         layout="row"
                         disabled={coach.streaming}
                         class={cn(
-                            "pointer-events-auto px-3 sm:px-4",
+                            "pointer-events-auto px-4",
                             compact ? "pb-0 pt-1" : "pb-1 pt-2",
                         )}
                         onselect={(action) => onQuickAction(action)}
@@ -262,30 +248,122 @@
     {/if}
 </section>
 
-{#snippet closeButton()}
-    {#if onClose}
-        {#if mobileQuery.current}
-            <Button
-                variant="outline"
-                size="xs"
-                class="h-7 gap-1 rounded-full border-border/70 px-2.5 text-xs font-medium text-foreground"
-                onclick={onClose}
-                aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
+{#snippet sheetHeader(showThreadActions: boolean)}
+    <div class="border-b border-border/40">
+        {#if !compact && (onToggleStatement || onSetStatementCollapsed)}
+            <button
+                type="button"
+                class="group/handle flex h-6 w-full cursor-pointer items-center justify-center touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                aria-label={statementCollapsed ? "Expand problem statement" : "Collapse problem statement"}
+                aria-expanded={!statementCollapsed}
+                title={statementCollapsed ? "Drag down or tap to show problem" : "Drag up or tap to focus on Coach"}
+                onpointerdown={handleSeamPointerDown}
+                onpointermove={handleSeamPointerMove}
+                onpointerup={handleSeamPointerUp}
+                onpointercancel={handleSeamPointerUp}
+                onclick={handleSeamClick}
             >
-                <Icon name="arrow_back" fontsize={14} />
-                <span>{closeLabel}</span>
-            </Button>
-        {:else}
-            <Button
-                variant="ghost"
-                size="icon-sm"
-                class="size-8"
-                onclick={onClose}
-                aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
-                title={`Return to ${closeLabel.toLowerCase()} mode`}
-            >
-                <Icon name="close" fontsize={16} />
-            </Button>
+                <span
+                    class="h-1 w-10 rounded-full bg-border transition-colors group-hover/handle:bg-muted-foreground/60 group-active/handle:bg-muted-foreground"
+                    aria-hidden="true"
+                ></span>
+            </button>
         {/if}
+
+        <div
+            class={cn(
+                "mx-auto w-full max-w-[48rem] shrink-0 px-4",
+                mobileQuery.current
+                    ? "grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center pb-1"
+                    : "flex h-11 items-center justify-between pb-1",
+            )}
+        >
+            {#if mobileQuery.current}
+                <div class="flex min-w-0 items-center justify-self-start">
+                    {#if onClose}
+                        <button
+                            type="button"
+                            class="-ml-2 inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-[15px] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            onclick={onClose}
+                            aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
+                        >
+                            <Icon name="arrow_back" fontsize={20} class="shrink-0" />
+                            <span>{closeLabel}</span>
+                        </button>
+                    {/if}
+                </div>
+
+                <div class="flex items-center justify-center gap-2 justify-self-center">
+                    <div class="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                        <Icon name="auto_awesome" fontsize={14} fill />
+                    </div>
+                    <span class="text-[15px] font-semibold tracking-tight text-foreground">Coach</span>
+                </div>
+
+                <div class="-mr-1.5 flex items-center gap-0.5 justify-self-end">
+                    {#if showThreadActions}
+                        {@render threadActions()}
+                    {/if}
+                </div>
+            {:else}
+                <div class="flex items-center gap-2">
+                    <div class="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                        <Icon name="auto_awesome" fontsize={15} fill />
+                    </div>
+                    <span class="text-[var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground">Coach</span>
+                </div>
+
+                <div class="flex items-center gap-1">
+                    {#if showThreadActions}
+                        {@render threadActions()}
+                    {/if}
+                    {#if onClose}
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="text-muted-foreground hover:text-foreground"
+                            onclick={onClose}
+                            aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
+                            title={`Return to ${closeLabel.toLowerCase()} mode`}
+                        >
+                            <Icon name="close" fontsize={18} />
+                        </Button>
+                    {/if}
+                </div>
+            {/if}
+        </div>
+    </div>
+{/snippet}
+
+{#snippet threadActions()}
+    <Button
+        variant="ghost"
+        size="icon-sm"
+        class="text-muted-foreground hover:text-foreground"
+        onclick={() => coach.newConversation()}
+        aria-label="New conversation"
+        title="New conversation"
+        disabled={coach.streaming}
+    >
+        <Icon name="add_comment" fontsize={19} />
+    </Button>
+
+    {#if coach.historyEnabled}
+        <Button
+            variant="ghost"
+            size="icon-sm"
+            onclick={() => coach.historyViewOpen
+                ? coach.closeConversationList()
+                : coach.openConversationList()}
+            aria-label="Conversation history"
+            aria-expanded={coach.historyViewOpen}
+            class={cn(
+                "text-muted-foreground hover:text-foreground",
+                coach.historyViewOpen && "bg-surface-container text-foreground",
+            )}
+            title="Conversation history"
+        >
+            <Icon name="history" fontsize={19} />
+        </Button>
     {/if}
 {/snippet}

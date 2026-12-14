@@ -117,9 +117,9 @@
                                     aria-label={`Solution ${i + 1}`}
                                     aria-pressed={selected === i}
                                     class={cn(
-                                        "size-7 select-none rounded-md text-xs font-semibold tabular-nums transition-colors",
+                                        "size-9 md:size-8 select-none rounded-md text-sm md:text-xs font-semibold tabular-nums transition-colors",
                                         selected === i
-                                            ? "bg-primary/10 text-primary"
+                                            ? "bg-primary text-primary-foreground"
                                             : "text-muted-foreground hover:bg-muted hover:text-foreground",
                                     )}
                                 >

@@ -255,7 +255,7 @@
         });
     }
 
-    const fieldClass = "dark:bg-input/30 border-input focus:border-ring focus:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 w-full rounded-md border bg-transparent px-2.5 py-1 text-sm shadow-xs transition-[color,box-shadow] focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
+    const fieldClass = "dark:bg-input/30 border-input focus:border-ring focus:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-11 md:h-[var(--density-control-h,2.25rem)] w-full rounded-lg md:rounded-md border bg-transparent px-3 md:px-2.5 py-1.5 md:py-1 text-base md:text-[var(--density-text-sm,0.875rem)] shadow-xs transition-[color,box-shadow] focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
 </script>
 
 <svelte:window
@@ -355,10 +355,10 @@
     {#if open && (allOptions.length > 0 || searchable)}
         <div
             data-slot="select-popover"
-            class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-md border border-border bg-surface-container-low shadow-md"
+            class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-lg md:rounded-md border border-border bg-surface-container-lowest shadow-lg"
         >
             {#if searchable === true}
-                <div class="border-b border-border/50 p-1">
+                <div class="border-b border-border/50 p-1.5 md:p-1">
                     <input
                         bind:this={searchEl}
                         bind:value={query}
@@ -372,7 +372,7 @@
                             ? itemId(activeIndex)
                             : undefined}
                         placeholder={searchPlaceholder}
-                        class="w-full rounded-sm bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground"
+                        class="w-full rounded-sm bg-transparent px-2.5 md:px-2 py-2 md:py-1.5 text-base md:text-sm outline-none placeholder:text-muted-foreground"
                         onkeydown={handleSearchKeydown}
                     />
                 </div>
@@ -382,14 +382,14 @@
                 id={listboxId}
                 role="listbox"
                 tabindex={-1}
-                class="max-h-60 overflow-y-auto py-1 outline-none touch-manipulation"
+                class="max-h-64 overflow-y-auto py-1 outline-none touch-manipulation"
                 onpointerdown={beginListPointer}
             >
                 {#each sections as section (section.label ?? "")}
                     {#if section.label}
                         <li
                             role="presentation"
-                            class="px-2.5 pt-2 pb-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase"
+                            class="px-3 md:px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
                         >
                             {section.label}
                         </li>
@@ -407,7 +407,7 @@
                                 ? ""
                                 : undefined}
                             class={cn(
-                                "flex items-center justify-between px-2.5 py-1.5 text-sm transition-colors",
+                                "flex min-h-11 md:min-h-[var(--density-control-sm-h,0px)] items-center justify-between px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-[var(--density-text-sm,0.875rem)] transition-colors",
                                 option.disabled
                                     ? "text-muted-foreground opacity-50 cursor-not-allowed"
                                     : "cursor-pointer hover:bg-muted/50 data-active:bg-primary data-active:text-primary-foreground data-selected:bg-primary/20 dark:data-selected:bg-primary/30",

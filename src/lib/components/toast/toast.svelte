@@ -8,7 +8,7 @@
         base: "pointer-events-auto flex w-80 items-start gap-3 rounded-md border border-l-4 border-border bg-surface-container-high p-sm text-foreground shadow-lg origin-bottom-right transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:scale-[1.02] hover:shadow-xl",
         variants: {
             severity: {
-                info: "border-l-primary [&_[data-slot=toast-icon]]:text-primary",
+                info: "border-l-primary-foreground [&_[data-slot=toast-icon]]:text-primary-foreground",
                 success:
                     "border-l-tertiary [&_[data-slot=toast-icon]]:text-tertiary",
                 warning:

@@ -31,10 +31,10 @@
     <div class="flex flex-col divide-y divide-border/50">
         <div class="flex items-start justify-between gap-4 pb-4">
             <div class="flex flex-col gap-0.5">
-                <span class="text-sm font-medium text-foreground">
+                <span class="text-[15px] md:text-sm font-medium text-foreground">
                     Hide source until solved
                 </span>
-                <p class="text-xs text-muted-foreground">
+                <p class="text-[13px] md:text-xs text-muted-foreground">
                     Attempt problems without seeing the contest or problem number first.
                 </p>
             </div>
@@ -53,10 +53,10 @@
 
         <div class="flex items-start justify-between gap-4 py-4">
             <div class="flex flex-col gap-0.5">
-                <span class="text-sm font-medium text-foreground">
+                <span class="text-[15px] md:text-sm font-medium text-foreground">
                     Show elapsed timer
                 </span>
-                <p class="text-xs text-muted-foreground">
+                <p class="text-[13px] md:text-xs text-muted-foreground">
                     Display the problem clock in the top bar. Time still pauses when you leave.
                 </p>
             </div>
@@ -75,10 +75,10 @@
 
         <div class="flex flex-col gap-2.5 pt-4">
             <div class="flex flex-col gap-0.5">
-                <span class="text-sm font-medium text-foreground">
+                <span class="text-[15px] md:text-sm font-medium text-foreground">
                     Tries per problem
                 </span>
-                <p class="text-xs text-muted-foreground">
+                <p class="text-[13px] md:text-xs text-muted-foreground">
                     How many attempts before a problem finalizes.
                 </p>
             </div>
@@ -91,10 +91,10 @@
                     {@const active = preferences.triesPerProblem === n}
                     <Button
                         variant={active ? "primary" : "outline"}
-                        size="xs"
+                        size="sm"
                         aria-pressed={active}
                         class={cn(
-                            "h-7 min-w-10 font-mono text-xs tabular-nums",
+                            "h-10 md:h-8 min-w-11 md:min-w-10 font-mono text-sm md:text-xs tabular-nums",
                             !active && "text-muted-foreground hover:text-foreground",
                         )}
                         onclick={() =>

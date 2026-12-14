@@ -635,10 +635,10 @@
                             {#if trainingPulse.needsDebriefCount > 0}
                                 <a
                                     href={resolve('progress?view=review')}
-                                    class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
                                 >
                                     <span>Debrief</span>
-                                    <span class="rounded bg-unsure-container px-1.5 py-0.5 font-mono text-[11px] text-on-unsure-container tabular-nums">
+                                    <span class="rounded bg-unsure-container px-1.5 py-0.5 font-mono text-xs md:text-[11px] text-on-unsure-container tabular-nums">
                                         {trainingPulse.needsDebriefCount}
                                     </span>
                                 </a>
@@ -646,10 +646,10 @@
                             {#if trainingPulse.dueResolveCount > 0}
                                 <a
                                     href={resolve('progress?view=review')}
-                                    class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
                                 >
                                     <span>Re-solve due</span>
-                                    <span class="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                                    <span class="rounded bg-primary px-1.5 py-0.5 font-mono text-xs md:text-[11px] text-primary-foreground tabular-nums">
                                         {trainingPulse.dueResolveCount}
                                     </span>
                                 </a>

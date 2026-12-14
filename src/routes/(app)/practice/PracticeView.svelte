@@ -2909,7 +2909,7 @@
                         {/if}
 
                         {#if !focusModeActive}
-                           <div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                           <div class="flex min-h-9 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
                               <div class="flex min-w-0 items-center gap-2">
                                  {#if sourceHidden}
                                     <span class="truncate text-muted-foreground/75">Source hidden</span>
@@ -2918,7 +2918,7 @@
                                        onclick={() => {
                                           sourcePeekedForId = displayedProblemId;
                                        }}
-                                       class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                       class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                        Reveal
                                     </button>
@@ -2930,7 +2930,7 @@
                                           onclick={() => {
                                              sourcePeekedForId = null;
                                           }}
-                                          class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                          class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                        >
                                           Hide
                                        </button>
@@ -2948,11 +2948,11 @@
                                        aria-label={isBookmarked ? "Remove bookmark" : "Bookmark"}
                                        title={isBookmarked ? "Remove bookmark" : "Bookmark"}
                                        class={cn(
-                                          "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden",
+                                          "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden",
                                           isBookmarked && "text-primary-foreground",
                                        )}
                                     >
-                                       <Icon name="bookmark" fontsize={16} fill={isBookmarked} />
+                                       <Icon name="bookmark" fontsize={19} fill={isBookmarked} />
                                     </button>
                                  {/if}
 
@@ -2961,11 +2961,11 @@
                                        href={problemSourceHref}
                                        target="_blank"
                                        rel="noopener noreferrer"
-                                       class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                       class="inline-flex size-9 sm:size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                        aria-label="View problem source"
                                        title="View problem source"
                                     >
-                                       <Icon name="open_in_new" fontsize={14} />
+                                       <Icon name="open_in_new" fontsize={16} />
                                     </a>
                                  {/if}
                               </div>
@@ -2979,26 +2979,21 @@
                   bind:clientHeight={problemRegionHeight}
                   class="relative flex min-h-0 w-full flex-1 flex-col"
                >
-                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                   <div
                      style="height: {statementShelfHeight};"
+                     class="relative flex w-full shrink-0 flex-col transition-[height] duration-300 ease-out motion-reduce:transition-none"
+                  >
+                  <div
                      class={cn(
-                        "flex w-full shrink-0 flex-col items-center gap-5 overflow-y-auto px-4 transition-[height] duration-300 ease-out motion-reduce:transition-none sm:px-6",
+                        "flex min-h-0 w-full flex-1 flex-col items-center gap-5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6",
                         coachExpanded
-                           ? "overscroll-contain border-b border-border/60 pb-4"
+                           ? "overscroll-contain pb-6"
                            : "pb-5",
                         coachExpanded &&
                            coachStatementCollapsed &&
-                           "cursor-pointer overflow-hidden pb-0 transition-colors hover:bg-surface-container-low/40",
+                           "pointer-events-none overflow-hidden pb-0 opacity-0",
                      )}
-                     title={coachExpanded && coachStatementCollapsed
-                        ? "Click to view problem statement"
-                        : undefined}
-                     onclick={() => {
-                        if (coachExpanded && coachStatementCollapsed) {
-                           coachStatementCollapsed = false;
-                        }
-                     }}
+                     aria-hidden={coachExpanded && coachStatementCollapsed ? "true" : undefined}
                   >
                      {#if debugMode && !focusModeActive}
                         <DebugInfo
@@ -3146,10 +3141,10 @@
                                     type="button"
                                     disabled={paused}
                                     onclick={() => void handleGiveUp()}
-                                    class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border/50 px-2.5 text-xs text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    class="inline-flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 rounded-full border border-border/60 px-3 md:px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
                                     title="See solution"
                                  >
-                                    <Icon name="book_5" fontsize={14} class="shrink-0" />
+                                    <Icon name="book_5" fontsize={16} class="shrink-0" />
                                     <span class="hidden sm:inline">Solution</span>
                                  </button>
                               </div>
@@ -3271,6 +3266,25 @@
                         </div>
                      {/if}
                   </div>
+                  {#if coachExpanded && coachStatementCollapsed}
+                     <button
+                        type="button"
+                        onclick={() => (coachStatementCollapsed = false)}
+                        class="absolute inset-0 flex w-full items-center justify-center px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-container-low/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 sm:px-6"
+                        aria-label="Show problem statement"
+                     >
+                        <span class="flex w-full max-w-[48rem] items-center justify-between gap-2">
+                           <span class="truncate">Show problem</span>
+                           <Icon name="expand_more" fontsize={20} class="shrink-0" />
+                        </span>
+                     </button>
+                  {:else if coachExpanded}
+                     <div
+                        class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-background via-background/70 to-transparent"
+                        aria-hidden="true"
+                     ></div>
+                  {/if}
+                  </div>
 
                   {#if coachMode}
                      <div
@@ -3294,6 +3308,8 @@
                            statementCollapsed={coachStatementCollapsed}
                            onToggleStatement={() =>
                               (coachStatementCollapsed = !coachStatementCollapsed)}
+                           onSetStatementCollapsed={(collapsed) =>
+                              (coachStatementCollapsed = collapsed)}
                            closeLabel={answerState.submitted ? "Problem" : "Answer"}
                            onClose={() => void setCoachMode(false)}
                         />

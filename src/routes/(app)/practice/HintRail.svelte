@@ -104,7 +104,7 @@
                         ? `Take the ${rungs[state.index - 1]?.rung.label.toLowerCase()} hint first`
                         : state.rung.description}
                     class={cn(
-                        "flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors disabled:cursor-default motion-reduce:transition-none",
+                        "flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 whitespace-nowrap rounded-full border px-3 md:px-2.5 text-[13px] md:text-xs transition-colors disabled:cursor-default motion-reduce:transition-none",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         // The one takeable rung is the only filled chip in the row, and
                         // it is filled the way every other primary control in the app is
@@ -123,7 +123,7 @@
                 >
                     <Icon
                         name={state.used ? "check" : state.rung.icon}
-                        fontsize={14}
+                        fontsize={15}
                         class="shrink-0"
                     />
                     <span>{state.rung.label}</span>
@@ -139,13 +139,13 @@
             ? "Hints, all used"
             : `Hints, ${level} of ${HINT_LADDER_LENGTH} used`}
         class={cn(
-            "flex h-7 shrink-0 items-center gap-1 rounded-full border border-border/50 px-2 text-xs text-muted-foreground transition-colors motion-reduce:transition-none",
+            "flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 rounded-full border border-border/60 px-3 md:px-2 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none",
             "hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
             open && "border-border text-foreground",
         )}
         onclick={() => (pinned = !pinned)}
     >
-        <Icon name="lightbulb" fontsize={15} fill={level > 0} />
+        <Icon name="lightbulb" fontsize={17} fill={level > 0} />
         {#if level > 0}
             <span class="tabular-nums">{level}/{HINT_LADDER_LENGTH}</span>
         {/if}

@@ -29,12 +29,12 @@
 >
     <div class="flex w-full max-w-2xl flex-col items-center text-center">
         <div
-            class="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"
+            class="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground"
         >
-            <Icon name={icon} fontsize={20} fill />
+            <Icon name={icon} fontsize={22} fill />
         </div>
-        <h3 class="mt-3.5 text-base font-semibold tracking-tight text-foreground">{title}</h3>
-        <p class="mt-1.5 max-w-sm text-xs leading-5 text-muted-foreground">
+        <h3 class="mt-4 text-lg md:text-base font-semibold tracking-tight text-foreground">{title}</h3>
+        <p class="mt-1.5 max-w-sm text-sm md:text-xs leading-6 md:leading-5 text-muted-foreground">
             {description}
         </p>
         <AIChatQuickActions

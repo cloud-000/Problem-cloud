@@ -42,11 +42,11 @@
         <span class="flex min-w-0 items-center gap-1.5">
             <Icon
                 name="tune"
-                fontsize={14}
+                fontsize={18}
                 class="shrink-0 text-muted-foreground"
             />
             {#if !compact}
-                <span class="truncate text-xs font-medium">
+                <span class="truncate text-[13px] md:text-xs font-medium">
                     {option.value === "auto" ? "Auto" : option.label}
                 </span>
             {/if}
@@ -134,8 +134,8 @@
         }
 
         :global([data-slot="ai-chat-model-picker"]) {
-            min-width: 2.75rem;
-            height: 2.75rem !important;
+            min-width: 2.5rem;
+            height: 2.5rem !important;
         }
 
         :global([data-slot="ai-chat-model-picker"] + [data-slot="select-popover"] input) {
