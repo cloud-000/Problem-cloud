@@ -2,7 +2,7 @@
  * The scope contract: the SQL resolver and the trainer's PostgREST filter must
  * select the same set for the same scope.
  *
- * `docs/goals.md` §3 keeps two implementations of scope matching on purpose —
+ * The two implementations of scope matching are intentional —
  * Goals evaluates in SQL, while the trainer builds the same OR-of-ANDs as
  * PostgREST filters on a performance-sensitive draw path — and pins them
  * together with this test rather than by refactoring one into the other. SQL
@@ -100,20 +100,23 @@ const user = createClient<Database>(URL, ANON_KEY, {
 /* Fixture                                                                    */
 /* -------------------------------------------------------------------------- */
 
-const SERIES = { alpha: -940001, beta: -940002 };
+const [runId] = crypto.getRandomValues(new Uint32Array(1));
+const fixtureMax = -(10_000_000 + runId * 512);
+const fixtureMin = fixtureMax - 511;
+const SERIES = { alpha: fixtureMax - 1, beta: fixtureMax - 2 };
 const TESTS = [
-    { id: -940011, series_id: SERIES.alpha, division: "State", format: "Sprint", year: 2020 },
-    { id: -940012, series_id: SERIES.alpha, division: "State", format: "Team", year: 2021 },
-    { id: -940013, series_id: SERIES.alpha, division: "National", format: "Sprint", year: 2022 },
-    { id: -940014, series_id: SERIES.beta, division: "State", format: "Team", year: 2020 },
-    { id: -940015, series_id: SERIES.beta, division: null, format: null, year: 2021 },
+    { id: fixtureMax - 11, series_id: SERIES.alpha, division: "State", format: "Sprint", year: 2020 },
+    { id: fixtureMax - 12, series_id: SERIES.alpha, division: "State", format: "Team", year: 2021 },
+    { id: fixtureMax - 13, series_id: SERIES.alpha, division: "National", format: "Sprint", year: 2022 },
+    { id: fixtureMax - 14, series_id: SERIES.beta, division: "State", format: "Team", year: 2020 },
+    { id: fixtureMax - 15, series_id: SERIES.beta, division: null, format: null, year: 2021 },
 ];
 const TOPICS = ["geometry", "algebra"];
 
 /** One gradeable problem per (test, topic), plus a cross-series duplicate. */
 function fixtureProblems() {
     const rows: Record<string, unknown>[] = [];
-    let id = -940100;
+    let id = fixtureMax - 100;
     for (const t of TESTS) {
         for (const [i, topic] of TOPICS.entries()) {
             rows.push({
@@ -131,27 +134,27 @@ function fixtureProblems() {
     }
     // The duplicate: canonical under alpha/National, alias under beta/State.
     rows.push({
-        id: -940301,
-        test_id: -940013,
+        id: fixtureMax - 301,
+        test_id: fixtureMax - 13,
         n: 9,
         topic: "geometry",
         statement: "dup",
         choices: ["a", "b"],
         answer_index: 0,
         answer_status: "known",
-        sync_key: "test:goal-contract:dup:canonical",
+        sync_key: `test:goal-contract:${runId}:dup:canonical`,
     });
     rows.push({
-        id: -940302,
-        test_id: -940014,
+        id: fixtureMax - 302,
+        test_id: fixtureMax - 14,
         n: 9,
         topic: "geometry",
         statement: "dup",
         choices: ["a", "b"],
         answer_index: 0,
         answer_status: "known",
-        canonical_id: -940301,
-        sync_key: "test:goal-contract:dup:alias",
+        canonical_id: fixtureMax - 301,
+        sync_key: `test:goal-contract:${runId}:dup:alias`,
     });
     return rows;
 }
@@ -336,8 +339,8 @@ async function trainerCanonicals(scope: GoalScope): Promise<number[]> {
     let query: any = admin
         .from("problems")
         .select(select)
-        .gte("id", -949999)
-        .lte("id", -940000);
+        .gte("id", fixtureMin)
+        .lte("id", fixtureMax);
 
     if (scope.topic.length > 0) query = query.in("topic", scope.topic);
     query = applySeriesScopeFilter(query, settings);
@@ -345,8 +348,8 @@ async function trainerCanonicals(scope: GoalScope): Promise<number[]> {
     const { data, error } = await query;
     if (error) throw error;
     // Collapse placements onto canonicals — the trainer's own alias exclusion is
-    // deliberately NOT applied: it is right for discovery draws and wrong here
-    // (`docs/goals.md` §5). What is under test is the scope filter itself.
+    // deliberately NOT applied: it is right for discovery draws and wrong here.
+    // What is under test is the scope filter itself.
     return unique(
         (data ?? []).map(
             (r: { canonical_id: number | null; id: number }) =>
@@ -363,7 +366,7 @@ async function sqlCanonicals(scope: GoalScope): Promise<number[]> {
     return unique(
         (data ?? [])
             .map((r) => r.canonical_id)
-            .filter((id) => id <= -940000 && id >= -949999),
+            .filter((id) => id <= fixtureMax && id >= fixtureMin),
     );
 }
 
@@ -386,8 +389,8 @@ if (!reachable) {
         test("fixture loads", async () => {
             await cleanup();
             const series = await admin.from("series").insert([
-                { id: SERIES.alpha, name: "test:goal-contract:alpha" },
-                { id: SERIES.beta, name: "test:goal-contract:beta" },
+                { id: SERIES.alpha, name: `test:goal-contract:${SERIES.alpha}` },
+                { id: SERIES.beta, name: `test:goal-contract:${SERIES.beta}` },
             ]);
             expect(series.error).toBeNull();
             const tests = await admin.from("tests").insert(
@@ -431,15 +434,15 @@ if (!reachable) {
             const { data } = await admin
                 .from("problems")
                 .select("id")
-                .gte("id", -949999)
-                .lte("id", -940000);
+                .gte("id", fixtureMin)
+                .lte("id", fixtureMax);
             expect(data ?? []).toEqual([]);
         });
     });
 }
 
 async function cleanup() {
-    await admin.from("problems").delete().gte("id", -949999).lte("id", -940000);
-    await admin.from("tests").delete().gte("id", -949999).lte("id", -940000);
-    await admin.from("series").delete().gte("id", -949999).lte("id", -940000);
+    await admin.from("problems").delete().gte("id", fixtureMin).lte("id", fixtureMax);
+    await admin.from("tests").delete().gte("id", fixtureMin).lte("id", fixtureMax);
+    await admin.from("series").delete().gte("id", fixtureMin).lte("id", fixtureMax);
 }
