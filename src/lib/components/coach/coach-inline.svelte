@@ -27,6 +27,7 @@
         statementCollapsed?: boolean;
         onToggleStatement?: () => void;
         onClose?: () => void;
+        closeLabel?: string;
     }
 </script>
 
@@ -59,6 +60,7 @@
         statementCollapsed = false,
         onToggleStatement,
         onClose,
+        closeLabel = "Answer",
     }: CoachInlineProps = $props();
 
     // Mirrors AIChat: the composer floats over the transcript, and its measured
@@ -95,18 +97,10 @@
     aria-label="Coach mode"
 >
     {#if coach.loading && !coach.initialized}
-        {#if onClose && mobileQuery.current}
+        {#if !compact && onClose}
             <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
                 <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onclick={onClose}
-                    aria-label="Return to answer mode"
-                    title="Return to answer mode"
-                >
-                    <Icon name="close" fontsize={16} />
-                </Button>
+                {@render closeButton()}
             </div>
         {/if}
         <div
@@ -127,21 +121,13 @@
                     </div>
                     <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
                 </div>
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onclick={onClose}
-                    aria-label="Return to answer mode"
-                    title="Return to answer mode"
-                >
-                    <Icon name="close" fontsize={16} />
-                </Button>
+                {@render closeButton()}
             </div>
         {/if}
         <CoachConnectionGate />
     {:else}
         <div bind:clientHeight={headerHeight} class="shrink-0">
-            {#if !compact || (mobileQuery.current && onClose)}
+            {#if !compact}
                 <!-- Inline Coach toolbar with statement toggle, new conversation, history, and exit -->
                 <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
                     <div class="flex items-center gap-2">
@@ -151,11 +137,12 @@
                         <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
                     </div>
 
-                    <div class="flex items-center gap-1 [&_button]:size-8">
-                        {#if !compact && onToggleStatement}
+                    <div class="flex items-center gap-1">
+                        {#if onToggleStatement}
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
+                                class="size-8"
                                 onclick={onToggleStatement}
                                 aria-label={statementCollapsed ? "Show problem statement" : "Collapse problem statement"}
                                 title={statementCollapsed ? "Show problem statement" : "Collapse problem statement"}
@@ -164,55 +151,44 @@
                             </Button>
                         {/if}
 
-                        {#if !compact}
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="size-8"
+                            onclick={() => coach.newConversation()}
+                            aria-label="New conversation"
+                            title="New conversation"
+                            disabled={coach.streaming}
+                        >
+                            <Icon name="add_comment" fontsize={16} />
+                        </Button>
+
+                        {#if coach.historyEnabled}
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                onclick={() => coach.newConversation()}
-                                aria-label="New conversation"
-                                title="New conversation"
-                                disabled={coach.streaming}
+                                onclick={() => coach.historyViewOpen
+                                    ? coach.closeConversationList()
+                                    : coach.openConversationList()}
+                                aria-label="Conversation history"
+                                aria-expanded={coach.historyViewOpen}
+                                class={cn("size-8", coach.historyViewOpen && "bg-surface-container text-foreground")}
+                                title="Conversation history"
                             >
-                                <Icon name="add_comment" fontsize={16} />
+                                <Icon name="history" fontsize={16} />
                             </Button>
-
-                            {#if coach.historyEnabled}
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    onclick={() => coach.historyViewOpen
-                                        ? coach.closeConversationList()
-                                        : coach.openConversationList()}
-                                    aria-label="Conversation history"
-                                    aria-expanded={coach.historyViewOpen}
-                                    class={coach.historyViewOpen ? "bg-surface-container text-foreground" : undefined}
-                                    title="Conversation history"
-                                >
-                                    <Icon name="history" fontsize={16} />
-                                </Button>
-                            {/if}
                         {/if}
 
                         {#if onClose}
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                onclick={onClose}
-                                aria-label="Return to answer mode"
-                                title="Return to answer mode"
-                            >
-                                <Icon name="close" fontsize={16} />
-                            </Button>
+                            {@render closeButton()}
                         {/if}
                     </div>
                 </div>
 
-                {#if !compact}
-                    <div class={cn(rail, "shrink-0")}>
-                        <CoachDebugToggle />
-                        <CoachRequestInspector />
-                    </div>
-                {/if}
+                <div class={cn(rail, "shrink-0")}>
+                    <CoachDebugToggle />
+                    <CoachRequestInspector />
+                </div>
             {/if}
             {#if coach.resumePrompt}
                 <!-- Above the transcript, not over it: the choice is which thread to attach
@@ -256,7 +232,7 @@
                     compact
                         ? "shrink-0"
                         : "pointer-events-none absolute inset-x-0 bottom-0 bg-background md:bg-transparent",
-                    mobileQuery.current && "pb-[calc(0.25rem+var(--safe-area-bottom))]",
+                    (!compact || !onClose) && mobileQuery.current && "pb-[calc(0.25rem+var(--safe-area-bottom))]",
                 )}
             >
                 {#if !mobileQuery.current || coach.messages.length === 0}
@@ -285,3 +261,31 @@
         </div>
     {/if}
 </section>
+
+{#snippet closeButton()}
+    {#if onClose}
+        {#if mobileQuery.current}
+            <Button
+                variant="outline"
+                size="xs"
+                class="h-7 gap-1 rounded-full border-border/70 px-2.5 text-xs font-medium text-foreground"
+                onclick={onClose}
+                aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
+            >
+                <Icon name="arrow_back" fontsize={14} />
+                <span>{closeLabel}</span>
+            </Button>
+        {:else}
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                class="size-8"
+                onclick={onClose}
+                aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
+                title={`Return to ${closeLabel.toLowerCase()} mode`}
+            >
+                <Icon name="close" fontsize={16} />
+            </Button>
+        {/if}
+    {/if}
+{/snippet}

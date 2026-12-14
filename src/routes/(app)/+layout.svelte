@@ -19,7 +19,7 @@
       type DropdownOption,
    } from "#lib/components/dropdown-menu/index.js";
    import { deviceDetails } from "#lib/mobile.svelte.js";
-   import { goto } from "$app/navigation";
+   import { afterNavigate, goto } from "$app/navigation";
    import { topbar } from "#lib/state/topbar.svelte.js";
    import { shell } from "#lib/state/shell.svelte.js";
    import { settings } from "#lib/state/settings.svelte.js";
@@ -42,6 +42,7 @@
    } from "#lib/sidebar-persistence.js";
    import { modal } from "#lib/state/modal.svelte.js";
    import FeedbackModal from "./settings/FeedbackModal.svelte";
+   import MobileNavSheet from "./MobileNavSheet.svelte";
    import { offlineSyncStatus, startForegroundOfflineSync } from "#lib/offline/sync.js";
    import OfflineModeChip from "#lib/offline/OfflineModeChip.svelte";
    import { offlineMode } from "#lib/state/offline-mode.svelte.js";
@@ -307,6 +308,32 @@
          onclick: () => goto(resolve('auth/login'))
       });
       return list;
+   });
+
+   let navSheetPrimaryTabs = $derived(
+      primaryTabs.map((tab) => ({
+         ...tab,
+         active: primaryIsActive(tab.href),
+      })),
+   );
+
+   let navSheetSecondaryTabs = $derived(
+      secondaryTabs.map((tab) => ({
+         ...tab,
+         active: routeMatches(page.url.pathname, tab.href),
+      })),
+   );
+
+   let navSheetAccountOptions = $derived(session ? profileOptions : guestOptions);
+
+   afterNavigate(() => {
+      shell.closeMobileNavSheet();
+   });
+
+   $effect(() => {
+      if (showNav && shell.mobileNavSheetOpen) {
+         shell.closeMobileNavSheet();
+      }
    });
 
    const guestOnlyAccountRoutes = [
@@ -680,6 +707,15 @@
       style={`--utility-panel-width: ${utilityPanel.renderedWidth}px; --utility-panel-height: ${utilityPanel.renderedHeight}px`}
    />
    <ModalContainer />
+   <MobileNavSheet
+      bind:open={
+         () => shell.mobileNavSheetOpen,
+         (value) => (value ? shell.openMobileNavSheet() : shell.closeMobileNavSheet())
+      }
+      primaryTabs={navSheetPrimaryTabs}
+      secondaryTabs={navSheetSecondaryTabs}
+      accountOptions={navSheetAccountOptions}
+   />
 </div>
 
 <style>

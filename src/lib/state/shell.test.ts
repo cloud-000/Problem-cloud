@@ -43,6 +43,24 @@ describe("shell.suppressMobileNav", () => {
     });
 });
 
+describe("shell.mobileNavSheetOpen", () => {
+    test("opens, closes, and toggles cleanly", () => {
+        expect(shell.mobileNavSheetOpen).toBe(false);
+
+        shell.openMobileNavSheet();
+        expect(shell.mobileNavSheetOpen).toBe(true);
+
+        shell.toggleMobileNavSheet();
+        expect(shell.mobileNavSheetOpen).toBe(false);
+
+        shell.toggleMobileNavSheet();
+        expect(shell.mobileNavSheetOpen).toBe(true);
+
+        shell.closeMobileNavSheet();
+        expect(shell.mobileNavSheetOpen).toBe(false);
+    });
+});
+
 describe("shell Coach suppressors", () => {
     test("each ref-counts independently", () => {
         expect(shell.coachAvailable).toBe(true);

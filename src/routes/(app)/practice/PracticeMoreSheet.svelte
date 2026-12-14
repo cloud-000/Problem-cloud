@@ -13,12 +13,16 @@
         triesPerProblem = 3,
         focusMode = false,
         showSkipInFocus = false,
+        canBookmark = false,
+        bookmarked = false,
+        bookmarkBusy = false,
         canReport = false,
         showDebugOption = false,
         debugActive = false,
         onOpenTests,
         onOpenReview,
         onOpenRecent,
+        onToggleBookmark,
         onToggleTimer,
         onOpenPreferences,
         onToggleFocusMode,
@@ -36,12 +40,16 @@
         triesPerProblem?: number;
         focusMode?: boolean;
         showSkipInFocus?: boolean;
+        canBookmark?: boolean;
+        bookmarked?: boolean;
+        bookmarkBusy?: boolean;
         canReport?: boolean;
         showDebugOption?: boolean;
         debugActive?: boolean;
         onOpenTests?: () => void;
         onOpenReview?: () => void;
         onOpenRecent?: () => void;
+        onToggleBookmark?: () => void;
         onToggleTimer?: () => void;
         onOpenPreferences?: () => void;
         onToggleFocusMode?: () => void;
@@ -101,6 +109,30 @@
                     <p class="text-xs text-muted-foreground">Unfinished work and bookmarks</p>
                 </div>
                 <Icon name="history" fontsize={16} class="shrink-0 text-muted-foreground" />
+            </button>
+        {/if}
+
+        {#if canBookmark && onToggleBookmark}
+            <button
+                type="button"
+                disabled={bookmarkBusy}
+                onclick={() => run(onToggleBookmark)}
+                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden"
+            >
+                <div class="min-w-0 flex-1">
+                    <div class="text-sm font-medium text-foreground">
+                        {bookmarked ? "Remove bookmark" : "Bookmark problem"}
+                    </div>
+                    <p class="text-xs text-muted-foreground">
+                        {bookmarked ? "Saved in Recent → Bookmarks" : "Save this problem for later"}
+                    </p>
+                </div>
+                <Icon
+                    name="bookmark"
+                    fontsize={16}
+                    fill={bookmarked}
+                    class={bookmarked ? "shrink-0 text-primary-foreground" : "shrink-0 text-muted-foreground"}
+                />
             </button>
         {/if}
 

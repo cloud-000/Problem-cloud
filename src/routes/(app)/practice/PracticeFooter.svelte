@@ -36,6 +36,7 @@
         correct,
         coachAvailable = false,
         coachMode = false,
+        coachExpanded = false,
         footerCaption = null,
         nextLabel = "Next",
         onBack,
@@ -81,6 +82,7 @@
         correct: boolean | null;
         coachAvailable?: boolean;
         coachMode?: boolean;
+        coachExpanded?: boolean;
         /** Subtle center caption shown after finalizing a problem ("Next from AIME 10+", "Unfinished", "Review"). */
         footerCaption?: string | null;
         /** Primary CTA label when finalized ("Next", "Return", "Finish"). */
@@ -122,7 +124,7 @@
     class={cn(
         "sticky bottom-0 z-30 grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-border/60 bg-background px-3 py-2 sm:px-4",
         isMobilePortrait && "pb-[calc(0.25rem+var(--safe-area-bottom))]",
-        coachMode && mobileQuery.current && "hidden",
+        coachMode && coachExpanded && mobileQuery.current && "hidden",
     )}
 >
     <div class="flex min-w-0 items-center gap-1 justify-self-start">

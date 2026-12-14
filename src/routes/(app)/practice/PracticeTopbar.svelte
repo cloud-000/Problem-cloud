@@ -1,5 +1,6 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
+    import { MediaQuery } from "svelte/reactivity";
     import { Button } from "#lib/components/button/index.js";
     import {
         DropdownMenu,
@@ -7,7 +8,9 @@
     } from "#lib/components/dropdown-menu/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { TopbarRegister } from "#lib/components/topbar/index.js";
+    import { deviceDetails } from "#lib/mobile.svelte.js";
     import type { PaceState } from "#lib/pacing.js";
+    import { shell } from "#lib/state/shell.svelte.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
     let {
@@ -103,6 +106,10 @@
     } = $props();
 
     const iconClass = "size-[1em] shrink-0 leading-none";
+    const portraitQuery = new MediaQuery("(orientation: portrait)", false);
+    let mobileNavHidden = $derived(
+        deviceDetails.isMobile && portraitQuery.current && !shell.mobileNavVisible,
+    );
 
     let clockMs = $derived.by(() => {
         if (isTest) {
@@ -176,7 +183,22 @@
 <TopbarRegister left={contextLeft} right={contextRight} />
 
 {#snippet contextLeft()}
-    <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+    <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
+        {#if mobileNavHidden && !isTest && !passProgress && onOpenSwitcher}
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
+                onclick={() => shell.openMobileNavSheet()}
+                aria-haspopup="dialog"
+                aria-expanded={shell.mobileNavSheetOpen}
+                aria-label="Open navigation"
+                title="Navigation"
+            >
+                <Icon name="menu" fontsize={20} class={iconClass} />
+            </Button>
+        {/if}
+
         {#if passProgress && onExitPass && !isTest}
             <button
                 type="button"
@@ -241,7 +263,7 @@
                 type="button"
                 onclick={(e) => onOpenReview(e.currentTarget)}
                 disabled={paused}
-                class="mr-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                class="mr-0.5 hidden h-7 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
                 aria-label={`${dueCount} due for review`}
                 title="Open due retries"
             >
@@ -325,7 +347,7 @@
                 variant="ghost"
                 size="icon-sm"
                 class={cn(
-                    "size-9 text-muted-foreground hover:text-foreground",
+                    "hidden size-9 text-muted-foreground hover:text-foreground sm:inline-flex",
                     bookmarked && "text-primary-foreground",
                 )}
                 onclick={onToggleBookmark}
@@ -343,7 +365,7 @@
                 type="button"
                 onclick={(e) => onOpenRecent(e.currentTarget)}
                 disabled={paused}
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                class="hidden h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
                 aria-label="Recent problems"
                 title="Recent problems"
             >
@@ -357,14 +379,22 @@
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="size-9 text-muted-foreground hover:text-foreground"
+                    class="relative size-9 text-muted-foreground hover:text-foreground"
                     onclick={(e) => onOpenMore(e.currentTarget)}
                     disabled={paused}
                     aria-haspopup="dialog"
-                    aria-label="More Practice options"
+                    aria-label={showDuePill
+                        ? `More Practice options (${dueCount} due for review)`
+                        : "More Practice options"}
                     title="Options"
                 >
                     <Icon name="more_horiz" fontsize={18} class={iconClass} />
+                    {#if showDuePill}
+                        <span
+                            class="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-primary-foreground ring-2 ring-background sm:hidden"
+                            aria-hidden="true"
+                        ></span>
+                    {/if}
                 </Button>
             {:else}
                 <DropdownMenu options={moreOptions}>

@@ -2906,18 +2906,37 @@
                                  {/if}
                               </div>
 
-                              {#if problemSourceHref}
-                                 <a
-                                    href={problemSourceHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    aria-label="View problem source"
-                                    title="View problem source"
-                                 >
-                                    <Icon name="open_in_new" fontsize={14} />
-                                 </a>
-                              {/if}
+                              <div class="flex shrink-0 items-center gap-0.5">
+                                 {#if user && trainerSource.kind === "online"}
+                                    <button
+                                       type="button"
+                                       onclick={toggleBookmark}
+                                       disabled={paused || bookmarkBusy}
+                                       aria-pressed={isBookmarked}
+                                       aria-label={isBookmarked ? "Remove bookmark" : "Bookmark"}
+                                       title={isBookmarked ? "Remove bookmark" : "Bookmark"}
+                                       class={cn(
+                                          "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden",
+                                          isBookmarked && "text-primary-foreground",
+                                       )}
+                                    >
+                                       <Icon name="bookmark" fontsize={16} fill={isBookmarked} />
+                                    </button>
+                                 {/if}
+
+                                 {#if problemSourceHref}
+                                    <a
+                                       href={problemSourceHref}
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                       aria-label="View problem source"
+                                       title="View problem source"
+                                    >
+                                       <Icon name="open_in_new" fontsize={14} />
+                                    </a>
+                                 {/if}
+                              </div>
                            </div>
                         {/if}
                      </div>
@@ -3243,6 +3262,7 @@
                            statementCollapsed={coachStatementCollapsed}
                            onToggleStatement={() =>
                               (coachStatementCollapsed = !coachStatementCollapsed)}
+                           closeLabel={answerState.submitted ? "Problem" : "Answer"}
                            onClose={() => void setCoachMode(false)}
                         />
                      </div>
@@ -3289,6 +3309,7 @@
                   correct={answerState.correct}
                   coachAvailable={coachModeAvailable}
                   {coachMode}
+                  {coachExpanded}
                   {footerCaption}
                   nextLabel={nextButtonLabel}
                   onBack={goBack}
@@ -3422,6 +3443,9 @@
          triesPerProblem={solverPrefs.triesPerProblem}
          focusMode={settingsForm.focusMode}
          showSkipInFocus={Boolean(!loading && !answerState.submitted && problem && settingsForm.focusMode)}
+         canBookmark={Boolean(user && trainerSource.kind === "online" && problem)}
+         bookmarked={isBookmarked}
+         {bookmarkBusy}
          canReport={capabilities.problemReports}
          showDebugOption={settings.debugMode}
          debugActive={debugMode}
@@ -3432,6 +3456,7 @@
          }}
          onOpenReview={() => void openReviewModal(moreAnchorEl)}
          onOpenRecent={() => openRecentModal("all", recentAnchorEl ?? moreAnchorEl)}
+         onToggleBookmark={toggleBookmark}
          onToggleTimer={() =>
             updateSolverPreferences({
                ...solverPrefs,

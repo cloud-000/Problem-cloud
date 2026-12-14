@@ -37,10 +37,28 @@ class ShellStore {
     #nav = new Suppressor();
     #coach = new Suppressor();
     #coachLauncher = new Suppressor();
+    #mobileNavSheetOpen = $state(false);
 
     /** Whether the mobile bottom nav should render. */
     get mobileNavVisible() {
         return !this.#nav.suppressed;
+    }
+
+    /** Whether the full-screen mobile navigation sheet is open. */
+    get mobileNavSheetOpen() {
+        return this.#mobileNavSheetOpen;
+    }
+
+    openMobileNavSheet() {
+        this.#mobileNavSheetOpen = true;
+    }
+
+    closeMobileNavSheet() {
+        this.#mobileNavSheetOpen = false;
+    }
+
+    toggleMobileNavSheet() {
+        this.#mobileNavSheetOpen = !this.#mobileNavSheetOpen;
     }
 
     /**

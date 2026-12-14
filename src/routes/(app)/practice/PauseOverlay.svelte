@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { cn, formatElapsed } from "#lib/utils.js";
+    import { formatElapsed } from "#lib/utils.js";
     import { fade } from "svelte/transition";
 
     type Props = {
@@ -58,19 +58,18 @@
                 <Icon name="tune" />
                 Settings
             </Button>
-            <Button
-                variant="ghost"
-                size="sm"
-                onclick={onEndSession}
-                disabled={!canEndSession || endingSession}
-                class={cn(
-                    "text-muted-foreground",
-                    canEndSession && "text-destructive",
-                )}
-            >
-                <Icon name={endingSession ? "progress_activity" : "stop"} />
-                End session
-            </Button>
+            {#if canEndSession}
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={onEndSession}
+                    disabled={endingSession}
+                    class="text-destructive"
+                >
+                    <Icon name={endingSession ? "progress_activity" : "stop"} />
+                    End session
+                </Button>
+            {/if}
         </div>
     </section>
 </div>
