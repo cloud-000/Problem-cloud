@@ -12,21 +12,21 @@
         persistKey?: string;
     } = $props();
 
-    function persist() {
-        if (!persistKey) return;
-        store.persist(persistKey);
-        acknowledgeWhiteboardPersist(persistKey, store.document.items.length);
-    }
-
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     $effect(() => {
-        if (!persistKey) return;
-        void store.document;
+        const activeStore = store;
+        const activeKey = persistKey;
+        if (!activeKey) return;
+        void activeStore.document;
+        const persistSnapshot = () => {
+            activeStore.persist(activeKey);
+            acknowledgeWhiteboardPersist(activeKey, activeStore.document.items.length);
+        };
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(persist, 400);
+        saveTimer = setTimeout(persistSnapshot, 400);
         return () => {
             clearTimeout(saveTimer);
-            persist();
+            persistSnapshot();
         };
     });
 </script>

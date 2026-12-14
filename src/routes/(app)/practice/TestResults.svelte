@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import type { Attachment } from "svelte/attachments";
+    import { resolve } from "$app/paths";
     import type { SupabaseClient } from "@supabase/supabase-js";
     import type { Database } from "#lib/types/database.types.js";
     import { Button } from "#lib/components/button/index.js";
@@ -659,8 +660,9 @@
                 </div>
             {/each}
         </div>
-        <div class="flex justify-center pt-2">
-            <Button variant="outline" href="/practice">Back to sessions</Button>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <Button variant="outline" href={resolve("tests")}>All tests</Button>
+            <Button variant="primary" href={resolve("practice")}>Resume practice</Button>
         </div>
     </div>
 </div>

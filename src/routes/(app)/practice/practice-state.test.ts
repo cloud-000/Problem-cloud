@@ -106,6 +106,8 @@ describe("practice answer history", () => {
             limitBaselineMs: 0,
             attemptIndex: null,
             triesUsed: 0,
+            hintsUsed: 0,
+            gaveUp: false,
             triedAnswers: [],
             eliminatedChoices: [],
         });

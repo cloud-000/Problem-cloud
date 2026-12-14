@@ -14,6 +14,7 @@
     import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
     import { startSession } from "#lib/sessions.js";
+    import { writePracticeHandoff } from "#lib/practice/workspace.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { defaultPracticeSettings, defaultTimedSetSettings } from "#lib/trainer.js";
     import { cn, formatElapsed, formatProblemText, isMultipleChoice, problemLabel } from "#lib/utils.js";
@@ -146,32 +147,39 @@
         if (startingSession || targetItems.length === 0) return;
         startingSession = true;
         try {
+            if (mode === "practice") {
+                if (targetItems.length === 1) {
+                    await goto(resolve(`practice?retry=${targetItems[0]!.problem.id}`));
+                } else {
+                    const problemIds = targetItems.map((item) => item.problem.id);
+                    writePracticeHandoff({
+                        name: customName ?? `Blind re-solve (${problemIds.length})`,
+                        settings: {
+                            ...defaultPracticeSettings(),
+                            problemIds,
+                            targetPaceMode: "auto",
+                        },
+                        reviewProblemIds: problemIds,
+                    });
+                    await goto(resolve("practice"));
+                }
+                return;
+            }
             const problemIds = targetItems.map((item) => item.problem.id);
             const totalTargetSeconds = targetItems.reduce(
                 (sum, item) => sum + resolveTargetPace(item.problem).seconds,
                 0,
             );
             const pooledSeconds = Math.max(300, Math.round(totalTargetSeconds / 300) * 300);
-            const settings =
-                mode === "timed"
-                    ? defaultTimedSetSettings(problemIds, pooledSeconds, {
-                          allowPause: false,
-                          targetPaceMode: "auto",
-                      })
-                    : {
-                          ...defaultPracticeSettings(),
-                          problemIds,
-                          targetPaceMode: "auto" as const,
-                      };
-            const name =
-                customName ??
-                (mode === "timed"
-                    ? `Timed re-solve (${problemIds.length})`
-                    : `Blind re-solve (${problemIds.length})`);
+            const settings = defaultTimedSetSettings(problemIds, pooledSeconds, {
+                allowPause: false,
+                targetPaceMode: "auto",
+            });
+            const name = customName ?? `Timed re-solve (${problemIds.length})`;
             const session = await startSession(supabase, userId, { name, settings });
             await goto(resolve(`practice?session=${session.id}`));
         } catch (e) {
-            toasts.error((e as Error).message || "Failed to start re-solve session.");
+            toasts.error((e as Error).message || "Failed to start re-solve.");
             startingSession = false;
         }
     }

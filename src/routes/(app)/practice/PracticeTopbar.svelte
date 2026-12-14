@@ -18,7 +18,15 @@
         historyIndex,
         historyLength,
         onOpenOverview,
+        onOpenSwitcher,
+        onOpenRecent,
+        onOpenReview,
+        onOpenMore,
+        dueCount = 0,
+        passProgress = null,
+        onExitPass,
         showTestClock = true,
+        showTimer = true,
         timeLimitSeconds,
         remainingMs,
         totalElapsedMs,
@@ -36,21 +44,34 @@
         paceState = null,
         focusModeActive,
         showWhiteboard,
-        coachAvailable,
-        showCoach,
+        hasScratchInk = false,
+        bookmarked = false,
+        bookmarkBusy = false,
+        canBookmark = false,
+        onToggleBookmark,
+        coachAvailable: _coachAvailable = false,
+        showCoach: _showCoach = false,
         moreOptions,
         onToggleWhiteboard,
-        onToggleCoach,
+        onToggleCoach: _onToggleCoach,
         onTogglePause,
     }: {
         sessionName: string | null;
-        backHref?: "practice" | "offline";
+        backHref?: "practice" | "offline" | "tests";
         isTest: boolean;
         testFinished: boolean;
         historyIndex: number;
         historyLength: number;
         onOpenOverview?: () => void;
+        onOpenSwitcher?: (anchor: HTMLElement | null) => void;
+        onOpenRecent?: (anchor: HTMLElement | null) => void;
+        onOpenReview?: (anchor: HTMLElement | null) => void;
+        onOpenMore?: (anchor: HTMLElement | null) => void;
+        dueCount?: number;
+        passProgress?: { current: number; total: number } | null;
+        onExitPass?: () => void;
         showTestClock?: boolean;
+        showTimer?: boolean;
         timeLimitSeconds: number | null;
         remainingMs: number | null;
         totalElapsedMs: number;
@@ -68,11 +89,16 @@
         paceState?: PaceState | null;
         focusModeActive: boolean;
         showWhiteboard: boolean;
-        coachAvailable: boolean;
-        showCoach: boolean;
+        hasScratchInk?: boolean;
+        bookmarked?: boolean;
+        bookmarkBusy?: boolean;
+        canBookmark?: boolean;
+        onToggleBookmark?: () => void;
+        coachAvailable?: boolean;
+        showCoach?: boolean;
         moreOptions: DropdownOption[];
         onToggleWhiteboard: () => void;
-        onToggleCoach: () => void;
+        onToggleCoach?: () => void;
         onTogglePause: () => void;
     } = $props();
 
@@ -115,7 +141,7 @@
             ? "text-destructive"
             : paceState === "approaching"
               ? "text-unsure"
-              : "text-foreground",
+              : "text-muted-foreground",
     );
     let targetDisplay = $derived(
         showSoftTarget && targetPaceSeconds != null
@@ -123,7 +149,10 @@
             : null,
     );
     let showClock = $derived(
-        !testFinished && (loading || problemVisible) && (!isTest || historyLength > 0),
+        (isTest || (showTimer && !submitted)) &&
+            !testFinished &&
+            (loading || problemVisible) &&
+            (!isTest || historyLength > 0),
     );
     let canTogglePause = $derived(
         allowPause &&
@@ -133,7 +162,14 @@
     );
     let displayedTime = $derived(clockMs == null ? "--:--" : formatElapsed(clockMs));
     let timerAriaLabel = $derived(
-        `${paused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? paused ? ". Resume practice" : ". Pause practice" : ""}`,
+        `${paused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? ". Resume practice" : ". Pause practice") : ""}`,
+    );
+
+    let resolvedTestBackHref = $derived(
+        isTest && backHref === "practice" ? "tests" : backHref,
+    );
+    let showDuePill = $derived(
+        !isTest && !passProgress && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),
     );
 </script>
 
@@ -141,21 +177,77 @@
 
 {#snippet contextLeft()}
     <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-        <a
-            href={resolve(backHref)}
-            class="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Back to Practice"
-            title="Back to Practice"
-        >
-            <Icon name="arrow_back" class={iconClass} />
-        </a>
-
-        {#if !focusModeActive && sessionName}
-            <span class="min-w-0 flex-1 truncate type-caption text-foreground sm:type-secondary">
-                {sessionName}
+        {#if passProgress && onExitPass && !isTest}
+            <button
+                type="button"
+                onclick={onExitPass}
+                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+                <Icon name="arrow_back" fontsize={16} />
+                <span class="max-w-36 truncate">{sessionName ?? "Practice"}</span>
+            </button>
+            <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground tabular-nums">
+                Unfinished · {passProgress.current} / {passProgress.total}
             </span>
+        {:else if onOpenSwitcher && !isTest}
+            {#if !focusModeActive}
+                <button
+                    type="button"
+                    onclick={(e) => onOpenSwitcher(e.currentTarget)}
+                    disabled={loading || paused}
+                    aria-haspopup="dialog"
+                    aria-label={`Choose practice track · ${sessionName ?? "Practice"}`}
+                    class="inline-flex h-9 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                >
+                    <span class="truncate">{sessionName ?? "Practice"}</span>
+                    <Icon name="keyboard_arrow_down" fontsize={16} class="shrink-0 text-muted-foreground" />
+                </button>
+            {/if}
         {:else}
-            <span class="min-w-0 flex-1"></span>
+            <a
+                href={resolve(resolvedTestBackHref as "")}
+                class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                aria-label={resolvedTestBackHref === "tests" ? "Back to Tests" : "Back"}
+                title={resolvedTestBackHref === "tests" ? "Back to Tests" : "Back"}
+            >
+                <Icon name="arrow_back" class={iconClass} />
+            </a>
+
+            {#if !focusModeActive && sessionName}
+                <span class="min-w-0 flex-1 truncate type-caption font-medium text-foreground sm:type-secondary">
+                    {sessionName}
+                </span>
+            {/if}
+
+            {#if isTest && !testFinished && historyLength > 0}
+                <button
+                    type="button"
+                    onclick={onOpenOverview}
+                    class="inline-flex h-9 shrink-0 items-center rounded-md px-2 type-caption text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    aria-label={`View all problems. Problem ${historyIndex + 1} of ${historyLength}`}
+                    title="View all problems"
+                >
+                    <span class="hidden sm:inline">Problem&nbsp;</span>{historyIndex + 1} of {historyLength}
+                </button>
+            {/if}
+        {/if}
+    </div>
+{/snippet}
+
+{#snippet contextRight()}
+    <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
+        {#if showDuePill && onOpenReview}
+            <button
+                type="button"
+                onclick={(e) => onOpenReview(e.currentTarget)}
+                disabled={paused}
+                class="mr-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                aria-label={`${dueCount} due for review`}
+                title="Open due retries"
+            >
+                <Icon name="schedule" fontsize={14} class="hidden shrink-0 sm:inline-flex" />
+                <span class="tabular-nums">{dueCount} due</span>
+            </button>
         {/if}
 
         {#if showClock}
@@ -164,7 +256,7 @@
                     type="button"
                     onclick={onTogglePause}
                     class={cn(
-                        "group inline-flex h-10 shrink-0 items-center gap-1 rounded-md px-2 font-mono type-caption tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 font-mono text-xs tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         clockTone,
                     )}
                     aria-label={timerAriaLabel}
@@ -172,23 +264,24 @@
                         ? "Resume practice"
                         : targetDisplay
                           ? `Pause practice · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
-                          : `Pause practice · ${displayedTime}`}
+                          : `Pause · ${displayedTime}`}
                 >
+                    <Icon
+                        name={paused ? "play_arrow" : "pause"}
+                        fontsize={15}
+                        class="shrink-0"
+                    />
                     <span>
                         {paused ? `Paused · ${displayedTime}` : displayedTime}
                         {#if !paused && targetDisplay}
                             <span class="text-muted-foreground/70"> / {targetDisplay}</span>
                         {/if}
                     </span>
-                    <Icon
-                        name={paused ? "play_arrow" : "pause"}
-                        class="size-[0.9em] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                    />
                 </button>
             {:else}
                 <span
                     class={cn(
-                        "inline-flex h-10 shrink-0 items-center px-2 font-mono type-caption tabular-nums",
+                        "inline-flex h-9 shrink-0 items-center px-2 font-mono text-xs tabular-nums",
                         clockTone,
                     )}
                     aria-label={timerAriaLabel}
@@ -204,37 +297,8 @@
             {/if}
         {/if}
 
-        {#if isTest && !testFinished && historyLength > 0}
-            <button
-                type="button"
-                onclick={onOpenOverview}
-                class="inline-flex h-10 shrink-0 items-center rounded-md px-2 type-caption text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                aria-label={`View all problems. Problem ${historyIndex + 1} of ${historyLength}`}
-                title="View all problems"
-            >
-                <span class="hidden sm:inline">Problem&nbsp;</span>{historyIndex + 1} of {historyLength}
-            </button>
-        {/if}
-    </div>
-{/snippet}
-
-{#snippet contextRight()}
-    <div class="flex shrink-0 items-center gap-1">
-        {#if coachAvailable}
-            <Button
-                variant="ghost"
-                size="icon-sm"
-                class={cn(
-                    "size-10 text-muted-foreground hover:text-foreground",
-                    showCoach && "bg-muted text-foreground",
-                )}
-                onclick={onToggleCoach}
-                aria-pressed={showCoach}
-                aria-label={showCoach ? "Return to answer mode" : "Switch to Coach mode"}
-                title={showCoach ? "Return to answer mode" : "Coach mode"}
-            >
-                <Icon name="auto_awesome" class={iconClass} fill={showCoach} />
-            </Button>
+        {#if !isTest && (showClock || showDuePill)}
+            <span class="mx-1 hidden h-4 w-px bg-border/60 sm:block" aria-hidden="true"></span>
         {/if}
 
         {#if problemVisible && !testFinished}
@@ -242,29 +306,79 @@
                 variant="ghost"
                 size="icon-sm"
                 class={cn(
-                    "size-10 text-muted-foreground hover:text-foreground",
-                    showWhiteboard && "bg-muted text-foreground",
+                    "size-9 text-muted-foreground hover:text-foreground",
+                    (showWhiteboard || hasScratchInk) && "text-primary-foreground",
+                    showWhiteboard && "bg-primary",
                 )}
                 onclick={onToggleWhiteboard}
                 disabled={paused}
                 aria-expanded={showWhiteboard}
-                aria-label="Toggle scratch paper"
-                title={paused ? "Scratch paper is unavailable while paused" : "Scratch paper"}
+                aria-label="Scratchpad"
+                title={paused ? "Scratchpad is unavailable while paused" : "Scratchpad"}
             >
-                <Icon name="draw" class={iconClass} fill={showWhiteboard} />
+                <Icon name="draw" fontsize={18} class={iconClass} fill={showWhiteboard} />
             </Button>
         {/if}
 
-        <DropdownMenu options={moreOptions}>
+        {#if !isTest && problemVisible && canBookmark && onToggleBookmark}
             <Button
                 variant="ghost"
                 size="icon-sm"
-                class="size-10 text-muted-foreground hover:text-foreground"
-                aria-label="More Practice options"
-                title="More options"
+                class={cn(
+                    "size-9 text-muted-foreground hover:text-foreground",
+                    bookmarked && "text-primary-foreground",
+                )}
+                onclick={onToggleBookmark}
+                disabled={paused || bookmarkBusy}
+                aria-pressed={bookmarked}
+                aria-label={bookmarked ? "Remove bookmark" : "Bookmark"}
+                title={bookmarked ? "Remove bookmark" : "Bookmark"}
             >
-                <Icon name="more_horiz" class={iconClass} />
+                <Icon name="bookmark" fontsize={18} class={iconClass} fill={bookmarked} />
             </Button>
-        </DropdownMenu>
+        {/if}
+
+        {#if !isTest && !focusModeActive && onOpenRecent}
+            <button
+                type="button"
+                onclick={(e) => onOpenRecent(e.currentTarget)}
+                disabled={paused}
+                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                aria-label="Recent problems"
+                title="Recent problems"
+            >
+                <Icon name="history" fontsize={17} class="shrink-0" />
+                <span class="hidden sm:inline">Recent</span>
+            </button>
+        {/if}
+
+        {#if !passProgress}
+            {#if onOpenMore && !isTest}
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    class="size-9 text-muted-foreground hover:text-foreground"
+                    onclick={(e) => onOpenMore(e.currentTarget)}
+                    disabled={paused}
+                    aria-haspopup="dialog"
+                    aria-label="More Practice options"
+                    title="Options"
+                >
+                    <Icon name="more_horiz" fontsize={18} class={iconClass} />
+                </Button>
+            {:else}
+                <DropdownMenu options={moreOptions}>
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        class="size-9 text-muted-foreground hover:text-foreground"
+                        aria-label="More Practice options"
+                        title="Options"
+                    >
+                        <Icon name="more_horiz" fontsize={18} class={iconClass} />
+                    </Button>
+                </DropdownMenu>
+            {/if}
+        {/if}
     </div>
 {/snippet}

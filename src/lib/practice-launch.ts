@@ -281,7 +281,9 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
 }
 
 export function sessionPresetReturnPath(value: string | null): string | null {
-    if (!value?.startsWith("/practice?")) return null;
+    if (!value || (!value.startsWith("/practice?") && !value.startsWith("/tests?"))) {
+        return null;
+    }
     const url = new URL(value, "https://problemcloud.local");
     return parseSessionDraft(url).draft ? `${url.pathname}${url.search}${url.hash}` : null;
 }

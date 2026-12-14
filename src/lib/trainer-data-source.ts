@@ -34,8 +34,10 @@ import {
 import {
     ADAPTIVE_RANGE_DEFAULT,
     RATING_RANGE,
+    drawPracticeBatch,
     nextGuestPracticeProblem,
     nextPracticeProblem,
+    practicePoolSize,
     fetchProblemsByIds,
     fetchTestProblems,
     type PracticeResult,
@@ -182,6 +184,16 @@ export interface TrainerDataSource {
         session: PracticeSession;
         ratingCenter: number | null;
     }): Promise<PracticeResult>;
+    drawBatch?(
+        settings: PracticeSettings,
+        session: PracticeSession,
+        batchSize?: number,
+    ): Promise<PracticeResult[]>;
+    countMatches?(
+        settings: PracticeSettings,
+        session: PracticeSession,
+        rating: number | null,
+    ): Promise<number>;
     getProblem(problemId: number): Promise<TrainerProblem | null>;
     getEffectiveProgress(problemId: number): Promise<ProblemProgress | null>;
     getPlayerRating(): Promise<PlayerRating | null>;
@@ -238,6 +250,7 @@ export function createOnlineTrainerDataSource(input: {
 }): TrainerDataSource {
     const { supabase, userId, sessionParam } = input;
     let loadedSession: PracticeSessionRow | null = null;
+    let pointerWrite: Promise<void> = Promise.resolve();
 
     async function requireSession(): Promise<PracticeSessionRow> {
         if (loadedSession) return loadedSession;
@@ -261,11 +274,26 @@ export function createOnlineTrainerDataSource(input: {
 
     return {
         kind: "online",
-        capabilities: ONLINE_TRAINER_CAPABILITIES,
+        capabilities:
+            userId === null
+                ? {
+                      ...ONLINE_TRAINER_CAPABILITIES,
+                      adaptive: false,
+                      problemReports: false,
+                  }
+                : ONLINE_TRAINER_CAPABILITIES,
         queryProblems: ({ settings, session, ratingCenter }) =>
             userId === null
                 ? nextGuestPracticeProblem(supabase, settings, session)
                 : nextPracticeProblem(supabase, settings, session, ratingCenter),
+        ...(userId !== null
+            ? {
+                  drawBatch: (settings: PracticeSettings, session: PracticeSession, batchSize?: number) =>
+                      drawPracticeBatch(supabase, settings, session, batchSize),
+                  countMatches: (settings: PracticeSettings, session: PracticeSession, rating: number | null) =>
+                      practicePoolSize(supabase, settings, session, rating),
+              }
+            : {}),
         getProblem: problem,
         async getEffectiveProgress(problemId) {
             return (await problem(problemId))?.progress ?? null;
@@ -338,8 +366,13 @@ export function createOnlineTrainerDataSource(input: {
         async setEngagement(problemId, engagement) {
             await setProblemEngagement(supabase, problemId, engagement);
         },
-        async setCurrentProblem(problemId, elapsedMs) {
-            await setOnlineCurrentProblem(supabase, (await requireSession()).id, problemId, elapsedMs);
+        setCurrentProblem(problemId, elapsedMs) {
+            const run = async () => {
+                await setOnlineCurrentProblem(supabase, (await requireSession()).id, problemId, elapsedMs);
+            };
+            const next = pointerWrite.then(run, run);
+            pointerWrite = next.catch(() => {});
+            return next;
         },
         async finishSession() {
             await endSession(supabase, (await requireSession()).id);

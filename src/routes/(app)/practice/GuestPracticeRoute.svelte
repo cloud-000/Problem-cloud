@@ -1,5 +1,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
+    import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
     import { createGuestTrainerDataSource } from "#lib/trainer-data-source.js";
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
     import PracticeView from "./PracticeView.svelte";
@@ -19,7 +21,10 @@
     // data source — and its repository open — until after hydration so SSR can safely
     // render this route.
     onMount(() => {
-        if (sessionId == null || !Number.isSafeInteger(sessionId) || sessionId <= 0) return;
+        if (sessionId == null || !Number.isSafeInteger(sessionId) || sessionId <= 0) {
+            void goto(resolve("practice"), { replaceState: true });
+            return;
+        }
         source = createGuestTrainerDataSource({ supabase: data.supabase, sessionId });
     });
 </script>

@@ -26,7 +26,7 @@
         type GoalProgressData,
     } from "#lib/goals/index.js";
     import { fetchAllSeries } from "#lib/library.js";
-    import { startSession } from "#lib/sessions.js";
+    import { writePracticeHandoff } from "#lib/practice/workspace.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import GoalCard from "./GoalCard.svelte";
@@ -149,7 +149,7 @@
      * Stamp every finish line that is met but unrecorded, through the shared
      * helper the home page also uses — one definition of "just crossed the
      * line". A goal that existing work already satisfies is achieved the moment
-     * it is created, because creation reloads through here (`docs/goals.md` §7).
+     * it is created, because creation reloads through here.
      */
     async function stampAchievements() {
         const outcome = await stampAchievedGoals(supabase, goals, progress);
@@ -245,20 +245,16 @@
         void load();
     }
 
-    /**
-     * The handoff: the goal's scope, handed to the trainer unchanged, filtered
-     * to what the goal still needs (`#lib/goals/practice.js`). Same session-creation
-     * path as every other surface — `startSession` then `/practice?session=<id>`.
-     */
+    /** Hand off the goal's scope into Practice without spawning a named session row. */
     async function practiceGoal(goal: Goal) {
         if (!user || busy) return;
         busy = true;
         try {
-            const session = await startSession(supabase, user.id, {
+            writePracticeHandoff({
                 name: practiceSessionName(goal),
                 settings: practiceSettingsForGoal(goal),
             });
-            await goto(resolve(`practice?session=${session.id}`));
+            await goto(resolve("practice"));
         } catch(error) {
             errorMsg = (error as Error).message || "Failed to start practice";
             busy = false;

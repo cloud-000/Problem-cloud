@@ -2,7 +2,6 @@ import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import type { ProblemRating, ProblemRow } from "#lib/library.js";
-import type { SessionHistoryEntry } from "#lib/sessions.js";
 import type { TrainerSubmissionResult } from "#lib/trainer-data-source.js";
 import { answersMatch } from "#lib/utils/answer-matcher.js";
 import {
@@ -10,11 +9,9 @@ import {
     createPracticeHistoryEntry,
     hasTriedPracticeAnswer,
     practiceAnswerKey,
-    type PracticeHistoryEntry,
 } from "./practice-state";
-import { applyTestOutcome, loadTestDraft, reconcileTestHistory, restoreTestDraft } from "./test-state";
-import { resolveSessionTargetPace } from "#lib/pacing.js";
-import { canonicalProblemId, classifyAttempt, earnedMasteryFromAttempt } from "#lib/debrief.js";
+import { classifyAttempt } from "#lib/debrief.js";
+import { createBlankWorkspace, finalizeAttempt } from "#lib/practice/workspace.js";
 
 // Execute the component's actual handler with its surrounding services supplied
 // by the test. This covers early-return ordering and try accounting without
@@ -35,6 +32,8 @@ function setup(isProblemMcq = false, options: {
     rating?: ProblemRating | null;
     kind?: "online" | "offline" | "guest";
     hasAnswer?: boolean;
+    hints?: number;
+    assisted?: boolean;
     persistence?: Promise<TrainerSubmissionResult>;
 } = {}) {
     const answerState = createPracticeAnswerState();
@@ -46,10 +45,48 @@ function setup(isProblemMcq = false, options: {
     const warning = mock(() => {});
     const trigger = mock(() => {});
     const problem = {
-        id: 7, choices: isProblemMcq ? ["A", "B"] : ["10"],
-        answer_index: isProblemMcq ? 1 : 0, rating: options.rating ?? null,
+        id: 7,
+        choices: isProblemMcq ? ["A", "B"] : ["10"],
+        answer_index: isProblemMcq ? 1 : 0,
+        rating: options.rating ?? null,
     } as ProblemRow;
     const history = [createPracticeHistoryEntry({ problem, source: "practice", progress: null })];
+    const problemCache = new Map<number, { problem: ProblemRow; progress: null }>([
+        [problem.id, { problem, progress: null }],
+    ]);
+    const workspace = createBlankWorkspace(1000);
+    const currentAttempt = {
+        id: "att-1",
+        problemId: problem.id,
+        canonicalId: problem.id,
+        sourceLabel: "2020 AIME I #1",
+        seriesId: "2",
+        problemNumber: 1,
+        isRetry: false,
+        status: "open" as const,
+        draftAnswer: "",
+        selectedChoice: null,
+        eliminatedChoices: [],
+        edited: false,
+        wrongAnswers: [] as string[],
+        wrongLabels: [] as string[],
+        hintsUsed: options.hints ?? 0,
+        assisted: Boolean(options.assisted),
+        hasInk: false,
+        elapsedMs: 0,
+        skippedAt: null,
+        dismissed: false,
+        deferredAt: null,
+        tracks: ["aime_10_plus"],
+        originTrackId: "aime_10_plus",
+        createdAt: 1000,
+        visitedAt: 1000,
+        completedAt: null,
+        submissionId: null,
+    };
+    workspace.attempts[currentAttempt.id] = currentAttempt;
+    workspace.currentAttemptId = currentAttempt.id;
+
     const submissionWrites = new Map<number, Promise<TrainerSubmissionResult>>();
     const bindings = {
         answerState,
@@ -57,6 +94,14 @@ function setup(isProblemMcq = false, options: {
         behavior: { gradeImmediately: true },
         problem,
         history,
+        problemCache,
+        workspace,
+        currentAttempt,
+        persistWorkspace: mock(() => {}),
+        finalizeAttempt,
+        solutionOpen: false,
+        coachModeProblemId: null as number | null,
+        allDebriefs: [] as unknown[],
         paused: false,
         practiceAnswerKey,
         hasTriedPracticeAnswer,
@@ -68,12 +113,15 @@ function setup(isProblemMcq = false, options: {
         answersMatch,
         settingsForm: { triesPerProblem: 3 },
         hintsAvailable: false,
-        hintLevel: 0,
+        hintFlashToken: 0,
+        HINT_LADDER_LENGTH: 4,
+        hintLevel: options.hints ?? 0,
         activeTargetPace: null,
         currentDebrief: null,
         supabase: null,
         classifyAttempt,
         graduateRequeuedProblem: mock(async () => false),
+        scheduleRetry: mock(async (_id: number, _reason: string | null, _days?: number) => {}),
         user: { id: "test-user" },
         trainerSource: { kind: options.kind ?? "online", recordSubmission },
         currentSource: "practice",
@@ -86,19 +134,65 @@ function setup(isProblemMcq = false, options: {
         ratingDelta: null,
         ratingCenter: null,
         refreshPlayerRating: () => {},
+        clearCurrentProblem: () => {},
         console: { error: mock(() => {}) },
     };
     const view = new Function(...Object.keys(bindings), `
         ${componentFunction("invalidateProblemRatings")}
+        ${componentFunction("formatGuessLabel")}
         ${handlerJs}
         return { submit: submitAnswer, show: (next) => { problem = next; } };
     `)(...Object.values(bindings)) as { submit(force?: boolean): Promise<void>; show(problem: ProblemRow): void };
-    return { answerState, ...view, problem, history, submissionWrites, recordSubmission, warning, trigger };
+    return {
+        answerState,
+        currentAttempt,
+        ...view,
+        problem,
+        history,
+        submissionWrites,
+        recordSubmission,
+        warning,
+        trigger,
+        scheduleRetry: bindings.scheduleRetry,
+        graduateRequeuedProblem: bindings.graduateRequeuedProblem,
+    };
 }
 
+describe("PracticeView review scheduling", () => {
+    test("first-try clean solve graduates; retry, hinted, or assisted solve schedules review tomorrow", async () => {
+        const clean = setup();
+        clean.answerState.answer = "10";
+        await clean.submit();
+        expect(clean.graduateRequeuedProblem).toHaveBeenCalledTimes(1);
+        expect(clean.scheduleRetry).not.toHaveBeenCalled();
+
+        const retried = setup();
+        retried.answerState.answer = "9";
+        await retried.submit();
+        expect(retried.scheduleRetry).not.toHaveBeenCalled();
+        expect(retried.answerState.submitted).toBe(false);
+        retried.answerState.answer = "10";
+        await retried.submit();
+        expect(retried.graduateRequeuedProblem).not.toHaveBeenCalled();
+        expect(retried.scheduleRetry).toHaveBeenCalledWith(7, "missed", 1);
+
+        const hinted = setup(false, { hints: 1 });
+        hinted.answerState.answer = "10";
+        await hinted.submit();
+        expect(hinted.graduateRequeuedProblem).not.toHaveBeenCalled();
+        expect(hinted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 1);
+
+        const assisted = setup(false, { assisted: true });
+        assisted.answerState.answer = "10";
+        await assisted.submit();
+        expect(assisted.graduateRequeuedProblem).not.toHaveBeenCalled();
+        expect(assisted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 1);
+    });
+});
+
 describe("PracticeView submission retries", () => {
-    test("equivalent wrong answers do not burn tries or save; distinct answers do", async () => {
-        const { answerState, submit, recordSubmission, warning, trigger } = setup();
+    test("equivalent wrong answers do not burn tries; distinct wrong guesses respect triesPerProblem", async () => {
+        const { answerState, currentAttempt, submit, recordSubmission, warning, trigger } = setup();
         answerState.answer = "1/2";
         await submit();
         expect(answerState.triesUsed).toBe(1);
@@ -117,17 +211,33 @@ describe("PracticeView submission retries", () => {
         answerState.answer = "3/4";
         await submit();
         expect(answerState.triesUsed).toBe(2);
+        expect(answerState.submitted).toBe(false);
         expect(recordSubmission).not.toHaveBeenCalled();
 
         answerState.answer = "10";
         await submit();
         expect(answerState.submitted).toBe(true);
+        expect(currentAttempt.status).toBe("solved");
         expect(recordSubmission).toHaveBeenCalledTimes(1);
         expect(recordSubmission.mock.calls[0][0]).toMatchObject({
             isCorrect: true,
             triesUsed: 2,
             answer: "10",
         });
+
+        // Exhausting triesPerProblem finalizes as incorrect
+        const exhausted = setup();
+        exhausted.answerState.answer = "1";
+        await exhausted.submit();
+        exhausted.answerState.answer = "2";
+        await exhausted.submit();
+        expect(exhausted.answerState.submitted).toBe(false);
+        exhausted.answerState.answer = "3";
+        await exhausted.submit();
+        expect(exhausted.answerState.submitted).toBe(true);
+        expect(exhausted.answerState.correct).toBe(false);
+        expect(exhausted.currentAttempt.status).toBe("incorrect");
+        expect(exhausted.recordSubmission).toHaveBeenCalledTimes(1);
     });
 
     test("MCQ repeats are rejected by choice index", async () => {
@@ -157,7 +267,6 @@ type RatedProblem = { id: number; rating?: ProblemRating | null };
 type RatingResult = { rating: ProblemRating | null } | null;
 
 function setupProblemRating(getProblem: (id: number) => Promise<RatingResult>, kind = "online") {
-    // Invoke the actual effect and its cleanup as the shown problem changes.
     return new Function("trainerSource", `
         let problem = null, problemRating = null, run, cleanup;
         const $effect = (callback) => { run = callback; };
@@ -217,7 +326,7 @@ describe("PracticeView problem rating requests", () => {
     test("out-of-order fallback requests keep the current rating", async () => {
         const first = Promise.withResolvers<RatingResult>();
         const second = Promise.withResolvers<RatingResult>();
-        const view = setupProblemRating((id) => id === 7 ? first.promise : second.promise);
+        const view = setupProblemRating((id) => (id === 7 ? first.promise : second.promise));
         view.show({ id: 7 });
         view.show({ id: 8 });
         second.resolve({ rating: embeddedRating });
@@ -239,7 +348,6 @@ describe("PracticeView ratings after grading", () => {
                 view.answerState.answer = correct ? "10" : "11";
                 await view.submit(true);
                 expect(view.problem.rating).toBe(initialRating);
-                // Next before persistence finishes must not invalidate the new problem.
                 const next = { ...view.problem, id: 8, rating: embeddedRating };
                 view.show(next);
                 persistence.resolve({ submissionId: 1, operationId: null });
@@ -254,7 +362,7 @@ describe("PracticeView ratings after grading", () => {
                 const ratings = setupProblemRating(getProblem);
                 ratings.show(next);
                 expect(getProblem).not.toHaveBeenCalled();
-                ratings.show(view.history[0].problem); // Back
+                ratings.show(view.history[0].problem);
                 await read;
                 expect(getProblem).toHaveBeenCalledWith(7);
                 expect(ratings.rating).toEqual(freshRating);
@@ -306,130 +414,6 @@ describe("PracticeView ratings after grading", () => {
         });
     }
 });
-
-describe("PracticeView test initialization", () => {
-    for (const submitted of [false, true]) {
-        test(`starts both reads together and preserves history mapping (submitted: ${submitted})`, async () => {
-            const submissions = Promise.withResolvers<SessionHistoryEntry[]>();
-            const problems = Promise.withResolvers<ProblemRow[]>();
-            const trainerSource = {
-                kind: "online",
-                getSessionHistory: mock(() => submissions.promise),
-                getTestProblems: mock((_id: number) => problems.promise),
-                finishSession: mock(async () => {}),
-            };
-            const bindings = {
-                trainerSource,
-                createPracticeHistoryEntry,
-                reconcileTestHistory,
-                loadStoredTestDraft: loadTestDraft,
-                restoreTestDraft,
-                localStorage: { getItem: () => null },
-            };
-            const view = new Function(...Object.keys(bindings), `
-                let loading, problem, error, history = [], historyIndex = -1, testFinished = false;
-                const settingsForm = { testId: 11 }, isSegmented = false;
-                const restore = (index) => { historyIndex = index; };
-                ${componentFunction("invalidateProblemRatings")}
-                ${componentFunction("initTest")}
-                return {
-                    init: () => initTest({ id: 3, status: "active" }),
-                    state: () => ({ loading, error, history, historyIndex, testFinished }),
-                };
-            `)(...Object.values(bindings)) as {
-                init(): Promise<void>;
-                state(): { loading: boolean; error?: string; history: PracticeHistoryEntry[]; historyIndex: number; testFinished: boolean };
-            };
-            const initialization = view.init();
-            expect(trainerSource.getSessionHistory).toHaveBeenCalledTimes(1);
-            expect(trainerSource.getTestProblems).toHaveBeenCalledWith(11);
-            const rows = [{ id: 7, canonical_id: 70, rating: embeddedRating }, { id: 8, canonical_id: null, rating: embeddedRating }] as ProblemRow[];
-            problems.resolve(rows);
-            await problems.promise;
-            expect(view.state().history).toEqual([]);
-            const graded: SessionHistoryEntry[] = submitted ? [{
-                problem: { id: 70 } as ProblemRow, progress: null,
-                isCorrect: true, skipped: false, flagged: false, elapsedMs: 123,
-                selectedChoice: 0, answer: "", source: "practice",
-            }] : [];
-            submissions.resolve(graded);
-            await initialization;
-            expect(view.state()).toMatchObject({ loading: false, testFinished: submitted });
-            expect(view.state().error).toBeUndefined();
-            expect(view.state().history).toMatchObject([
-                { problem: { id: 7, canonical_id: 70 }, submitted, correct: submitted ? true : null, source: "practice" },
-                { problem: { id: 8 }, submitted: false, correct: null, source: submitted ? "test" : "practice" },
-            ]);
-            expect(view.state().historyIndex).toBe(submitted ? 1 : 0);
-            expect(view.state().history.map((entry) => entry.problem.id)).toEqual([7, 8]);
-            if (submitted) {
-                expect(view.state().history[0]).toMatchObject({ correct: true, selectedChoice: 0, elapsedMs: 123 });
-                expect(view.state().history[1].skipped).toBe(true);
-            }
-            expect(view.state().history[0].problem.rating).toBe(submitted ? undefined : embeddedRating);
-            expect(view.state().history[1].problem.rating).toBe(embeddedRating);
-            expect(trainerSource.finishSession).toHaveBeenCalledTimes(submitted ? 1 : 0);
-        });
-    }
-});
-
-describe("PracticeView test submission ratings", () => {
-    for (const outcome of ["saved", "save-failed", "session-end-failed"]) {
-        const succeeds = outcome !== "save-failed";
-        test(`invalidates graded test ratings only after persistence (${outcome})`, async () => {
-            const pending = Promise.withResolvers<void>();
-            const history = ["10", "11", "", "proof"].map((answer, index) => createPracticeHistoryEntry({
-                problem: {
-                    id: index + 1, rating: embeddedRating, choices: ["10"], answer_index: 0,
-                    response_kind: index === 3 ? "proof" : "short_answer", answer_status: "known",
-                } as ProblemRow,
-                source: "practice", progress: null, answer,
-            }));
-            const bindings = {
-                history,
-                trainerSource: {
-                    kind: "online",
-                    recordTestSubmissions: () => pending.promise,
-                    setMastery: async () => {},
-                    finishSession: async () => {
-                        if (outcome === "session-end-failed") throw new Error("session end unavailable");
-                    },
-                },
-                applyTestOutcome,
-                resolveSessionTargetPace,
-                classifyAttempt,
-                earnedMasteryFromAttempt,
-                canonicalProblemId,
-                graduateRequeuedProblem: mock(async () => false),
-                supabase: null,
-                settingsForm: { targetPaceMode: "auto", targetPaceSeconds: null },
-                clearStoredTestDraft: () => {},
-                localStorage: {},
-                commitCurrent: () => {},
-                console: { error: mock(() => {}) },
-            };
-            const submit = new Function(...Object.keys(bindings), `
-                const behavior = { gradeImmediately: false }, user = {}, currentSessionId = 3;
-                let testFinished = false, submittingTest = false, error, problem = history[0].problem;
-                ${componentFunction("invalidateProblemRatings")}
-                ${componentFunction("submitTest")}
-                return submitTest;
-            `)(...Object.values(bindings)) as () => Promise<void>;
-            const saving = submit();
-            expect(history.map((entry) => entry.problem.rating)).toEqual(Array(4).fill(embeddedRating));
-            if (succeeds) pending.resolve();
-            else pending.reject(new Error("database unavailable"));
-            await saving;
-            expect(history.map((entry) => entry.problem.rating)).toEqual([
-                succeeds ? undefined : embeddedRating,
-                succeeds ? undefined : embeddedRating,
-                embeddedRating,
-                embeddedRating,
-            ]);
-        });
-    }
-});
-
 
 test("settings edits enqueue snapshots after hydration without loading a problem", () => {
     const effect = ast.statements.find((node) =>

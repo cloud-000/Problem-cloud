@@ -149,7 +149,7 @@
                 <Button onclick={openReplay}>Replay introduction</Button>
 
                 <Button
-                    href={resolve('practice?session=root')}
+                    href={resolve('practice')}
                     variant="outline"
                 >Start practicing <Icon name="arrow_forward" /></Button>
             </div>
@@ -159,13 +159,13 @@
     <Page.Section
         id="practice"
         title="Practice"
-        description="Receive the next useful problem, grouped into a session if you want a name for the sitting."
+        description="One continuous workspace with persistent tracks and automatic work saving."
     >
         <div class="flex flex-col gap-4 border-t border-border/60 py-4">
             <p class="type-secondary text-muted-foreground">
-                Opening Practice without a session shows your sittings. Ungrouped
-                practice is always available; a named session keeps one stretch of
-                work together so you can return to it.
+                Opening Practice lands straight on a problem. Switch tracks anytime
+                without losing your draft, skip freely, and return to unfinished work
+                from Recent. Timed mock exams and sets live under Tests.
             </p>
 
             <Button

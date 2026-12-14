@@ -4,19 +4,21 @@
     import DownloadedPracticeRoute from "./DownloadedPracticeRoute.svelte";
     import GuestPracticeRoute from "./GuestPracticeRoute.svelte";
     import OnlinePracticeRoute from "./OnlinePracticeRoute.svelte";
-    import SessionsView from "./SessionsView.svelte";
 
     let {
         data,
         sessionParam,
+        requestedProblem = null,
+        requestedRetryProblemId = null,
+        startReviewQueue = false,
     }: {
         data: PageData;
         sessionParam: string | null;
+        requestedProblem?: number | null;
+        requestedRetryProblemId?: number | null;
+        startReviewQueue?: boolean;
     } = $props();
 
-    // This component is keyed by the requested session in +page.svelte. The
-    // source is therefore chosen for each launch, then stays fixed for the
-    // lifetime of the mounted trainer.
     const useLocalAtLaunch = offlineMode.effective === "local";
 </script>
 
@@ -24,8 +26,12 @@
     <DownloadedPracticeRoute {data} requestedSessionId={sessionParam} />
 {:else if !data.user && sessionParam?.startsWith("guest:")}
     <GuestPracticeRoute {data} {sessionParam} />
-{:else if sessionParam == null}
-    <SessionsView {data} />
 {:else}
-    <OnlinePracticeRoute {data} {sessionParam} />
+    <OnlinePracticeRoute
+        {data}
+        sessionParam={sessionParam ?? "root"}
+        {requestedProblem}
+        {requestedRetryProblemId}
+        {startReviewQueue}
+    />
 {/if}

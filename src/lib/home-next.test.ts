@@ -122,7 +122,7 @@ describe("Next up without a goal", () => {
         });
         expect(decision.action).toEqual({
             kind: "start_practice",
-            label: "Choose settings",
+            label: "Start practice",
         });
         expect(decision.work.title).toBe("Start practicing");
         expect(decision.commitment).toEqual({ kind: "invitation" });

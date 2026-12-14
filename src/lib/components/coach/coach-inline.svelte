@@ -44,7 +44,6 @@
     import { coach } from "#lib/state/coach.svelte.js";
     import { cn } from "#lib/utils.js";
     import CoachConnectionGate from "./coach-connection-gate.svelte";
-    import CoachContextTray from "./coach-context-tray.svelte";
     import CoachConversationList from "./coach-conversation-list.svelte";
     import CoachDebugToggle from "./coach-debug-toggle.svelte";
     import CoachRequestInspector from "./coach-request-inspector.svelte";
@@ -77,7 +76,7 @@
     // The section runs full-bleed so the transcript's scrollbar sits on the
     // trainer's outer edge (aligned with the statement shelf above); the
     // readable column is a rail *inside* each row instead.
-    const rail = "mx-auto w-full max-w-[52rem]";
+    const rail = "mx-auto w-full max-w-[48rem]";
 
     onMount(() => {
         void coach.initialize();
@@ -96,6 +95,20 @@
     aria-label="Coach mode"
 >
     {#if coach.loading && !coach.initialized}
+        {#if onClose && mobileQuery.current}
+            <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
+                <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onclick={onClose}
+                    aria-label="Return to answer mode"
+                    title="Return to answer mode"
+                >
+                    <Icon name="close" fontsize={16} />
+                </Button>
+            </div>
+        {/if}
         <div
             class={cn(
                 "flex items-center justify-center text-xs text-muted-foreground",
@@ -106,15 +119,31 @@
             Loading Coach…
         </div>
     {:else if !coach.bootstrap || coach.connectionBlocked}
-        {#if !compact}
-            <div class={cn(rail, "shrink-0")}><CoachContextTray /></div>
+        {#if onClose}
+            <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
+                <div class="flex items-center gap-2">
+                    <div class="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">
+                        <Icon name="auto_awesome" fontsize={15} fill />
+                    </div>
+                    <span class="text-xs font-semibold tracking-tight text-foreground">Coach</span>
+                </div>
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onclick={onClose}
+                    aria-label="Return to answer mode"
+                    title="Return to answer mode"
+                >
+                    <Icon name="close" fontsize={16} />
+                </Button>
+            </div>
         {/if}
         <CoachConnectionGate />
     {:else}
         <div bind:clientHeight={headerHeight} class="shrink-0">
-            {#if !compact}
+            {#if !compact || (mobileQuery.current && onClose)}
                 <!-- Inline Coach toolbar with statement toggle, new conversation, history, and exit -->
-                <div class="flex h-11 shrink-0 items-center justify-between border-b border-border/40 px-3 sm:px-4 bg-surface-container/20">
+                <div class="mx-auto flex h-10 w-full max-w-[48rem] shrink-0 items-center justify-between px-3 sm:px-4">
                     <div class="flex items-center gap-2">
                         <div class="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">
                             <Icon name="auto_awesome" fontsize={15} fill />
@@ -123,7 +152,7 @@
                     </div>
 
                     <div class="flex items-center gap-1 [&_button]:size-8">
-                        {#if onToggleStatement}
+                        {#if !compact && onToggleStatement}
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -135,31 +164,33 @@
                             </Button>
                         {/if}
 
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onclick={() => coach.newConversation()}
-                            aria-label="New conversation"
-                            title="New conversation"
-                            disabled={coach.streaming}
-                        >
-                            <Icon name="add_comment" fontsize={16} />
-                        </Button>
-
-                        {#if coach.historyEnabled}
+                        {#if !compact}
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                onclick={() => coach.historyViewOpen
-                                    ? coach.closeConversationList()
-                                    : coach.openConversationList()}
-                                aria-label="Conversation history"
-                                aria-expanded={coach.historyViewOpen}
-                                class={coach.historyViewOpen ? "bg-surface-container text-foreground" : undefined}
-                                title="Conversation history"
+                                onclick={() => coach.newConversation()}
+                                aria-label="New conversation"
+                                title="New conversation"
+                                disabled={coach.streaming}
                             >
-                                <Icon name="history" fontsize={16} />
+                                <Icon name="add_comment" fontsize={16} />
                             </Button>
+
+                            {#if coach.historyEnabled}
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onclick={() => coach.historyViewOpen
+                                        ? coach.closeConversationList()
+                                        : coach.openConversationList()}
+                                    aria-label="Conversation history"
+                                    aria-expanded={coach.historyViewOpen}
+                                    class={coach.historyViewOpen ? "bg-surface-container text-foreground" : undefined}
+                                    title="Conversation history"
+                                >
+                                    <Icon name="history" fontsize={16} />
+                                </Button>
+                            {/if}
                         {/if}
 
                         {#if onClose}
@@ -176,13 +207,12 @@
                     </div>
                 </div>
 
-                <div class={cn(rail, "shrink-0")}>
-                    {#if !mobileQuery.current}
-                        <CoachContextTray />
-                    {/if}
-                    <CoachDebugToggle />
-                    <CoachRequestInspector />
-                </div>
+                {#if !compact}
+                    <div class={cn(rail, "shrink-0")}>
+                        <CoachDebugToggle />
+                        <CoachRequestInspector />
+                    </div>
+                {/if}
             {/if}
             {#if coach.resumePrompt}
                 <!-- Above the transcript, not over it: the choice is which thread to attach
@@ -222,7 +252,7 @@
             <div
                 bind:clientHeight={composerHeight}
                 class={cn(
-                    "z-10 mx-auto w-full max-w-[52rem]",
+                    "z-10 mx-auto w-full max-w-[48rem]",
                     compact
                         ? "shrink-0"
                         : "pointer-events-none absolute inset-x-0 bottom-0 bg-background md:bg-transparent",

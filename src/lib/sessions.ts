@@ -197,6 +197,7 @@ export async function setCurrentProblem(
         .update({
             current_problem_id: problemId,
             current_elapsed_ms: Math.max(0, Math.round(elapsedMs)),
+            updated_at: new Date().toISOString(),
         })
         .eq("id", sessionId);
     if (error) throw error;

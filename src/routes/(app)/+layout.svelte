@@ -123,6 +123,7 @@
    );
 
    const secondaryTabs = [
+      { href: "tests", icon: "timer", label: "Tests" },
       { href: "whiteboard", icon: "draw", label: "Whiteboard" },
       { href: "leaderboard", icon: "leaderboard", label: "Leaderboard" },
       { href: "roadmap", icon: "map", label: "Product roadmap" },

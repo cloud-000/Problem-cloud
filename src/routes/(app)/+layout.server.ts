@@ -18,7 +18,8 @@ export const load: LayoutServerLoad = async ({
     route,
     url,
 }) => {
-    const sharedSession = route.id === "/(app)/practice" &&
+    const sharedSession =
+        (route.id === "/(app)/practice" || route.id === "/(app)/tests") &&
         (url.searchParams.has("create") || url.searchParams.has("mock_test"));
     if (!user && !hasGuestSeenAppShell(cookies) && !sharedSession) redirect(303, "/welcome");
 

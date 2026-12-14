@@ -18,8 +18,8 @@
     import { reviewEntryFromSubmission } from "#lib/progress.js";
     import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
-    import { startSession } from "#lib/sessions.js";
     import { defaultPracticeSettings } from "#lib/trainer.js";
+    import { writePracticeHandoff } from "#lib/practice/workspace.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { cn, problemLabel } from "#lib/utils.js";
     import {
@@ -325,17 +325,22 @@
         startingResolve = true;
         try {
             const ids = targetItems.slice(0, 25).map((item) => item.problem.id);
-            const session = await startSession(supabase, user.id, {
+            if (ids.length === 1) {
+                await goto(resolve(`practice?retry=${ids[0]}`));
+                return;
+            }
+            writePracticeHandoff({
                 name: title ?? `Re-solve log (${ids.length})`,
                 settings: {
                     ...defaultPracticeSettings(),
                     problemIds: ids,
                     targetPaceMode: "auto",
                 },
+                reviewProblemIds: ids,
             });
-            await goto(resolve(`practice?session=${session.id}`));
+            await goto(resolve("practice"));
         } catch (e) {
-            toasts.error((e as Error).message || "Failed to start re-solve session.");
+            toasts.error((e as Error).message || "Failed to start re-solve.");
             startingResolve = false;
         }
     }

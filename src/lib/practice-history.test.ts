@@ -4,8 +4,12 @@ import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import {
     MAX_HISTORY_COUNT, applyPracticeHistoryFilters, createSession, defaultPracticeSettings,
-    defaultReviewSettings, nextGuestPracticeProblem, nextPracticeProblem, normalizePracticeHistory,
+    defaultReviewSettings, drawPracticeBatch, nextGuestPracticeProblem, nextPracticeProblem,
+    normalizePracticeHistory, practicePoolSize,
 } from "#lib/trainer.js";
+import { countDueReviewDebriefs, dueReviewProblemIds } from "#lib/debrief.js";
+import { setCurrentProblem } from "#lib/sessions.js";
+import { createOnlineTrainerDataSource } from "#lib/trainer-data-source.js";
 
 function recordedFilters() {
     const calls: unknown[][] = [];
@@ -461,4 +465,306 @@ describe("unified practice draw", () => {
             expect(requests[0].searchParams.getAll("rating")).toEqual(["gte.800", "lte.1000"]);
         });
     }
+});
+
+describe("practicePoolSize and drawPracticeBatch", () => {
+    test("practicePoolSize applies ratingBand and index filters identically to draws", async () => {
+        const { supabase, requests, httpRequests } = catalog([], (_url, request) => {
+            if (request.method === "HEAD") {
+                return new Response(null, { headers: { "Content-Range": "0-41/42" } });
+            }
+        });
+        const session = createSession();
+        session.shownIds.add(5);
+
+        const adaptiveCount = await practicePoolSize(
+            supabase,
+            { ...defaultPracticeSettings(), adaptive: true, adaptiveRange: 150, topic: ["G"] },
+            session,
+            1600,
+        );
+        expect(adaptiveCount).toBe(42);
+        expect(httpRequests[0].method).toBe("HEAD");
+        expect(requests[0].searchParams.getAll("rating")).toEqual(["gte.1450", "lte.1750"]);
+        expect(requests[0].searchParams.get("topic")).toBe("in.(G)");
+        expect(requests[0].searchParams.get("problem_id")).toBe("not.in.(5)");
+
+        const manualCount = await practicePoolSize(
+            supabase,
+            { ...defaultPracticeSettings(), adaptive: false, difficulty: [900, 1200] },
+            createSession(),
+            1600,
+        );
+        expect(manualCount).toBe(42);
+        expect(requests[1].searchParams.getAll("rating")).toEqual(["gte.900", "lte.1200"]);
+    });
+
+    test("drawPracticeBatch deduplicates by canonical_id, respects filters, and does not mutate session.shownIds", async () => {
+        const p10 = candidate(10, 0);
+        const p11Alias = Object.assign(candidate(11, 2), { canonical_id: 10 });
+        const p20 = Object.assign(candidate(20, 3), {
+            problem_progress: [{
+                times_seen: 3, times_reviewed: 3, times_correct: 1, times_skipped: 0,
+                last_correct: true, last_submission_at: "2026-01-01T00:00:00Z",
+                last_reviewed_at: null, next_review_at: null,
+                solved: false, mastery: "learning", engagement: null,
+            }],
+        });
+        const problems = [p10, p11Alias, p20] as unknown as ProblemRow[];
+        const { supabase, requests } = catalog(problems, (url, request) => {
+            if (url.pathname.endsWith("user_problem_index") && request.headers.get("Prefer")?.includes("count=exact")) {
+                return new Response(
+                    JSON.stringify(problems.map((row) => ({ problem_id: row.id, canonical_id: row.canonical_id ?? null }))),
+                    {
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Content-Range": `0-${problems.length - 1}/${problems.length}`,
+                        },
+                    },
+                );
+            }
+        });
+
+        const session = createSession();
+        session.shownIds.add(99);
+        const batch = await drawPracticeBatch(
+            supabase,
+            {
+                ...defaultPracticeSettings(),
+                adaptive: false,
+                seriesIds: ["7"],
+                topic: ["N"],
+                difficulty: [1000, 1400],
+            },
+            session,
+            4,
+        );
+
+        expect(batch).toHaveLength(2);
+        const canonicals = batch.map((r) => r.problem!.canonical_id ?? r.problem!.id).sort((a, b) => a - b);
+        expect(canonicals).toEqual([10, 20]);
+        expect(batch.find((r) => r.problem!.id === 20)?.source).toBe("review");
+        expect(batch.find((r) => r.problem!.id === 10)?.source).toBe("practice");
+        expect([...session.shownIds]).toEqual([99]);
+
+        const indexReq = requests.find((u) => u.pathname.endsWith("user_problem_index"))!;
+        expect(indexReq.searchParams.get("limit")).toBe("1000");
+        expect(indexReq.searchParams.get("order")).toBe("problem_id.asc");
+        expect(indexReq.searchParams.get("topic")).toBe("in.(N)");
+        expect(indexReq.searchParams.getAll("rating")).toEqual(["gte.1000", "lte.1400"]);
+    });
+
+    test("drawPracticeBatch skips malformed first chunk and hydrates next chunk", async () => {
+        const problems = [
+            candidate(1, 0, 9), // invalid answer_index
+            candidate(2, 0, 9), // invalid answer_index
+            candidate(3, 0, 0), // valid
+        ];
+        const random = Math.random;
+        Math.random = () => 0.999999; // Fisher-Yates leaves [1, 2, 3] in order
+        try {
+            const { supabase, requests } = catalog(problems, (url, request) => {
+                if (url.pathname.endsWith("user_problem_index") && request.headers.get("Prefer")?.includes("count=exact")) {
+                    return new Response(
+                        JSON.stringify(problems.map((row) => ({ problem_id: row.id, canonical_id: null }))),
+                        {
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Content-Range": `0-${problems.length - 1}/${problems.length}`,
+                            },
+                        },
+                    );
+                }
+            });
+            const batch = await drawPracticeBatch(
+                supabase,
+                { ...defaultPracticeSettings(), adaptive: false },
+                createSession(),
+                2,
+            );
+            expect(batch.map((r) => r.problem?.id)).toEqual([3]);
+            const hydrations = requests.filter((u) => u.pathname.endsWith("problems"));
+            expect(hydrations).toHaveLength(2);
+        } finally {
+            Math.random = random;
+        }
+    });
+
+    test("drawPracticeBatch falls back to nextPracticeProblem when count exceeds 1000-row page", async () => {
+        const pageRows = Array.from({ length: 1000 }, (_, i) => candidate(i + 1, 0));
+        const { supabase, requests, httpRequests } = catalog(pageRows, (url, request) => {
+            if (url.pathname.endsWith("user_problem_index")) {
+                if (request.method === "HEAD") {
+                    return new Response(null, { headers: { "Content-Range": "0-1499/1500" } });
+                }
+                if (request.headers.get("Prefer")?.includes("count=exact")) {
+                    return new Response(
+                        JSON.stringify(pageRows.map((row) => ({ problem_id: row.id, canonical_id: null }))),
+                        {
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Content-Range": "0-999/1500",
+                            },
+                        },
+                    );
+                }
+                return Response.json([{ problem_id: 42, canonical_id: null }]);
+            }
+        });
+        const random = Math.random;
+        Math.random = () => 0;
+        try {
+            const batch = await drawPracticeBatch(
+                supabase,
+                { ...defaultPracticeSettings(), adaptive: false },
+                createSession(),
+                4,
+            );
+            expect(batch).toHaveLength(1);
+            expect(batch[0].problem?.id).toBe(42);
+            expect(httpRequests.some((r) => r.method === "HEAD")).toBe(true);
+            expect(requests.some((u) => u.pathname.endsWith("problems"))).toBe(true);
+        } finally {
+            Math.random = random;
+        }
+    });
+
+    test("drawPracticeBatch returns empty array when pool count is 0", async () => {
+        const { supabase } = catalog([], (url, request) => {
+            if (url.pathname.endsWith("user_problem_index") && request.headers.get("Prefer")?.includes("count=exact")) {
+                return new Response(JSON.stringify([]), {
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Content-Range": "*/0",
+                    },
+                });
+            }
+        });
+        const batch = await drawPracticeBatch(
+            supabase,
+            { ...defaultPracticeSettings(), adaptive: false },
+            createSession(),
+        );
+        expect(batch).toEqual([]);
+    });
+});
+
+describe("debrief due review helpers", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z");
+
+    test("countDueReviewDebriefs counts only rows with requeue_after <= now", () => {
+        expect(
+            countDueReviewDebriefs(
+                [
+                    { requeue_after: null },
+                    { requeue_after: "2026-12-01T12:00:00Z" },
+                    { requeue_after: "2026-11-30T00:00:00Z" },
+                    { requeue_after: "2026-12-02T00:00:00Z" },
+                    { requeue_after: "not-a-date" },
+                ],
+                now,
+            ),
+        ).toBe(2);
+    });
+
+    test("dueReviewProblemIds orders oldest requeue_after first, tie-breaks by problem_id, and deduplicates", () => {
+        expect(
+            dueReviewProblemIds(
+                [
+                    { problem_id: 30, requeue_after: "2026-11-29T00:00:00Z" },
+                    { problem_id: 20, requeue_after: "2026-11-29T00:00:00Z" },
+                    { problem_id: 10, requeue_after: "2026-11-28T00:00:00Z" },
+                    { problem_id: 20, requeue_after: "2026-11-30T00:00:00Z" },
+                    { problem_id: 40, requeue_after: "2026-12-05T00:00:00Z" },
+                    { problem_id: 50, requeue_after: null },
+                ],
+                now,
+            ),
+        ).toEqual([10, 20, 30]);
+    });
+});
+
+describe("sessions and online data-source helpers", () => {
+    test("setCurrentProblem updates updated_at alongside pointer fields", async () => {
+        const payloads: Record<string, unknown>[] = [];
+        const supabase = createClient<Database>("http://practice.test", "test-key", {
+            auth: { persistSession: false },
+            global: {
+                fetch: async (_input, init) => {
+                    payloads.push(JSON.parse(String(init?.body ?? "{}")));
+                    return new Response(null, { status: 204 });
+                },
+            },
+        });
+        await setCurrentProblem(supabase, 77, 123, 4567.8);
+        expect(payloads).toHaveLength(1);
+        expect(payloads[0]).toMatchObject({
+            current_problem_id: 123,
+            current_elapsed_ms: 4568,
+        });
+        expect(typeof payloads[0].updated_at).toBe("string");
+        expect(Number.isFinite(Date.parse(String(payloads[0].updated_at)))).toBe(true);
+    });
+
+    test("createOnlineTrainerDataSource serializes setCurrentProblem writes and wires drawBatch/countMatches only for signed-in users", async () => {
+        const events: string[] = [];
+        let firstGate!: () => void;
+        let callIndex = 0;
+
+        const supabase = createClient<Database>("http://practice.test", "test-key", {
+            auth: { persistSession: false },
+            global: {
+                fetch: async (input, init) => {
+                    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+                    const req = new Request(input, init);
+                    if (url.pathname.endsWith("practice_sessions") && req.method === "GET") {
+                        return Response.json({ id: 9, user_id: "u1", is_root: true });
+                    }
+                    if (url.pathname.endsWith("practice_sessions") && req.method === "PATCH") {
+                        const body = JSON.parse(await req.text());
+                        const idx = ++callIndex;
+                        events.push(`start:${idx}:${body.current_problem_id}`);
+                        if (idx === 1) {
+                            await new Promise<void>((resolve) => {
+                                firstGate = resolve;
+                            });
+                        }
+                        events.push(`end:${idx}:${body.current_problem_id}`);
+                        return new Response(null, { status: 204 });
+                    }
+                    return Response.json([]);
+                },
+            },
+        });
+
+        const guestSource = createOnlineTrainerDataSource({
+            supabase,
+            userId: null,
+            sessionParam: "root",
+        });
+        expect(guestSource.drawBatch).toBeUndefined();
+        expect(guestSource.countMatches).toBeUndefined();
+
+        const onlineSource = createOnlineTrainerDataSource({
+            supabase,
+            userId: "u1",
+            sessionParam: "root",
+        });
+        expect(typeof onlineSource.drawBatch).toBe("function");
+        expect(typeof onlineSource.countMatches).toBe("function");
+
+        const p1 = onlineSource.setCurrentProblem(null, 0);
+        const p2 = onlineSource.setCurrentProblem(555, 100);
+        // Yield microtasks so p1 enters the first PATCH and blocks on firstGate.
+        await new Promise((r) => setTimeout(r, 10));
+        expect(events).toEqual(["start:1:null"]);
+        firstGate();
+        await Promise.all([p1, p2]);
+        expect(events).toEqual([
+            "start:1:null",
+            "end:1:null",
+            "start:2:555",
+            "end:2:555",
+        ]);
+    });
 });

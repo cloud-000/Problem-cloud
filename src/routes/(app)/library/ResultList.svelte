@@ -2,6 +2,7 @@
     import { onDestroy } from "svelte";
     import { Icon } from "#lib/components/icon/index.js";
     import { Button } from "#lib/components/button/index.js";
+    import { page } from "$app/state";
     import { resolve } from "$app/paths";
     import { LinkMenu } from "#lib/components/link-menu/index.js";
     import { Problem } from "#lib/components/problem/index.js";
@@ -90,7 +91,7 @@
     let askedProblem = $state<ProblemRow | null>(null);
 
     /**
-     * The library's sitting has no practice session (`docs/ai-coach-sessions.md` §4) —
+     * The library's sitting has no practice session —
      * the null slot the anchor index reserves for exactly this. Nothing here ever
      * concludes: a library chat is not an attempt, so it stays live and offerable until
      * it goes stale, which is what lets a return visit be offered it back.
@@ -264,7 +265,7 @@
                 <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
                     {#if test.series_id != null}
                         <Button
-                            href={practiceLaunchHref({ kind: "mock-test", testId: test.id, seriesId: test.series_id }, resolve('practice'))}
+                            href={practiceLaunchHref({ kind: "mock-test", testId: test.id, seriesId: test.series_id }, resolve('tests'))}
                             variant="outline"
                             size="sm"
                             class="flex-1 gap-1.5 sm:flex-none"
@@ -302,7 +303,15 @@
             onAsk={!contained && coach.enabled
                 ? (invoker) => askAboutProblem(problem, invoker)
                 : undefined}
-        />
+        >
+            {#snippet actions()}
+                {#if !contained && page.data.user && offlineMode.effective !== "local" && problem.statement}
+                    <Button variant="outline" size="sm" href={resolve(`practice?problem=${problem.id}`)}>
+                        <Icon name="play_arrow" /> Solve
+                    </Button>
+                {/if}
+            {/snippet}
+        </Problem>
     {/if}
 {/snippet}
 

@@ -9,14 +9,19 @@
     import { toasts } from "#lib/state/toast.svelte.js";
     import { fetchAllSeries, fetchPlayerRating, type PlayerRating } from "#lib/library.js";
     import { fetchProblemStateSummary, type ProblemStateSummary } from "#lib/progress.js";
-    import { fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
+    import {
+        countDueReviewDebriefs,
+        fetchUserDebriefs,
+        type ProblemDebrief,
+    } from "#lib/debrief.js";
     import {
         computeHomeTrainingPulse,
         fetchPaceSubmissions,
         type PaceSubmissionRow,
     } from "#lib/pace-analytics.js";
     import { formatPaceDuration } from "#lib/pacing.js";
-    import { fetchSessions, startSession, type PracticeSessionRow } from "#lib/sessions.js";
+    import { fetchSessions, type PracticeSessionRow } from "#lib/sessions.js";
+    import { writePracticeHandoff } from "#lib/practice/workspace.js";
 
     import {
         evaluateGoals,
@@ -258,17 +263,16 @@
         }
     }
 
-    /** The same handoff the goals page uses — the goal's scope, narrowed to what
-     * it still needs, as a named session. */
+    /** Hand off the goal's scope into Practice as a temporary custom track without creating a named session row. */
     async function practiceGoal(goal: Goal) {
         if (!user || startingGoal) return;
         startingGoal = true;
         try {
-            const session = await startSession(supabase, user.id, {
+            writePracticeHandoff({
                 name: practiceSessionName(goal),
                 settings: practiceSettingsForGoal(goal),
             });
-            await goto(resolve(`practice?session=${session.id}`));
+            await goto(resolve("practice"));
         } catch(e) {
             toasts.error((e as Error).message || "Failed to start practice.");
             startingGoal = false;
@@ -340,11 +344,21 @@
                 fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
             ]);
 
+            const dueResolveCount = countDueReviewDebriefs(nextDebriefs);
             rating = nextRating;
-            summary = nextSummary;
+            summary = nextSummary ? { ...nextSummary, review_due: dueResolveCount } : null;
             paceSubmissions = nextPaceSubs;
             userDebriefs = nextDebriefs;
-            activeSession = activeSessions[0] ?? null;
+            activeSession =
+                activeSessions.find((row) => {
+                    const s = row.settings;
+                    return (
+                        typeof s === "object" &&
+                        s !== null &&
+                        !Array.isArray(s) &&
+                        (s as Record<string, unknown>).format === "test"
+                    );
+                }) ?? null;
             hasCoachConversation = coachExists;
             const scratch = restoreDocument("whiteboard:scratch");
             const pageBoard = restoreDocument("whiteboard:page");

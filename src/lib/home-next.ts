@@ -10,7 +10,7 @@
  * Without a goal the action is continue-session, then due review, then
  * ordinary practice. With a lead goal the action is always that goal's
  * practice handoff; Home does not resume a prior session, because sessions
- * do not yet record goal provenance (`docs/onboarding-and-home.md` §3.3).
+ * do not yet record goal provenance.
  */
 
 import { playerRatingIsProvisional, type PlayerRating } from "#lib/library.js";
@@ -102,7 +102,7 @@ function generalAction(session: NextUpSession | null, reviewDue: number): NextUp
         return { kind: "continue_session", label: "Resume", sessionId: session.id };
     }
     if (reviewDue > 0) return reviewAction(reviewDue);
-    return { kind: "start_practice", label: "Choose settings" };
+    return { kind: "start_practice", label: "Start practice" };
 }
 
 function generalWork(session: NextUpSession | null, reviewDue: number): NextUpWork {

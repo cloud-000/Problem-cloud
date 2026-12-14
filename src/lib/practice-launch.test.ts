@@ -99,7 +99,10 @@ describe("session preset URLs", () => {
         const preset = "/practice?create=timed&v=1&count=8&minutes=25";
         const action = new URL(withSessionPresetReturn("?/password", preset), "https://problem.test/auth/login");
         expect(sessionPresetReturnPath(action.searchParams.get("next"))).toBe(preset);
-        for (const next of ["//outside.test/practice?create=timed", "https://outside.test/practice?create=timed", "/practice?session=12", "/practice?create=mock&test=42"]) {
+        const testsPreset = "/tests?create=mock&v=1&series=7&test=42";
+        const testsAction = new URL(withSessionPresetReturn("?/password", testsPreset), "https://problem.test/auth/login");
+        expect(sessionPresetReturnPath(testsAction.searchParams.get("next"))).toBe(testsPreset);
+        for (const next of ["//outside.test/practice?create=timed", "https://outside.test/tests?create=timed", "/practice?session=12", "/tests?create=mock&test=42"]) {
             expect(withSessionPresetReturn("/auth/login", next)).toBe("/auth/login");
         }
     });

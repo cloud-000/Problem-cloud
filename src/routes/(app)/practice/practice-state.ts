@@ -23,6 +23,8 @@ export type PracticeAnswerState = {
     limitBaselineMs: number;
     attemptIndex: number | null;
     triesUsed: number;
+    hintsUsed: number;
+    gaveUp: boolean;
     // c:<choice index> or a:<raw response>. Keep responses unnormalized so
     // duplicate detection uses exactly the same interpretation as grading.
     triedAnswers: string[];
@@ -77,6 +79,8 @@ export function createPracticeAnswerState(
         limitBaselineMs: overrides.limitBaselineMs ?? 0,
         attemptIndex: overrides.attemptIndex ?? null,
         triesUsed: overrides.triesUsed ?? 0,
+        hintsUsed: overrides.hintsUsed ?? 0,
+        gaveUp: overrides.gaveUp ?? false,
         triedAnswers: [...(overrides.triedAnswers ?? [])],
         eliminatedChoices: [...(overrides.eliminatedChoices ?? [])],
     };

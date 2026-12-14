@@ -206,6 +206,42 @@ export function requeueStateFor(
     return ts <= now ? "due" : "upcoming";
 }
 
+export function countDueReviewDebriefs(
+    debriefs: readonly Pick<ProblemDebrief, "requeue_after">[],
+    now = Date.now(),
+): number {
+    let count = 0;
+    for (const debrief of debriefs) {
+        if (debrief.requeue_after != null && Date.parse(debrief.requeue_after) <= now) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+export function dueReviewProblemIds(
+    debriefs: readonly Pick<ProblemDebrief, "problem_id" | "requeue_after">[],
+    now = Date.now(),
+): number[] {
+    const due = debriefs
+        .filter((debrief): debrief is { problem_id: number; requeue_after: string } =>
+            debrief.requeue_after != null && Date.parse(debrief.requeue_after) <= now,
+        )
+        .sort(
+            (a, b) =>
+                Date.parse(a.requeue_after) - Date.parse(b.requeue_after) ||
+                a.problem_id - b.problem_id,
+        );
+    const seen = new Set<number>();
+    const ids: number[] = [];
+    for (const item of due) {
+        if (seen.has(item.problem_id)) continue;
+        seen.add(item.problem_id);
+        ids.push(item.problem_id);
+    }
+    return ids;
+}
+
 export type SubmissionWithPace = RecentSubmissionRow & {
     hints_used?: number | null;
     target_ms?: number | null;
@@ -454,6 +490,31 @@ export async function saveProblemDebrief(
         requeue_reason: input.requeueAfter ? (input.requeueReason ?? "manual") : null,
         ...(input.markDebriefed === false ? {} : { last_debriefed_at: now }),
         updated_at: now,
+    };
+    const { data, error } = await debriefsTable(supabase)
+        .upsert(payload, { onConflict: "user_id,problem_id" })
+        .select("*")
+        .single();
+    if (error) throw error;
+    return data as ProblemDebrief;
+}
+
+/**
+ * Schedule or clear a blind re-solve retry without altering existing debrief
+ * reflection fields (`takeaway`, `bottleneck`, `last_debriefed_at`).
+ */
+export async function schedulePracticeRetry(
+    supabase: Supabase,
+    userId: string,
+    problemId: number,
+    reason: RequeueReason | null,
+    days = 3,
+): Promise<ProblemDebrief> {
+    const payload = {
+        user_id: userId,
+        problem_id: problemId,
+        requeue_after: reason ? requeueDateFromDays(days) : null,
+        requeue_reason: reason,
     };
     const { data, error } = await debriefsTable(supabase)
         .upsert(payload, { onConflict: "user_id,problem_id" })

@@ -70,6 +70,7 @@
     let selectedBottleneck = $state<Bottleneck | null>(null);
     let takeaway = $state("");
     let requeueDays = $state<number | null>(null);
+    let requeueTouched = $state(false);
     let saving = $state(false);
     let savedFlash = $state(false);
     let errorMsg = $state<string | null>(null);
@@ -85,6 +86,7 @@
         selectedBottleneck = debrief?.bottleneck ?? classification?.suggestedBottleneck ?? null;
         takeaway = debrief?.takeaway ?? "";
         requeueDays = initialRequeueDays(debrief, classification);
+        requeueTouched = false;
         savedFlash = false;
         errorMsg = null;
     });
@@ -102,9 +104,11 @@
             const requeueAfter =
                 requeueDays == null
                     ? null
-                    : requeueDays === 0 && debrief?.requeue_after
+                    : !requeueTouched && debrief?.requeue_after
                       ? debrief.requeue_after
-                      : requeueDateFromDays(requeueDays);
+                      : requeueDays === 0 && debrief?.requeue_after
+                        ? debrief.requeue_after
+                        : requeueDateFromDays(requeueDays);
             const requeueReason: RequeueReason | null = requeueAfter
                 ? (classification?.defaultReason ?? debrief?.requeue_reason ?? "manual")
                 : null;
@@ -221,7 +225,7 @@
             <div class="flex items-center gap-1">
                 <button
                     type="button"
-                    onclick={() => { requeueDays = null; savedFlash = false; }}
+                    onclick={() => { requeueDays = null; requeueTouched = true; savedFlash = false; }}
                     class={cn(
                         "rounded px-2 py-0.5 text-xs transition-colors",
                         requeueDays === null
@@ -234,7 +238,7 @@
                 {#each REQUEUE_PRESET_DAYS as days (days)}
                     <button
                         type="button"
-                        onclick={() => { requeueDays = days; savedFlash = false; }}
+                        onclick={() => { requeueDays = days; requeueTouched = true; savedFlash = false; }}
                         class={cn(
                             "rounded px-2 py-0.5 font-mono text-xs transition-colors",
                             requeueDays === days

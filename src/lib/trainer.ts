@@ -397,7 +397,7 @@ function storedYearRange(
  *
  * Exported for the goals scope-contract test: the SQL resolver owns the
  * definition of scope matching and this filter is its mirror, so the test must
- * exercise this code rather than a copy of it (`docs/goals.md` §3).
+ * exercise this code rather than a copy of it.
  */
 export function hasSeriesScope(settings: PracticeSettings): boolean {
     const scopes = settings.seriesScopes ?? {};
@@ -743,10 +743,12 @@ export async function nextGuestPracticeProblem(
     session: PracticeSession,
 ): Promise<PracticeResult> {
     const scoped = Boolean(settings.seriesIds?.length);
+    const ratingBand = manualRatingBand(settings.difficulty);
     const testsEmbed = scoped && !hasProblemNumberScope(settings)
         ? TESTS_EMBED_INNER
         : TESTS_EMBED;
-    const select = `*, ${testsEmbed}${seriesScopeSelectAliases(settings)}`;
+    const ratingEmbed = ratingBand ? ", problem_ratings!inner(scope, rating)" : "";
+    const select = `*, ${testsEmbed}${ratingEmbed}${seriesScopeSelectAliases(settings)}`;
     const answerAvailability = settings.answerAvailability ?? "with";
     const exclude = exclusionList(session.shownIds);
 
@@ -754,6 +756,12 @@ export async function nextGuestPracticeProblem(
         let query = supabase.from("problems").select(select, options).not("statement", "is", null);
         if (scoped) query = applySeriesScopeFilter(query, settings);
         else query = query.is("canonical_id", null);
+        if (ratingBand) {
+            query = query
+                .eq("problem_ratings.scope", "overall")
+                .gte("problem_ratings.rating", ratingBand[0])
+                .lte("problem_ratings.rating", ratingBand[1]);
+        }
         if (exclude) {
             query = query.not("id", "in", exclude);
             if (scoped) query = query.or(`canonical_id.is.null,canonical_id.not.in.${exclude}`);
@@ -813,6 +821,95 @@ async function nearestMatchingProblem(
     return rows.sort((a, b) => Math.abs((a.rating?.rating ?? Infinity) - center) - Math.abs((b.rating?.rating ?? Infinity) - center))[0] ?? null;
 }
 
+function resolvePracticeSettings(
+    raw: PracticeSettings,
+    playerRating: number | null = null,
+): ResolvedSettings {
+    const settings = normalizePracticeHistory(raw);
+    const center = settings.adaptive && playerRating != null ? playerRating : null;
+    const range = settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
+    const ratingBand = center != null
+        ? ([center - range, center + range] as Range)
+        : settings.adaptive
+          ? null
+          : manualRatingBand(settings.difficulty);
+    return { ...settings, ratingBand, historyNow: Date.now() };
+}
+
+/** Count matching problems using the same rating-band and index-filter contract as draws. */
+export async function practicePoolSize(
+    supabase: Supabase,
+    raw: PracticeSettings,
+    session: PracticeSession,
+    playerRating: number | null = null,
+): Promise<number> {
+    const resolved = resolvePracticeSettings(raw, playerRating);
+    const { count, error } = await practiceIndexQuery(supabase, resolved, session, {
+        count: "exact",
+        head: true,
+    });
+    if (error) throw error;
+    return count ?? 0;
+}
+
+/**
+ * Prefetch a randomized batch of eligible problems for non-adaptive draws
+ * without mutating `session.shownIds`. Falls back to `nextPracticeProblem`
+ * when the pool exceeds the 1000-row index page so older years aren't biased.
+ */
+export async function drawPracticeBatch(
+    supabase: Supabase,
+    raw: PracticeSettings,
+    session: PracticeSession,
+    batchSize = 4,
+): Promise<PracticeResult[]> {
+    const settings = normalizePracticeHistory(raw);
+    const ratingBand = settings.adaptive ? null : manualRatingBand(settings.difficulty);
+    const resolved: ResolvedSettings = { ...settings, ratingBand, historyNow: Date.now() };
+
+    const { data, count, error } = await practiceIndexQuery(supabase, resolved, session, {
+        count: "exact",
+    })
+        .order("problem_id")
+        .limit(1000);
+    if (error) throw error;
+
+    const rows = (data ?? []) as { problem_id: number | null; canonical_id: number | null }[];
+    if (count == null || count > rows.length) {
+        const single = await nextPracticeProblem(supabase, raw, session);
+        return single.problem ? [single] : [];
+    }
+
+    const seenCanonical = new Set<number>();
+    const uniqueIds: number[] = [];
+    for (const row of rows) {
+        if (row.problem_id == null) continue;
+        const canonical = row.canonical_id ?? row.problem_id;
+        if (seenCanonical.has(canonical)) continue;
+        seenCanonical.add(canonical);
+        uniqueIds.push(row.problem_id);
+    }
+
+    shuffleInPlace(uniqueIds);
+    const chunkSize = Math.max(1, Math.round(batchSize));
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+        const chunk = uniqueIds.slice(i, i + chunkSize);
+        const hydrated = await eligibleIndexRows(supabase, chunk, settings);
+        if (hydrated.length > 0) {
+            return hydrated.map((problem) => {
+                const progress = problem.progress ?? null;
+                return {
+                    problem,
+                    progress,
+                    source: (progress?.times_reviewed ?? 0) > 0 ? "review" : "practice",
+                };
+            });
+        }
+    }
+
+    return [];
+}
+
 /** All online practice uses the same filters; due dates never gate selection. */
 export async function nextPracticeProblem(
     supabase: Supabase,
@@ -820,12 +917,8 @@ export async function nextPracticeProblem(
     session: PracticeSession,
     playerRating: number | null = null,
 ): Promise<PracticeResult> {
-    const settings = normalizePracticeHistory(raw);
-    const center = settings.adaptive && playerRating != null ? playerRating : null;
-    const range = settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
-    const ratingBand = center != null ? [center - range, center + range] as Range
-        : settings.adaptive ? null : manualRatingBand(settings.difficulty);
-    const resolved: ResolvedSettings = { ...settings, ratingBand, historyNow: Date.now() };
+    const resolved = resolvePracticeSettings(raw, playerRating);
+    const center = resolved.adaptive && playerRating != null ? playerRating : null;
     let problem = await drawMatchingProblem(supabase, resolved, session);
     if (!problem && center != null) {
         problem = await nearestMatchingProblem(supabase, resolved, session, center)
@@ -902,20 +995,8 @@ export async function drawProblemSet(
     playerRating: number | null = null,
 ): Promise<ProblemRow[]> {
     const targetCount = Math.max(1, Math.min(50, Math.round(count)));
-    const settings = normalizePracticeHistory(raw);
-    const center = settings.adaptive && playerRating != null ? playerRating : null;
-    const range = settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
-    const ratingBand =
-        center != null
-            ? ([center - range, center + range] as Range)
-            : settings.adaptive
-              ? null
-              : manualRatingBand(settings.difficulty);
-    const baseResolved: ResolvedSettings = {
-        ...settings,
-        ratingBand,
-        historyNow: Date.now(),
-    };
+    const baseResolved = resolvePracticeSettings(raw, playerRating);
+    const settings = baseResolved;
 
     const collected: ProblemRow[] = [];
     const seenCanonical = new Set<number>();

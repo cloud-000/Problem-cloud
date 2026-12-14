@@ -7,19 +7,23 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { Modal } from "#lib/components/modal/index.js";
+    import { TopbarRegister } from "#lib/components/topbar/index.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
     import { Select, type SelectOption } from "#lib/components/select/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
-    import { fetchAllSeries, fetchPlayerRating, fetchTestsForSeries, type TestSummary } from "#lib/library.js";
+    import {
+        fetchAllSeries,
+        fetchPlayerRating,
+        fetchTestsForSeries,
+        type TestSummary,
+    } from "#lib/library.js";
     import {
         fetchSessions,
         startSession,
-        renameSession,
         deleteSession,
-        resumeSession,
         type PracticeSessionRow,
     } from "#lib/sessions.js";
     import {
@@ -49,22 +53,23 @@
     } from "#lib/pacing.js";
     import {
         clearSessionDraft,
-        draftRequiresAccount,
         parseSessionDraft,
         withSessionPresetReturn,
         writeSessionDraft,
         type SessionDraft,
     } from "#lib/practice-launch.js";
-    import { cn } from "#lib/utils.js";
+    import {
+        getTrack,
+        loadPracticeWorkspace,
+    } from "#lib/practice/workspace.js";
+    import { cn, formatElapsed } from "#lib/utils.js";
     import { toasts } from "#lib/state/toast.svelte.js";
-    import { guestPracticeRepository } from "#lib/guest-practice/repository.js";
-    import { markGuestSeenAppShell } from "#lib/guest-app-shell.js";
     import { onDestroy, onMount, untrack } from "svelte";
-    import SessionCard from "./SessionCard.svelte";
-    import GuestSessionsView from "./GuestSessionsView.svelte";
-    import PracticeFilters from "./PracticeFilters.svelte";
-    import Track from "./Track.svelte";
-    import { createPracticeSettingsForm, practiceSettingsFromForm } from "./practice-settings";
+    import Track from "../practice/Track.svelte";
+    import {
+        createPracticeSettingsForm,
+        practiceSettingsFromForm,
+    } from "../practice/practice-settings";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
@@ -73,40 +78,40 @@
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let busy = $state(false);
-    let activeSession = $derived(
-        sessions.find((session) => session.status === "active") ?? null,
-    );
-    let savedSessions = $derived(
-        activeSession
-        ? sessions.filter((session) => session.id !== activeSession.id)
-            : sessions,
-    );
+    let savedPracticeTrackName = $state<string>("AIME 10+");
 
-    // ---- New-session dialog ----------------------------------------------------
+    function isTestFormatSession(s: PracticeSessionRow): boolean {
+        const settings = s.settings;
+        return (
+            typeof settings === "object" &&
+            settings !== null &&
+            !Array.isArray(settings) &&
+            (settings as Record<string, unknown>).format === "test"
+        );
+    }
+
+    let testSessions = $derived(sessions.filter(isTestFormatSession));
+    let activeTests = $derived(testSessions.filter((s) => s.status === "active"));
+    let pastTests = $derived(testSessions.filter((s) => s.status === "ended"));
+
+    // ── Test & Timed Set Dialog ───────────────────────────────────────────────
     type SeriesOption = Awaited<ReturnType<typeof fetchAllSeries>>[number];
 
     let dialogOpen = $state(false);
     let dialogName = $state("");
-    let dialogFormat = $state<"practice" | "set" | "test">("practice");
+    let dialogFormat = $state<"set" | "test">("test");
     let series = $state<SeriesOption[]>([]);
     let tests = $state<TestSummary[]>([]);
     let testsLoading = $state(false);
-    let selectedSeriesId = $state<string>(""); // stringified id for <Select>
+    let selectedSeriesId = $state<string>("");
     let selectedTestId = $state<string>("");
-    // Slider value in the resolved rule's unit (min/pair, sec/problem, or total min).
     let unitValue = $state(0);
     let mockTimeManual = $state(false);
     let invalidMockTime = $state<number | null>(null);
     let unlimited = $state(false);
-    // Segmented pacing only: strict expiry hard-locks + auto-advances each segment
-    // at 0:00; lenient lets the clock run red and overrun until the user submits.
     let strictTiming = $state(true);
-    // Test-format opt-ins (both default off, matching a real mock). `allowPause`
-    // restores the pausable clock; `revealPerSegment` grades + reveals each
-    // Countdown problem the moment its segment is submitted.
     let allowPause = $state(false);
     let revealPerSegment = $state(false);
-    // Custom Timed Set options (pooled clock over a drawn set of problems).
     let setCount = $state(5);
     let setMinutes = $state(45);
     let setMinutesManual = $state(false);
@@ -120,8 +125,6 @@
     let seriesRequest: Promise<void> | undefined;
     let testRequest = 0;
     let draftRevision = 0;
-    let openingDraft = false;
-    // Shared scope, history, and session options; the same form is used in-session.
     let practiceForm = $state(createPracticeSettingsForm());
 
     const setPoolOptions = [
@@ -143,8 +146,6 @@
         }),
     );
 
-    // Auto-estimate pooled set duration from the chosen contest band & count
-    // until the user explicitly drags the total-time slider.
     $effect(() => {
         if (dialogFormat !== "set" || setMinutesManual) return;
         const primarySeriesId = practiceForm.seriesIds[0];
@@ -158,17 +159,14 @@
             seriesName,
             problemNumbers,
             count: setCount,
-            overridePerProblemSeconds: setPaceMode === "custom" ? setPaceSeconds : null,
+            overridePerProblemSeconds:
+                setPaceMode === "custom" ? setPaceSeconds : null,
         });
     });
 
-    // Typed narrower than `SelectOption[]` (no bare-string variant) so this same
-    // array can feed both the test-format `<Select>` below and the practice-format
-    // `<Track>`, which needs the `{ value; label }` object shape.
     let seriesOptions = $derived<{ value: string; label: string }[]>(
         series.map((s) => ({ value: String(s.id), label: s.name })),
     );
-    // Tests scoped to the chosen series, newest first (fetch order preserved).
     let seriesTests = $derived(
         selectedSeriesId === ""
             ? []
@@ -186,8 +184,6 @@
     let selectedSeriesName = $derived(
         series.find((s) => String(s.id) === selectedSeriesId)?.name ?? null,
     );
-    // The active timing rule for the chosen test — drives the slider's unit,
-    // bounds, and label. Null until a test is picked.
     let rule = $derived<TimingRule | null>(
         selectedTest
             ? resolveTimingRule({
@@ -198,27 +194,28 @@
               })
             : null,
     );
-    // Reads the reactive `rule`, so it re-runs when the slider unit changes.
     function sliderFormat(v: number): string {
         return rule?.mode === "per-problem-seconds" ? `${v}s` : `${v}m`;
     }
-    // Segmented rules (Target pairs / Countdown problems) pace the test in
-    // independently-timed segments, which is where strict/lenient timing applies.
     let isSegmentedRule = $derived(
         rule?.mode === "per-pair-minutes" || rule?.mode === "per-problem-seconds",
     );
-    // Countdown (single-problem segments) is the only pacing where per-segment
-    // reveal makes sense — a pair or a pooled clock reveals nothing mid-run.
     let isCountdownRule = $derived(rule?.mode === "per-problem-seconds");
 
-    let missingScope = $derived(seriesLoaded && dialogFormat !== "test" &&
-        practiceForm.seriesIds.some((id) => !seriesOptions.some((option) => option.value === id)),
+    let missingScope = $derived(
+        seriesLoaded &&
+            dialogFormat === "set" &&
+            practiceForm.seriesIds.some(
+                (id) => !seriesOptions.some((option) => option.value === id),
+            ),
     );
-    let canCreate = $derived(!draftLoading && !missingScope &&
-        (dialogFormat !== "test" || (selectedTest != null && invalidMockTime == null)),
+    let canCreate = $derived(
+        !draftLoading &&
+            !missingScope &&
+            (dialogFormat !== "test" || (selectedTest != null && invalidMockTime == null)),
     );
 
-    function resetDialog(format: "practice" | "set" | "test" = "practice") {
+    function resetDialog(format: "set" | "test" = "test") {
         dialogName = "";
         dialogFormat = format;
         dialogError = null;
@@ -243,12 +240,11 @@
         practiceForm = createPracticeSettingsForm();
     }
 
-    function openDialog(format: "practice" | "set" | "test" = "practice") {
+    function openDialog(format: "set" | "test" = "test") {
         if (busy) return;
         resetDialog(format);
-        openingDraft = true;
         dialogOpen = true;
-        if (series.length === 0) loadSeries();
+        if (series.length === 0) void loadSeries();
     }
 
     function applyTimedSetPreset(preset: TimedSetPreset, matchedSeries: SeriesOption) {
@@ -275,21 +271,22 @@
     }
 
     function openPresetDialog(preset: TimedSetPreset, matchedSeries: SeriesOption) {
-        if (!user || busy) return;
+        if (busy) return;
         resetDialog("set");
         applyTimedSetPreset(preset, matchedSeries);
-        openingDraft = true;
         dialogOpen = true;
     }
 
     function loadSeries() {
-        seriesRequest ??= fetchAllSeries(supabase).then((result) => {
-            series = result;
-            seriesLoaded = true;
-        }).catch((error: Error) => {
-            seriesRequest = undefined;
-            errorMsg = error.message || "Failed to load series";
-        });
+        seriesRequest ??= fetchAllSeries(supabase)
+            .then((result) => {
+                series = result;
+                seriesLoaded = true;
+            })
+            .catch((error: Error) => {
+                seriesRequest = undefined;
+                errorMsg = error.message || "Failed to load series";
+            });
         return seriesRequest;
     }
 
@@ -307,13 +304,14 @@
             const result = await fetchTestsForSeries(supabase, value);
             if (request === testRequest) tests = result;
         } catch (e) {
-            if (request === testRequest) dialogError = (e as Error).message || "Failed to load tests";
+            if (request === testRequest) {
+                dialogError = (e as Error).message || "Failed to load tests";
+            }
         } finally {
             if (request === testRequest) testsLoading = false;
         }
     }
 
-    // Seed the time slider from the chosen test's timing rule.
     function onTestChange(value: string) {
         selectedTestId = value;
         const test = seriesTests.find((t) => String(t.id) === value);
@@ -331,14 +329,10 @@
     }
 
     async function applyDraft(draft: SessionDraft, revision: number) {
-        resetDialog(draft.kind === "timed" ? "set" : draft.kind === "mock" ? "test" : "practice");
+        if (draft.kind === "practice") return;
+        resetDialog(draft.kind === "timed" ? "set" : "test");
         dialogName = draft.name ?? "";
         dialogOpen = true;
-        if (draft.kind === "practice") {
-            practiceForm = createPracticeSettingsForm(draft.settings);
-            return;
-        }
-
         allowPause = draft.allowPause;
         setPaceMode = draft.pace.targetPaceMode ?? "auto";
         setPaceSeconds = draft.pace.targetPaceSeconds ?? CUSTOM_PACE_DEFAULT_SECONDS;
@@ -377,33 +371,47 @@
         }
         unlimited = draft.time === "unlimited";
         if (typeof draft.time === "number") {
-            if (rule && draft.time >= rule.unitMin && draft.time <= rule.unitMax &&
-                (draft.time - rule.unitMin) % rule.unitStep === 0) {
+            if (
+                rule &&
+                draft.time >= rule.unitMin &&
+                draft.time <= rule.unitMax &&
+                (draft.time - rule.unitMin) % rule.unitStep === 0
+            ) {
                 unitValue = draft.time;
                 mockTimeManual = true;
             } else {
                 invalidMockTime = draft.time;
-                if (rule) dialogError = "This preset's time is unavailable for the selected test. Adjust the time before starting.";
+                if (rule) {
+                    dialogError =
+                        "This preset's time is unavailable for the selected test. Adjust the time before starting.";
+                }
             }
         }
     }
 
     const currentDraft = $derived.by<SessionDraft>(() => {
         const name = dialogName;
-        if (dialogFormat === "practice") {
-            return { kind: "practice", name, settings: practiceSettingsFromForm(practiceForm) };
-        }
         const pace = { targetPaceMode: setPaceMode, targetPaceSeconds: setPaceSeconds };
         if (dialogFormat === "set") {
             const { topic, seriesIds, seriesScopes } = practiceSettingsFromForm(practiceForm);
             return {
-                kind: "timed", name, scope: { topic, seriesIds, seriesScopes },
-                count: setCount, pool: setPool, allowPause, pace,
+                kind: "timed",
+                name,
+                scope: { topic, seriesIds, seriesScopes },
+                count: setCount,
+                pool: setPool,
+                allowPause,
+                pace,
                 minutes: setUnlimited ? "unlimited" : setMinutesManual ? setMinutes : undefined,
             };
         }
         return {
-            kind: "mock", name, allowPause, strictTiming, revealPerSegment, pace,
+            kind: "mock",
+            name,
+            allowPause,
+            strictTiming,
+            revealPerSegment,
+            pace,
             seriesId: selectedSeriesId ? Number(selectedSeriesId) : undefined,
             testId: selectedTestId ? Number(selectedTestId) : undefined,
             time: unlimited ? "unlimited" : invalidMockTime ?? (mockTimeManual ? unitValue : undefined),
@@ -411,76 +419,31 @@
     });
 
     const currentUrl = () => new URL((page.shallow?.url ?? page.url).href);
-    const needsAccount = $derived(!user && draftRequiresAccount(currentDraft));
+    const needsAccount = $derived(!user);
     const signInHref = $derived.by(() => {
         const preset = writeSessionDraft(currentUrl(), currentDraft);
-        return withSessionPresetReturn(resolve('auth/login'), `${preset.pathname}${preset.search}${preset.hash}`);
-    });
-    let authoredUrl: string | undefined;
-    let urlWrites = Promise.resolve();
-    function queueUrlWrite(write: () => Promise<void>) {
-        urlWrites = urlWrites.then(write).catch((error: Error) => { toasts.error(error.message); });
-    }
-
-    async function navigateDraft(url: URL, replace: boolean, sessionDraftOpened = page.state.sessionDraftOpened) {
-        authoredUrl = url.href;
-        try {
-            await goto(url, { shallow: true, replace, state: { ...page.state, sessionDraftOpened } });
-        } finally {
-            if (currentUrl().href !== url.href) authoredUrl = undefined;
-        }
-    }
-
-    $effect(() => {
-        if (!dialogOpen || draftLoading || busy) return;
-        const draft = currentDraft;
-        const revision = draftRevision;
-        const timer = setTimeout(() => queueUrlWrite(async () => {
-            if (revision !== draftRevision || !dialogOpen || busy) return;
-            const url = currentUrl();
-            const next = writeSessionDraft(url, draft);
-            if (next.href === url.href) return;
-            const push = openingDraft;
-            await navigateDraft(next, !push, push || page.state.sessionDraftOpened);
-            if (revision === draftRevision) openingDraft = false;
-        }), openingDraft ? 0 : 150);
-        return () => clearTimeout(timer);
+        return withSessionPresetReturn(
+            resolve("auth/login"),
+            `${preset.pathname}${preset.search}${preset.hash}`,
+        );
     });
 
     function closeDraft() {
-        const revision = ++draftRevision;
+        ++draftRevision;
         ++testRequest;
-        openingDraft = false;
         draftLoading = false;
         dialogOpen = false;
-        queueUrlWrite(async () => {
-            if (revision !== draftRevision) return;
-            const url = currentUrl();
-            const cleaned = clearSessionDraft(url);
-            if (cleaned.href === url.href) return;
-            if (page.state.sessionDraftOpened) history.back();
-            else await navigateDraft(cleaned, true);
-        });
-    }
-
-    async function copyPreset() {
-        try {
-            const url = currentUrl();
-            url.search = "";
-            url.hash = "";
-            await navigator.clipboard.writeText(writeSessionDraft(url, currentDraft).href);
-            toasts.success("Preset link copied.");
-        } catch {
-            toasts.error("Could not copy the preset link. You can copy it from the address bar.");
+        const cleaned = clearSessionDraft(currentUrl());
+        if (cleaned.href !== currentUrl().href) {
+            void goto(cleaned, { replaceState: true });
         }
     }
 
     function restoreDraft(url: URL) {
         const revision = ++draftRevision;
         ++testRequest;
-        openingDraft = false;
         const { draft, error } = parseSessionDraft(url);
-        if (!draft) {
+        if (!draft || draft.kind === "practice") {
             draftLoading = false;
             dialogOpen = false;
             if (error) toasts.error(error);
@@ -493,18 +456,16 @@
     }
 
     $effect(() => {
-        // Shallow Back/Forward updates page state without calling afterNavigate.
         const url = currentUrl();
-        if (url.href === authoredUrl) {
-            authoredUrl = undefined;
-            return;
-        }
         untrack(() => restoreDraft(url));
     });
 
-    onDestroy(() => { ++draftRevision; ++testRequest; });
+    onDestroy(() => {
+        ++draftRevision;
+        ++testRequest;
+    });
 
-    async function loadSessions() {
+    async function loadTests() {
         if (!user) {
             loading = false;
             return;
@@ -514,14 +475,16 @@
             sessions = await fetchSessions(supabase);
             errorMsg = null;
         } catch (e) {
-            errorMsg = (e as Error).message || "Failed to load sessions";
+            errorMsg = (e as Error).message || "Failed to load tests";
         } finally {
             loading = false;
         }
     }
 
     onMount(() => {
-        void loadSessions();
+        const ws = loadPracticeWorkspace(user?.id ?? null);
+        savedPracticeTrackName = getTrack(ws, ws.activeTrackId)?.name ?? "AIME 10+";
+        void loadTests();
         void loadSeries();
     });
 
@@ -536,26 +499,17 @@
         if (seriesName && numbers) {
             return `${seriesName} #${numbers[0]}–${numbers[1]} (${count})`;
         }
-        if (seriesName) {
-            return `${seriesName} set (${count})`;
-        }
+        if (seriesName) return `${seriesName} set (${count})`;
         return `Timed set (${count})`;
     }
 
     async function confirmCreate() {
-        if (busy || !canCreate || needsAccount) return;
+        if (busy || !canCreate || !user) return;
         busy = true;
         dialogError = null;
         try {
             let name = dialogName.trim() || null;
-            let settings: PracticeSettings = practiceSettingsFromForm(practiceForm);
-            if (!user) {
-                const repository = await guestPracticeRepository();
-                const row = await repository.create({ name, settings: { ...settings, adaptive: false } });
-                markGuestSeenAppShell();
-                await goto(resolve(`practice?session=guest:${row.id}`), { replace: true });
-                return;
-            }
+            let settings: PracticeSettings;
             const draft = currentDraft;
             if (draft.kind === "timed") {
                 const drawSettings: PracticeSettings = {
@@ -597,16 +551,11 @@
                         },
                     },
                 );
-                if (!name) {
-                    name = defaultSetSessionName(drawn.length);
-                }
-            } else if (dialogFormat === "test") {
+                if (!name) name = defaultSetSessionName(drawn.length);
+            } else {
                 const testId = Number(selectedTestId);
                 const timeLimitSeconds =
-                    unlimited || !rule
-                        ? null
-                        : timingTotalSeconds(rule, unitValue);
-                // Unlimited overrides segmentation (no per-segment clocks either).
+                    unlimited || !rule ? null : timingTotalSeconds(rule, unitValue);
                 const pacing: Pacing =
                     unlimited || !rule
                         ? { kind: "pooled", totalSeconds: null }
@@ -617,8 +566,6 @@
                     pacing,
                     strictTiming,
                     allowPause,
-                    // Only Countdown (single-problem segments) honors per-segment
-                    // reveal; force it off otherwise so a stale toggle can't leak.
                     pacing.kind === "segmented" && pacing.segmentSize === 1
                         ? revealPerSegment
                         : false,
@@ -633,269 +580,280 @@
             }
 
             const row = await startSession(supabase, user.id, { name, settings });
-
-            await goto(resolve(`practice?session=${row.id}`), { replace: true });
-        } catch(e) {
-            dialogError = (e as Error).message || "Failed to start session";
+            await goto(resolve(`practice?session=${row.id}`), { replaceState: true });
+        } catch (e) {
+            dialogError = (e as Error).message || "Failed to start test";
             busy = false;
         }
     }
 
-    function practiceFreely() {
-        goto(resolve('practice?session=root'));
-    }
-
-    function sessionFormat(s: PracticeSessionRow): "practice" | "test" {
-        const fmt = (s.settings as { format?: string } | null)?.format;
-        return fmt === "test" ? "test" : "practice";
-    }
-
-    async function openSession(s: PracticeSessionRow) {
-        if (busy) return;
-        // Ended *practice* sessions are reopened so new work appends to them. An
-        // ended test is final (submitted) — open it read-only to show results.
-        if (s.status === "ended" && sessionFormat(s) !== "test") {
-            busy = true;
-            try {
-                await resumeSession(supabase, s.id);
-            } catch (e) {
-                errorMsg = (e as Error).message || "Failed to resume session";
-                busy = false;
-                return;
-            }
-        }
-        await goto(resolve(`practice?session=${s.id}`));
-    }
-
-    async function saveRename(s: PracticeSessionRow, name: string) {
-        try {
-            await renameSession(supabase, s.id, name);
-            sessions = sessions.map((row) =>
-                row.id === s.id ? { ...row, name: name || null } : row,
-            );
-        } catch (e) {
-            errorMsg = (e as Error).message || "Failed to rename session";
-        }
-    }
-
-    async function removeSession(s: PracticeSessionRow) {
-        if (!await modal.confirm({
-            title: "Delete session",
-                message:
-                    "Delete this session? Its problems stay in your history (they return to ungrouped).",
+    async function removeTest(s: PracticeSessionRow) {
+        const confirmed = await modal.confirm({
+            title: "Delete test record",
+            message:
+                "Remove this test from your Tests list? Your individual problem submissions stay in your history.",
             confirmLabel: "Delete",
-            confirmVariant: "destructive"
-        })) return;
-
+            confirmVariant: "destructive",
+        });
+        if (!confirmed) return;
         try {
             await deleteSession(supabase, s.id);
             sessions = sessions.filter((row) => row.id !== s.id);
         } catch (e) {
-            errorMsg = (e as Error).message || "Failed to delete session";
+            errorMsg = (e as Error).message || "Failed to delete test";
         }
+    }
+
+    function formatShortDate(iso: string | null | undefined): string {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     }
 </script>
 
-{#if !user}
-    <GuestSessionsView onCreate={() => openDialog()} />
-{:else}
-    <Page.Root width="standard">
-        <Page.Header title="Practice" />
+<svelte:head>
+    <title>Tests · ProblemCloud</title>
+</svelte:head>
 
-        {#if loading && sessions.length === 0}
-            <div class="border-y border-border/60 divide-y divide-border/60" role="status" aria-label="Loading sessions">
-                {#each Array(3) as _, i (i)}
-                    <div class="flex min-h-16 items-center gap-3 px-3 py-3 sm:px-4">
-                        <Skeleton class="size-8 rounded-full shrink-0" />
-                        <div class="min-w-0 flex-1 space-y-1.5">
-                            <div class="flex items-center gap-2">
-                                <Skeleton class="h-4 w-32 rounded-sm" />
-                                <Skeleton class="h-4 w-12 rounded-full" />
-                            </div>
-                            <Skeleton class="h-3 w-48 rounded-sm" />
-                        </div>
-                        <Skeleton class="size-7 rounded-md shrink-0" />
-                    </div>
-                {/each}
-                <span class="sr-only">Loading sessions…</span>
+<TopbarRegister left={topbarLeft} right={topbarRight} />
+
+{#snippet topbarLeft()}
+    <div class="flex min-w-0 items-center gap-2">
+        <a
+            href={resolve("practice")}
+            class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+            <Icon name="arrow_back" fontsize={16} />
+            <span>Practice</span>
+        </a>
+        <span class="h-4 w-px bg-border/60" aria-hidden="true"></span>
+        <h1 class="truncate text-sm font-semibold text-foreground">Tests</h1>
+    </div>
+{/snippet}
+
+{#snippet topbarRight()}
+    <span class="hidden pr-1 text-xs text-muted-foreground sm:inline">
+        Practice saved at <strong class="font-medium text-foreground">{savedPracticeTrackName}</strong>
+    </span>
+{/snippet}
+
+<Page.Root width="narrow">
+    {#if !user}
+        <div class="flex flex-col gap-4 rounded-xl border border-border/60 bg-surface-container-lowest p-6">
+            <h2 class="text-base font-semibold text-foreground">Sign in to take timed tests</h2>
+            <p class="text-sm text-muted-foreground">
+                Full mock exams, timed problem sets, and saved test results require an account. Your casual practice stays saved in this browser.
+            </p>
+            <div class="flex flex-wrap gap-2">
+                <Button href={resolve("auth/login")}>Sign in</Button>
+                <Button variant="outline" href={resolve("practice")}>Back to Practice</Button>
             </div>
-        {:else if errorMsg}
-            <div class="border-l-2 border-destructive py-2 pl-4 text-sm text-destructive">
-                <p>{errorMsg}</p>
-                <Button variant="ghost" size="sm" class="mt-2" onclick={loadSessions}>
-                    Retry
-                </Button>
-            </div>
-        {:else}
-            <div class="space-y-12 animate-fade-in">
-            <Page.Section
-                title="Quick practice"
-            >
-                    {#snippet actions()}
-                        <Button
-                            variant={activeSession ? "outline" : "primary"}
-                            onclick={practiceFreely}
-                            class="shrink-0 gap-1.5"
-                    >
-                        Start practice
-                        <Icon name="arrow_forward" />
-                    </Button>
-                    {/snippet}
-                </Page.Section>
-
-                {#if activeSession}
-                <Page.Section
-                    title="Continue"
-                >
-                        <div class="border-y border-border/60">
-                            <SessionCard
-                                userId={(user!).id}
-                                session={activeSession}
-                                supabase={supabase}
-                                busy={busy}
-                                featured
-                                onContinue={() => openSession(activeSession)}
-                                onRename={(name) => saveRename(activeSession, name)}
-                                onDelete={() => removeSession(activeSession)}
-                            />
-                        </div>
-                    </Page.Section>
-                {/if}
-
-            <Page.Section
-                title="Saved sessions"
-            >
-                    {#if savedSessions.length === 0}
-                    <p class="border-y border-border/60 py-5 type-secondary text-muted-foreground">
-                            {activeSession
-                                ? "No other saved sessions yet."
-                                : "No saved sessions yet. Create one for a focused goal or topic."}
-                        </p>
-                    {:else}
-                        <div class="border-y border-border/60">
-                            {#each savedSessions as session (session.id)}
-                                <SessionCard
-                                    userId={(user!).id}
-                                    session={session}
-                                    supabase={supabase}
-                                    busy={busy}
-                                    onContinue={() => openSession(session)}
-                                    onRename={(name) => saveRename(session, name)}
-                                    onDelete={() => removeSession(session)}
-                                />
-                            {/each}
-                        </div>
-                    {/if}
-                </Page.Section>
-
-                <Page.Section title="Timed set">
-                    {#snippet actions()}
-                        <Button
-                            variant="outline"
-                            onclick={() => openDialog("set")}
-                            disabled={busy}
-                            class="shrink-0"
-                        >
-                            Custom set
-                        </Button>
-                    {/snippet}
-                    {#if availablePresets.length > 0}
-                        <div class="flex flex-wrap gap-2 border-t border-border/60 pt-4">
-                            {#each availablePresets as item (item.preset.id)}
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onclick={() => openPresetDialog(item.preset, item.series)}
-                                    class="inline-flex flex-col items-start rounded-lg border border-border/60 bg-surface-container-lowest px-3 py-2 text-left transition-colors hover:border-border hover:bg-surface-container-low disabled:opacity-50"
-                                >
-                                    <span class="text-xs font-medium text-foreground">{item.preset.label}</span>
-                                    <span class="text-[11px] text-muted-foreground">{item.preset.subtitle}</span>
-                                </button>
-                            {/each}
-                        </div>
-                    {/if}
-                </Page.Section>
-
-                <Page.Section title="Create a session">
-                <div class="flex items-center justify-between gap-6 border-t border-border/60 pt-4">
-                    <p class="type-secondary text-muted-foreground">
-                        Save settings and progress under a named practice goal.
-                    </p>
-                        <Button
-                            variant="outline"
-                            onclick={() => openDialog("practice")}
-                            disabled={busy}
-                            class="shrink-0"
-                    >
-                        Create session
-                    </Button>
-                    </div>
-                </Page.Section>
-
-                <Page.Section title="Take a mock test">
-                <div class="flex items-center justify-between gap-6 border-t border-border/60 pt-4">
-                    <p class="type-secondary text-muted-foreground">
-                        Choose a test and configure its official pacing.
-                    </p>
-                        <Button
-                            variant="ghost"
-                            onclick={() => openDialog("test")}
-                            disabled={busy}
-                            class="shrink-0"
-                    >
-                        Choose test
-                    </Button>
-                    </div>
-                </Page.Section>
-            </div>
-        {/if}
-    </Page.Root>
-{/if}
-
-<!-- New-session dialog -->
-<Modal
-    bind:open={() => dialogOpen, (open) => { if (!open) closeDraft(); }}
-    title="Start a new session"
-    size="md"
-    class="flex flex-col min-h-0"
-    overflowVisible={dialogFormat === "test"}
->
-    <div class="flex flex-col w-full h-full gap-2">
-        <!-- Name -->
-        <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium text-muted-foreground"
-                >Name (optional)</span
-            >
-            <Input bind:value={dialogName} placeholder="e.g. Friday drill" />
         </div>
+    {:else if loading && sessions.length === 0}
+        <div class="space-y-3" role="status" aria-label="Loading tests">
+            {#each Array(3) as _, i (i)}
+                <Skeleton class="h-16 w-full rounded-lg" />
+            {/each}
+        </div>
+    {:else if errorMsg}
+        <div class="border-l-2 border-destructive py-2 pl-4 text-sm text-destructive">
+            <p>{errorMsg}</p>
+            <Button variant="ghost" size="sm" class="mt-2" onclick={loadTests}>
+                Retry
+            </Button>
+        </div>
+    {:else}
+        <div class="flex flex-col gap-8">
+            <!-- Active Tests -->
+            {#if activeTests.length > 0}
+                <section class="flex flex-col gap-2.5" aria-label="In progress">
+                    <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                        In progress
+                    </h2>
+                    <div class="flex flex-col gap-2">
+                        {#each activeTests as test (test.id)}
+                            <div class="flex items-center gap-2 rounded-xl border border-primary-foreground/25 bg-primary/40 px-4 py-3">
+                                <a
+                                    href={resolve(`practice?session=${test.id}`)}
+                                    class="flex min-w-0 flex-1 items-center justify-between gap-3"
+                                >
+                                    <div class="min-w-0">
+                                        <div class="truncate text-sm font-semibold text-foreground">
+                                            {test.name?.trim() || "Timed test"}
+                                        </div>
+                                        <p class="text-xs text-muted-foreground tabular-nums">
+                                            In progress · {formatElapsed(test.current_elapsed_ms ?? 0)} elapsed
+                                        </p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-foreground">
+                                        Resume
+                                        <Icon name="arrow_forward" fontsize={15} />
+                                    </span>
+                                </a>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                    aria-label="Delete test"
+                                    onclick={() => void removeTest(test)}
+                                >
+                                    <Icon name="delete" fontsize={16} />
+                                </Button>
+                            </div>
+                        {/each}
+                    </div>
+                </section>
+            {/if}
 
-        <!-- Format -->
-        <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium text-muted-foreground">Format</span
-            >
-            <div
-                class="flex items-center gap-1 rounded-lg border border-border/60 bg-surface-container-low p-1"
-                role="radiogroup"
-                aria-label="Session format"
-            >
-                {#each [{ value: "practice", label: "Practice" }, { value: "set", label: "Timed set" }, { value: "test", label: "Mock test" }] as f (f.value)}
+            <!-- Start a Test -->
+            <section class="flex flex-col gap-3" aria-label="Start a test">
+                <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Timed exams &amp; sets
+                </h2>
+                <div class="grid gap-3 sm:grid-cols-2">
                     <button
                         type="button"
-                        role="radio"
-                        aria-checked={dialogFormat === f.value}
-                        onclick={() => {
-                            dialogFormat = f.value as "practice" | "set" | "test";
-                            dialogError = null;
-                        }}
-                        class={cn("flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors", dialogFormat === f.value
-                            ? "bg-surface-container-lowest text-foreground shadow-sm"
-                                : "text-muted-foreground hover:text-foreground",
-                        )}
+                        disabled={busy}
+                        onclick={() => openDialog("test")}
+                        class="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-container-lowest p-4 text-left transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
-                        {f.label}
+                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                            <Icon name="timer" fontsize={20} />
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-semibold text-foreground">Full Mock Exam</div>
+                            <p class="text-xs text-muted-foreground">
+                                Official contest paper under exam timing
+                            </p>
+                        </div>
+                        <Icon name="arrow_forward" fontsize={16} class="shrink-0 text-muted-foreground" />
                     </button>
-                {/each}
-            </div>
+
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onclick={() => openDialog("set")}
+                        class="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-container-lowest p-4 text-left transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                            <Icon name="schedule" fontsize={20} />
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-semibold text-foreground">Timed Set</div>
+                            <p class="text-xs text-muted-foreground">
+                                Custom problem set with a pooled clock
+                            </p>
+                        </div>
+                        <Icon name="arrow_forward" fontsize={16} class="shrink-0 text-muted-foreground" />
+                    </button>
+                </div>
+
+                {#if availablePresets.length > 0}
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        {#each availablePresets as item (item.preset.id)}
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onclick={() => openPresetDialog(item.preset, item.series)}
+                                class="inline-flex flex-col items-start rounded-lg border border-border/60 bg-surface-container-lowest px-3 py-2 text-left transition-colors hover:border-border hover:bg-muted/40 disabled:opacity-50"
+                            >
+                                <span class="text-xs font-medium text-foreground">{item.preset.label}</span>
+                                <span class="text-[11px] text-muted-foreground">{item.preset.subtitle}</span>
+                            </button>
+                        {/each}
+                    </div>
+                {/if}
+            </section>
+
+            <!-- Past Results -->
+            <section class="flex flex-col gap-2.5 border-t border-border/60 pt-6" aria-label="Past results">
+                <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Past results
+                </h2>
+                {#if pastTests.length === 0}
+                    <p class="py-3 text-sm text-muted-foreground">
+                        Your finished tests appear here.
+                    </p>
+                {:else}
+                    <div class="divide-y divide-border/50 rounded-xl border border-border/60 bg-surface-container-lowest">
+                        {#each pastTests as test (test.id)}
+                            <div class="flex items-center gap-2 px-4 py-3">
+                                <a
+                                    href={resolve(`practice?session=${test.id}`)}
+                                    class="flex min-w-0 flex-1 items-center justify-between gap-3"
+                                >
+                                    <div class="min-w-0">
+                                        <div class="truncate text-sm font-medium text-foreground">
+                                            {test.name?.trim() || "Timed test"}
+                                        </div>
+                                        <p class="text-xs text-muted-foreground tabular-nums">
+                                            {formatShortDate(test.ended_at ?? test.started_at)}
+                                            {#if test.total_time_ms > 0}
+                                                · {formatElapsed(test.total_time_ms)} elapsed
+                                            {/if}
+                                        </p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs font-medium text-foreground tabular-nums">
+                                        {test.times_correct} / {test.times_seen}
+                                        <Icon name="chevron_right" fontsize={16} class="text-muted-foreground" />
+                                    </span>
+                                </a>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                    aria-label="Delete test result"
+                                    onclick={() => void removeTest(test)}
+                                >
+                                    <Icon name="delete" fontsize={16} />
+                                </Button>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            </section>
+        </div>
+    {/if}
+</Page.Root>
+
+<Modal
+    bind:open={() => dialogOpen, (open) => { if (!open) closeDraft(); }}
+    title={dialogFormat === "test" ? "Start a mock exam" : "Start a timed set"}
+    size="md"
+    class="flex min-h-0 flex-col"
+    overflowVisible={dialogFormat === "test"}
+>
+    <div class="flex h-full w-full flex-col gap-3">
+        <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-medium text-muted-foreground">Name (optional)</span>
+            <Input bind:value={dialogName} placeholder={dialogFormat === "test" ? "e.g. 2024 AIME I mock" : "e.g. Friday timed set"} />
+        </div>
+
+        <div
+            class="flex items-center gap-1 rounded-lg border border-border/60 bg-surface-container-low p-1"
+            role="radiogroup"
+            aria-label="Test format"
+        >
+            {#each [{ value: "test", label: "Mock exam" }, { value: "set", label: "Timed set" }] as f (f.value)}
+                <button
+                    type="button"
+                    role="radio"
+                    aria-checked={dialogFormat === f.value}
+                    onclick={() => {
+                        dialogFormat = f.value as "set" | "test";
+                        dialogError = null;
+                    }}
+                    class={cn(
+                        "flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
+                        dialogFormat === f.value
+                            ? "bg-surface-container-lowest text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                    )}
+                >
+                    {f.label}
+                </button>
+            {/each}
         </div>
 
         {#if dialogError}
@@ -903,30 +861,7 @@
                 {dialogError}
             </p>
         {/if}
-        {#if missingScope}
-            <p class="text-xs text-destructive" role="alert">A series in this preset is unavailable. Remove it to start.</p>
-        {/if}
 
-        {#if needsAccount}
-            <p class="text-xs text-muted-foreground">
-                {dialogFormat === "practice"
-                    ? "Sign in to start with these history or rating filters."
-                    : "Timed sets and mock tests require an account."}
-            </p>
-        {/if}
-
-        <!-- The same practice controls as the in-session settings panel. -->
-        {#if dialogFormat === "practice"}
-            <PracticeFilters
-                bind:form={practiceForm}
-                seriesOptions={seriesOptions}
-                {supabase}
-                historyAvailable={!!user}
-                adaptiveAvailable={!!user}
-            />
-        {/if}
-
-        <!-- Custom Timed Set builder -->
         {#if dialogFormat === "set"}
             <div class="flex flex-col gap-4 pt-1">
                 {#if availablePresets.length > 0}
@@ -944,26 +879,27 @@
                     </div>
                 {/if}
 
-                <section class="flex flex-col gap-2.5 border-t border-border/30 pt-3" aria-label="Set scope">
+                <section class="flex flex-col gap-2.5 border-t border-border/30 pt-3">
                     <span class="text-xs font-semibold text-foreground">Scope</span>
-                    <Track
-                        bind:value={practiceForm}
-                        {seriesOptions}
-                        {supabase}
-                    />
+                    <Track bind:value={practiceForm} {seriesOptions} {supabase} />
                 </section>
 
-                <section class="flex flex-col gap-3 border-t border-border/30 pt-3" aria-label="Set size and timing">
+                <section class="flex flex-col gap-3 border-t border-border/30 pt-3">
                     <div class="flex flex-col gap-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-medium text-muted-foreground">Problems ({setCount})</span>
+                            <span class="text-xs font-medium text-muted-foreground">
+                                Problems ({setCount})
+                            </span>
                             <div class="flex items-center gap-1">
                                 {#each [3, 5, 8, 10] as n (n)}
                                     <button
                                         type="button"
-                                        onclick={() => { setCount = n; setMinutesManual = false; }}
+                                        onclick={() => {
+                                            setCount = n;
+                                            setMinutesManual = false;
+                                        }}
                                         class={cn(
-                                            "rounded px-2 py-0.5 text-xs font-mono transition-colors",
+                                            "rounded px-2 py-0.5 font-mono text-xs transition-colors",
                                             setCount === n
                                                 ? "bg-primary text-primary-foreground"
                                                 : "bg-surface-container-low text-muted-foreground hover:text-foreground",
@@ -989,7 +925,7 @@
                         <Select
                             options={setPoolOptions}
                             value={setPool}
-                            onchange={(v) => setPool = v as typeof setPool}
+                            onchange={(v) => (setPool = v as typeof setPool)}
                             aria-label="Problem pool"
                         />
                     </div>
@@ -1046,23 +982,15 @@
                     </div>
                 </section>
             </div>
-        {/if}
-
-        <!-- Test options -->
-        {#if dialogFormat === "test"}
+        {:else}
             {#if testsLoading || draftLoading}
-                <div
-                    class="flex items-center gap-2 text-xs text-muted-foreground py-2"
-                >
+                <div class="flex items-center gap-2 py-2 text-xs text-muted-foreground">
                     <Icon name="progress_activity" class="animate-spin" />
-                    Loading tests...
+                    Loading tests…
                 </div>
             {:else}
-                <!-- Series -->
                 <div class="flex flex-col gap-1.5">
-                    <span class="text-xs font-medium text-muted-foreground"
-                        >Series</span
-                    >
+                    <span class="text-xs font-medium text-muted-foreground">Series</span>
                     <Select
                         options={seriesOptions}
                         value={selectedSeriesId}
@@ -1073,11 +1001,8 @@
                     />
                 </div>
 
-                <!-- Test -->
                 <div class="flex flex-col gap-1.5">
-                    <span class="text-xs font-medium text-muted-foreground"
-                        >Test</span
-                    >
+                    <span class="text-xs font-medium text-muted-foreground">Test</span>
                     <Select
                         options={testOptions}
                         value={selectedTestId}
@@ -1093,16 +1018,15 @@
             {/if}
 
             <div class="flex items-center justify-between gap-3">
-                <div class="flex flex-col gap-0">
-                    <span class="text-xs font-medium text-muted-foreground"
-                        >Unlimited time</span
-                    >
-                </div>
-                <Switch bind:checked={() => unlimited, (value) => {
-                    unlimited = value;
-                    if (invalidMockTime != null) dialogError = null;
-                    invalidMockTime = null;
-                }} size="sm" />
+                <span class="text-xs font-medium text-muted-foreground">Unlimited time</span>
+                <Switch
+                    bind:checked={() => unlimited, (value) => {
+                        unlimited = value;
+                        if (invalidMockTime != null) dialogError = null;
+                        invalidMockTime = null;
+                    }}
+                    size="sm"
+                />
             </div>
 
             {#if !unlimited && rule}
@@ -1133,9 +1057,7 @@
             {#if !unlimited && isSegmentedRule}
                 <div class="flex items-center justify-between gap-3">
                     <div class="flex flex-col gap-0">
-                        <span class="text-xs font-medium text-muted-foreground"
-                            >Strict timing</span
-                        >
+                        <span class="text-xs font-medium text-muted-foreground">Strict timing</span>
                         <span class="text-xxs text-muted-foreground">
                             {strictTiming
                                 ? "Locks each segment at 0:00"
@@ -1149,9 +1071,9 @@
             {#if !unlimited && isCountdownRule}
                 <div class="flex items-center justify-between gap-3">
                     <div class="flex flex-col gap-0">
-                        <span class="text-xs font-medium text-muted-foreground"
-                            >Reveal after each problem</span
-                        >
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Reveal after each problem
+                        </span>
                         <span class="text-xxs text-muted-foreground">
                             {revealPerSegment
                                 ? "Show the answer before the next problem"
@@ -1163,32 +1085,21 @@
             {/if}
 
             <div class="flex items-center justify-between gap-3">
-                <div class="flex flex-col gap-0">
-                    <span class="text-xs font-medium text-muted-foreground"
-                        >Allow pausing</span
-                    >
-                </div>
+                <span class="text-xs font-medium text-muted-foreground">Allow pausing</span>
                 <Switch bind:checked={allowPause} size="sm" />
             </div>
         {/if}
     </div>
-    {#snippet footer()}
-        <Button variant="ghost" size="sm" class="mr-auto" aria-label="Copy preset link" onclick={copyPreset} disabled={draftLoading}>
-            Copy link
-        </Button>
-        <Button
-            variant="ghost"
-            size="sm"
-            onclick={closeDraft}
-        >Cancel</Button>
 
+    {#snippet footer()}
+        <Button variant="ghost" size="sm" onclick={closeDraft}>Cancel</Button>
         {#if needsAccount}
             <Button size="sm" variant="primary" href={signInHref} disabled={draftLoading}>
                 Sign in
             </Button>
         {:else}
             <Button size="sm" variant="primary" onclick={confirmCreate} disabled={busy || !canCreate}>
-                Start
+                Start test
             </Button>
         {/if}
     {/snippet}

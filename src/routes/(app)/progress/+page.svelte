@@ -40,6 +40,7 @@
         type PaceSubmissionRow,
     } from "#lib/pace-analytics.js";
     import { startSession } from "#lib/sessions.js";
+    import { writePracticeHandoff } from "#lib/practice/workspace.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import {
         defaultPracticeSettings,
@@ -370,8 +371,8 @@
             const name = selectedSeries
                 ? `${selectedSeries.name} · ${topicLabel(topicKey)}`
                 : `Drill: ${topicLabel(topicKey)}`;
-            const session = await startSession(supabase, user.id, { name, settings });
-            await goto(resolve(`practice?session=${session.id}`));
+            writePracticeHandoff({ name, settings });
+            await goto(resolve("practice"));
         } catch (e) {
             toasts.error((e as Error).message || "Failed to start practice");
             launchingKey = null;
