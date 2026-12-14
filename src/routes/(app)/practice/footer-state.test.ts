@@ -23,7 +23,10 @@ describe("footer view state", () => {
     }
 
     test("accounts for pause, history, and focus-mode controls", () => {
-        expect(deriveFooterViewState({ ...base, paused: true }).backDisabled).toBe(true);
+        expect(deriveFooterViewState({ ...base, paused: true }).backDisabled).toBe(false);
+        expect(deriveFooterViewState({ ...base, paused: true }).forwardDisabled).toBe(false);
+        expect(deriveFooterViewState({ ...base, gradeImmediately: false, paused: true }).backDisabled).toBe(true);
+        expect(deriveFooterViewState({ ...base, gradeImmediately: false, paused: true }).forwardDisabled).toBe(true);
         expect(deriveFooterViewState({ ...base, canGoBack: false }).backDisabled).toBe(true);
         expect(deriveFooterViewState({ ...base, focusMode: true, canGoBack: false }).showBack).toBe(false);
         expect(deriveFooterViewState({ ...base, focusMode: true }).compact).toBe(true);

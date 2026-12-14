@@ -144,7 +144,6 @@
         {#if view.mode !== "test" && !view.compact && (canGoForward || (view.showForward && !submitted))}
             <Button
                 variant="ghost"
-                disabled={paused}
                 onclick={canGoForward ? onForward : isLatest ? (onAnother ?? onSkip) : onForward}
                 aria-label={canGoForward ? "Next problem" : isLatest ? "Skip and keep work" : "Next problem"}
                 title={canGoForward ? "Next problem" : isLatest ? "Skip and keep work" : "Next problem"}
@@ -160,7 +159,6 @@
         {#if answerContributionAvailable}
             <Button
                 variant="ghost"
-                disabled={paused}
                 onclick={onReport}
                 aria-label="Report problem or suggest an answer"
                 title="Report problem or suggest an answer"
@@ -187,12 +185,13 @@
                 <button
                     type="button"
                     role="tab"
+                    disabled={paused}
                     aria-selected={!coachMode}
                     onclick={() => {
                         if (coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         !coachMode
                             ? "bg-background text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
@@ -203,12 +202,13 @@
                 <button
                     type="button"
                     role="tab"
+                    disabled={paused}
                     aria-selected={coachMode}
                     onclick={() => {
                         if (!coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         coachMode
                             ? "bg-background text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
@@ -302,7 +302,6 @@
             <Button
                 variant="outline"
                 onclick={onJumpToLatest}
-                disabled={paused}
                 class="h-9 gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
             >
                 Latest

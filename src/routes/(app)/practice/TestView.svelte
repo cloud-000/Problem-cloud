@@ -481,14 +481,47 @@
     }
 
     // ---- Timers ----------------------------------------------------------------
-    let timerRunning = $derived(
-        !!problem &&
+    let autoPaused = $derived(
+        behavior.allowPause &&
+            !!problem &&
             !loading &&
             !paused &&
             interstitial == null &&
             !testFinished &&
+            !segmentRevealed &&
+            (modal.activeModal != null ||
+                utilityPanel.activeView === "practice-settings"),
+    );
+    let timerRunning = $derived(
+        !!problem &&
+            !loading &&
+            !paused &&
+            !autoPaused &&
+            interstitial == null &&
+            !testFinished &&
             !segmentRevealed,
     );
+
+    let wasTimerRunning = false;
+    $effect(() => {
+        const running = timerRunning;
+        untrack(() => {
+            if (running && !wasTimerRunning) {
+                const now = Date.now();
+                timerNow = now;
+                startedAt = now - answerState.elapsedMs;
+            } else if (
+                !running &&
+                wasTimerRunning &&
+                !testFinished &&
+                !loading &&
+                (paused || autoPaused)
+            ) {
+                answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
+            }
+            wasTimerRunning = running;
+        });
+    });
 
     function elapsedAt(now: number) {
         return timerRunning
@@ -1066,6 +1099,7 @@
         submitted={answerState.submitted}
         {isLatest}
         {paused}
+        {autoPaused}
         {elapsedMs}
         problemRemainingMs={null}
         {segmentRemainingMs}

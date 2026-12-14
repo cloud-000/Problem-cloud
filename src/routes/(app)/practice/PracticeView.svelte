@@ -644,7 +644,6 @@
               {
                  label: "Skip problem",
                  icon: "skip_next",
-                 disabled: paused,
                  onclick: () => void handleSkip(),
               },
            ]),
@@ -675,6 +674,7 @@
 
    function setCoachMode(enabled: boolean): Promise<void> {
       if (!problem || !coachModeAvailable) return Promise.resolve();
+      if (enabled && paused) return Promise.resolve();
       coachModeProblemId = enabled ? problem.id : null;
       if (!enabled) return Promise.resolve();
       coach.closeQuickAsk(false);
@@ -845,20 +845,30 @@
    onMount(() => shell.suppressCoachLauncher());
 
    // ── Elapsed Timer ─────────────────────────────────────────────────────────
+   const AUTO_PAUSE_AWAY_MS = 10_000;
    let tabHidden = $state(
       typeof document !== "undefined" && document.visibilityState === "hidden",
    );
-   let timerRunning = $derived(
+   let tabHiddenAt: number | null = null;
+   let overlayAutoPaused = $derived(
+      tracksModalOpen ||
+         recentModalOpen ||
+         reviewModalOpen ||
+         moreSheetOpen ||
+         preferencesOpen ||
+         modal.activeModal != null ||
+         shell.mobileNavSheetOpen ||
+         utilityPanel.activeView === "practice-settings",
+   );
+   let autoPaused = $derived(
       !!problem &&
          !loading &&
          !paused &&
-         !tabHidden &&
          !answerState.submitted &&
-         !tracksModalOpen &&
-         !recentModalOpen &&
-         !reviewModalOpen &&
-         !moreSheetOpen &&
-         !preferencesOpen,
+         (tabHidden || overlayAutoPaused),
+   );
+   let timerRunning = $derived(
+      !!problem && !loading && !paused && !answerState.submitted && !autoPaused,
    );
 
    function elapsedAt(now: number) {
@@ -1039,18 +1049,39 @@
    beforeNavigate(flushSettings);
    onMount(() => {
       const onPageHide = () => {
+         if (!tabHidden) tabHiddenAt = Date.now();
          tabHidden = true;
+         if (wasTimerRunning && !answerState.submitted) {
+            answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
+         }
          flushSettings();
       };
       const onVisibilityChange = () => {
          const hidden = document.visibilityState === "hidden";
-         tabHidden = hidden;
          if (hidden) {
+            if (!tabHidden) tabHiddenAt = Date.now();
+            tabHidden = true;
             if (wasTimerRunning && !answerState.submitted) {
                answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
             }
             flushSettings();
+            return;
          }
+         const awayMs = tabHiddenAt != null ? Date.now() - tabHiddenAt : 0;
+         tabHiddenAt = null;
+         if (
+            awayMs >= AUTO_PAUSE_AWAY_MS &&
+            behavior.allowPause &&
+            problem &&
+            !loading &&
+            !answerState.submitted &&
+            !paused &&
+            !overlayAutoPaused
+         ) {
+            if (showWhiteboard) utilityPanel.close();
+            paused = true;
+         }
+         tabHidden = false;
       };
       window.addEventListener("pagehide", onPageHide);
       document.addEventListener("visibilitychange", onVisibilityChange);
@@ -2064,7 +2095,7 @@
     * discarding forward history.
     */
    async function handleSkipOrAdvance() {
-      if (loading || paused) return;
+      if (loading) return;
       if (canGoForward) {
          goForward();
          return;
@@ -2754,6 +2785,7 @@
       submitted={answerState.submitted}
       {isLatest}
       {paused}
+      {autoPaused}
       {elapsedMs}
       {problemRemainingMs}
       targetPaceSeconds={activeTargetPace?.seconds ?? null}
@@ -2911,7 +2943,7 @@
                                     <button
                                        type="button"
                                        onclick={toggleBookmark}
-                                       disabled={paused || bookmarkBusy}
+                                       disabled={bookmarkBusy}
                                        aria-pressed={isBookmarked}
                                        aria-label={isBookmarked ? "Remove bookmark" : "Bookmark"}
                                        title={isBookmarked ? "Remove bookmark" : "Bookmark"}

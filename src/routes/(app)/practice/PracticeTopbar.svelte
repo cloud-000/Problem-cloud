@@ -39,6 +39,7 @@
         submitted,
         isLatest,
         paused,
+        autoPaused = false,
         elapsedMs,
         problemRemainingMs = null,
         segmentRemainingMs = null,
@@ -84,6 +85,7 @@
         submitted: boolean;
         isLatest: boolean;
         paused: boolean;
+        autoPaused?: boolean;
         elapsedMs: number;
         problemRemainingMs?: number | null;
         segmentRemainingMs?: number | null;
@@ -169,7 +171,7 @@
     );
     let displayedTime = $derived(clockMs == null ? "--:--" : formatElapsed(clockMs));
     let timerAriaLabel = $derived(
-        `${paused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? ". Resume practice" : ". Pause practice") : ""}`,
+        `${paused || autoPaused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? ". Resume practice" : ". Pause practice") : ""}`,
     );
 
     let resolvedTestBackHref = $derived(
@@ -216,7 +218,7 @@
                 <button
                     type="button"
                     onclick={(e) => onOpenSwitcher(e.currentTarget)}
-                    disabled={loading || paused}
+                    disabled={loading}
                     aria-haspopup="dialog"
                     aria-label={`Choose practice track · ${sessionName ?? "Practice"}`}
                     class="inline-flex h-9 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
@@ -262,7 +264,6 @@
             <button
                 type="button"
                 onclick={(e) => onOpenReview(e.currentTarget)}
-                disabled={paused}
                 class="mr-0.5 hidden h-7 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
                 aria-label={`${dueCount} due for review`}
                 title="Open due retries"
@@ -280,13 +281,16 @@
                     class={cn(
                         "inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-2 font-mono text-xs tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         clockTone,
+                        !paused && autoPaused && "opacity-60",
                     )}
                     aria-label={timerAriaLabel}
                     title={paused
                         ? "Resume practice"
-                        : targetDisplay
-                          ? `Pause practice · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
-                          : `Pause · ${displayedTime}`}
+                        : autoPaused
+                          ? `Timer paused while menu is open · ${displayedTime}`
+                          : targetDisplay
+                            ? `Pause practice · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
+                            : `Pause · ${displayedTime}`}
                 >
                     <Icon
                         name={paused ? "play_arrow" : "pause"}
@@ -305,6 +309,7 @@
                     class={cn(
                         "inline-flex h-9 shrink-0 items-center px-2 font-mono text-xs tabular-nums",
                         clockTone,
+                        !paused && autoPaused && "opacity-60",
                     )}
                     aria-label={timerAriaLabel}
                     title={targetDisplay
@@ -351,7 +356,7 @@
                     bookmarked && "text-primary-foreground",
                 )}
                 onclick={onToggleBookmark}
-                disabled={paused || bookmarkBusy}
+                disabled={bookmarkBusy}
                 aria-pressed={bookmarked}
                 aria-label={bookmarked ? "Remove bookmark" : "Bookmark"}
                 title={bookmarked ? "Remove bookmark" : "Bookmark"}
@@ -364,7 +369,6 @@
             <button
                 type="button"
                 onclick={(e) => onOpenRecent(e.currentTarget)}
-                disabled={paused}
                 class="hidden h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
                 aria-label="Recent problems"
                 title="Recent problems"
@@ -381,7 +385,6 @@
                     size="icon-sm"
                     class="relative size-9 text-muted-foreground hover:text-foreground"
                     onclick={(e) => onOpenMore(e.currentTarget)}
-                    disabled={paused}
                     aria-haspopup="dialog"
                     aria-label={showDuePill
                         ? `More Practice options (${dueCount} due for review)`

@@ -28,12 +28,13 @@ export function deriveFooterViewState(input: {
         mode,
         compact: input.focusMode,
         showBack: !input.focusMode || input.canGoBack,
-        backDisabled: !input.canGoBack || (input.gradeImmediately && input.paused),
+        backDisabled: !input.canGoBack || (!input.gradeImmediately && input.paused),
         showForward:
             mode === "test"
                 ? !input.isLatest
                 : mode === "historical" || mode === "answering",
         forwardDisabled:
-            input.paused || (mode === "answering" && input.isLatest && input.submitted),
+            (!input.gradeImmediately && input.paused) ||
+            (mode === "answering" && input.isLatest && input.submitted),
     };
 }
