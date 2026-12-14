@@ -40,7 +40,7 @@
 <span
     bind:this={ref}
     data-slot="icon"
-    class={cn("inline-flex items-center justify-center align-middle leading-none size-[1em] select-none", className)}
+    class={cn("relative inline-flex items-center justify-center align-middle leading-none size-[1em] select-none", className)}
     style={computedStyle || undefined}
     {...restProps}
 >
@@ -50,6 +50,7 @@
         <svg style="width: 1em; height: 1em; flex-shrink: 0;" fill="currentColor" aria-hidden="true" focusable="false">
             <use {href} />
         </svg>
+        <!-- Keep the absolutely positioned label inside the icon's scroll area. -->
         <span class="sr-only">{name}</span>
     {/if}
 </span>
