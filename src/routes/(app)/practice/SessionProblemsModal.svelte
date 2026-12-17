@@ -4,11 +4,15 @@
     import PracticeSheet from "./PracticeSheet.svelte";
     import {
         entryDetailSubtitle,
+        entryStatusCategory,
         entryStatusLabel,
         getUnfinishedEntries,
         isAtLatest,
+        summarizeSessionEntries,
+        type EntryStatusCategory,
         type PracticeSessionModel,
         type SessionEntry,
+        type SessionEntrySummary,
     } from "#lib/practice/session-model.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
@@ -17,7 +21,80 @@
         canonicalId: number;
         sourceLabel: string;
         subtitle: string;
+        statusCategory?: EntryStatusCategory;
     };
+
+    type StatusVisual = {
+        icon: string;
+        fill: boolean;
+        iconClass: string;
+        activeIconClass: string;
+        badgeClass: string;
+        activeBadgeClass: string;
+        summaryClass: string;
+    };
+
+    const STATUS_VISUAL: Record<EntryStatusCategory, StatusVisual> = {
+        solved: {
+            icon: "check_circle",
+            fill: true,
+            iconClass: "text-correct",
+            activeIconClass: "text-correct",
+            badgeClass: "border-correct/30 bg-correct/15 text-correct",
+            activeBadgeClass: "border-correct/40 bg-correct/20 text-correct",
+            summaryClass: "text-correct",
+        },
+        incorrect: {
+            icon: "cancel",
+            fill: true,
+            iconClass: "text-destructive",
+            activeIconClass: "text-destructive",
+            badgeClass: "border-destructive/30 bg-destructive/15 text-destructive",
+            activeBadgeClass: "border-destructive/40 bg-destructive/20 text-destructive",
+            summaryClass: "text-destructive",
+        },
+        revealed: {
+            icon: "book_5",
+            fill: false,
+            iconClass: "text-muted-foreground",
+            activeIconClass: "text-primary-foreground/75",
+            badgeClass: "border-border bg-surface-container-high text-muted-foreground",
+            activeBadgeClass:
+                "border-primary-foreground/25 bg-surface-container-lowest/75 text-primary-foreground",
+            summaryClass: "text-muted-foreground",
+        },
+        in_progress: {
+            icon: "pending",
+            fill: false,
+            iconClass: "text-unsure",
+            activeIconClass: "text-unsure",
+            badgeClass: "border-unsure/35 bg-unsure-container text-on-unsure-container",
+            activeBadgeClass: "border-unsure/45 bg-unsure-container text-on-unsure-container",
+            summaryClass: "text-unsure",
+        },
+        unanswered: {
+            icon: "circle",
+            fill: false,
+            iconClass: "text-muted-foreground/55",
+            activeIconClass: "text-primary-foreground/75",
+            badgeClass: "border-border/60 bg-surface-container text-muted-foreground",
+            activeBadgeClass:
+                "border-primary-foreground/25 bg-surface-container-lowest/70 text-primary-foreground",
+            summaryClass: "text-muted-foreground/60",
+        },
+    };
+
+    const SUMMARY_SPECS: ReadonlyArray<{
+        category: EntryStatusCategory;
+        field: Exclude<keyof SessionEntrySummary, "total">;
+        label: string;
+    }> = [
+        { category: "solved", field: "solved", label: "solved" },
+        { category: "incorrect", field: "incorrect", label: "incorrect" },
+        { category: "revealed", field: "revealed", label: "viewed" },
+        { category: "in_progress", field: "inProgress", label: "in progress" },
+        { category: "unanswered", field: "unanswered", label: "unanswered" },
+    ];
 
     type DrawerTab = "all" | "unfinished" | "savedTab";
 
@@ -62,6 +139,14 @@
     let allEntries = $derived(session?.entries ?? []);
     let unfinishedEntries = $derived(session ? getUnfinishedEntries(session) : []);
     let atLatest = $derived(session ? isAtLatest(session) : true);
+    let entrySummary = $derived(summarizeSessionEntries(allEntries));
+    let summaryItems = $derived(
+        SUMMARY_SPECS.flatMap((spec) => {
+            const count = entrySummary[spec.field];
+            if (count === 0) return [];
+            return [{ ...spec, count, visual: STATUS_VISUAL[spec.category] }];
+        }),
+    );
 
     let ordinalByEntryId = $derived.by(() => {
         const map = new Map<string, number>();
@@ -83,6 +168,7 @@
                 canonicalId: entry.canonicalId,
                 sourceLabel: entry.sourceLabel,
                 subtitle: `${entryStatusLabel(entry)} · ${formatElapsed(entry.elapsedMs)}`,
+                statusCategory: entryStatusCategory(entry),
             });
         }
         for (const extra of extraBookmarks) {
@@ -188,53 +274,7 @@
                         {@const isHere = session?.currentPosition === entry.position}
                         {@const pos = ordinalByEntryId.get(entry.id) ?? entry.position}
                         <div class="flex items-center gap-1">
-                            <button
-                                type="button"
-                                onclick={() => openEntry(entry.position)}
-                                class={cn(
-                                    "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                                    isHere
-                                        ? "bg-primary text-primary-foreground"
-                                        : "text-foreground hover:bg-muted/70",
-                                )}
-                            >
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            class={cn(
-                                                "shrink-0 font-mono text-xs tabular-nums",
-                                                isHere
-                                                    ? "text-primary-foreground/85"
-                                                    : "text-muted-foreground",
-                                            )}
-                                        >
-                                            #{pos}
-                                        </span>
-                                        <span class="truncate text-[15px] md:text-sm font-medium">
-                                            {entry.sourceLabel}
-                                        </span>
-                                    </div>
-                                    <p
-                                        class={cn(
-                                            "truncate text-[13px] md:text-xs",
-                                            isHere
-                                                ? "text-primary-foreground/80"
-                                                : "text-muted-foreground",
-                                        )}
-                                    >
-                                        {formatEntryMeta(entry)}
-                                    </p>
-                                </div>
-                                {#if isHere}
-                                    <span class="shrink-0 text-xs font-medium text-primary-foreground">Here</span>
-                                {:else}
-                                    <Icon
-                                        name="chevron_right"
-                                        fontsize={16}
-                                        class="shrink-0 text-muted-foreground"
-                                    />
-                                {/if}
-                            </button>
+                            {@render entryRow(entry, pos, isHere, true)}
 
                             <Button
                                 variant="ghost"
@@ -267,56 +307,28 @@
                     Problems you view in this session appear here in order.
                 </p>
             {:else}
+                {#if summaryItems.length > 0}
+                    <div
+                        class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
+                    >
+                        {#each summaryItems as item (item.category)}
+                            <span class="inline-flex items-center gap-1 tabular-nums">
+                                <Icon
+                                    name={item.visual.icon}
+                                    fill={item.visual.fill}
+                                    fontsize={14}
+                                    class={item.visual.summaryClass}
+                                    aria-hidden="true"
+                                />
+                                <span>{item.count} {item.label}</span>
+                            </span>
+                        {/each}
+                    </div>
+                {/if}
                 <div class="flex flex-col gap-1">
                     {#each allEntries as entry, idx (entry.id)}
                         {@const isHere = session?.currentPosition === entry.position}
-                        <button
-                            type="button"
-                            onclick={() => openEntry(entry.position)}
-                            class={cn(
-                                "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                                isHere
-                                    ? "bg-primary text-primary-foreground"
-                                    : "text-foreground hover:bg-muted/70",
-                            )}
-                        >
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center gap-2">
-                                    <span
-                                        class={cn(
-                                            "shrink-0 font-mono text-xs tabular-nums",
-                                            isHere
-                                                ? "text-primary-foreground/85"
-                                                : "text-muted-foreground",
-                                        )}
-                                    >
-                                        #{idx + 1}
-                                    </span>
-                                    <span class="truncate text-sm font-medium">
-                                        {entry.sourceLabel}
-                                    </span>
-                                </div>
-                                <p
-                                    class={cn(
-                                        "truncate text-xs",
-                                        isHere
-                                            ? "text-primary-foreground/80"
-                                            : "text-muted-foreground",
-                                    )}
-                                >
-                                    {formatEntryMeta(entry)}
-                                </p>
-                            </div>
-                            {#if isHere}
-                                <span class="shrink-0 text-xs font-medium text-primary-foreground">Here</span>
-                            {:else}
-                                <Icon
-                                    name="chevron_right"
-                                    fontsize={16}
-                                    class="shrink-0 text-muted-foreground"
-                                />
-                            {/if}
-                        </button>
+                        {@render entryRow(entry, idx + 1, isHere)}
                     {/each}
                 </div>
             {/if}
@@ -343,11 +355,23 @@
                                     {item.subtitle}
                                 </p>
                             </div>
-                            <Icon
-                                name="chevron_right"
-                                fontsize={16}
-                                class="shrink-0 text-muted-foreground"
-                            />
+                            <div class="flex shrink-0 items-center gap-1.5">
+                                {#if item.statusCategory}
+                                    {@const visual = STATUS_VISUAL[item.statusCategory]}
+                                    <Icon
+                                        name={visual.icon}
+                                        fill={visual.fill}
+                                        fontsize={16}
+                                        class={visual.iconClass}
+                                        aria-hidden="true"
+                                    />
+                                {/if}
+                                <Icon
+                                    name="chevron_right"
+                                    fontsize={16}
+                                    class="shrink-0 text-muted-foreground"
+                                />
+                            </div>
                         </button>
                     {/each}
                 </div>
@@ -355,3 +379,70 @@
         {/if}
     </div>
 </PracticeSheet>
+
+{#snippet entryRow(entry: SessionEntry, pos: number, isHere: boolean, touchSized = false)}
+    {@const category = entryStatusCategory(entry)}
+    {@const visual = STATUS_VISUAL[category]}
+    <button
+        type="button"
+        onclick={() => openEntry(entry.position)}
+        class={cn(
+            "flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            touchSized
+                ? "min-h-13 md:min-h-0 min-w-0 flex-1 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5"
+                : "w-full rounded-lg px-3 py-2.5",
+            isHere
+                ? "bg-primary text-primary-foreground"
+                : "text-foreground hover:bg-muted/70",
+        )}
+    >
+        <div class="flex min-w-0 flex-1 items-center gap-2.5">
+            <span
+                class={cn(
+                    "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border px-1 font-mono text-xs font-semibold tabular-nums",
+                    isHere ? visual.activeBadgeClass : visual.badgeClass,
+                )}
+            >
+                {pos}
+            </span>
+            <div class="min-w-0 flex-1">
+                <div
+                    class={cn(
+                        "truncate font-medium",
+                        touchSized ? "text-[15px] md:text-sm" : "text-sm",
+                    )}
+                >
+                    {entry.sourceLabel}
+                </div>
+                <p
+                    class={cn(
+                        "truncate",
+                        touchSized ? "text-[13px] md:text-xs" : "text-xs",
+                        isHere ? "text-primary-foreground/80" : "text-muted-foreground",
+                    )}
+                >
+                    {formatEntryMeta(entry)}
+                </p>
+            </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+            <Icon
+                name={visual.icon}
+                fill={visual.fill}
+                fontsize={16}
+                class={cn("shrink-0", isHere ? visual.activeIconClass : visual.iconClass)}
+                title={entryStatusLabel(entry)}
+                aria-hidden="true"
+            />
+            {#if isHere}
+                <span class="text-xs font-medium text-primary-foreground">Here</span>
+            {:else}
+                <Icon
+                    name="chevron_right"
+                    fontsize={16}
+                    class="text-muted-foreground"
+                />
+            {/if}
+        </div>
+    </button>
+{/snippet}

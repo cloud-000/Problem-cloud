@@ -521,6 +521,53 @@ export function hasOpenDraftWork(entry: SessionEntry): boolean {
     );
 }
 
+export type EntryStatusCategory =
+    | "solved"
+    | "incorrect"
+    | "revealed"
+    | "in_progress"
+    | "unanswered";
+
+export type SessionEntrySummary = {
+    total: number;
+    solved: number;
+    incorrect: number;
+    revealed: number;
+    inProgress: number;
+    unanswered: number;
+};
+
+/** Classify an entry into one of the five visual status categories for display. */
+export function entryStatusCategory(entry: SessionEntry): EntryStatusCategory {
+    if (entry.status === "solved") return "solved";
+    if (entry.status === "incorrect") return "incorrect";
+    if (entry.status === "revealed") return "revealed";
+    return hasOpenDraftWork(entry) ? "in_progress" : "unanswered";
+}
+
+/** Count session entries across the five visual status categories. */
+export function summarizeSessionEntries(
+    entries: readonly SessionEntry[],
+): SessionEntrySummary {
+    const summary: SessionEntrySummary = {
+        total: entries.length,
+        solved: 0,
+        incorrect: 0,
+        revealed: 0,
+        inProgress: 0,
+        unanswered: 0,
+    };
+    for (const entry of entries) {
+        const category = entryStatusCategory(entry);
+        if (category === "solved") summary.solved++;
+        else if (category === "incorrect") summary.incorrect++;
+        else if (category === "revealed") summary.revealed++;
+        else if (category === "in_progress") summary.inProgress++;
+        else summary.unanswered++;
+    }
+    return summary;
+}
+
 export function entryStatusLabel(entry: SessionEntry): string {
     if (entry.status === "revealed") return "Solution viewed";
     if (entry.status === "incorrect") return "Incorrect";
@@ -530,7 +577,7 @@ export function entryStatusLabel(entry: SessionEntry): string {
         return "Solved first try";
     }
     if (hasOpenDraftWork(entry)) return "In progress";
-    return "Viewed";
+    return "Unanswered";
 }
 
 export function entryDetailSubtitle(entry: SessionEntry): string | null {

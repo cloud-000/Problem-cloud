@@ -11,6 +11,7 @@ import {
     createSessionEntry,
     dismissOpenEntry,
     entryDetailSubtitle,
+    entryStatusCategory,
     entryStatusLabel,
     finalizeSessionEntry,
     findDuplicateSession,
@@ -30,6 +31,7 @@ import {
     skipOpenEntry,
     stepBackPosition,
     stepForwardPosition,
+    summarizeSessionEntries,
     updateSessionFilters,
     whiteboardKeyForEntry,
 } from "#lib/practice/session-model.js";
@@ -228,5 +230,105 @@ describe("practice v2 session model", () => {
         });
         expect(whiteboardKeyForEntry(entry)).toBe("whiteboard:attempt:att-legacy-123");
         expect(entryStatusLabel(entry)).toBe("Solved on retry");
+    });
+
+    test("classifies and summarizes entries across all visual status categories", () => {
+        const base = {
+            sessionId: "1",
+            problemId: 100,
+            canonicalId: 100,
+            sourceLabel: "2020 AMC 10A #1",
+        };
+        const solved = createSessionEntry({ ...base, id: "e1", position: 1, status: "solved" });
+        const incorrect = createSessionEntry({
+            ...base,
+            id: "e2",
+            position: 2,
+            status: "incorrect",
+        });
+        const revealed = createSessionEntry({
+            ...base,
+            id: "e3",
+            position: 3,
+            status: "revealed",
+        });
+        const draftProgress = createSessionEntry({
+            ...base,
+            id: "e4",
+            position: 4,
+            status: "open",
+            draftAnswer: "42",
+        });
+        const wrongProgress = createSessionEntry({
+            ...base,
+            id: "e5",
+            position: 5,
+            status: "open",
+            wrongAnswers: ["7"],
+        });
+        const hintProgress = createSessionEntry({
+            ...base,
+            id: "e6",
+            position: 6,
+            status: "open",
+            hintsUsed: 1,
+        });
+        const inkProgress = createSessionEntry({
+            ...base,
+            id: "e7",
+            position: 7,
+            status: "open",
+            hasInk: true,
+        });
+        const unanswered = createSessionEntry({
+            ...base,
+            id: "e8",
+            position: 8,
+            status: "open",
+        });
+
+        expect(entryStatusCategory(solved)).toBe("solved");
+        expect(entryStatusCategory(incorrect)).toBe("incorrect");
+        expect(entryStatusCategory(revealed)).toBe("revealed");
+        expect(entryStatusCategory(draftProgress)).toBe("in_progress");
+        expect(entryStatusCategory(wrongProgress)).toBe("in_progress");
+        expect(entryStatusCategory(hintProgress)).toBe("in_progress");
+        expect(entryStatusCategory(inkProgress)).toBe("in_progress");
+        expect(entryStatusCategory(unanswered)).toBe("unanswered");
+
+        expect(entryStatusLabel(solved)).toBe("Solved first try");
+        expect(entryStatusLabel(incorrect)).toBe("Incorrect");
+        expect(entryStatusLabel(revealed)).toBe("Solution viewed");
+        expect(entryStatusLabel(draftProgress)).toBe("In progress");
+        expect(entryStatusLabel(unanswered)).toBe("Unanswered");
+
+        expect(
+            summarizeSessionEntries([
+                solved,
+                incorrect,
+                revealed,
+                draftProgress,
+                wrongProgress,
+                hintProgress,
+                inkProgress,
+                unanswered,
+            ]),
+        ).toEqual({
+            total: 8,
+            solved: 1,
+            incorrect: 1,
+            revealed: 1,
+            inProgress: 4,
+            unanswered: 1,
+        });
+
+        expect(summarizeSessionEntries([])).toEqual({
+            total: 0,
+            solved: 0,
+            incorrect: 0,
+            revealed: 0,
+            inProgress: 0,
+            unanswered: 0,
+        });
     });
 });
