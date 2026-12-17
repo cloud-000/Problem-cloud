@@ -157,12 +157,17 @@ export function fixtureSession(
     return {
         created_at: startedAt,
         current_elapsed_ms: 0,
+        current_position: 0,
         current_problem_id: null,
         ended_at: null,
+        goal_id: null,
         id: sessionId,
+        is_ephemeral: false,
         is_root: false,
+        last_active_at: startedAt,
         last_submission_at: null,
         name: "Offline practice",
+        preset_key: null,
         settings: {
             ...defaultPracticeSettings(),
             mode: "new",

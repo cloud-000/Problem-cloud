@@ -152,15 +152,20 @@ export const parsePracticeSessionRow: p.Parser<PracticeSessionRow> = ((
     value: unknown,
     path = "",
 ) => {
-    const row = p.objectOf<Omit<PracticeSessionRow, "settings">>({
+    const row = p.objectOf<Omit<PracticeSessionRow, "settings" | "last_active_at"> & { last_active_at?: string }>({
         created_at: p.isoInstant,
         current_elapsed_ms: p.nonNegativeInteger,
+        current_position: p.withDefault(p.nonNegativeInteger, () => 0),
         current_problem_id: p.nullable(p.integer),
         ended_at: p.nullable(p.isoInstant),
+        goal_id: p.withDefault(p.nullable(p.integer), () => null),
         id: p.integer,
+        is_ephemeral: p.withDefault(p.boolean, () => false),
         is_root: p.boolean,
+        last_active_at: p.optional(p.isoInstant),
         last_submission_at: p.nullable(p.isoInstant),
         name: p.nullable(p.string),
+        preset_key: p.withDefault(p.nullable(p.string), () => null),
         started_at: p.isoInstant,
         status: p.string,
         times_correct: p.nonNegativeInteger,
@@ -172,7 +177,11 @@ export const parsePracticeSessionRow: p.Parser<PracticeSessionRow> = ((
         user_id: p.uuid,
     })(value, path);
     const settings = (value as Record<string, unknown>).settings ?? null;
-    return { ...row, settings } as PracticeSessionRow;
+    return {
+        ...row,
+        last_active_at: row.last_active_at ?? row.last_submission_at ?? row.updated_at,
+        settings,
+    } as PracticeSessionRow;
 }) as p.Parser<PracticeSessionRow>;
 
 // --- Package creation --------------------------------------------------------

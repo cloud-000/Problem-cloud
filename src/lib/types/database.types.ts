@@ -800,16 +800,146 @@ export type Database = {
           },
         ]
       }
+      practice_session_entries: {
+        Row: {
+          assisted: boolean
+          canonical_id: number
+          client_key: string | null
+          completed_at: string | null
+          created_at: string
+          dismissed: boolean
+          draft_answer: string
+          elapsed_ms: number
+          eliminated_choices: number[]
+          hints_used: number
+          id: number
+          position: number
+          problem_id: number
+          selected_choice: number | null
+          session_id: number
+          source_label: string
+          status: string
+          submission_id: number | null
+          updated_at: string
+          user_id: string
+          wrong_answers: string[]
+          wrong_labels: string[]
+        }
+        Insert: {
+          assisted?: boolean
+          canonical_id: number
+          client_key?: string | null
+          completed_at?: string | null
+          created_at?: string
+          dismissed?: boolean
+          draft_answer?: string
+          elapsed_ms?: number
+          eliminated_choices?: number[]
+          hints_used?: number
+          id?: never
+          position: number
+          problem_id: number
+          selected_choice?: number | null
+          session_id: number
+          source_label: string
+          status?: string
+          submission_id?: number | null
+          updated_at?: string
+          user_id: string
+          wrong_answers?: string[]
+          wrong_labels?: string[]
+        }
+        Update: {
+          assisted?: boolean
+          canonical_id?: number
+          client_key?: string | null
+          completed_at?: string | null
+          created_at?: string
+          dismissed?: boolean
+          draft_answer?: string
+          elapsed_ms?: number
+          eliminated_choices?: number[]
+          hints_used?: number
+          id?: never
+          position?: number
+          problem_id?: number
+          selected_choice?: number | null
+          session_id?: number
+          source_label?: string
+          status?: string
+          submission_id?: number | null
+          updated_at?: string
+          user_id?: string
+          wrong_answers?: string[]
+          wrong_labels?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practice_session_entries_problem_id_fkey"
+            columns: ["problem_id"]
+            isOneToOne: false
+            referencedRelation: "canonical_placements"
+            referencedColumns: ["placement_id"]
+          },
+          {
+            foreignKeyName: "practice_session_entries_problem_id_fkey"
+            columns: ["problem_id"]
+            isOneToOne: false
+            referencedRelation: "problems"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_session_entries_problem_id_fkey"
+            columns: ["problem_id"]
+            isOneToOne: false
+            referencedRelation: "user_problem_index"
+            referencedColumns: ["problem_id"]
+          },
+          {
+            foreignKeyName: "practice_session_entries_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "practice_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_session_entries_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "submission_facts"
+            referencedColumns: ["submission_id"]
+          },
+          {
+            foreignKeyName: "practice_session_entries_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "submissions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_session_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       practice_sessions: {
         Row: {
           created_at: string
           current_elapsed_ms: number
+          current_position: number
           current_problem_id: number | null
           ended_at: string | null
+          goal_id: number | null
           id: number
+          is_ephemeral: boolean
           is_root: boolean
+          last_active_at: string
           last_submission_at: string | null
           name: string | null
+          preset_key: string | null
           settings: Json
           started_at: string
           status: string
@@ -824,12 +954,17 @@ export type Database = {
         Insert: {
           created_at?: string
           current_elapsed_ms?: number
+          current_position?: number
           current_problem_id?: number | null
           ended_at?: string | null
+          goal_id?: number | null
           id?: never
+          is_ephemeral?: boolean
           is_root?: boolean
+          last_active_at?: string
           last_submission_at?: string | null
           name?: string | null
+          preset_key?: string | null
           settings?: Json
           started_at?: string
           status?: string
@@ -844,12 +979,17 @@ export type Database = {
         Update: {
           created_at?: string
           current_elapsed_ms?: number
+          current_position?: number
           current_problem_id?: number | null
           ended_at?: string | null
+          goal_id?: number | null
           id?: never
+          is_ephemeral?: boolean
           is_root?: boolean
+          last_active_at?: string
           last_submission_at?: string | null
           name?: string | null
+          preset_key?: string | null
           settings?: Json
           started_at?: string
           status?: string
@@ -884,9 +1024,49 @@ export type Database = {
             referencedColumns: ["problem_id"]
           },
           {
+            foreignKeyName: "practice_sessions_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "practice_sessions_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      practice_user_state: {
+        Row: {
+          active_session_id: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          active_session_id?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active_session_id?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practice_user_state_active_session_id_fkey"
+            columns: ["active_session_id"]
+            isOneToOne: false
+            referencedRelation: "practice_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_user_state_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },

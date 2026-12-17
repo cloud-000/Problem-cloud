@@ -21,6 +21,12 @@ create table public.practice_sessions (
   -- by a partial unique index below). Never renamed to root by clients: `is_root`
   -- is intentionally excluded from the client column-level update grant.
   is_root            boolean not null default false,
+  preset_key         text check (
+                       preset_key is null
+                       or preset_key in ('aime_10_plus', 'warm_up', 'stretch', 'other_contests')
+                     ),
+  goal_id            bigint references public.goals(id) on delete set null,
+  is_ephemeral       boolean not null default false,
   name               text,                                  -- optional user label
   settings           jsonb  not null default '{}'::jsonb,   -- PracticeSettings snapshot
   -- In-progress problem: the one shown but not yet answered or skipped. Lets a
@@ -35,10 +41,12 @@ create table public.practice_sessions (
   -- the test is submitted, since grading is deferred and submissions are append-only.
   current_problem_id bigint references public.problems(id) on delete set null,
   current_elapsed_ms integer not null default 0,            -- time already spent on it
+  current_position   integer not null default 0 check (current_position >= 0),
   status             text   not null default 'active'
                        check (status in ('active', 'ended')),
   started_at         timestamp with time zone not null default now(),
   ended_at           timestamp with time zone,
+  last_active_at     timestamp with time zone not null default now(),
   -- trigger-maintained aggregate (mirrors problem_progress counters)
   times_seen         integer not null default 0,   -- all submissions incl. skips
   times_reviewed     integer not null default 0,   -- graded attempts (non-skip, known outcome)
@@ -55,6 +63,19 @@ create index practice_sessions_user_idx on public.practice_sessions(user_id, sta
 -- At most one root session per user.
 create unique index practice_sessions_one_root_per_user
   on public.practice_sessions(user_id) where is_root;
+
+-- At most one active session per built-in preset or per goal for a user.
+create unique index practice_sessions_one_active_preset_per_user
+  on public.practice_sessions(user_id, preset_key)
+  where status = 'active' and preset_key is not null;
+
+create unique index practice_sessions_one_active_goal_per_user
+  on public.practice_sessions(user_id, goal_id)
+  where status = 'active' and goal_id is not null;
+
+create index practice_sessions_user_active_idx
+  on public.practice_sessions(user_id, last_active_at desc)
+  where status = 'active' and not is_root;
 
 -- Enable Row Level Security (RLS)
 alter table public.practice_sessions enable row level security;
@@ -86,6 +107,142 @@ create policy "Users can delete their own sessions."
 -- column-level update grant keeps "counters are read-only to clients" (the same
 -- intent as problem_progress) without blocking renames/ends.
 grant select, insert, delete on public.practice_sessions to authenticated;
-grant update (name, status, ended_at, settings, current_problem_id, current_elapsed_ms, updated_at)
-  on public.practice_sessions to authenticated;
+grant update (
+  name,
+  status,
+  ended_at,
+  settings,
+  current_problem_id,
+  current_elapsed_ms,
+  updated_at,
+  preset_key,
+  goal_id,
+  is_ephemeral,
+  current_position,
+  last_active_at
+) on public.practice_sessions to authenticated;
 grant all on public.practice_sessions to service_role;
+
+-- Ordered per-session problem entries and attempt state (Practice v2).
+create table public.practice_session_entries (
+  id                 bigint generated always as identity primary key,
+  user_id            uuid   references public.profiles(id) on delete cascade not null,
+  session_id         bigint references public.practice_sessions(id) on delete cascade not null,
+  position           integer not null check (position >= 1),
+  problem_id         bigint references public.problems(id) on delete cascade not null,
+  canonical_id       bigint not null,
+  source_label       text   not null,
+  status             text   not null default 'open'
+                       check (status in ('open', 'solved', 'incorrect', 'revealed')),
+  dismissed          boolean not null default false,
+  draft_answer       text    not null default '',
+  selected_choice    integer,
+  eliminated_choices integer[] not null default '{}'::integer[],
+  wrong_answers      text[]    not null default '{}'::text[],
+  wrong_labels       text[]    not null default '{}'::text[],
+  hints_used         integer   not null default 0 check (hints_used >= 0),
+  assisted           boolean   not null default false,
+  elapsed_ms         integer   not null default 0 check (elapsed_ms >= 0),
+  submission_id      bigint references public.submissions(id) on delete set null,
+  client_key         text,
+  created_at         timestamp with time zone not null default now(),
+  completed_at       timestamp with time zone,
+  updated_at         timestamp with time zone not null default now(),
+  unique (session_id, position)
+);
+
+create index practice_session_entries_user_session_idx
+  on public.practice_session_entries(user_id, session_id, position);
+
+create index practice_session_entries_unfinished_idx
+  on public.practice_session_entries(session_id, position)
+  where status = 'open' and not dismissed;
+
+alter table public.practice_session_entries enable row level security;
+
+create policy "Users can view their own practice session entries."
+  on public.practice_session_entries for select
+  to authenticated
+  using ( (select auth.uid()) = user_id );
+
+create policy "Users can insert their own practice session entries."
+  on public.practice_session_entries for insert
+  to authenticated
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1 from public.practice_sessions s
+      where s.id = session_id and s.user_id = (select auth.uid())
+    )
+  );
+
+create policy "Users can update their own practice session entries."
+  on public.practice_session_entries for update
+  to authenticated
+  using ( (select auth.uid()) = user_id )
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1 from public.practice_sessions s
+      where s.id = session_id and s.user_id = (select auth.uid())
+    )
+  );
+
+create policy "Users can delete their own practice session entries."
+  on public.practice_session_entries for delete
+  to authenticated
+  using ( (select auth.uid()) = user_id );
+
+grant select, insert, update, delete on public.practice_session_entries to authenticated;
+grant all on public.practice_session_entries to service_role;
+
+-- Private per-user active practice session pointer (profiles is publicly readable).
+create table public.practice_user_state (
+  user_id           uuid primary key references public.profiles(id) on delete cascade,
+  active_session_id bigint references public.practice_sessions(id) on delete set null,
+  updated_at        timestamp with time zone not null default now()
+);
+
+alter table public.practice_user_state enable row level security;
+
+create policy "Users can view their own practice user state."
+  on public.practice_user_state for select
+  to authenticated
+  using ( (select auth.uid()) = user_id );
+
+create policy "Users can insert their own practice user state."
+  on public.practice_user_state for insert
+  to authenticated
+  with check (
+    (select auth.uid()) = user_id
+    and (
+      active_session_id is null
+      or exists (
+        select 1 from public.practice_sessions s
+        where s.id = active_session_id and s.user_id = (select auth.uid())
+      )
+    )
+  );
+
+create policy "Users can update their own practice user state."
+  on public.practice_user_state for update
+  to authenticated
+  using ( (select auth.uid()) = user_id )
+  with check (
+    (select auth.uid()) = user_id
+    and (
+      active_session_id is null
+      or exists (
+        select 1 from public.practice_sessions s
+        where s.id = active_session_id and s.user_id = (select auth.uid())
+      )
+    )
+  );
+
+create policy "Users can delete their own practice user state."
+  on public.practice_user_state for delete
+  to authenticated
+  using ( (select auth.uid()) = user_id );
+
+grant select, insert, update, delete on public.practice_user_state to authenticated;
+grant all on public.practice_user_state to service_role;
