@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ProblemRow } from "#lib/library.js";
 import { createSession, defaultPracticeSettings, type PracticeResult } from "#lib/trainer.js";
 import type { TrainerDataSource, TrainerProblem } from "#lib/trainer-data-source.js";
-import { buildReviewSettings, buildTrackSettings, type SeriesOption } from "#lib/practice/tracks.js";
+import { buildReviewSettings, buildPresetSettings, type SeriesOption } from "#lib/practice/presets.js";
 import { createPracticeQueue } from "#lib/practice/queue.js";
 
 const SERIES: SeriesOption[] = [
@@ -82,7 +82,7 @@ describe("practice prefetch queue", () => {
             targetBufferSize: 3,
         });
 
-        const warmUp = buildTrackSettings("warm_up", SERIES, { year: 2026 })!;
+        const warmUp = buildPresetSettings("warm_up", SERIES, { year: 2026 })!;
         queue.configure(warmUp, "warm_up");
         await queue.warm();
         expect(queue.bufferedCount()).toBe(3);
@@ -98,7 +98,7 @@ describe("practice prefetch queue", () => {
         session.shownIds.add(2);
         const drawn = await queue.take();
         expect(drawn.problem?.id).toBe(3);
-        expect(drawn.track).toBe("warm_up");
+        expect(drawn.preset).toBe("warm_up");
         await new Promise((r) => setTimeout(r, 10));
         expect(queue.bufferedCount()).toBe(1);
         expect(drawCalls).toBe(2);
@@ -128,8 +128,8 @@ describe("practice prefetch queue", () => {
             targetBufferSize: 2,
         });
 
-        const warmUp = buildTrackSettings("warm_up", SERIES, { year: 2026 })!;
-        const stretch = buildTrackSettings("stretch", SERIES, { year: 2026 })!;
+        const warmUp = buildPresetSettings("warm_up", SERIES, { year: 2026 })!;
+        const stretch = buildPresetSettings("stretch", SERIES, { year: 2026 })!;
 
         queue.configure(warmUp, "warm_up");
         const warmPromise = queue.warm();
@@ -141,7 +141,7 @@ describe("practice prefetch queue", () => {
         expect(queue.bufferedCount()).toBe(0);
         const drawn = await queue.take();
         expect(drawn.problem?.id).toBe(200);
-        expect(drawn.track).toBe("stretch");
+        expect(drawn.preset).toBe("stretch");
     });
 
     test("fixed problemIds queue (review) bypasses session.shownIds and still dedupes canonicals within the pass", async () => {
@@ -221,7 +221,7 @@ describe("practice prefetch queue", () => {
             random: () => randomValues[randIdx++ % randomValues.length],
         });
 
-        const aime10 = buildTrackSettings("aime_10_plus", SERIES, { year: 2026 })!;
+        const aime10 = buildPresetSettings("aime_10_plus", SERIES, { year: 2026 })!;
         queue.configure(aime10, "aime_10_plus");
         await queue.warm();
 

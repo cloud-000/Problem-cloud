@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ProblemRow } from "#lib/library.js";
 import { RATING_RANGE, defaultPracticeSettings } from "#lib/trainer.js";
-import { RESERVE_MOCK_YEARS, buildReviewSettings, buildTrackSettings, type SeriesOption } from "#lib/practice/tracks.js";
+import { RESERVE_MOCK_YEARS, buildReviewSettings, buildPresetSettings, type SeriesOption } from "#lib/practice/presets.js";
 import {
     STEERING_DIRECTIONS,
     buildSteeredSettings,

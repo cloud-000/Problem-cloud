@@ -1,6 +1,6 @@
 import type { ProblemRow } from "#lib/library.js";
 import { RATING_RANGE, type PracticeSettings } from "#lib/trainer.js";
-import { RESERVE_MOCK_YEARS, type SeriesOption } from "#lib/practice/tracks.js";
+import { RESERVE_MOCK_YEARS, type SeriesOption } from "#lib/practice/presets.js";
 
 const AIME_FIRST_YEAR = 1983;
 const AIME_MIN_NUMBER = 1;

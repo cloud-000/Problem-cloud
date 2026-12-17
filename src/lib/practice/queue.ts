@@ -10,13 +10,13 @@ import {
     chooseAime10PlusSlot,
     selectionKey,
     type Aime10PlusSlot,
-    type PracticeTrackId,
+    type BuiltInPresetId,
     type SeriesOption,
-} from "#lib/practice/tracks.js";
+} from "#lib/practice/presets.js";
 
 export type QueuedPracticeDraw = PracticeResult & {
     slot?: Aime10PlusSlot;
-    track?: PracticeTrackId | null;
+    preset?: BuiltInPresetId | null;
 };
 
 export interface PracticeQueueOptions {
@@ -48,9 +48,9 @@ function canonicalIdOf(problem: { id: number; canonical_id?: number | null }): n
 
 function selectionSignature(
     settings: PracticeSettings,
-    track: PracticeTrackId | null,
+    preset: BuiltInPresetId | null,
 ): string {
-    return `${track ?? ""}:${selectionKey(settings)}`;
+    return `${preset ?? ""}:${selectionKey(settings)}`;
 }
 
 export function createPracticeQueue(options: PracticeQueueOptions) {
@@ -58,7 +58,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
 
     let generation = 0;
     let currentSettings: PracticeSettings | null = null;
-    let currentTrack: PracticeTrackId | null = null;
+    let currentPreset: BuiltInPresetId | null = null;
     let currentSignature: string | null = null;
     let buffer: QueuedPracticeDraw[] = [];
     let exhausted = false;
@@ -129,7 +129,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
     async function refillFixedProblemIds(
         gen: number,
         settings: PracticeSettings,
-        track: PracticeTrackId | null,
+        preset: BuiltInPresetId | null,
         desiredBufferSize: number,
     ): Promise<void> {
         const ids = settings.problemIds ?? [];
@@ -152,7 +152,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                 problem: loaded.problem,
                 progress: loaded.progress,
                 source: "review",
-                track,
+                preset,
             });
         }
 
@@ -222,7 +222,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                     buffer.push({
                         ...drawn,
                         slot: candidateSlot,
-                        track: "aime_10_plus",
+                        preset: "aime_10_plus",
                     });
                     recordRecentSlot(candidateSlot);
                     stepFilled = true;
@@ -242,7 +242,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
     async function refillStandard(
         gen: number,
         settings: PracticeSettings,
-        track: PracticeTrackId | null,
+        preset: BuiltInPresetId | null,
         desiredBufferSize: number,
     ): Promise<void> {
         if (options.source.drawBatch && !settings.adaptive) {
@@ -260,7 +260,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                 const canonical = canonicalIdOf(item.problem);
                 if (shadow.shownIds.has(canonical)) continue;
                 shadow.shownIds.add(canonical);
-                buffer.push({ ...item, track });
+                buffer.push({ ...item, preset });
                 added += 1;
                 if (buffer.length >= targetBufferSize) break;
             }
@@ -283,24 +283,24 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                 exhausted = true;
                 return;
             }
-            buffer.push({ ...result, track });
+            buffer.push({ ...result, preset });
         }
     }
 
     async function runRefill(gen: number, desiredBufferSize: number): Promise<void> {
         const settings = currentSettings;
-        const track = currentTrack;
+        const preset = currentPreset;
         if (!settings || gen !== generation || exhausted) return;
 
         if (settings.problemIds != null) {
-            await refillFixedProblemIds(gen, settings, track, desiredBufferSize);
+            await refillFixedProblemIds(gen, settings, preset, desiredBufferSize);
             return;
         }
-        if (track === "aime_10_plus") {
+        if (preset === "aime_10_plus") {
             await refillAime10Plus(gen, settings, desiredBufferSize);
             return;
         }
-        await refillStandard(gen, settings, track, desiredBufferSize);
+        await refillStandard(gen, settings, preset, desiredBufferSize);
     }
 
     function startRefill(desiredBufferSize: number): Promise<void> {
@@ -319,18 +319,18 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
 
     function configure(
         settings: PracticeSettings,
-        track: PracticeTrackId | null,
+        preset: BuiltInPresetId | null,
     ): void {
-        const nextSignature = selectionSignature(settings, track);
+        const nextSignature = selectionSignature(settings, preset);
         if (currentSignature === nextSignature) {
             currentSettings = cloneSettings(settings);
-            currentTrack = track;
+            currentPreset = preset;
             return;
         }
 
         generation += 1;
         currentSettings = cloneSettings(settings);
-        currentTrack = track;
+        currentPreset = preset;
         currentSignature = nextSignature;
         buffer = [];
         exhausted = false;
@@ -360,7 +360,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
     async function take(): Promise<QueuedPracticeDraw> {
         const gen = generation;
         if (!currentSettings) {
-            return { problem: null, source: "practice", progress: null, track: currentTrack };
+            return { problem: null, source: "practice", progress: null, preset: currentPreset };
         }
         const bypassSessionShown = isFixedList(currentSettings);
 
@@ -387,7 +387,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                     problem: null,
                     source: "practice",
                     progress: null,
-                    track: currentTrack,
+                    preset: currentPreset,
                 };
             }
 
@@ -402,7 +402,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                     problem: null,
                     source: "practice",
                     progress: null,
-                    track: currentTrack,
+                    preset: currentPreset,
                 };
             }
         }
