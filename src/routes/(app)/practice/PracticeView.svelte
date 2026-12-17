@@ -91,12 +91,12 @@
    import SettingsPanel from "./SettingsPanel.svelte";
    import PauseOverlay from "./PauseOverlay.svelte";
    import PreferencesModal from "./PreferencesModal.svelte";
-   import PracticeTracksModal from "./PracticeTracksModal.svelte";
+   import PracticeSessionsModal from "./PracticeSessionsModal.svelte";
    import PracticeMoreSheet from "./PracticeMoreSheet.svelte";
-   import RecentProblemsModal, { type BookmarkedProblemSummary } from "./RecentProblemsModal.svelte";
+   import SessionProblemsModal, { type BookmarkedProblemSummary } from "./SessionProblemsModal.svelte";
    import ReviewQueueModal, { type ReviewQueueItem } from "./ReviewQueueModal.svelte";
    import PostAnswerBar from "./PostAnswerBar.svelte";
-   import PracticeTopbar from "./PracticeTopbar.svelte";
+   import PracticeTopbar, { type PracticeOverlayHeader } from "./PracticeTopbar.svelte";
    import PracticeFooter from "./PracticeFooter.svelte";
    import {
       createPracticeAnswerState,
@@ -113,12 +113,15 @@
       type TrainerCoachAnchor,
    } from "./coach-anchor";
    import {
-      identifyTrack,
+      buildPresetSettings,
+      getPresetInfo,
+      identifyPreset,
       initialPracticeSettings,
-      isBuiltinTrackId,
       isDefaultUnconfiguredSettings,
+      selectionKey,
+      type BuiltInPresetId,
       type SeriesOption,
-   } from "#lib/practice/tracks.js";
+   } from "#lib/practice/presets.js";
    import { createPracticeQueue } from "#lib/practice/queue.js";
    import {
       defaultPracticePreferences,
@@ -133,48 +136,94 @@
       type SteeringDirection,
    } from "#lib/practice/steering.js";
    import {
-      LONG_ABSENCE_MS,
-      activateAttempt,
-      advanceUnfinishedPass,
-      canStepBack,
-      canStepForward,
-      clearCasualSkips,
-      consumePracticeHandoff,
-      createAttemptForProblem,
-      createBlankWorkspace,
-      dismissAttemptFromQueue,
-      exitUnfinishedPass,
-      finalizeAttempt,
-      findLatestAttemptForProblem,
-      findOpenAttemptForProblem,
-      findResumableAttemptForTrack,
+      appendSessionEntry,
+      applyDraftPatch,
+      canGoBack,
+      canGoForward,
+      clampSessionPosition,
+      clearUnfinishedInSession,
+      createSessionEntry,
+      dismissOpenEntry,
+      finalizeSessionEntry,
+      findDuplicateSession,
+      findOpenEntryForCanonical,
+      findSessionForGoal,
+      findSessionForPreset,
       formatProblemSourceLabel,
-      getTrack,
-      isMeaningfulWork,
-      loadPracticeWorkspace,
-      markAttemptSkipped,
-      removeTrack,
-      resolveTrackSettings,
-      saveOrPromoteTrack,
-      savePracticeWorkspace,
-      startUnfinishedPass,
-      stepBack,
-      stepForward,
-      validTrackCursor,
-      type PracticeWorkspaceState,
-      type WorkspaceAttempt,
-   } from "#lib/practice/workspace.js";
+      generateClientKey,
+      getActiveSession,
+      getCurrentEntry,
+      getEntryDisplayPosition,
+      isAtLatest,
+      jumpToLatestPosition,
+      jumpToPosition,
+      nextAppendPosition,
+      numericSessionId,
+      recomputeSessionCounts,
+      sessionUsesDefaultAimeMix,
+      skipOpenEntry,
+      stepBackPosition,
+      stepForwardPosition,
+      updateSessionFilters,
+      whiteboardKeyForEntry,
+      type PracticeSessionModel,
+      type PracticeStoreState,
+      type SessionEntry,
+   } from "#lib/practice/session-model.js";
+   import {
+      cacheActiveSessionName,
+      createLocalPracticeSessionStore,
+      createSupabasePracticeSessionStore,
+      type PracticeSessionStore,
+   } from "#lib/practice/session-store.js";
+   import { consumePracticeHandoff } from "#lib/practice/handoff.js";
    import {
       createPracticeSettingsForm,
       practiceSettingsFromForm,
       type PracticeSettingsForm,
    } from "./practice-settings";
 
+   type OverlayAttemptState = {
+      draftAnswer: string;
+      selectedChoice: number | null;
+      eliminatedChoices: number[];
+      wrongAnswers: string[];
+      wrongLabels: string[];
+      hintsUsed: number;
+      assisted: boolean;
+      submitted: boolean;
+      correct: boolean | null;
+      gaveUp: boolean;
+      elapsedMs: number;
+      submissionId: number | null;
+   };
+
+   type TransientOverlay =
+      | {
+           kind: "problem";
+           problemId: number;
+           canonicalId: number;
+           scratchKey: string;
+           backLabel: string;
+           state: OverlayAttemptState;
+        }
+      | {
+           kind: "retry";
+           problemId: number;
+           canonicalId: number;
+           queueIds: number[];
+           queueIndex: number;
+           scratchKey: string;
+           backLabel: string;
+           state: OverlayAttemptState;
+        };
+
    let {
       data,
       sessionParam,
       trainerSource,
       backHref = "practice",
+      requestedSessionId = null,
       requestedProblem = null,
       requestedRetryProblemId = null,
       startReviewQueue = false,
@@ -183,6 +232,7 @@
       sessionParam: string;
       trainerSource: TrainerDataSource;
       backHref?: "practice" | "offline";
+      requestedSessionId?: number | null;
       requestedProblem?: number | null;
       requestedRetryProblemId?: number | null;
       startReviewQueue?: boolean;
@@ -194,35 +244,64 @@
    let seriesOptions = $state<SeriesOption[]>([]);
    let paused = $state(false);
 
-   // ── Continuous Practice v1 Workspace ──────────────────────────────────────
-   let workspace = $state<PracticeWorkspaceState>(createBlankWorkspace());
-   let workspaceReady = $state(false);
-   let workspaceUserId = $derived(user?.id ?? null);
-   let isContinuousOnline = $derived(trainerSource.kind === "online");
-   let hasTrackSwitcher = $derived(trainerSource.kind === "online");
+   // ── Practice v2 Sessions Store ────────────────────────────────────────────
+   let storeState = $state<PracticeStoreState>({
+      activeSessionId: null,
+      sessions: [],
+   });
+   let sessionStore = $state<PracticeSessionStore | null>(null);
+   let transientOverlay = $state<TransientOverlay | null>(null);
+   let transientOverlayHasInk = $state(false);
+   let drawingNext = $state(false);
+   let fallbackRouteSession = $state<PracticeSessionRow | null>(null);
 
-   // Cache loaded ProblemRow + ProblemProgress objects in memory by problemId
-   // so Previous / Recent / track switching feel instantaneous!
-   const problemCache = new Map<number, { problem: ProblemRow; progress: ProblemProgress | null }>();
-
-   function persistWorkspace() {
-      if (!workspaceReady || trainerSource.kind === "offline") return;
-      savePracticeWorkspace(workspaceUserId, workspace);
-   }
-
-   let currentAttempt = $derived<WorkspaceAttempt | null>(
-      workspace.currentAttemptId
-         ? (workspace.attempts[workspace.currentAttemptId] ?? null)
-         : null,
+   let hasSessionUI = $derived(trainerSource.kind === "online");
+   let activeSession = $derived(getActiveSession(storeState));
+   let currentEntry = $derived(
+      transientOverlay ? null : activeSession ? getCurrentEntry(activeSession) : null,
+   );
+   let headerSessionName = $derived(
+      hasSessionUI
+         ? (activeSession?.name?.trim() || "AIME 10+")
+         : (fallbackRouteSession?.name?.trim() || "Practice"),
+   );
+   let currentSessionNumericId = $derived(
+      transientOverlay
+         ? null
+         : activeSession
+           ? numericSessionId(activeSession.id)
+           : (fallbackRouteSession?.id ?? null),
    );
 
-   let activeTrack = $derived(getTrack(workspace, workspace.activeTrackId));
-   let activeTrackName = $derived(activeTrack?.name ?? "AIME 10+");
+   // Cache loaded ProblemRow + ProblemProgress objects in memory by problemId
+   // so Back / Forward / Problems jumping / session switching stay instant.
+   const problemCache = new Map<number, { problem: ProblemRow; progress: ProblemProgress | null }>();
 
-   // ── Per-attempt Scratchpad / Whiteboard ───────────────────────────────────
+   function makeOverlayAttemptState(): OverlayAttemptState {
+      return {
+         draftAnswer: "",
+         selectedChoice: null,
+         eliminatedChoices: [],
+         wrongAnswers: [],
+         wrongLabels: [],
+         hintsUsed: 0,
+         assisted: false,
+         submitted: false,
+         correct: null,
+         gaveUp: false,
+         elapsedMs: 0,
+         submissionId: null,
+      };
+   }
+
+   // ── Per-entry Scratchpad / Whiteboard (local-only) ────────────────────────
    let showWhiteboard = $derived(utilityPanel.activeView === "whiteboard");
    let whiteboardPersistKey = $derived(
-      currentAttempt ? `whiteboard:attempt:${currentAttempt.id}` : "whiteboard:scratch",
+      transientOverlay
+         ? `whiteboard:overlay:${transientOverlay.scratchKey}`
+         : currentEntry
+           ? whiteboardKeyForEntry(currentEntry)
+           : "whiteboard:scratch",
    );
    let whiteboardStore = $state<WhiteboardStore>(new WhiteboardStore());
    let lastWhiteboardKey = "";
@@ -239,12 +318,14 @@
    });
 
    $effect(() => {
-      const itemsLen = whiteboardStore.document.items.length;
-      const nextHasInk = itemsLen > 0;
-      if (currentAttempt && currentAttempt.hasInk !== nextHasInk) {
-         currentAttempt.hasInk = nextHasInk;
-         if (nextHasInk) currentAttempt.dismissed = false;
-         persistWorkspace();
+      const nextHasInk = whiteboardStore.document.items.length > 0;
+      if (transientOverlay) {
+         transientOverlayHasInk = nextHasInk;
+         return;
+      }
+      if (currentEntry && currentEntry.hasInk !== nextHasInk) {
+         // Local-only ink tracking; never alters `dismissed`.
+         currentEntry.hasInk = nextHasInk;
       }
    });
 
@@ -268,15 +349,7 @@
 
    let currentSource = $state<PracticeHistoryEntry["source"]>("practice");
    let currentProgress = $state<ProblemProgress | null>(null);
-
-   let isRoot = $derived(trainerSource.kind === "online" && sessionParam === "root");
-   let activeSession = $state<PracticeSessionRow | null>(null);
-   let currentSessionId = $derived(activeSession?.id ?? null);
-   let headerSessionName = $derived(
-      hasTrackSwitcher ? activeTrackName : (activeSession?.name?.trim() || "Practice"),
-   );
    let sessionBusy = $state(false);
-
    let settingsAutosave = $state.raw<ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null>(null);
 
    function applySettings(raw: PracticeSettings) {
@@ -284,7 +357,7 @@
    }
 
    async function finishSession() {
-      if (!activeSession || isRoot || sessionBusy) return;
+      if (!fallbackRouteSession || sessionBusy) return;
       sessionBusy = true;
       try {
          await trainerSource.finishSession();
@@ -293,19 +366,6 @@
          error = (e as Error).message;
          sessionBusy = false;
       }
-   }
-
-   function persistCurrentProblem(problemId: number, elapsedMs: number) {
-      if (currentSessionId == null) return;
-      trainerSource.setCurrentProblem(problemId, elapsedMs).catch(
-         (e) => console.error("Failed to persist session problem:", e),
-      );
-   }
-   function clearCurrentProblem() {
-      if (currentSessionId == null) return;
-      trainerSource.setCurrentProblem(null, 0).catch((e) =>
-         console.error("Failed to clear session problem:", e),
-      );
    }
 
    // Retained for rating invalidation across cached problems
@@ -332,11 +392,34 @@
    );
 
    let loadToken = 0;
+   let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
-   // Every open attempt in Practice v1 is live and editable, even after Previous or Recent.
-   let isLatest = $derived(true);
-   let canGoBack = $derived(canStepBack(workspace));
-   let canGoForward = $derived(canStepForward(workspace));
+   let atLatest = $derived(
+      transientOverlay ? true : activeSession ? isAtLatest(activeSession) : true,
+   );
+   let isLatest = $derived(
+      transientOverlay
+         ? true
+         : activeSession
+           ? isAtLatest(activeSession) && !answerState.submitted
+           : true,
+   );
+   let canBack = $derived(
+      !transientOverlay && activeSession ? canGoBack(activeSession) : false,
+   );
+   let canForward = $derived(
+      !transientOverlay && activeSession ? canGoForward(activeSession) : false,
+   );
+   let displayPosition = $derived(
+      !transientOverlay && activeSession && currentEntry
+         ? getEntryDisplayPosition(activeSession, currentEntry)
+         : null,
+   );
+   let activeWrongLabels = $derived(
+      transientOverlay
+         ? transientOverlay.state.wrongLabels
+         : (currentEntry?.wrongLabels ?? []),
+   );
 
    let responseKind = $derived(problem ? resolveResponseKind(problem) : "unknown");
    let responseMode = $derived(inputModeFor(responseKind));
@@ -353,11 +436,11 @@
    );
 
    // ── Anchored Popups & Sheets ──────────────────────────────────────────────
-   let tracksModalOpen = $state(false);
-   let tracksAnchorEl = $state<HTMLElement | null>(null);
-   let recentModalOpen = $state(false);
-   let recentAnchorEl = $state<HTMLElement | null>(null);
-   let recentInitialTab = $state<"all" | "unfinished" | "savedTab">("all");
+   let sessionsModalOpen = $state(false);
+   let sessionsAnchorEl = $state<HTMLElement | null>(null);
+   let problemsModalOpen = $state(false);
+   let problemsAnchorEl = $state<HTMLElement | null>(null);
+   let problemsInitialTab = $state<"all" | "unfinished" | "savedTab">("all");
    let reviewModalOpen = $state(false);
    let reviewAnchorEl = $state<HTMLElement | null>(null);
    let moreSheetOpen = $state(false);
@@ -374,7 +457,7 @@
       settingsForm.triesPerProblem = next.triesPerProblem;
    }
 
-   // ── Bookmarks (Independent, synced with DB problem_progress.engagement) ───
+   // ── Bookmarks (Global, synced with DB problem_progress.engagement) ────────
    let bookmarkBusy = $state(false);
    let bookmarkedCanonicalIds = new SvelteSet<number>();
    let extraBookmarks = $state<BookmarkedProblemSummary[]>([]);
@@ -383,6 +466,18 @@
    let isBookmarked = $derived(
       problem ? bookmarkedCanonicalIds.has(canonicalProblemId(problem)) : false,
    );
+
+   function findEntryByCanonicalAnywhere(cid: number): SessionEntry | null {
+      if (activeSession) {
+         const inActive = activeSession.entries.find((e) => e.canonicalId === cid);
+         if (inActive) return inActive;
+      }
+      for (const s of storeState.sessions) {
+         const found = s.entries.find((e) => e.canonicalId === cid);
+         if (found) return found;
+      }
+      return null;
+   }
 
    async function loadServerBookmarkIds() {
       if (!user || trainerSource.kind !== "online") return;
@@ -408,7 +503,7 @@
       if (!user || trainerSource.kind !== "online") return;
       const missing: number[] = [];
       for (const cid of bookmarkedCanonicalIds) {
-         if (!findLatestAttemptForProblem(workspace, cid)) {
+         if (!activeSession?.entries.some((e) => e.canonicalId === cid)) {
             missing.push(cid);
          }
       }
@@ -419,13 +514,16 @@
       bookmarksLoading = true;
       try {
          const rows = await trainerSource.getProblemsByIds(missing.slice(0, 60));
-         extraBookmarks = rows.map((p) => ({
-            problemId: p.id,
-            canonicalId: canonicalProblemId(p),
-            sourceLabel: formatProblemSourceLabel(p),
-            attemptId: null,
-            subtitle: "Saved in Library",
-         }));
+         extraBookmarks = rows.map((p) => {
+            const cid = canonicalProblemId(p);
+            const otherEntry = findEntryByCanonicalAnywhere(cid);
+            return {
+               problemId: otherEntry?.problemId ?? p.id,
+               canonicalId: cid,
+               sourceLabel: formatProblemSourceLabel(p),
+               subtitle: otherEntry ? "From another session" : "Saved in Library",
+            };
+         });
       } catch {
          // Non-blocking
       } finally {
@@ -446,7 +544,7 @@
       try {
          const dependsOn = await submissionDependencies(targetId);
          await trainerSource.setEngagement(targetId, next, dependsOn);
-         toasts.info(wasSaved ? "Bookmark removed" : "Bookmarked · Find it in Recent");
+         toasts.info(wasSaved ? "Bookmark removed" : "Bookmarked · Find it in Problems");
       } catch (e) {
          console.error("Failed to update bookmark:", e);
          if (wasSaved) bookmarkedCanonicalIds.add(cid);
@@ -465,14 +563,12 @@
    let reviewProblemLabels = new SvelteMap<number, string>();
    let reviewQueueLoading = $state(false);
    let reviewSaving = $state(false);
-   let reviewQueueIds = $state<number[]>([]);
-   let reviewQueueIndex = $state(0);
 
    let reviewDueIds = $derived(dueReviewProblemIds(allDebriefs));
    let topbarDueCount = $derived.by(() => {
       const currentCid =
-         currentAttempt && currentAttempt.isRetry && currentAttempt.status === "open"
-            ? currentAttempt.canonicalId
+         transientOverlay?.kind === "retry" && !transientOverlay.state.submitted
+            ? transientOverlay.canonicalId
             : null;
       return reviewDueIds.filter((id) => id !== currentCid).length;
    });
@@ -491,13 +587,13 @@
          .filter((d) => d.requeue_after != null)
          .sort((a, b) => Date.parse(a.requeue_after!) - Date.parse(b.requeue_after!));
       return scheduled.map((d) => {
-         const localAttempt = findLatestAttemptForProblem(workspace, d.problem_id);
+         const entryMatch = findEntryByCanonicalAnywhere(d.problem_id);
          const label =
-            localAttempt?.sourceLabel ??
+            entryMatch?.sourceLabel ??
             reviewProblemLabels.get(d.problem_id) ??
             `Problem #${d.problem_id}`;
          return {
-            problemId: localAttempt?.problemId ?? d.problem_id,
+            problemId: entryMatch?.problemId ?? d.problem_id,
             canonicalId: d.problem_id,
             sourceLabel: label,
             isDue: requeueStateFor(d.requeue_after) === "due",
@@ -526,7 +622,7 @@
             .filter(
                (d) =>
                   d.requeue_after != null &&
-                  !findLatestAttemptForProblem(workspace, d.problem_id) &&
+                  !findEntryByCanonicalAnywhere(d.problem_id) &&
                   !reviewProblemLabels.has(d.problem_id),
             )
             .map((d) => d.problem_id);
@@ -541,34 +637,33 @@
       }
    }
 
-   function openRecentModal(
+   function openProblemsModal(
       tab: "all" | "unfinished" | "savedTab" = "all",
       anchor?: HTMLElement | null,
    ) {
-      if (anchor !== undefined) recentAnchorEl = anchor;
-      recentInitialTab = tab;
-      recentModalOpen = true;
+      if (anchor !== undefined) problemsAnchorEl = anchor;
+      problemsInitialTab = tab;
+      problemsModalOpen = true;
       if (user && trainerSource.kind === "online") {
          void loadServerBookmarkIds().then(() => hydrateExtraBookmarks());
       }
    }
 
-   // ── Topbar More Menu (matches Astra's prototype) ──────────────────────────
+   // ── Topbar More Menu ──────────────────────────────────────────────────────
    let moreOptions = $derived<DropdownOption[]>([
-      ...(isContinuousOnline
+      ...(hasSessionUI
          ? [
               {
                  label: "Tests",
                  icon: "timer",
                  onclick: () => {
-                    syncCurrentAttemptToWorkspace();
-                    persistWorkspace();
+                    void flushAllPending();
                     void goto(resolve("tests"));
                  },
               },
            ]
          : []),
-      ...(user && isContinuousOnline
+      ...(user && hasSessionUI
          ? [
               {
                  label:
@@ -580,7 +675,7 @@
               },
            ]
          : []),
-      ...(!hasTrackSwitcher
+      ...(!hasSessionUI
          ? [
               {
                  label: "Practice filters",
@@ -637,7 +732,7 @@
          disabled: !capabilities.problemReports,
          onclick: () => openProblemReport(),
       },
-      ...(loading || answerState.submitted || !problem || !settingsForm.focusMode
+      ...(loading || answerState.submitted || !problem || !settingsForm.focusMode || transientOverlay?.kind === "problem"
          ? []
          : [
               { type: "divider" as const },
@@ -681,7 +776,7 @@
       if (utilityPanel.activeView === "coach") utilityPanel.close(false);
       coachAnchor = openTrainerAnchor(coachAnchor, problem.id, answerState.submitted);
       const opening = coach.openWorkThread(
-         anchorFor(problem, currentSessionId),
+         anchorFor(problem, currentSessionNumericId),
          trainerAnchorWork(coachAnchor),
       );
       void coach.initialize();
@@ -705,19 +800,14 @@
       coachStatementCollapsed = false;
    });
 
-   // Receiving Coach assistance on an open attempt marks it as assisted (opening
-   // Coach alone stays free, matching Astra's prototype).
    $effect(() => {
-      if (
-         coachMode &&
-         coach.messages.some((m) => m.role === "assistant") &&
-         currentAttempt &&
-         currentAttempt.status === "open" &&
-         !currentAttempt.assisted
-      ) {
-         currentAttempt.assisted = true;
-         currentAttempt.dismissed = false;
-         persistWorkspace();
+      if (coachMode && coach.messages.some((m) => m.role === "assistant")) {
+         if (transientOverlay && !transientOverlay.state.submitted && !transientOverlay.state.assisted) {
+            transientOverlay.state.assisted = true;
+         } else if (currentEntry && currentEntry.status === "open" && !currentEntry.assisted) {
+            currentEntry.assisted = true;
+            void sessionStore?.updateEntry(currentEntry.id, { assisted: true });
+         }
       }
    });
 
@@ -769,7 +859,7 @@
       if (height != null && height > 0) answerBoxHeight = height;
    }
 
-   // ── Hints (persisted per attempt) ─────────────────────────────────────────
+   // ── Hints (persisted per entry) ───────────────────────────────────────────
    let hintLevel = $state(0);
    let hintFlashToken = $state(0);
    let hintsAvailable = $derived(coachModeAvailable);
@@ -796,11 +886,16 @@
       if (coach.resumePrompt) await coach.resumeWorkThread();
       hintLevel = Math.min(HINT_LADDER_LENGTH, hintLevel + 1);
       answerState.hintsUsed = hintLevel;
-      if (currentAttempt && currentAttempt.status === "open") {
-         currentAttempt.hintsUsed = hintLevel;
-         currentAttempt.assisted = true;
-         currentAttempt.dismissed = false;
-         persistWorkspace();
+      if (transientOverlay && !transientOverlay.state.submitted) {
+         transientOverlay.state.hintsUsed = hintLevel;
+         transientOverlay.state.assisted = true;
+      } else if (currentEntry && currentEntry.status === "open") {
+         currentEntry.hintsUsed = hintLevel;
+         currentEntry.assisted = true;
+         void sessionStore?.updateEntry(currentEntry.id, {
+            hintsUsed: hintLevel,
+            assisted: true,
+         });
       }
       void coach.send(targetRung.prompt);
    }
@@ -822,8 +917,11 @@
    });
 
    onDestroy(() => {
-      syncCurrentAttemptToWorkspace();
-      persistWorkspace();
+      if (draftSaveTimer) {
+         clearTimeout(draftSaveTimer);
+         draftSaveTimer = null;
+      }
+      flushCurrentEntrySync(true);
       if (lastWhiteboardKey) whiteboardStore.persist(lastWhiteboardKey);
       practiceQueue.clear();
       if (coachAnchor.problemId == null) return;
@@ -851,8 +949,8 @@
    );
    let tabHiddenAt: number | null = null;
    let overlayAutoPaused = $derived(
-      tracksModalOpen ||
-         recentModalOpen ||
+      sessionsModalOpen ||
+         problemsModalOpen ||
          reviewModalOpen ||
          moreSheetOpen ||
          preferencesOpen ||
@@ -877,7 +975,6 @@
 
    let elapsedMs = $derived(elapsedAt(timerNow));
 
-   // Re-anchor startedAt cleanly whenever modal pauses/resumes the timer
    let wasTimerRunning = false;
    $effect(() => {
       const running = timerRunning;
@@ -888,8 +985,7 @@
             startedAt = now - answerState.elapsedMs;
          } else if (!running && wasTimerRunning && !answerState.submitted) {
             answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
-            syncCurrentAttemptToWorkspace();
-            persistWorkspace();
+            flushCurrentEntrySync(true);
          }
          wasTimerRunning = running;
       });
@@ -925,8 +1021,6 @@
       }
       const seq = ++debriefLoadSeq;
       const cid = canonicalProblemId(currentProblem);
-      // Seed immediately from cached user debriefs (or clear) so the prior
-      // problem's note/review state never flashes while the fetch is in flight.
       currentDebrief = allDebriefs.find((d) => d.problem_id === cid) ?? null;
       fetchProblemDebrief(supabase, uid, cid)
          .then((row) => {
@@ -987,7 +1081,8 @@
             activeTargetPace &&
             !answerState.submitted &&
             (activePaceState === "over" || activePaceState === "slow") &&
-            checkpointDismissedForId !== problem.id,
+            checkpointDismissedForId !== problem.id &&
+            transientOverlay?.kind !== "problem",
       ),
    );
 
@@ -1034,9 +1129,8 @@
       untrack(() => saver.set(snapshot));
    });
 
-   function flushSettings() {
-      syncCurrentAttemptToWorkspace();
-      persistWorkspace();
+   function flushAllPending() {
+      flushCurrentEntrySync(true);
       if (!settingsAutosave) return;
       settingsAutosave.set(currentSettings());
       void settingsAutosave.flush();
@@ -1044,9 +1138,9 @@
 
    $effect(() => {
       const view = utilityPanel.activeView;
-      if (settingsAutosave && view !== "practice-settings") untrack(flushSettings);
+      if (settingsAutosave && view !== "practice-settings") untrack(flushAllPending);
    });
-   beforeNavigate(flushSettings);
+   beforeNavigate(flushAllPending);
    onMount(() => {
       const onPageHide = () => {
          if (!tabHidden) tabHiddenAt = Date.now();
@@ -1054,7 +1148,7 @@
          if (wasTimerRunning && !answerState.submitted) {
             answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
          }
-         flushSettings();
+         flushAllPending();
       };
       const onVisibilityChange = () => {
          const hidden = document.visibilityState === "hidden";
@@ -1064,7 +1158,7 @@
             if (wasTimerRunning && !answerState.submitted) {
                answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
             }
-            flushSettings();
+            flushAllPending();
             return;
          }
          const awayMs = tabHiddenAt != null ? Date.now() - tabHiddenAt : 0;
@@ -1091,13 +1185,19 @@
       };
    });
    onDestroy(() => {
-      flushSettings();
+      flushAllPending();
       settingsAutosave?.dispose();
    });
 
    function setFocusMode(value: boolean) {
       settingsForm.focusMode = value;
-      flushSettings();
+      if (activeSession && sessionStore) {
+         updateSessionFilters(activeSession, currentSettings());
+         void sessionStore.updateSession(activeSession.id, {
+            settings: activeSession.settings,
+         });
+      }
+      flushAllPending();
    }
 
    function liveElapsed() {
@@ -1116,48 +1216,92 @@
          .catch((e) => console.error("Failed to auto-assign mastery:", e));
    }
 
-   /** Flush live answer draft, elapsed time, and hints back into the active WorkspaceAttempt. */
-   function syncCurrentAttemptToWorkspace() {
-      const attempt = currentAttempt;
-      if (!attempt) return;
+   /** Flush live answer draft, elapsed time, and hints back into the active entry or overlay. */
+   function flushCurrentEntrySync(persistNow = false) {
       maybeAutoAssignMastery();
-      if (attempt.status === "open") {
-         attempt.draftAnswer = answerState.answer;
-         attempt.selectedChoice = answerState.selectedChoice;
-         attempt.eliminatedChoices = [...answerState.eliminatedChoices];
-         attempt.elapsedMs = liveElapsed();
-         attempt.hintsUsed = Math.max(attempt.hintsUsed, hintLevel);
-         if (
-            answerState.answer.trim().length > 0 ||
-            answerState.selectedChoice != null
-         ) {
-            attempt.edited = true;
-            attempt.dismissed = false;
+      const elapsed = liveElapsed();
+      if (transientOverlay) {
+         if (!transientOverlay.state.submitted) {
+            transientOverlay.state.draftAnswer = answerState.answer;
+            transientOverlay.state.selectedChoice = answerState.selectedChoice;
+            transientOverlay.state.eliminatedChoices = [...answerState.eliminatedChoices];
+            transientOverlay.state.elapsedMs = elapsed;
+            transientOverlay.state.hintsUsed = Math.max(
+               transientOverlay.state.hintsUsed,
+               hintLevel,
+            );
+         }
+         return;
+      }
+      const entry = currentEntry;
+      if (!entry) return;
+      if (entry.status === "open") {
+         applyDraftPatch(entry, {
+            draftAnswer: answerState.answer,
+            selectedChoice: answerState.selectedChoice,
+            eliminatedChoices: answerState.eliminatedChoices,
+            elapsedMs: elapsed,
+            hintsUsed: Math.max(entry.hintsUsed, hintLevel),
+         });
+         if (persistNow && sessionStore) {
+            if (draftSaveTimer) {
+               clearTimeout(draftSaveTimer);
+               draftSaveTimer = null;
+            }
+            void sessionStore.updateEntry(entry.id, {
+               draftAnswer: entry.draftAnswer,
+               selectedChoice: entry.selectedChoice,
+               eliminatedChoices: entry.eliminatedChoices,
+               elapsedMs: entry.elapsedMs,
+               hintsUsed: entry.hintsUsed,
+               assisted: entry.assisted,
+            });
          }
       }
    }
 
    // Debounced draft persistence whenever the student types or selects a choice.
    $effect(() => {
-      const a = currentAttempt;
-      if (!a || a.status !== "open" || !problem) return;
+      const entry = currentEntry;
+      const overlay = transientOverlay;
+      if (!problem) return;
       const draftAnswer = answerState.answer;
       const selectedChoice = answerState.selectedChoice;
       const eliminated = [...answerState.eliminatedChoices];
-      const changed =
-         draftAnswer !== a.draftAnswer ||
-         selectedChoice !== a.selectedChoice ||
-         eliminated.length !== a.eliminatedChoices.length;
-      if (!changed) return;
-      a.draftAnswer = draftAnswer;
-      a.selectedChoice = selectedChoice;
-      a.eliminatedChoices = eliminated;
-      if (draftAnswer.trim().length > 0 || selectedChoice != null) {
-         a.edited = true;
-         a.dismissed = false;
+
+      if (overlay) {
+         if (overlay.state.submitted) return;
+         overlay.state.draftAnswer = draftAnswer;
+         overlay.state.selectedChoice = selectedChoice;
+         overlay.state.eliminatedChoices = eliminated;
+         return;
       }
-      const timer = setTimeout(() => {
-         persistWorkspace();
+
+      if (!entry || entry.status !== "open") return;
+      const changed =
+         draftAnswer !== entry.draftAnswer ||
+         selectedChoice !== entry.selectedChoice ||
+         eliminated.length !== entry.eliminatedChoices.length ||
+         eliminated.some((v, idx) => v !== entry.eliminatedChoices[idx]);
+      if (!changed) return;
+
+      applyDraftPatch(entry, {
+         draftAnswer,
+         selectedChoice,
+         eliminatedChoices: eliminated,
+      });
+
+      if (draftSaveTimer) clearTimeout(draftSaveTimer);
+      const entryId = entry.id;
+      const store = sessionStore;
+      draftSaveTimer = setTimeout(() => {
+         draftSaveTimer = null;
+         void store?.updateEntry(entryId, {
+            draftAnswer,
+            selectedChoice,
+            eliminatedChoices: eliminated,
+            elapsedMs: entry.elapsedMs,
+         });
          if (trainerSource.kind === "guest") {
             void trainerSource.saveAnswerDraft?.({
                problemId: problem!.id,
@@ -1165,71 +1309,95 @@
                selectedChoice,
             });
          }
-      }, 200);
-      return () => clearTimeout(timer);
+      }, 250);
+      return () => {
+         if (draftSaveTimer) {
+            clearTimeout(draftSaveTimer);
+            draftSaveTimer = null;
+         }
+      };
    });
 
-   /** Mount a WorkspaceAttempt + ProblemRow onto the live solver stage. */
-   function mountAttemptOnStage(
-      attempt: WorkspaceAttempt,
+   function mountStageFromState(
       p: ProblemRow,
       progress: ProblemProgress | null,
+      state: {
+         source: PracticeHistoryEntry["source"];
+         status: "open" | "solved" | "incorrect" | "revealed";
+         draftAnswer: string;
+         selectedChoice: number | null;
+         eliminatedChoices: readonly number[];
+         wrongAnswers: readonly string[];
+         hintsUsed: number;
+         elapsedMs: number;
+      },
    ) {
       problemCache.set(p.id, { problem: p, progress });
       problem = p;
       currentProgress = progress;
-      currentSource = attempt.isRetry ? "review" : "practice";
+      currentSource = state.source;
       error = null;
       sourcePeekedForId = null;
       coachModeProblemId = null;
       masteryTouched = false;
       debriefExpandedForId = null;
-      hintLevel = attempt.hintsUsed;
+      hintLevel = state.hintsUsed;
       hintFlashToken = 0;
 
-      const isFinal = attempt.status !== "open";
+      const isFinal = state.status !== "open";
       answerState = createPracticeAnswerState({
-         answer: attempt.draftAnswer,
-         selectedChoice: attempt.selectedChoice,
-         eliminatedChoices: [...attempt.eliminatedChoices],
+         answer: state.draftAnswer,
+         selectedChoice: state.selectedChoice,
+         eliminatedChoices: [...state.eliminatedChoices],
          submitted: isFinal,
          correct:
-            attempt.status === "solved"
+            state.status === "solved"
                ? true
-               : attempt.status === "incorrect"
+               : state.status === "incorrect"
                  ? false
                  : null,
-         gaveUp: attempt.status === "revealed",
-         elapsedMs: attempt.elapsedMs,
-         triesUsed: attempt.wrongAnswers.length,
-         hintsUsed: attempt.hintsUsed,
-         triedAnswers: [...attempt.wrongAnswers],
+         gaveUp: state.status === "revealed",
+         elapsedMs: state.elapsedMs,
+         triesUsed: state.wrongAnswers.length,
+         hintsUsed: state.hintsUsed,
+         triedAnswers: [...state.wrongAnswers],
       });
-      solutionOpen = attempt.status === "revealed" || attempt.status === "incorrect";
+      solutionOpen = state.status === "revealed" || state.status === "incorrect";
 
       const now = Date.now();
       timerNow = now;
-      startedAt = now - attempt.elapsedMs;
+      startedAt = now - state.elapsedMs;
       loading = false;
       paused = false;
 
-      // Track for rating invalidation
       if (!history.some((h) => h.problem.id === p.id)) {
          history = [
             ...history,
             {
                problem: p,
-               source: currentSource,
+               source: state.source,
                progress,
                ...answerState,
             },
          ];
       }
+   }
 
-      if (attempt.status === "open") {
-         persistCurrentProblem(p.id, attempt.elapsedMs);
-      }
-      persistWorkspace();
+   function mountSessionEntry(
+      entry: SessionEntry,
+      p: ProblemRow,
+      progress: ProblemProgress | null,
+   ) {
+      mountStageFromState(p, progress, {
+         source: "practice",
+         status: entry.status,
+         draftAnswer: entry.draftAnswer,
+         selectedChoice: entry.selectedChoice,
+         eliminatedChoices: entry.eliminatedChoices,
+         wrongAnswers: entry.wrongAnswers,
+         hintsUsed: entry.hintsUsed,
+         elapsedMs: entry.elapsedMs,
+      });
    }
 
    async function fetchProblemCached(problemId: number) {
@@ -1242,66 +1410,80 @@
       return entry;
    }
 
-   /** Resolve active track's effective PracticeSettings. */
-   function activeTrackSettings(): PracticeSettings {
-      if (hasTrackSwitcher && activeTrack) {
-         const resolved = resolveTrackSettings(activeTrack, seriesOptions, {
-            preferences: { focusMode: settingsForm.focusMode },
-         });
-         if (resolved) return resolved;
+   function activeSessionSettings(): PracticeSettings {
+      if (hasSessionUI && activeSession) {
+         return {
+            ...activeSession.settings,
+            focusMode: settingsForm.focusMode,
+         };
       }
       return currentSettings();
    }
 
-   function syncSettingsFormToActiveTrack() {
-      const next = activeTrackSettings();
-      applySettings({
-         ...next,
-         triesPerProblem: solverPrefs.triesPerProblem,
-      });
+   function syncSettingsFormToActiveSession() {
+      if (activeSession) {
+         applySettings({
+            ...activeSession.settings,
+            triesPerProblem: solverPrefs.triesPerProblem,
+         });
+      }
    }
 
-   function configureQueueForActiveTrack() {
-      const next = activeTrackSettings();
-      const builtin =
-         activeTrack?.kind === "builtin" && isBuiltinTrackId(activeTrack.id)
-            ? activeTrack.id
-            : identifyTrack(next, seriesOptions);
-      practiceQueue.configure(next, builtin);
+   function syncDrawStateToSession(target: PracticeSessionModel) {
+      session.shownIds.clear();
+      for (const e of target.entries) {
+         session.shownIds.add(e.canonicalId);
+         session.shownIds.add(e.problemId);
+      }
+      session.drawIndex = target.entries.length;
+      const aimeSlotPreset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(
+         target,
+         seriesOptions,
+      )
+         ? "aime_10_plus"
+         : null;
+      practiceQueue.configure(target.settings, aimeSlotPreset);
    }
 
-   /** Open an existing WorkspaceAttempt by ID (live & editable if open). */
-   async function openWorkspaceAttempt(
-      attemptId: string,
-      options?: {
-         rememberBack?: boolean;
-         trackId?: string;
-         attachToTrack?: boolean;
-      },
-   ) {
-      const target = workspace.attempts[attemptId];
-      if (!target) return;
+   function configureQueueForActiveSession() {
+      if (activeSession) {
+         const aimeSlotPreset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(
+            activeSession,
+            seriesOptions,
+         )
+            ? "aime_10_plus"
+            : null;
+         practiceQueue.configure(activeSession.settings, aimeSlotPreset);
+      } else {
+         const s = currentSettings();
+         practiceQueue.configure(s, identifyPreset(s, seriesOptions));
+      }
+   }
+
+   async function mountSessionCurrentEntry(target: PracticeSessionModel) {
+      const entry = getCurrentEntry(target);
+      if (!entry) {
+         await drawAndAppendNext();
+         return;
+      }
+
       const token = ++loadToken;
-      syncCurrentAttemptToWorkspace();
-
-      const cached = problemCache.get(target.problemId);
-      if (!cached) {
+      const cached = problemCache.get(entry.problemId);
+      if (!cached && !problem) {
          loading = true;
          error = null;
       }
-
       try {
-         const loaded = cached ?? (await fetchProblemCached(target.problemId));
+         const loaded = cached ?? (await fetchProblemCached(entry.problemId));
          if (token !== loadToken) return;
          if (!loaded) {
             error = "This problem could not be loaded.";
             loading = false;
             return;
          }
-         activateAttempt(workspace, attemptId, options);
-         syncSettingsFormToActiveTrack();
-         mountAttemptOnStage(target, loaded.problem, loaded.progress);
-         configureQueueForActiveTrack();
+         syncSettingsFormToActiveSession();
+         mountSessionEntry(entry, loaded.problem, loaded.progress);
+         syncDrawStateToSession(target);
          void practiceQueue.warm();
       } catch (e) {
          if (token !== loadToken) return;
@@ -1310,16 +1492,478 @@
       }
    }
 
-   /** Open a specific problem ID (e.g. from Library, Bookmarks, or Upcoming Review). */
-   async function openSpecificProblem(
-      problemId: number,
-      rememberBack = true,
-      options?: { preferLatest?: boolean },
-   ) {
+   /** Draw a fresh problem from the active session (or one-draw steer override) without destroying current work on failure. */
+   async function drawAndAppendNext(overrideSettings?: PracticeSettings) {
+      const targetSession = activeSession;
+      if (!targetSession || !sessionStore) return;
       const token = ++loadToken;
-      syncCurrentAttemptToWorkspace();
+      const nowMs = Date.now();
+      const hasExistingProblem = targetSession.entries.length > 0 && problem != null;
+
+      flushCurrentEntrySync(true);
+
+      if (hasExistingProblem) {
+         drawingNext = true;
+      } else {
+         loading = true;
+         error = null;
+         problem = null;
+         answerState = createPracticeAnswerState();
+         solutionOpen = false;
+         startedAt = nowMs;
+         timerNow = nowMs;
+         paused = false;
+      }
+
+      try {
+         await resetOfflineRatingCenterAfterSync();
+         const drawSettings = overrideSettings ?? targetSession.settings;
+         const queuePreset: BuiltInPresetId | null =
+            !overrideSettings && sessionUsesDefaultAimeMix(targetSession, seriesOptions)
+               ? "aime_10_plus"
+               : null;
+         practiceQueue.configure(drawSettings, queuePreset);
+         const result = await practiceQueue.take();
+         if (token !== loadToken) return;
+
+         if (result.problem) {
+            const p = result.problem;
+            const cid = canonicalProblemId(p);
+            session.shownIds.add(cid);
+            session.shownIds.add(p.id);
+            session.drawIndex += 1;
+
+            const persisted = await sessionStore.appendEntry(targetSession.id, {
+               position: nextAppendPosition(targetSession),
+               problemId: p.id,
+               canonicalId: cid,
+               sourceLabel: formatProblemSourceLabel(p),
+               clientKey: generateClientKey("entry"),
+            });
+            if (token !== loadToken) return;
+
+            appendSessionEntry(targetSession, persisted);
+            transientOverlay = null;
+            mountSessionEntry(persisted, p, result.progress);
+
+            if (overrideSettings) {
+               configureQueueForActiveSession();
+            }
+            void practiceQueue.warm();
+         } else {
+            // Keep current problem and position intact on empty draw.
+            configureQueueForActiveSession();
+            void practiceQueue.warm();
+            if (hasExistingProblem) {
+               toasts.info(
+                  overrideSettings
+                     ? "No matching problem found for that step."
+                     : "No new problems match this session's filters right now.",
+               );
+            } else {
+               problem = null;
+               currentSource = result.source;
+               currentProgress = null;
+            }
+         }
+      } catch (e) {
+         if (token !== loadToken) return;
+         configureQueueForActiveSession();
+         if (hasExistingProblem) {
+            toasts.error((e as Error | null)?.message || "Could not load the next problem.");
+         } else {
+            error = (e as Error | null)?.message ?? "";
+         }
+      } finally {
+         if (token === loadToken) {
+            loading = false;
+            drawingNext = false;
+         }
+      }
+   }
+
+   async function ensureSessionEntriesLoaded(target: PracticeSessionModel) {
+      if (target.entriesLoaded || !sessionStore) return;
+      const entries = await sessionStore.loadSessionEntries(target.id);
+      target.entries = entries;
+      target.entriesLoaded = true;
+      recomputeSessionCounts(target);
+      const before = target.currentPosition;
+      const clamped = clampSessionPosition(target);
+      if (clamped !== before) {
+         void sessionStore.updateSession(target.id, { currentPosition: clamped });
+      }
+   }
+
+   async function activateSessionModel(
+      target: PracticeSessionModel,
+      options?: { forceReloadQueue?: boolean },
+   ) {
+      if (!sessionStore) return;
+      const prevId = storeState.activeSessionId;
+      if (prevId !== target.id || transientOverlay) {
+         flushCurrentEntrySync(true);
+      }
+
+      transientOverlay = null;
+      await ensureSessionEntriesLoaded(target);
+
+      storeState.activeSessionId = target.id;
+      cacheActiveSessionName(user?.id ?? null, target.name);
+      void sessionStore.setActiveSession(target.id);
+
+      if (options?.forceReloadQueue) {
+         practiceQueue.clear();
+      }
+      syncSettingsFormToActiveSession();
+      syncDrawStateToSession(target);
+
+      await mountSessionCurrentEntry(target);
+   }
+
+   async function selectPresetSession(presetKey: BuiltInPresetId) {
+      if (!sessionStore) return;
+      const existing = findSessionForPreset(storeState.sessions, presetKey);
+      if (existing) {
+         if (
+            !transientOverlay &&
+            existing.id === storeState.activeSessionId &&
+            problem != null
+         ) {
+            return;
+         }
+         await activateSessionModel(existing);
+         if (existing.entries.length > 0 && currentEntry) {
+            toasts.info(`Resumed ${existing.name}`);
+         }
+         return;
+      }
+
+      const presetSettings = buildPresetSettings(presetKey, seriesOptions, {
+         preferences: { focusMode: settingsForm.focusMode },
+      });
+      if (!presetSettings) {
+         toasts.error("This preset is unavailable for the current catalog.");
+         return;
+      }
+
+      const created = await sessionStore.createSession({
+         presetKey,
+         name: getPresetInfo(presetKey).label,
+         settings: presetSettings,
+      });
+      storeState.sessions = [
+         created,
+         ...storeState.sessions.filter((s) => s.id !== created.id),
+      ];
+      await activateSessionModel(created, { forceReloadQueue: true });
+   }
+
+   async function selectExistingSession(sessionId: string) {
+      const target = storeState.sessions.find((s) => s.id === sessionId);
+      if (!target) return;
+      if (
+         !transientOverlay &&
+         target.id === storeState.activeSessionId &&
+         problem != null
+      ) {
+         return;
+      }
+      await activateSessionModel(target);
+   }
+
+   async function handleSavePresetCustomization(input: {
+      presetKey: BuiltInPresetId;
+      settings: PracticeSettings;
+   }) {
+      if (!sessionStore) return;
+      flushCurrentEntrySync(true);
+      let target = findSessionForPreset(storeState.sessions, input.presetKey);
+      if (!target) {
+         target = await sessionStore.createSession({
+            presetKey: input.presetKey,
+            name: getPresetInfo(input.presetKey).label,
+            settings: input.settings,
+         });
+         storeState.sessions = [target, ...storeState.sessions];
+      } else {
+         updateSessionFilters(target, input.settings);
+         await sessionStore.updateSession(target.id, { settings: target.settings });
+      }
+      toasts.success(`Updated ${target.name}`);
+      await activateSessionModel(target, { forceReloadQueue: true });
+   }
+
+   async function handleSaveCustomSession(input: {
+      mode: "temporary" | "persist";
+      editSessionId: string | null;
+      name: string;
+      settings: PracticeSettings;
+   }) {
+      if (!sessionStore) return;
+      flushCurrentEntrySync(true);
+
+      const dup = findDuplicateSession(
+         storeState.sessions,
+         input.settings,
+         input.editSessionId,
+      );
+      if (
+         dup &&
+         !(dup.isEphemeral && input.editSessionId == null && input.mode === "persist")
+      ) {
+         toasts.info(`Opened ${dup.name}`);
+         await activateSessionModel(dup);
+         return;
+      }
+
+      if (input.editSessionId) {
+         const existing = storeState.sessions.find((s) => s.id === input.editSessionId);
+         if (existing) {
+            const isEphemeral =
+               input.mode === "persist" ? false : existing.isEphemeral;
+            const nextName =
+               input.mode === "persist"
+                  ? input.name || (existing.isEphemeral ? "Custom session" : existing.name)
+                  : input.name || existing.name || "Custom";
+            updateSessionFilters(existing, input.settings, {
+               name: nextName,
+               isEphemeral,
+            });
+            await sessionStore.updateSession(existing.id, {
+               name: existing.name,
+               settings: existing.settings,
+               isEphemeral: existing.isEphemeral,
+            });
+            toasts.success(`Updated "${existing.name}"`);
+            await activateSessionModel(existing, { forceReloadQueue: true });
+            return;
+         }
+      }
+
+      if (input.mode === "temporary") {
+         // Reuse existing ephemeral session if present, updating filters cleanly or starting fresh if filters differ.
+         const existingEph = storeState.sessions.find(
+            (s) => s.status === "active" && s.isEphemeral && !s.presetKey,
+         );
+         if (existingEph) {
+            updateSessionFilters(existingEph, input.settings, {
+               name: input.name || "Custom",
+            });
+            await sessionStore.updateSession(existingEph.id, {
+               name: existingEph.name,
+               settings: existingEph.settings,
+            });
+            await activateSessionModel(existingEph, { forceReloadQueue: true });
+            return;
+         }
+      }
+
+      const created = await sessionStore.createSession({
+         presetKey: null,
+         isEphemeral: input.mode === "temporary",
+         name: input.name || (input.mode === "temporary" ? "Custom" : "Custom session"),
+         settings: input.settings,
+      });
+      storeState.sessions = [created, ...storeState.sessions];
+      if (input.mode === "persist") {
+         toasts.success(`Saved "${created.name}"`);
+      }
+      await activateSessionModel(created, { forceReloadQueue: true });
+   }
+
+   async function handleArchiveCustomSession(sessionId: string) {
+      if (!sessionStore) return;
+      const wasActive = storeState.activeSessionId === sessionId;
+      await sessionStore.archiveSession(sessionId);
+      storeState.sessions = storeState.sessions.filter((s) => s.id !== sessionId);
+      toasts.info("Session archived");
+      if (wasActive) {
+         const next =
+            findSessionForPreset(storeState.sessions, "aime_10_plus") ??
+            storeState.sessions[0] ??
+            null;
+         if (next) {
+            await activateSessionModel(next);
+         } else {
+            await selectPresetSession("aime_10_plus");
+         }
+      }
+   }
+
+   async function handleDeleteCustomSession(sessionId: string) {
+      if (!sessionStore) return;
+      const wasActive = storeState.activeSessionId === sessionId;
+      await sessionStore.deleteSession(sessionId);
+      storeState.sessions = storeState.sessions.filter((s) => s.id !== sessionId);
+      toasts.info("Session deleted");
+      if (wasActive) {
+         const next =
+            findSessionForPreset(storeState.sessions, "aime_10_plus") ??
+            storeState.sessions[0] ??
+            null;
+         if (next) {
+            await activateSessionModel(next);
+         } else {
+            await selectPresetSession("aime_10_plus");
+         }
+      }
+   }
+
+   async function handleCountMatches(nextSettings: PracticeSettings): Promise<number> {
+      if (!trainerSource.countMatches) return 0;
+      return trainerSource.countMatches(nextSettings, createSession(), ratingCenter);
+   }
+
+   // ── Moving Through a Session ──────────────────────────────────────────────
+   function goBack() {
+      if (!canBack || loading || drawingNext || !activeSession) return;
+      flushCurrentEntrySync(true);
+      const prev = stepBackPosition(activeSession);
+      if (!prev) return;
+      void sessionStore?.updateSession(activeSession.id, {
+         currentPosition: activeSession.currentPosition,
+      });
+      void mountSessionCurrentEntry(activeSession);
+   }
+
+   function goForward() {
+      if (!canForward || loading || drawingNext || !activeSession) return;
+      flushCurrentEntrySync(true);
+      const next = stepForwardPosition(activeSession);
+      if (!next) return;
+      void sessionStore?.updateSession(activeSession.id, {
+         currentPosition: activeSession.currentPosition,
+      });
+      void mountSessionCurrentEntry(activeSession);
+   }
+
+   function jumpToEntryPosition(position: number) {
+      if (loading || drawingNext || !activeSession) return;
+      flushCurrentEntrySync(true);
+      transientOverlay = null;
+      const target = jumpToPosition(activeSession, position);
+      if (!target) return;
+      void sessionStore?.updateSession(activeSession.id, {
+         currentPosition: activeSession.currentPosition,
+      });
+      void mountSessionCurrentEntry(activeSession);
+   }
+
+   function jumpToLatest() {
+      if (loading || drawingNext || !activeSession) return;
+      flushCurrentEntrySync(true);
+      transientOverlay = null;
+      const target = jumpToLatestPosition(activeSession);
+      if (!target) return;
+      void sessionStore?.updateSession(activeSession.id, {
+         currentPosition: activeSession.currentPosition,
+      });
+      void mountSessionCurrentEntry(activeSession);
+   }
+
+   function handleDismissEntry(entryId: string) {
+      if (!activeSession || !sessionStore) return;
+      if (dismissOpenEntry(activeSession, entryId)) {
+         void sessionStore.updateEntry(entryId, { dismissed: true });
+      }
+   }
+
+   function handleClearUnfinished() {
+      if (!activeSession || !sessionStore) return;
+      const clearedIds = clearUnfinishedInSession(activeSession);
+      if (clearedIds.length > 0) {
+         void sessionStore.bulkDismissEntries(activeSession.id, clearedIds);
+         toasts.info(
+            `Cleared ${clearedIds.length} unfinished ${clearedIds.length === 1 ? "item" : "items"}`,
+         );
+      }
+   }
+
+   /** Skip while unfinished: keeps draft/work, sets dismissed = false, creates NO submission, and moves to pos + 1 or draws N + 1. */
+   async function handleSkip() {
+      if (loading || drawingNext) return;
+      flushCurrentEntrySync(true);
+
+      if (transientOverlay?.kind === "retry") {
+         const { queueIds, queueIndex } = transientOverlay;
+         if (queueIndex + 1 < queueIds.length) {
+            await startBlindRetry(queueIds[queueIndex + 1]!, {
+               queueIds,
+               queueIndex: queueIndex + 1,
+               silentToast: true,
+            });
+         } else {
+            await exitTransientOverlay();
+         }
+         return;
+      }
+
+      if (transientOverlay?.kind === "problem") {
+         await exitTransientOverlay();
+         return;
+      }
+
+      if (!activeSession || !currentEntry) return;
+      const { entry, nextEntry } = skipOpenEntry(activeSession, currentEntry.id);
+      if (!entry) return;
+
+      await sessionStore?.updateEntry(entry.id, {
+         dismissed: false,
+         draftAnswer: entry.draftAnswer,
+         selectedChoice: entry.selectedChoice,
+         eliminatedChoices: entry.eliminatedChoices,
+         elapsedMs: entry.elapsedMs,
+         hintsUsed: entry.hintsUsed,
+         assisted: entry.assisted,
+      });
+
+      if (nextEntry) {
+         await sessionStore?.updateSession(activeSession.id, {
+            currentPosition: nextEntry.position,
+         });
+         await mountSessionCurrentEntry(activeSession);
+      } else {
+         await drawAndAppendNext();
+      }
+   }
+
+   /** Next after finishing: goes to pos + 1 if viewing an earlier entry, else draws & appends N + 1. */
+   async function handleNextAfterSubmit() {
+      if (loading || drawingNext) return;
+      if (transientOverlay?.kind === "retry") {
+         const { queueIds, queueIndex } = transientOverlay;
+         if (queueIndex + 1 < queueIds.length) {
+            await startBlindRetry(queueIds[queueIndex + 1]!, {
+               queueIds,
+               queueIndex: queueIndex + 1,
+               silentToast: true,
+            });
+            return;
+         }
+         await exitTransientOverlay();
+         return;
+      }
+      if (transientOverlay?.kind === "problem") {
+         await exitTransientOverlay();
+         return;
+      }
+
+      if (!activeSession) return;
+      if (!atLatest) {
+         goForward();
+         return;
+      }
+      await drawAndAppendNext();
+   }
+
+   // ── Transient Overlays (Library, Bookmarks, Review, History retry) ────────
+   async function openTransientProblem(problemId: number) {
+      const token = ++loadToken;
+      flushCurrentEntrySync(true);
       loading = true;
       error = null;
+
       try {
          const loaded = await fetchProblemCached(problemId);
          if (token !== loadToken) return;
@@ -1329,313 +1973,41 @@
             return;
          }
          const cid = canonicalProblemId(loaded.problem);
-         session.shownIds.add(cid);
-         session.shownIds.add(loaded.problem.id);
-         const existing = options?.preferLatest
-            ? findLatestAttemptForProblem(workspace, cid)
-            : findOpenAttemptForProblem(workspace, cid, false);
-         const attempt =
-            existing ??
-            createAttemptForProblem(workspace, loaded.problem, {
-               trackId: workspace.activeTrackId,
-               attachToTrack: false,
-            });
-         workspace.pass = null;
-         activateAttempt(workspace, attempt.id, {
-            rememberBack,
-            trackId: workspace.activeTrackId,
-            attachToTrack: false,
+         transientOverlay = {
+            kind: "problem",
+            problemId: loaded.problem.id,
+            canonicalId: cid,
+            scratchKey: generateClientKey("problem"),
+            backLabel: activeSession ? `Back to ${activeSession.name}` : "Back to Practice",
+            state: makeOverlayAttemptState(),
+         };
+         mountStageFromState(loaded.problem, loaded.progress, {
+            source: "library",
+            status: "open",
+            draftAnswer: "",
+            selectedChoice: null,
+            eliminatedChoices: [],
+            wrongAnswers: [],
+            hintsUsed: 0,
+            elapsedMs: 0,
          });
-         mountAttemptOnStage(attempt, loaded.problem, loaded.progress);
       } catch (e) {
          if (token !== loadToken) return;
          error = (e as Error | null)?.message ?? "Could not load problem.";
          loading = false;
-      }
-   }
-
-   /** Draw a fresh problem from the active track (or an explicit one-draw steering override). */
-   async function loadProblem(overrideSettings?: PracticeSettings) {
-      const token = ++loadToken;
-      const now = Date.now();
-      syncCurrentAttemptToWorkspace();
-
-      loading = true;
-      error = null;
-      problem = null;
-      answerState = createPracticeAnswerState();
-      solutionOpen = false;
-      startedAt = now;
-      timerNow = now;
-      paused = false;
-
-      try {
-         await resetOfflineRatingCenterAfterSync();
-         const drawSettings = overrideSettings ?? activeTrackSettings();
-         const builtin =
-            !overrideSettings &&
-            activeTrack?.kind === "builtin" &&
-            isBuiltinTrackId(activeTrack.id)
-               ? activeTrack.id
-               : identifyTrack(drawSettings, seriesOptions);
-         practiceQueue.configure(drawSettings, builtin);
-         const result = await practiceQueue.take();
-         if (token !== loadToken) return;
-
-         if (result.problem) {
-            const cid = canonicalProblemId(result.problem);
-            session.shownIds.add(cid);
-            session.shownIds.add(result.problem.id);
-            session.drawIndex += 1;
-
-            // If we already have an open attempt for this canonical problem, share it!
-            const existingOpen = findOpenAttemptForProblem(workspace, cid, false);
-            const attempt =
-               existingOpen ??
-               createAttemptForProblem(workspace, result.problem, {
-                  trackId: workspace.activeTrackId,
-                  attachToTrack: !overrideSettings,
-                  now,
-               });
-            activateAttempt(workspace, attempt.id, {
-               rememberBack: workspace.currentAttemptId != null,
-               trackId: workspace.activeTrackId,
-               attachToTrack: !overrideSettings,
-               now,
-            });
-            mountAttemptOnStage(attempt, result.problem, result.progress);
-            // Restore regular track prefetch after a one-draw steer
-            if (overrideSettings) {
-               configureQueueForActiveTrack();
-               void practiceQueue.warm();
-            }
-         } else if (overrideSettings) {
-            // One-draw steer found nothing: restore the active track's queue and
-            // keep the user on their current problem instead of showing a false
-            // "end of track" empty state.
-            configureQueueForActiveTrack();
-            void practiceQueue.warm();
-            toasts.info("No matching problem found for that step.");
-            if (workspace.currentAttemptId && workspace.attempts[workspace.currentAttemptId]) {
-               await mountActivatedAttempt(workspace.currentAttemptId);
-               return;
-            }
-            problem = null;
-            currentSource = result.source;
-            currentProgress = null;
-         } else {
-            problem = null;
-            currentSource = result.source;
-            currentProgress = null;
-         }
-      } catch (e) {
-         if (token !== loadToken) return;
-         error = (e as Error | null)?.message ?? "";
-         answerState.elapsedMs = Date.now() - now;
-      } finally {
-         if (token === loadToken) loading = false;
-      }
-   }
-
-   function resetSession() {
-      session.shownIds.clear();
-      session.drawIndex = 0;
-      practiceQueue.clear();
-      void loadProblem();
-   }
-
-   // ── Track Switching, Custom Tracks & Duplicate Detection ──────────────────
-   async function switchToTrack(trackId: string, options?: { forceRefresh?: boolean }) {
-      const targetTrack = getTrack(workspace, trackId);
-      if (!targetTrack) return;
-
-      const forceRefresh = Boolean(options?.forceRefresh);
-
-      // Clicking the already-active track while on its live cursor is a no-op
-      // unless the track's own filters were just edited/promoted.
-      if (
-         !forceRefresh &&
-         trackId === workspace.activeTrackId &&
-         !workspace.pass &&
-         currentAttempt &&
-         currentAttempt.status === "open" &&
-         !currentAttempt.isRetry &&
-         validTrackCursor(workspace, trackId, seriesOptions)?.id === currentAttempt.id
-      ) {
-         return;
-      }
-
-      syncCurrentAttemptToWorkspace();
-      workspace.pass = null;
-      reviewQueueIds = [];
-      reviewQueueIndex = 0;
-
-      if (forceRefresh) {
-         workspace.activeTrackId = trackId;
-         syncSettingsFormToActiveTrack();
-         practiceQueue.clear();
-         configureQueueForActiveTrack();
-         persistWorkspace();
-      }
-
-      const resumable = findResumableAttemptForTrack(workspace, trackId, seriesOptions);
-      if (resumable) {
-         const changed =
-            resumable.id !== workspace.currentAttemptId ||
-            trackId !== workspace.activeTrackId;
-         await openWorkspaceAttempt(resumable.id, {
-            rememberBack: !forceRefresh,
-            trackId,
-            attachToTrack: true,
-         });
-         if (changed) {
-            toasts.info(`Resumed · ${resumable.sourceLabel}`);
-         }
-         return;
-      }
-
-      workspace.activeTrackId = trackId;
-      syncSettingsFormToActiveTrack();
-      practiceQueue.clear();
-      persistWorkspace();
-      await loadProblem();
-   }
-
-   function handleSaveTrack(input: {
-      mode: "temporary" | "persist";
-      editTrackId: string | null;
-      name: string;
-      settings: PracticeSettings;
-   }) {
-      syncCurrentAttemptToWorkspace();
-      const { track, matchedExisting } = saveOrPromoteTrack(workspace, {
-         mode: input.mode,
-         editTrackId: input.editTrackId,
-         name: input.name,
-         settings: input.settings,
-         series: seriesOptions,
-      });
-      persistWorkspace();
-      if (matchedExisting) {
-         toasts.info(`Opened ${track.name}`);
-      } else if (input.mode === "persist") {
-         toasts.success(input.editTrackId ? `Updated "${track.name}"` : `Saved "${track.name}"`);
-      }
-      void switchToTrack(track.id, { forceRefresh: true });
-   }
-
-   function handleRemoveTrack(trackId: string) {
-      const wasActive = workspace.activeTrackId === trackId;
-      if (!removeTrack(workspace, trackId)) return;
-      persistWorkspace();
-      toasts.info("Track removed · Your work is still in Recent");
-      if (wasActive) {
-         void switchToTrack(workspace.activeTrackId);
-      }
-   }
-
-   async function handleCountMatches(nextSettings: PracticeSettings): Promise<number> {
-      if (!trainerSource.countMatches) return 0;
-      return trainerSource.countMatches(nextSettings, createSession(), ratingCenter);
-   }
-
-   // ── Recent, Unfinished Return Pass & Blind Review Retry ───────────────────
-   function handleOpenAttemptFromRecent(attemptId: string) {
-      const target = workspace.attempts[attemptId];
-      if (!target) return;
-      workspace.pass = null;
-      const trackId = target.tracks.includes(workspace.activeTrackId)
-         ? workspace.activeTrackId
-         : (target.tracks.findLast((id) => Boolean(getTrack(workspace, id))) ??
-           workspace.activeTrackId);
-      void openWorkspaceAttempt(attemptId, {
-         rememberBack: true,
-         trackId,
-         attachToTrack: !target.isRetry,
-      });
-   }
-
-   function handleDismissFromQueue(attemptId: string) {
-      dismissAttemptFromQueue(workspace, attemptId);
-      persistWorkspace();
-   }
-
-   function handleClearCasualSkips(trackId: string | null) {
-      const count = clearCasualSkips(workspace, { trackId });
-      persistWorkspace();
-      if (count > 0) {
-         toasts.info(`Cleared ${count} casual ${count === 1 ? "skip" : "skips"}`);
-      }
-   }
-
-   /** Load and mount an already-activated WorkspaceAttempt without mutating workspace navigation state. */
-   async function mountActivatedAttempt(attemptId: string) {
-      const target = workspace.attempts[attemptId];
-      if (!target) return;
-      const token = ++loadToken;
-      const cached = problemCache.get(target.problemId);
-      if (!cached) {
-         loading = true;
-         error = null;
-      }
-      try {
-         const loaded = cached ?? (await fetchProblemCached(target.problemId));
-         if (token !== loadToken) return;
-         if (!loaded) {
-            error = "This problem could not be loaded.";
-            loading = false;
-            return;
-         }
-         syncSettingsFormToActiveTrack();
-         mountAttemptOnStage(target, loaded.problem, loaded.progress);
-         configureQueueForActiveTrack();
-         void practiceQueue.warm();
-      } catch (e) {
-         if (token !== loadToken) return;
-         error = (e as Error | null)?.message ?? "Could not load problem.";
-         loading = false;
-      }
-   }
-
-   async function handleStartUnfinishedPass(trackId: string | null) {
-      syncCurrentAttemptToWorkspace();
-      const first = startUnfinishedPass(workspace, { trackId });
-      if (!first) return;
-      persistWorkspace();
-      await mountActivatedAttempt(first.id);
-   }
-
-   async function handleExitUnfinishedPass() {
-      syncCurrentAttemptToWorkspace();
-      const home = exitUnfinishedPass(workspace);
-      persistWorkspace();
-      const trackName = getTrack(workspace, workspace.activeTrackId)?.name ?? "Practice";
-      if (home) {
-         await mountActivatedAttempt(home.id);
-         toasts.info(`Back in ${trackName}`);
-      } else {
-         toasts.info(`Back in ${trackName}`);
-         await loadProblem();
       }
    }
 
    async function startBlindRetry(
       problemId: number,
-      options?: { keepQueue?: boolean; silentToast?: boolean },
+      options?: {
+         queueIds?: number[];
+         queueIndex?: number;
+         silentToast?: boolean;
+      },
    ) {
       const token = ++loadToken;
-      syncCurrentAttemptToWorkspace();
-      if (!options?.keepQueue) {
-         reviewQueueIds = [];
-         reviewQueueIndex = 0;
-      }
-      if (currentAttempt && !currentAttempt.isRetry) {
-         workspace.reviewHome = {
-            attemptId: currentAttempt.id,
-            trackId: workspace.activeTrackId,
-         };
-      }
-      workspace.pass = null;
+      flushCurrentEntrySync(true);
       loading = true;
       error = null;
 
@@ -1648,19 +2020,28 @@
             return;
          }
          const cid = canonicalProblemId(loaded.problem);
-         const existingRetry = findOpenAttemptForProblem(workspace, cid, true);
-         const attempt =
-            existingRetry ??
-            createAttemptForProblem(workspace, loaded.problem, {
-               trackId: workspace.activeTrackId,
-               isRetry: true,
-            });
-         activateAttempt(workspace, attempt.id, {
-            rememberBack: true,
-            trackId: workspace.activeTrackId,
-            attachToTrack: false,
+         const queueIds = options?.queueIds ?? [problemId];
+         const queueIndex = options?.queueIndex ?? 0;
+         transientOverlay = {
+            kind: "retry",
+            problemId: loaded.problem.id,
+            canonicalId: cid,
+            queueIds,
+            queueIndex,
+            scratchKey: generateClientKey("retry"),
+            backLabel: activeSession ? `Back to ${activeSession.name}` : "Back to Practice",
+            state: makeOverlayAttemptState(),
+         };
+         mountStageFromState(loaded.problem, loaded.progress, {
+            source: "review",
+            status: "open",
+            draftAnswer: "",
+            selectedChoice: null,
+            eliminatedChoices: [],
+            wrongAnswers: [],
+            hintsUsed: 0,
+            elapsedMs: 0,
          });
-         mountAttemptOnStage(attempt, loaded.problem, loaded.progress);
          if (!options?.silentToast) {
             toasts.info("Blind retry · Previous work hidden");
          }
@@ -1680,30 +2061,31 @@
          uniqueIds.push(id);
       }
       if (uniqueIds.length === 0) return;
-      reviewQueueIds = uniqueIds;
-      reviewQueueIndex = 0;
-      await startBlindRetry(uniqueIds[0]!, { keepQueue: true });
+      await startBlindRetry(uniqueIds[0]!, { queueIds: uniqueIds, queueIndex: 0 });
    }
 
-   async function returnFromReview() {
-      syncCurrentAttemptToWorkspace();
-      reviewQueueIds = [];
-      reviewQueueIndex = 0;
-      const home = workspace.reviewHome;
-      workspace.reviewHome = null;
-      persistWorkspace();
-      if (home?.attemptId && workspace.attempts[home.attemptId]) {
-         const targetTrack = getTrack(workspace, home.trackId)
-            ? home.trackId
-            : workspace.activeTrackId;
-         await openWorkspaceAttempt(home.attemptId, {
-            rememberBack: false,
-            trackId: targetTrack,
-            attachToTrack: false,
-         });
-         return;
+   async function exitTransientOverlay() {
+      flushCurrentEntrySync(true);
+      transientOverlay = null;
+      transientOverlayHasInk = false;
+      if (activeSession) {
+         await mountSessionCurrentEntry(activeSession);
       }
-      await loadProblem();
+   }
+
+   function handleViewFromReviewModal(problemId: number) {
+      if (activeSession) {
+         const openEntry = activeSession.entries.find(
+            (e) =>
+               e.status === "open" &&
+               (e.problemId === problemId || e.canonicalId === problemId),
+         );
+         if (openEntry) {
+            jumpToEntryPosition(openEntry.position);
+            return;
+         }
+      }
+      void openTransientProblem(problemId);
    }
 
    // ── Ratings ───────────────────────────────────────────────────────────────
@@ -1775,7 +2157,7 @@
       return state.answer.trim();
    }
 
-   // ── Check Answer (Unlimited retries in Practice v1) ───────────────────────
+   // ── Check Answer ──────────────────────────────────────────────────────────
    async function submitAnswer(force = false) {
       if (!behavior.gradeImmediately) return;
       if (!problem || answerState.submitted || paused) return;
@@ -1804,9 +2186,7 @@
                  )
             : null;
 
-      // Multi-try: a graded wrong answer with tries still remaining doesn't
-      // finalize the problem. Remember the tried answer, flash shake feedback
-      // (without revealing the correct answer), and let the student retry.
+      // Multi-try: a graded wrong answer with tries still remaining stays open.
       if (
          !force &&
          isCorrect === false &&
@@ -1817,15 +2197,23 @@
          }
          answerState.triesUsed += 1;
          const label = formatGuessLabel(answerState, isProblemMcq);
-         if (currentAttempt && currentAttempt.status === "open") {
-            if (key != null) currentAttempt.wrongAnswers = [...answerState.triedAnswers];
-            if (label && !currentAttempt.wrongLabels.includes(label)) {
-               currentAttempt.wrongLabels = [...currentAttempt.wrongLabels, label];
+         if (transientOverlay && !transientOverlay.state.submitted) {
+            if (key != null) transientOverlay.state.wrongAnswers = [...answerState.triedAnswers];
+            if (label && !transientOverlay.state.wrongLabels.includes(label)) {
+               transientOverlay.state.wrongLabels = [...transientOverlay.state.wrongLabels, label];
             }
-            currentAttempt.elapsedMs = elapsed;
-            currentAttempt.edited = true;
-            currentAttempt.dismissed = false;
-            persistWorkspace();
+            transientOverlay.state.elapsedMs = elapsed;
+         } else if (currentEntry && currentEntry.status === "open") {
+            if (key != null) currentEntry.wrongAnswers = [...answerState.triedAnswers];
+            if (label && !currentEntry.wrongLabels.includes(label)) {
+               currentEntry.wrongLabels = [...currentEntry.wrongLabels, label];
+            }
+            currentEntry.elapsedMs = elapsed;
+            void sessionStore?.updateEntry(currentEntry.id, {
+               wrongAnswers: currentEntry.wrongAnswers,
+               wrongLabels: currentEntry.wrongLabels,
+               elapsedMs: elapsed,
+            });
          }
          answerFeedback?.trigger(true);
          if (hintsAvailable && hintLevel < HINT_LADDER_LENGTH) hintFlashToken += 1;
@@ -1835,7 +2223,11 @@
       const submittedCanonicalId = problem.canonical_id ?? problem.id;
       const submittedTargetMs = activeTargetPace ? activeTargetPace.seconds * 1000 : null;
       const submittedHintsUsed = hintLevel;
-      const wasAssisted = Boolean(currentAttempt?.assisted || submittedHintsUsed > 0);
+      const isRetryOverlay = transientOverlay?.kind === "retry";
+      const wasAssisted = Boolean(
+         (transientOverlay ? transientOverlay.state.assisted : currentEntry?.assisted) ||
+            submittedHintsUsed > 0,
+      );
       let recorded: Promise<TrainerSubmissionResult> | null = null;
       if (user || trainerSource.kind === "offline" || trainerSource.kind === "guest") {
          recorded = trainerSource.recordSubmission({
@@ -1848,7 +2240,7 @@
             flagged: answerState.flagged,
             elapsedMs: elapsed,
             source: currentSource,
-            sessionId: currentSessionId,
+            sessionId: currentSessionNumericId,
             triesUsed: answerState.triesUsed,
             hintsUsed: submittedHintsUsed,
             targetMs: submittedTargetMs,
@@ -1887,14 +2279,33 @@
          },
       ];
 
-      const submittedAttempt = currentAttempt;
-      if (submittedAttempt) {
-         finalizeAttempt(workspace, submittedAttempt.id, {
-            status: isCorrect === false ? "incorrect" : "solved",
+      const submittedSession = activeSession;
+      const submittedEntry = currentEntry;
+      const finalStatus = isCorrect === false ? ("incorrect" as const) : ("solved" as const);
+      if (transientOverlay) {
+         transientOverlay.state.submitted = true;
+         transientOverlay.state.correct = isCorrect;
+         transientOverlay.state.elapsedMs = elapsed;
+         transientOverlay.state.hintsUsed = submittedHintsUsed;
+      } else if (submittedSession && submittedEntry) {
+         finalizeSessionEntry(submittedSession, submittedEntry.id, {
+            status: finalStatus,
             elapsedMs: elapsed,
             hintsUsed: submittedHintsUsed,
          });
-         persistWorkspace();
+         void sessionStore?.updateEntry(submittedEntry.id, {
+            status: submittedEntry.status,
+            dismissed: false,
+            draftAnswer: submittedEntry.draftAnswer,
+            selectedChoice: submittedEntry.selectedChoice,
+            eliminatedChoices: submittedEntry.eliminatedChoices,
+            wrongAnswers: submittedEntry.wrongAnswers,
+            wrongLabels: submittedEntry.wrongLabels,
+            hintsUsed: submittedEntry.hintsUsed,
+            assisted: submittedEntry.assisted,
+            elapsedMs: submittedEntry.elapsedMs,
+            completedAt: submittedEntry.completedAt,
+         });
       }
 
       if (recorded) {
@@ -1906,9 +2317,11 @@
          }
          void recorded
             .then((result) => {
-               if (submittedAttempt && result.submissionId != null) {
-                  submittedAttempt.submissionId = result.submissionId;
-                  persistWorkspace();
+               if (submittedEntry && result.submissionId != null) {
+                  submittedEntry.submissionId = result.submissionId;
+                  void sessionStore?.updateEntry(submittedEntry.id, {
+                     submissionId: result.submissionId,
+                  });
                }
                if (isCorrect !== null && result.submissionId != null) {
                   invalidateProblemRatings([submittedCanonicalId]);
@@ -1933,9 +2346,6 @@
             ratingDelta = null;
             if (trainerSource.kind === "online") refreshPlayerRating(recorded);
          }
-         if (currentSessionId != null) {
-            clearCurrentProblem();
-         }
          if (user && trainerSource.kind === "online" && problem) {
             const cls = classifyAttempt(
                {
@@ -1953,7 +2363,7 @@
                !wasAssisted;
             const shouldGraduate =
                cleanFirstTry &&
-               (Boolean(submittedAttempt?.isRetry) ||
+               (isRetryOverlay ||
                   settingsForm.targetPaceMode === "off" ||
                   cls.shouldAutoGraduate);
             if (shouldGraduate) {
@@ -1993,7 +2403,7 @@
       }
    }
 
-   function recordSkip() {
+   function recordRevealSubmission() {
       if (!problem) return;
       if (coachAnchor.problemId === problem.id) coachAnchor.skipped = true;
 
@@ -2023,20 +2433,17 @@
             flagged: answerState.flagged,
             elapsedMs: elapsed,
             source: currentSource,
-            sessionId: currentSessionId,
+            sessionId: currentSessionNumericId,
             hintsUsed: hintLevel,
             targetMs: activeTargetPace ? activeTargetPace.seconds * 1000 : null,
          });
          submissionWrites.set(problem.id, recorded);
-         void recorded.catch((e) => console.error("Failed to record skip:", e));
+         void recorded.catch((e) => console.error("Failed to record reveal:", e));
          if (capabilities.coach) {
             coach.recordWorkConclusion(
                recorded.then((result) => result.submissionId),
                problem.canonical_id ?? problem.id,
             );
-         }
-         if (currentSessionId != null) {
-            clearCurrentProblem();
          }
       }
    }
@@ -2051,108 +2458,34 @@
          return;
       }
       const cid = canonicalProblemId(problem);
-      recordSkip();
+      recordRevealSubmission();
       answerState.elapsedMs = liveElapsed();
       answerState.submitted = true;
       answerState.gaveUp = true;
       coachModeProblemId = null;
       solutionOpen = true;
-      if (currentAttempt) {
-         finalizeAttempt(workspace, currentAttempt.id, {
+      if (transientOverlay) {
+         transientOverlay.state.submitted = true;
+         transientOverlay.state.gaveUp = true;
+         transientOverlay.state.elapsedMs = answerState.elapsedMs;
+      } else if (activeSession && currentEntry) {
+         finalizeSessionEntry(activeSession, currentEntry.id, {
             status: "revealed",
             elapsedMs: answerState.elapsedMs,
             hintsUsed: hintLevel,
          });
-         persistWorkspace();
+         void sessionStore?.updateEntry(currentEntry.id, {
+            status: "revealed",
+            dismissed: false,
+            elapsedMs: currentEntry.elapsedMs,
+            hintsUsed: currentEntry.hintsUsed,
+            assisted: currentEntry.assisted,
+            completedAt: currentEntry.completedAt,
+         });
       }
       if (user && trainerSource.kind === "online") {
          void scheduleRetry(cid, "skipped", 1);
       }
-   }
-
-   // ── Navigation: Previous, Skip / Next, Give Up ────────────────────────────
-   function goBack() {
-      if (!canGoBack || loading) return;
-      syncCurrentAttemptToWorkspace();
-      const prev = stepBack(workspace);
-      if (!prev) return;
-      persistWorkspace();
-      void mountActivatedAttempt(prev.id);
-   }
-
-   function goForward() {
-      if (!canGoForward || loading) return;
-      syncCurrentAttemptToWorkspace();
-      const next = stepForward(workspace);
-      if (!next) return;
-      persistWorkspace();
-      void mountActivatedAttempt(next.id);
-   }
-
-   /**
-    * Penalty-free Skip (while unsolved on the latest problem) or Next / Return / Finish
-    * (when finalized). If stepped back onto a solved problem, steps forward instead of
-    * discarding forward history.
-    */
-   async function handleSkipOrAdvance() {
-      if (loading) return;
-      if (canGoForward) {
-         goForward();
-         return;
-      }
-      syncCurrentAttemptToWorkspace();
-      const a = currentAttempt;
-
-      if (a && a.status === "open") {
-         markAttemptSkipped(workspace, a.id);
-         if (currentSessionId != null) clearCurrentProblem();
-         persistWorkspace();
-      }
-
-      if (workspace.pass) {
-         const step = advanceUnfinishedPass(workspace);
-         persistWorkspace();
-         if (!step.done && step.attempt) {
-            await mountActivatedAttempt(step.attempt.id);
-         } else {
-            const trackName = getTrack(workspace, workspace.activeTrackId)?.name ?? "Practice";
-            toasts.info(`Finished unfinished queue · Back in ${trackName}`);
-            if (step.attempt) {
-               await mountActivatedAttempt(step.attempt.id);
-            } else {
-               await loadProblem();
-            }
-         }
-         return;
-      }
-
-      if (a?.isRetry) {
-         if (reviewQueueIndex + 1 < reviewQueueIds.length) {
-            reviewQueueIndex += 1;
-            await startBlindRetry(reviewQueueIds[reviewQueueIndex]!, {
-               keepQueue: true,
-               silentToast: true,
-            });
-            return;
-         }
-         await returnFromReview();
-         return;
-      }
-
-      const showFirstSkipToast = Boolean(a && a.status === "open" && !workspace.skipHintShown);
-      if (showFirstSkipToast) {
-         workspace.skipHintShown = true;
-         persistWorkspace();
-      }
-      await loadProblem();
-      if (showFirstSkipToast) {
-         toasts.info("Skipped · Return anytime in Recent");
-      }
-   }
-
-   /** Penalty-free skip used by Focus mode and Pace checkpoint as well. */
-   function handleSkip() {
-      void handleSkipOrAdvance();
    }
 
    async function handleGiveUp() {
@@ -2160,27 +2493,39 @@
       const confirmed = await modal.confirm({
          title: "See the solution?",
          message:
-            "This ends your attempt as unsolved and schedules a fresh try tomorrow. Your work will still be in Recent.",
+            "This ends your attempt as unsolved and schedules a fresh try tomorrow. Your work stays saved in Problems.",
          confirmLabel: "See solution",
          cancelLabel: "Keep trying",
       });
       if (!confirmed || !problem || answerState.submitted) return;
       const cid = canonicalProblemId(problem);
       const elapsed = liveElapsed();
-      recordSkip();
+      recordRevealSubmission();
       answerState.elapsedMs = elapsed;
       answerState.hintsUsed = hintLevel;
       answerState.gaveUp = true;
       answerState.submitted = true;
       coachModeProblemId = null;
       solutionOpen = true;
-      if (currentAttempt) {
-         finalizeAttempt(workspace, currentAttempt.id, {
+      if (transientOverlay) {
+         transientOverlay.state.submitted = true;
+         transientOverlay.state.gaveUp = true;
+         transientOverlay.state.elapsedMs = elapsed;
+         transientOverlay.state.hintsUsed = hintLevel;
+      } else if (activeSession && currentEntry) {
+         finalizeSessionEntry(activeSession, currentEntry.id, {
             status: "revealed",
             elapsedMs: elapsed,
             hintsUsed: hintLevel,
          });
-         persistWorkspace();
+         void sessionStore?.updateEntry(currentEntry.id, {
+            status: "revealed",
+            dismissed: false,
+            elapsedMs: currentEntry.elapsedMs,
+            hintsUsed: currentEntry.hintsUsed,
+            assisted: currentEntry.assisted,
+            completedAt: currentEntry.completedAt,
+         });
       }
       if (user && trainerSource.kind === "online") {
          void scheduleRetry(cid, "skipped", 1);
@@ -2195,8 +2540,7 @@
          paused = false;
       } else {
          answerState.elapsedMs = liveElapsed();
-         syncCurrentAttemptToWorkspace();
-         persistWorkspace();
+         flushCurrentEntrySync(true);
          if (showWhiteboard) utilityPanel.close();
          paused = true;
       }
@@ -2223,11 +2567,52 @@
       });
    }
 
+   async function openHandoffSession(handoff: NonNullable<ReturnType<typeof consumePracticeHandoff>>) {
+      if (!sessionStore) return;
+      if (handoff.kind === "review-queue") {
+         await startReviewQueuePass(handoff.problemIds);
+         return;
+      }
+
+      if (handoff.kind === "goal") {
+         let goalSession = findSessionForGoal(storeState.sessions, handoff.goalId);
+         if (!goalSession) {
+            goalSession = await sessionStore.createSession({
+               goalId: handoff.goalId,
+               name: handoff.name,
+               settings: handoff.settings,
+            });
+            storeState.sessions = [
+               goalSession,
+               ...storeState.sessions.filter((s) => s.id !== goalSession!.id),
+            ];
+         }
+         await activateSessionModel(goalSession);
+         return;
+      }
+
+      // Custom targeted practice (e.g., Progress topic drill)
+      const matchingPreset = identifyPreset(handoff.settings, seriesOptions);
+      if (matchingPreset) {
+         await selectPresetSession(matchingPreset);
+         return;
+      }
+      const dup = findDuplicateSession(storeState.sessions, handoff.settings);
+      if (dup) {
+         await activateSessionModel(dup);
+         return;
+      }
+      const created = await sessionStore.createSession({
+         name: handoff.name,
+         settings: handoff.settings,
+      });
+      storeState.sessions = [created, ...storeState.sessions];
+      await activateSessionModel(created, { forceReloadQueue: true });
+   }
+
    // ── Mount & Hydration ─────────────────────────────────────────────────────
    onMount(async () => {
       solverPrefs = loadPracticePreferences();
-      workspace = loadPracticeWorkspace(workspaceUserId);
-      workspaceReady = true;
 
       const seriesPromise = trainerSource.getSeriesOptions().catch((e) => {
          console.error("Failed to fetch series options:", e);
@@ -2237,51 +2622,112 @@
       if (user && trainerSource.kind === "online") {
          void refreshDebriefs();
          void loadServerBookmarkIds();
+         const seq = ++playerRatingSeq;
+         trainerSource
+            .getPlayerRating()
+            .then((r) => {
+               if (seq === playerRatingSeq) {
+                  playerRating = r;
+                  ratingCenter = r?.rating ?? null;
+               }
+            })
+            .catch((e) => console.error("Failed to fetch player rating:", e));
       }
 
-      // Guest or signed-out online user: direct entry into Practice with local workspace!
-      if (!user && trainerSource.kind === "online") {
-         seriesOptions = await seriesPromise;
-         syncSettingsFormToActiveTrack();
+      if (hasSessionUI) {
+         const activeStore = user
+            ? createSupabasePracticeSessionStore({
+                 supabase,
+                 userId: user.id,
+                 resolveProblem: async (problemId) => {
+                    const loaded = await trainerSource.getProblem(problemId);
+                    return loaded?.problem ?? null;
+                 },
+              })
+            : createLocalPracticeSessionStore({ scopeKey: "guest" });
+         sessionStore = activeStore;
 
-         if (requestedProblem != null) {
-            stripOneShotQueryParams();
-            await openSpecificProblem(requestedProblem, false);
-            return;
-         }
+         try {
+            const loadedSeries = await seriesPromise;
+            seriesOptions = loadedSeries;
 
-         const handoff = consumePracticeHandoff();
-         if (handoff) {
-            if (handoff.reviewProblemIds?.length) {
-               await startReviewQueuePass(handoff.reviewProblemIds);
+            const ws = await activeStore.loadWorkspace(seriesOptions);
+            storeState = ws;
+
+            // Deep-link `/practice?session=<id>`
+            if (requestedSessionId != null && activeStore.loadLegacySessionById) {
+               const existing = storeState.sessions.find(
+                  (s) => s.id === String(requestedSessionId),
+               );
+               if (existing) {
+                  await activateSessionModel(existing);
+               } else {
+                  const loadedLegacy = await activeStore.loadLegacySessionById(
+                     requestedSessionId,
+                     seriesOptions,
+                  );
+                  if (loadedLegacy) {
+                     storeState.sessions = [loadedLegacy, ...storeState.sessions];
+                     await activateSessionModel(loadedLegacy);
+                  }
+               }
+            }
+
+            // One-shot URL entry points: preserve active session & open transient overlay
+            if (requestedProblem != null) {
+               stripOneShotQueryParams();
+               const current = getActiveSession(storeState);
+               if (current) syncDrawStateToSession(current);
+               await openTransientProblem(requestedProblem);
                return;
             }
-            const { track } = saveOrPromoteTrack(workspace, {
-               mode: "temporary",
-               name: handoff.name ?? "Custom",
-               settings: handoff.settings,
-               series: seriesOptions,
-            });
-            persistWorkspace();
-            await switchToTrack(track.id, { forceRefresh: true });
-            return;
-         }
 
-         await resumeOrStartWorkspace();
+            if (requestedRetryProblemId != null) {
+               stripOneShotQueryParams();
+               const current = getActiveSession(storeState);
+               if (current) syncDrawStateToSession(current);
+               await startBlindRetry(requestedRetryProblemId);
+               return;
+            }
+
+            if (startReviewQueue && user) {
+               stripOneShotQueryParams();
+               await refreshDebriefs();
+               const due = dueReviewProblemIds(allDebriefs);
+               if (due.length > 0) {
+                  const current = getActiveSession(storeState);
+                  if (current) syncDrawStateToSession(current);
+                  await startReviewQueuePass(due);
+                  return;
+               }
+               toasts.info("No reviews due right now.");
+            }
+
+            const handoff = consumePracticeHandoff();
+            if (handoff) {
+               await openHandoffSession(handoff);
+               return;
+            }
+
+            const current = getActiveSession(storeState);
+            if (current) {
+               await activateSessionModel(current);
+            } else {
+               await selectPresetSession("aime_10_plus");
+            }
+         } catch (e) {
+            error = (e as Error | null)?.message || "Could not load practice session.";
+            loading = false;
+         }
          return;
       }
 
-      // Baseline rating
-      const seq = ++playerRatingSeq;
-      trainerSource
-         .getPlayerRating()
-         .then((r) => {
-            if (seq === playerRatingSeq) {
-               playerRating = r;
-               ratingCenter = r?.rating ?? null;
-            }
-         })
-         .catch((e) => console.error("Failed to fetch player rating:", e));
+      // Non-online routes (Downloaded offline / legacy GuestPracticeRoute)
+      const localFallbackStore = createLocalPracticeSessionStore({
+         storage: null,
+         scopeKey: `route:${sessionParam}`,
+      });
+      sessionStore = localFallbackStore;
 
       try {
          const [loadedSeries, loaded] = await Promise.all([
@@ -2291,245 +2737,71 @@
          seriesOptions = loadedSeries;
 
          const s = loaded?.row ?? null;
-         if (s) {
-            activeSession = s;
-            const rawSettings = s.settings as unknown as PracticeSettings;
-            const effectiveSettings =
-               isRoot && isDefaultUnconfiguredSettings(rawSettings ?? ({} as PracticeSettings))
-                  ? initialPracticeSettings(rawSettings, seriesOptions)
-                  : rawSettings;
-
-            // Preserve Focus Mode from the loaded session before syncing track filters.
-            settingsForm.focusMode = Boolean(effectiveSettings?.focusMode);
-
-            // Legacy non-root practice session URL: hydrate as a temporary Custom track
-            // so old deep links continue working without a legacy session manager!
-            let legacyCustomTrackId: string | null = null;
-            if (trainerSource.kind === "online" && !isRoot && rawSettings) {
-               const { track } = saveOrPromoteTrack(workspace, {
-                  mode: "temporary",
-                  name: s.name?.trim() || "Custom",
-                  settings: effectiveSettings,
-                  series: seriesOptions,
-               });
-               legacyCustomTrackId = track.id;
-               persistWorkspace();
-            }
-
-            if (hasTrackSwitcher) {
-               syncSettingsFormToActiveTrack();
-            } else {
-               applySettings({
-                  ...effectiveSettings,
-                  triesPerProblem: solverPrefs.triesPerProblem,
-               });
-            }
-
-            if (capabilities.settings) {
-               settingsAutosave = createSettingsAutosave({
-                  initial: currentSettings(),
-                  write: (snapshot) => trainerSource.updateSettings(snapshot),
-                  onError: (e) => {
-                     console.error("Failed to persist session settings:", e);
-                  },
-               });
-            }
-
-            if (!capabilities.formats[settingsForm.format]) {
-               throw new Error("This downloaded session supports New-mode practice only.");
-            }
-
-            const idsPromise = (
-               loaded?.localSubmissions.length
-                  ? Promise.resolve(
-                       loaded.localSubmissions.map((submission) => submission.canonicalId),
-                    )
-                  : trainerSource.getSessionProblemIds()
-            )
-               .then((ids) => {
-                  for (const id of ids) session.shownIds.add(id);
-                  session.drawIndex = ids.length;
-               })
-               .catch((e) => {
-                  console.error("Failed to seed session draw-state:", e);
-               });
-
-            // 1. Direct Library handoff (?problem=<id>)
-            if (requestedProblem != null) {
-               stripOneShotQueryParams();
-               await openSpecificProblem(requestedProblem, false);
-               void idsPromise.then(() => {
-                  configureQueueForActiveTrack();
-                  void practiceQueue.warm();
-               });
-               return;
-            }
-
-            // 2. Direct blind retry handoff (?retry=<id>)
-            if (requestedRetryProblemId != null) {
-               stripOneShotQueryParams();
-               await startBlindRetry(requestedRetryProblemId);
-               void idsPromise.then(() => {
-                  configureQueueForActiveTrack();
-                  void practiceQueue.warm();
-               });
-               return;
-            }
-
-            // 3. Blind review queue handoff (?review=1)
-            if (startReviewQueue && user && trainerSource.kind === "online") {
-               stripOneShotQueryParams();
-               await refreshDebriefs();
-               const due = dueReviewProblemIds(allDebriefs);
-               if (due.length > 0) {
-                  await startReviewQueuePass(due);
-                  void idsPromise.then(() => {
-                     configureQueueForActiveTrack();
-                     void practiceQueue.warm();
-                  });
-                  return;
-               }
-               toasts.info("No reviews due right now.");
-            }
-
-            // 4. Goals / Progress / History / Review custom-practice handoff
-            const handoff = consumePracticeHandoff();
-            if (handoff && hasTrackSwitcher) {
-               if (handoff.reviewProblemIds?.length) {
-                  await startReviewQueuePass(handoff.reviewProblemIds);
-                  void idsPromise.then(() => {
-                     configureQueueForActiveTrack();
-                     void practiceQueue.warm();
-                  });
-                  return;
-               }
-               const { track } = saveOrPromoteTrack(workspace, {
-                  mode: "temporary",
-                  name: handoff.name ?? "Custom",
-                  settings: handoff.settings,
-                  series: seriesOptions,
-               });
-               persistWorkspace();
-               await idsPromise;
-               await switchToTrack(track.id, { forceRefresh: true });
-               return;
-            }
-
-            // 4b. Legacy non-root online session URL
-            if (legacyCustomTrackId) {
-               await idsPromise;
-               await switchToTrack(legacyCustomTrackId, { forceRefresh: true });
-               return;
-            }
-
-            // 5. Offline / downloaded package / legacy guest resume
-            if (!hasTrackSwitcher) {
-               if (s.current_problem_id != null) {
-                  const pending = await fetchProblemCached(s.current_problem_id);
-                  if (pending) {
-                     const attempt = createAttemptForProblem(workspace, pending.problem, {
-                        trackId: workspace.activeTrackId,
-                        elapsedMs: s.current_elapsed_ms ?? 0,
-                     });
-                     activateAttempt(workspace, attempt.id, { rememberBack: false });
-                     mountAttemptOnStage(attempt, pending.problem, pending.progress);
-                     void idsPromise.then(() => {
-                        configureQueueForActiveTrack();
-                        void practiceQueue.warm();
-                     });
-                     return;
-                  }
-               }
-               await idsPromise;
-               await loadProblem();
-               return;
-            }
-
-            // 6. Standard continuous workspace entry
-            const resumed = await resumeOrStartWorkspace({
-               serverFallbackProblemId: s.current_problem_id,
-               serverFallbackElapsedMs: s.current_elapsed_ms ?? 0,
-               waitForIds: idsPromise,
-            });
-            if (resumed) {
-               void idsPromise.then(() => {
-                  configureQueueForActiveTrack();
-                  void practiceQueue.warm();
-               });
-               return;
-            }
+         if (!s) {
+            error = "Could not load practice session.";
+            loading = false;
             return;
          }
-      } catch (e) {
-         error = (e as Error).message || "Could not load practice session.";
-         loading = false;
-         return;
-      }
-      await loadProblem();
-   });
+         fallbackRouteSession = s;
+         const rawSettings = s.settings as unknown as PracticeSettings;
+         const effectiveSettings =
+            isDefaultUnconfiguredSettings(rawSettings ?? ({} as PracticeSettings))
+               ? initialPracticeSettings(rawSettings, seriesOptions)
+               : rawSettings;
 
-   async function resumeOrStartWorkspace(options?: {
-      serverFallbackProblemId?: number | null;
-      serverFallbackElapsedMs?: number;
-      waitForIds?: Promise<unknown>;
-   }): Promise<boolean> {
-      const now = Date.now();
-      const awayMs = now - workspace.lastActiveAt;
-      const active = workspace.currentAttemptId
-         ? workspace.attempts[workspace.currentAttemptId]
-         : null;
-
-      // Resume current open attempt if returning shortly OR if it has meaningful work / active retry
-      if (
-         active &&
-         active.status === "open" &&
-         !active.dismissed &&
-         (awayMs < LONG_ABSENCE_MS || isMeaningfulWork(active) || active.isRetry)
-      ) {
-         await openWorkspaceAttempt(active.id, {
-            rememberBack: false,
-            trackId: workspace.activeTrackId,
-            attachToTrack: !workspace.pass && !active.isRetry,
+         settingsForm.focusMode = Boolean(effectiveSettings?.focusMode);
+         applySettings({
+            ...effectiveSettings,
+            triesPerProblem: solverPrefs.triesPerProblem,
          });
-         return true;
-      }
 
-      // Otherwise check active track's cursor
-      const cursor = validTrackCursor(workspace, workspace.activeTrackId, seriesOptions);
-      if (cursor && (awayMs < LONG_ABSENCE_MS || isMeaningfulWork(cursor))) {
-         await openWorkspaceAttempt(cursor.id, {
-            rememberBack: false,
-            trackId: workspace.activeTrackId,
-            attachToTrack: true,
-         });
-         return true;
-      }
-
-      // Cross-device fallback: if server root session holds an in-progress problem
-      // and local workspace had none yet, resume it seamlessly!
-      if (options?.serverFallbackProblemId != null && Object.keys(workspace.attempts).length === 0) {
-         const pending = await fetchProblemCached(options.serverFallbackProblemId);
-         if (pending) {
-            const attempt = createAttemptForProblem(workspace, pending.problem, {
-               trackId: workspace.activeTrackId,
-               elapsedMs: options.serverFallbackElapsedMs ?? 0,
-               now,
+         if (capabilities.settings) {
+            settingsAutosave = createSettingsAutosave({
+               initial: currentSettings(),
+               write: (snapshot) => trainerSource.updateSettings(snapshot),
+               onError: (e) => {
+                  console.error("Failed to persist session settings:", e);
+               },
             });
-            activateAttempt(workspace, attempt.id, {
-               rememberBack: false,
-               trackId: workspace.activeTrackId,
-               attachToTrack: true,
-               now,
-            });
-            mountAttemptOnStage(attempt, pending.problem, pending.progress);
-            return true;
          }
-      }
 
-      if (options?.waitForIds) await options.waitForIds;
-      await loadProblem();
-      return false;
-   }
+         if (!capabilities.formats[settingsForm.format]) {
+            throw new Error("This downloaded session supports New-mode practice only.");
+         }
+
+         const localSessionModel = await localFallbackStore.createSession({
+            name: s.name?.trim() || "Practice",
+            settings: effectiveSettings,
+         });
+         storeState = { activeSessionId: localSessionModel.id, sessions: [localSessionModel] };
+
+         const ids = loaded?.localSubmissions.length
+            ? loaded.localSubmissions.map((sub) => sub.canonicalId)
+            : await trainerSource.getSessionProblemIds();
+         for (const id of ids) session.shownIds.add(id);
+         session.drawIndex = ids.length;
+
+         if (s.current_problem_id != null) {
+            const pending = await fetchProblemCached(s.current_problem_id);
+            if (pending) {
+               const entry = await localFallbackStore.appendEntry(localSessionModel.id, {
+                  position: 1,
+                  problemId: pending.problem.id,
+                  canonicalId: canonicalProblemId(pending.problem),
+                  sourceLabel: formatProblemSourceLabel(pending.problem),
+                  elapsedMs: s.current_elapsed_ms ?? 0,
+               });
+               appendSessionEntry(localSessionModel, entry);
+               await mountSessionCurrentEntry(localSessionModel);
+               return;
+            }
+         }
+         await drawAndAppendNext();
+      } catch (e) {
+         error = (e as Error | null)?.message || "Could not load practice session.";
+         loading = false;
+      }
+   });
 
    // ── Periodic Timer & Save Effects ─────────────────────────────────────────
    $effect(() => {
@@ -2542,14 +2814,15 @@
 
    $effect(() => {
       if (!timerRunning || !problem) return;
-      const pid = problem.id;
+      const entry = currentEntry;
+      const store = sessionStore;
       const timer = setInterval(() => {
-         syncCurrentAttemptToWorkspace();
-         persistWorkspace();
-         if (currentSessionId != null) {
-            trainerSource.setCurrentProblem(pid, liveElapsed()).catch((e) =>
-               console.error("Failed to persist session progress:", e),
-            );
+         const elapsed = liveElapsed();
+         if (transientOverlay) {
+            transientOverlay.state.elapsedMs = elapsed;
+         } else if (entry && entry.status === "open") {
+            entry.elapsedMs = elapsed;
+            void store?.updateEntry(entry.id, { elapsedMs: elapsed });
          }
       }, 5000);
       return () => clearInterval(timer);
@@ -2584,9 +2857,11 @@
       formatDueLabel(currentDebrief?.requeue_after) || "Retry tomorrow",
    );
    let isViewingPastAttempt = $derived.by(() => {
-      if (!currentAttempt || !problem) return false;
-      const latest = findLatestAttemptForProblem(workspace, canonicalProblemId(problem));
-      return Boolean(latest && latest.id !== currentAttempt.id);
+      if (transientOverlay || !activeSession || !currentEntry || !problem) return false;
+      const cid = canonicalProblemId(problem);
+      return activeSession.entries.some(
+         (e) => e.id !== currentEntry.id && e.canonicalId === cid && e.position > currentEntry.position,
+      );
    });
 
    let problemSourceLabel = $derived(
@@ -2608,7 +2883,7 @@
 
    let steerOptions = $derived.by(() => {
       const current = problem;
-      if (!current || workspace.pass || currentAttempt?.isRetry) return [];
+      if (!current || transientOverlay || !atLatest) return [];
       return STEERING_DIRECTIONS.map((dir) => ({
          id: dir.id,
          label: dir.label,
@@ -2667,11 +2942,11 @@
    }
 
    function handleSteer(direction: SteeringDirection) {
-      if (loading || paused || !problem) return;
+      if (loading || drawingNext || paused || !problem || !atLatest || transientOverlay) return;
       const steered = buildSteeredSettings({
          problem,
          direction,
-         baseSettings: activeTrackSettings(),
+         baseSettings: activeSessionSettings(),
          series: seriesOptions,
          problemRating: problemRating?.rating ?? null,
       });
@@ -2686,33 +2961,45 @@
               ? "Harder"
               : "Similar difficulty";
       toasts.info(`${label} · One problem`);
-      void loadProblem(steered);
+      void drawAndAppendNext(steered);
    }
 
-   // Derived UI labels matching Astra's prototype
-   let passProgress = $derived(
-      workspace.pass
-         ? { current: Math.max(1, workspace.pass.visited.length), total: workspace.pass.total }
+   let overlayHeader = $derived<PracticeOverlayHeader | null>(
+      transientOverlay
+         ? {
+              title: transientOverlay.kind === "retry" ? "Review" : "Problem",
+              badge:
+                 transientOverlay.kind === "retry"
+                    ? transientOverlay.queueIds.length > 1
+                       ? `Review · ${transientOverlay.queueIndex + 1} / ${transientOverlay.queueIds.length}`
+                       : "Review"
+                    : null,
+              backLabel: transientOverlay.backLabel,
+              onBack: () => void exitTransientOverlay(),
+           }
          : null,
    );
+
    let footerCaption = $derived(
-      workspace.pass
-         ? "Unfinished"
-         : currentAttempt?.isRetry
-           ? reviewQueueIds.length > 1
-              ? `Review · ${reviewQueueIndex + 1} / ${reviewQueueIds.length}`
-              : "Review"
+      transientOverlay?.kind === "retry"
+         ? transientOverlay.queueIds.length > 1
+            ? `Review · ${transientOverlay.queueIndex + 1} / ${transientOverlay.queueIds.length}`
+            : "Review"
+         : transientOverlay?.kind === "problem"
+           ? "Standalone problem"
            : headerSessionName,
    );
+
    let nextButtonLabel = $derived(
-      workspace.pass && workspace.pass.queue.length === 0
-         ? "Finish"
-         : currentAttempt?.isRetry && !workspace.pass
-           ? reviewQueueIndex + 1 < reviewQueueIds.length
-              ? "Next"
-              : "Return"
+      transientOverlay?.kind === "retry"
+         ? transientOverlay.queueIndex + 1 < transientOverlay.queueIds.length
+            ? "Next"
+            : "Return"
+         : transientOverlay?.kind === "problem"
+           ? "Return"
            : "Next",
    );
+
    let sourceHidden = $derived(
       solverPrefs.hideSourceUntilSolved &&
          !answerState.submitted &&
@@ -2740,20 +3027,20 @@
 <div class="flex h-full w-full flex-col gap-0 overflow-hidden">
    <PracticeTopbar
       sessionName={headerSessionName}
-      onOpenSwitcher={hasTrackSwitcher
+      onOpenSwitcher={hasSessionUI
          ? (el) => {
               acknowledgePracticeSettingsOpen();
-              tracksAnchorEl = el;
-              tracksModalOpen = true;
+              sessionsAnchorEl = el;
+              sessionsModalOpen = true;
            }
          : undefined}
-      onOpenRecent={hasTrackSwitcher
-         ? (el) => openRecentModal("all", el)
+      onOpenProblems={hasSessionUI
+         ? (el) => openProblemsModal("all", el)
          : undefined}
-      onOpenReview={user && isContinuousOnline
+      onOpenReview={user && hasSessionUI
          ? (el) => void openReviewModal(el)
          : undefined}
-      onOpenMore={hasTrackSwitcher
+      onOpenMore={hasSessionUI
          ? (el) => {
               acknowledgePracticeSettingsOpen();
               moreAnchorEl = el;
@@ -2761,12 +3048,11 @@
            }
          : undefined}
       dueCount={topbarDueCount}
-      {passProgress}
-      onExitPass={() => void handleExitUnfinishedPass()}
+      overlayMode={overlayHeader}
       {backHref}
       isTest={false}
       {showWhiteboard}
-      hasScratchInk={Boolean(currentAttempt?.hasInk)}
+      hasScratchInk={Boolean(transientOverlay ? transientOverlayHasInk : currentEntry?.hasInk)}
       bookmarked={isBookmarked}
       {bookmarkBusy}
       canBookmark={Boolean(user && trainerSource.kind === "online")}
@@ -2853,7 +3139,7 @@
                      <p class="text-xs text-muted-foreground">{error}</p>
                   {/if}
                </div>
-               <Button size="sm" onclick={() => loadProblem()}>Retry</Button>
+               <Button size="sm" onclick={() => void drawAndAppendNext()}>Retry</Button>
             </div>
          {:else if !problem}
             <div class="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
@@ -2861,25 +3147,34 @@
                   <Icon name="filter_alt_off" fontsize={20} />
                </div>
                <div class="flex max-w-md flex-col gap-1">
-                  <h2 class="text-sm font-semibold">No new matches</h2>
+                  <h2 class="text-sm font-semibold">No matching problems</h2>
                   <p class="text-xs text-muted-foreground">
-                     {#if hasTrackSwitcher}
-                        You’ve reached the end of {headerSessionName} for now. Your earlier work is still in Recent.
+                     {#if hasSessionUI}
+                        No problems match {headerSessionName}'s current filters. Adjust filters or choose another session.
                      {:else}
                         You’ve reached the end of {headerSessionName} for now. Reset shown problems to practice them again.
                      {/if}
                   </p>
                </div>
                <div class="flex flex-wrap items-center justify-center gap-2">
-                  {#if hasTrackSwitcher}
-                     <Button variant="outline" size="sm" onclick={() => (tracksModalOpen = true)}>
-                        Choose track
+                  {#if hasSessionUI}
+                     <Button variant="outline" size="sm" onclick={() => (sessionsModalOpen = true)}>
+                        Sessions
                      </Button>
-                     <Button size="sm" onclick={() => openRecentModal("unfinished")}>
+                     <Button size="sm" onclick={() => openProblemsModal("unfinished")}>
                         Unfinished
                      </Button>
                   {:else}
-                     <Button size="sm" onclick={resetSession} class="gap-1.5">
+                     <Button
+                        size="sm"
+                        onclick={() => {
+                           session.shownIds.clear();
+                           session.drawIndex = 0;
+                           practiceQueue.clear();
+                           void drawAndAppendNext();
+                        }}
+                        class="gap-1.5"
+                     >
                         <Icon name="restart_alt" />
                         Reset shown problems
                      </Button>
@@ -2889,20 +3184,20 @@
          {:else}
             {@const displayedProblemId = problem.id}
             <div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
-               {#if currentAttempt?.isRetry || !focusModeActive}
+               {#if transientOverlay?.kind === "retry" || !focusModeActive}
                   <div class="flex shrink-0 justify-center px-4 pt-2 sm:px-6" class:invisible={paused}>
                      <div class="flex w-full max-w-[48rem] flex-col gap-1">
-                        {#if currentAttempt?.isRetry}
+                        {#if transientOverlay?.kind === "retry"}
                            <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-foreground">
                               <Icon name="schedule" fontsize={14} class="shrink-0" />
                               <span>
                                  {answerState.submitted
                                     ? "Retry"
-                                    : currentAttempt.assisted || hintLevel > 0
+                                    : transientOverlay.state.assisted || hintLevel > 0
                                       ? "Retry with help"
                                       : "Independent retry"}
-                                 {#if reviewQueueIds.length > 1}
-                                    · {reviewQueueIndex + 1} / {reviewQueueIds.length}
+                                 {#if transientOverlay.queueIds.length > 1}
+                                    · {transientOverlay.queueIndex + 1} / {transientOverlay.queueIds.length}
                                  {/if}
                               </span>
                            </div>
@@ -2911,6 +3206,16 @@
                         {#if !focusModeActive}
                            <div class="flex min-h-9 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
                               <div class="flex min-w-0 items-center gap-2">
+                                 {#if displayPosition}
+                                    <span
+                                       class="shrink-0 font-mono text-xs font-medium text-foreground/80 tabular-nums"
+                                       aria-label={`Problem ${displayPosition.index} of ${displayPosition.total}`}
+                                    >
+                                       {displayPosition.index} of {displayPosition.total}
+                                    </span>
+                                    <span class="text-border" aria-hidden="true">·</span>
+                                 {/if}
+
                                  {#if sourceHidden}
                                     <span class="truncate text-muted-foreground/75">Source hidden</span>
                                     <button
@@ -2938,7 +3243,21 @@
                                  {/if}
                               </div>
 
-                              <div class="flex shrink-0 items-center gap-0.5">
+                              <div class="flex shrink-0 items-center gap-1">
+                                 {#if !atLatest && !transientOverlay}
+                                    <button
+                                       type="button"
+                                       disabled={drawingNext}
+                                       onclick={jumpToLatest}
+                                       class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                       title="Jump to latest problem in this session"
+                                    >
+                                       <span class="hidden sm:inline">Jump to latest</span>
+                                       <span class="sm:hidden">Latest</span>
+                                       <Icon name="last_page" fontsize={15} />
+                                    </button>
+                                 {/if}
+
                                  {#if user && trainerSource.kind === "online"}
                                     <button
                                        type="button"
@@ -3040,7 +3359,7 @@
                            bind:clientHeight={null, measureAnswerBox}
                            class="flex w-full max-w-[48rem] shrink-0 flex-col gap-2"
                         >
-                           {#if !answerState.submitted && currentDebrief?.takeaway && !currentAttempt?.isRetry}
+                           {#if !answerState.submitted && currentDebrief?.takeaway && transientOverlay?.kind !== "retry"}
                               <div class="flex items-center justify-between gap-2 text-xs">
                                  {#if notePeekedForId === displayedProblemId}
                                     <div class="flex w-full items-start justify-between gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-foreground">
@@ -3108,7 +3427,7 @@
                                        size="xs"
                                        onclick={() => {
                                           checkpointDismissedForId = displayedProblemId;
-                                          handleSkip();
+                                          void handleSkip();
                                        }}
                                     >
                                        Skip
@@ -3149,13 +3468,13 @@
                                  </button>
                               </div>
 
-                              {#if currentAttempt && currentAttempt.wrongLabels.length > 0}
+                              {#if activeWrongLabels.length > 0}
                                  <p class="w-full max-w-[48rem] text-xs text-muted-foreground">
-                                    Tried {currentAttempt.wrongLabels.join(", ")}. You can try again.
+                                    Tried {activeWrongLabels.join(", ")}. You can try again.
                                  </p>
                               {/if}
 
-                              {#key currentAttempt?.id ?? problem.id}
+                              {#key transientOverlay ? transientOverlay.scratchKey : (currentEntry?.id ?? problem.id)}
                                  <ProblemAnswer
                                     bind:this={answerFeedback}
                                     choices={problem.choices}
@@ -3172,7 +3491,7 @@
                               {/key}
                            {:else}
                               {#if !answerState.gaveUp}
-                                 {#key currentAttempt?.id ?? problem.id}
+                                 {#key transientOverlay ? transientOverlay.scratchKey : (currentEntry?.id ?? problem.id)}
                                     <ProblemAnswer
                                        choices={problem.choices}
                                        answerIndex={problem.answer_index}
@@ -3192,8 +3511,12 @@
                               <PostAnswerBar
                                  correct={answerState.correct}
                                  gaveUp={answerState.gaveUp}
-                                 isRetry={Boolean(currentAttempt?.isRetry)}
-                                 assisted={Boolean(currentAttempt?.assisted)}
+                                 isRetry={transientOverlay?.kind === "retry"}
+                                 assisted={Boolean(
+                                    transientOverlay
+                                       ? transientOverlay.state.assisted
+                                       : currentEntry?.assisted,
+                                 )}
                                  triesUsed={answerState.triesUsed}
                                  hintsUsed={answerState.hintsUsed}
                                  elapsedMs={answerState.elapsedMs}
@@ -3252,7 +3575,7 @@
                               {/if}
 
                               {#if solutionOpen && hasSolutions}
-                                 {#key `${currentAttempt?.id ?? problem.id}:sol`}
+                                 {#key `${transientOverlay ? transientOverlay.scratchKey : (currentEntry?.id ?? problem.id)}:sol`}
                                     <div class="w-full max-w-[48rem]" transition:slide={{ duration: 180 }}>
                                        <ProblemSolution
                                           class="w-full"
@@ -3323,7 +3646,7 @@
                         endingSession={sessionBusy}
                         onResume={togglePause}
                         onOpenSettings={() => {
-                           if (hasTrackSwitcher) {
+                           if (hasSessionUI) {
                               preferencesOpen = true;
                            } else {
                               acknowledgePracticeSettingsOpen();
@@ -3341,8 +3664,11 @@
                   submitted={answerState.submitted}
                   {paused}
                   {focusModeActive}
-                  {canGoBack}
-                  {canGoForward}
+                  canGoBack={canBack}
+                  canGoForward={canForward}
+                  showSkip={!transientOverlay || transientOverlay.kind === "retry"}
+                  hideNavigation={Boolean(transientOverlay)}
+                  {drawingNext}
                   submittingTest={false}
                   {cannotSubmit}
                   {hasAnswer}
@@ -3362,11 +3688,9 @@
                   nextLabel={nextButtonLabel}
                   onBack={goBack}
                   onForward={goForward}
-                  onSkip={handleSkip}
-                  onAnother={() => void handleSkipOrAdvance()}
+                  onSkip={() => void handleSkip()}
                   hideRatingFeedback={true}
-                  onJumpToLatest={() => {}}
-                  onLoadProblem={() => void handleSkipOrAdvance()}
+                  onLoadProblem={() => void handleNextAfterSubmit()}
                   onSubmitAnswer={() => void submitAnswer()}
                   onSubmitTest={() => {}}
                   onToggleCoach={toggleCoachMode}
@@ -3375,7 +3699,7 @@
          {/if}
       </main>
 
-      {#if !hasTrackSwitcher}
+      {#if !hasSessionUI}
          <UtilityPanelRegister
             view="practice-settings"
             ownerId={`practice:${sessionParam}`}
@@ -3397,7 +3721,7 @@
                   historyUnavailableReason="Downloaded practice currently draws unattempted problems."
                   onFocusModeChange={setFocusMode}
                   onClose={() => {
-                     flushSettings();
+                     flushAllPending();
                      utilityPanel.close();
                   }}
                />
@@ -3439,10 +3763,10 @@
          {/key}
       </UtilityPanelRegister>
 
-      <PracticeTracksModal
-         bind:open={tracksModalOpen}
-         anchorEl={tracksAnchorEl}
-         {workspace}
+      <PracticeSessionsModal
+         bind:open={sessionsModalOpen}
+         anchorEl={sessionsAnchorEl}
+         {storeState}
          {seriesOptions}
          {supabase}
          loadSeriesDimensions={trainerSource.getSeriesDimensions}
@@ -3451,24 +3775,27 @@
          countMatches={trainerSource.countMatches ? handleCountMatches : undefined}
          historyAvailable={trainerSource.kind === "online" && !!user}
          adaptiveAvailable={capabilities.adaptive}
-         onSelectTrack={(trackId) => void switchToTrack(trackId)}
-         onSaveTrack={handleSaveTrack}
-         onRemoveTrack={handleRemoveTrack}
+         onSelectPreset={(presetKey) => void selectPresetSession(presetKey)}
+         onSelectSession={(sessionId) => void selectExistingSession(sessionId)}
+         onSavePreset={(input) => void handleSavePresetCustomization(input)}
+         onSaveCustomSession={(input) => void handleSaveCustomSession(input)}
+         onArchiveSession={(sessionId) => void handleArchiveCustomSession(sessionId)}
+         onDeleteSession={(sessionId) => void handleDeleteCustomSession(sessionId)}
       />
 
-      <RecentProblemsModal
-         bind:open={recentModalOpen}
-         anchorEl={recentAnchorEl}
-         initialTab={recentInitialTab}
-         {workspace}
+      <SessionProblemsModal
+         bind:open={problemsModalOpen}
+         anchorEl={problemsAnchorEl}
+         initialTab={problemsInitialTab}
+         session={activeSession}
          {bookmarkedCanonicalIds}
          {extraBookmarks}
          {bookmarksLoading}
-         onOpenAttempt={handleOpenAttemptFromRecent}
-         onOpenProblemId={(pid) => void openSpecificProblem(pid)}
-         onDismissAttempt={handleDismissFromQueue}
-         onClearCasualSkips={handleClearCasualSkips}
-         onStartUnfinishedPass={(trackId) => void handleStartUnfinishedPass(trackId)}
+         onJumpToPosition={jumpToEntryPosition}
+         onJumpToLatest={jumpToLatest}
+         onOpenBookmark={(pid) => void openTransientProblem(pid)}
+         onDismissEntry={handleDismissEntry}
+         onClearUnfinished={handleClearUnfinished}
       />
 
       <ReviewQueueModal
@@ -3477,20 +3804,26 @@
          items={reviewQueueItems}
          loading={reviewQueueLoading}
          onRetryProblem={(pid) => void startBlindRetry(pid)}
-         onViewProblem={(pid) => void openSpecificProblem(pid, true, { preferLatest: true })}
+         onViewProblem={handleViewFromReviewModal}
       />
 
       <PracticeMoreSheet
          bind:open={moreSheetOpen}
          anchorEl={moreAnchorEl}
-         showTests={isContinuousOnline}
-         showReview={Boolean(user && isContinuousOnline)}
+         showTests={hasSessionUI}
+         showReview={Boolean(user && hasSessionUI)}
          dueCount={reviewDueIds.length}
          showTimer={solverPrefs.showTimer}
          hideSourceUntilSolved={solverPrefs.hideSourceUntilSolved}
          triesPerProblem={solverPrefs.triesPerProblem}
          focusMode={settingsForm.focusMode}
-         showSkipInFocus={Boolean(!loading && !answerState.submitted && problem && settingsForm.focusMode)}
+         showSkipInFocus={Boolean(
+            !loading &&
+               !answerState.submitted &&
+               problem &&
+               settingsForm.focusMode &&
+               transientOverlay?.kind !== "problem",
+         )}
          canBookmark={Boolean(user && trainerSource.kind === "online" && problem)}
          bookmarked={isBookmarked}
          {bookmarkBusy}
@@ -3498,12 +3831,11 @@
          showDebugOption={settings.debugMode}
          debugActive={debugMode}
          onOpenTests={() => {
-            syncCurrentAttemptToWorkspace();
-            persistWorkspace();
+            flushAllPending();
             void goto(resolve("tests"));
          }}
          onOpenReview={() => void openReviewModal(moreAnchorEl)}
-         onOpenRecent={() => openRecentModal("all", recentAnchorEl ?? moreAnchorEl)}
+         onOpenProblems={() => openProblemsModal("all", problemsAnchorEl ?? moreAnchorEl)}
          onToggleBookmark={toggleBookmark}
          onToggleTimer={() =>
             updateSolverPreferences({
@@ -3515,7 +3847,7 @@
             preferencesOpen = true;
          }}
          onToggleFocusMode={() => setFocusMode(!settingsForm.focusMode)}
-         onSkip={handleSkip}
+         onSkip={() => void handleSkip()}
          onReport={() => openProblemReport()}
          onToggleDebug={() => {
             debugPanelOpen = !debugPanelOpen;

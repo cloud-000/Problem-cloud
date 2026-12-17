@@ -21,7 +21,7 @@
     } from "#lib/pace-analytics.js";
     import { formatPaceDuration } from "#lib/pacing.js";
     import { fetchSessions, type PracticeSessionRow } from "#lib/sessions.js";
-    import { writePracticeHandoff } from "#lib/practice/workspace.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
 
     import {
         evaluateGoals,
@@ -263,12 +263,14 @@
         }
     }
 
-    /** Hand off the goal's scope into Practice as a temporary custom track without creating a named session row. */
+    /** Hand off the goal into Practice so it starts or resumes that goal's session. */
     async function practiceGoal(goal: Goal) {
         if (!user || startingGoal) return;
         startingGoal = true;
         try {
             writePracticeHandoff({
+                kind: "goal",
+                goalId: goal.id,
                 name: practiceSessionName(goal),
                 settings: practiceSettingsForGoal(goal),
             });

@@ -26,7 +26,7 @@
         type GoalProgressData,
     } from "#lib/goals/index.js";
     import { fetchAllSeries } from "#lib/library.js";
-    import { writePracticeHandoff } from "#lib/practice/workspace.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import GoalCard from "./GoalCard.svelte";
@@ -245,12 +245,14 @@
         void load();
     }
 
-    /** Hand off the goal's scope into Practice without spawning a named session row. */
+    /** Hand off the goal into Practice so it starts or resumes that goal's session. */
     async function practiceGoal(goal: Goal) {
         if (!user || busy) return;
         busy = true;
         try {
             writePracticeHandoff({
+                kind: "goal",
+                goalId: goal.id,
                 name: practiceSessionName(goal),
                 settings: practiceSettingsForGoal(goal),
             });

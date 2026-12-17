@@ -11,7 +11,13 @@ import {
     practiceAnswerKey,
 } from "./practice-state";
 import { classifyAttempt } from "#lib/debrief.js";
-import { createBlankWorkspace, finalizeAttempt } from "#lib/practice/workspace.js";
+import {
+    appendSessionEntry,
+    createPracticeSessionModel,
+    createSessionEntry,
+    finalizeSessionEntry,
+} from "#lib/practice/session-model.js";
+import { defaultPracticeSettings } from "#lib/trainer.js";
 
 // Execute the component's actual handler with its surrounding services supplied
 // by the test. This covers early-return ordering and try accounting without
@@ -54,38 +60,24 @@ function setup(isProblemMcq = false, options: {
     const problemCache = new Map<number, { problem: ProblemRow; progress: null }>([
         [problem.id, { problem, progress: null }],
     ]);
-    const workspace = createBlankWorkspace(1000);
-    const currentAttempt = {
+    const activeSession = createPracticeSessionModel({
+        id: "1",
+        presetKey: "aime_10_plus",
+        name: "AIME 10+",
+        settings: defaultPracticeSettings(),
+    });
+    const currentEntry = createSessionEntry({
         id: "att-1",
+        sessionId: activeSession.id,
+        position: 1,
         problemId: problem.id,
         canonicalId: problem.id,
         sourceLabel: "2020 AIME I #1",
-        seriesId: "2",
-        problemNumber: 1,
-        isRetry: false,
-        status: "open" as const,
-        draftAnswer: "",
-        selectedChoice: null,
-        eliminatedChoices: [],
-        edited: false,
-        wrongAnswers: [] as string[],
-        wrongLabels: [] as string[],
         hintsUsed: options.hints ?? 0,
         assisted: Boolean(options.assisted),
-        hasInk: false,
-        elapsedMs: 0,
-        skippedAt: null,
-        dismissed: false,
-        deferredAt: null,
-        tracks: ["aime_10_plus"],
-        originTrackId: "aime_10_plus",
-        createdAt: 1000,
-        visitedAt: 1000,
-        completedAt: null,
-        submissionId: null,
-    };
-    workspace.attempts[currentAttempt.id] = currentAttempt;
-    workspace.currentAttemptId = currentAttempt.id;
+    });
+    appendSessionEntry(activeSession, currentEntry);
+    const sessionStore = { updateEntry: mock(async () => {}) };
 
     const submissionWrites = new Map<number, Promise<TrainerSubmissionResult>>();
     const bindings = {
@@ -95,10 +87,11 @@ function setup(isProblemMcq = false, options: {
         problem,
         history,
         problemCache,
-        workspace,
-        currentAttempt,
-        persistWorkspace: mock(() => {}),
-        finalizeAttempt,
+        activeSession,
+        currentEntry,
+        transientOverlay: null,
+        sessionStore,
+        finalizeSessionEntry,
         solutionOpen: false,
         coachModeProblemId: null as number | null,
         allDebriefs: [] as unknown[],
@@ -125,7 +118,7 @@ function setup(isProblemMcq = false, options: {
         user: { id: "test-user" },
         trainerSource: { kind: options.kind ?? "online", recordSubmission },
         currentSource: "practice",
-        currentSessionId: null,
+        currentSessionNumericId: null,
         submissionWrites,
         submissionPending: false,
         error: null,
@@ -134,7 +127,6 @@ function setup(isProblemMcq = false, options: {
         ratingDelta: null,
         ratingCenter: null,
         refreshPlayerRating: () => {},
-        clearCurrentProblem: () => {},
         console: { error: mock(() => {}) },
     };
     const view = new Function(...Object.keys(bindings), `
@@ -145,7 +137,7 @@ function setup(isProblemMcq = false, options: {
     `)(...Object.values(bindings)) as { submit(force?: boolean): Promise<void>; show(problem: ProblemRow): void };
     return {
         answerState,
-        currentAttempt,
+        currentEntry,
         ...view,
         problem,
         history,
@@ -192,7 +184,7 @@ describe("PracticeView review scheduling", () => {
 
 describe("PracticeView submission retries", () => {
     test("equivalent wrong answers do not burn tries; distinct wrong guesses respect triesPerProblem", async () => {
-        const { answerState, currentAttempt, submit, recordSubmission, warning, trigger } = setup();
+        const { answerState, currentEntry, submit, recordSubmission, warning, trigger } = setup();
         answerState.answer = "1/2";
         await submit();
         expect(answerState.triesUsed).toBe(1);
@@ -217,7 +209,7 @@ describe("PracticeView submission retries", () => {
         answerState.answer = "10";
         await submit();
         expect(answerState.submitted).toBe(true);
-        expect(currentAttempt.status).toBe("solved");
+        expect(currentEntry.status).toBe("solved");
         expect(recordSubmission).toHaveBeenCalledTimes(1);
         expect(recordSubmission.mock.calls[0][0]).toMatchObject({
             isCorrect: true,
@@ -236,7 +228,7 @@ describe("PracticeView submission retries", () => {
         await exhausted.submit();
         expect(exhausted.answerState.submitted).toBe(true);
         expect(exhausted.answerState.correct).toBe(false);
-        expect(exhausted.currentAttempt.status).toBe("incorrect");
+        expect(exhausted.currentEntry.status).toBe("incorrect");
         expect(exhausted.recordSubmission).toHaveBeenCalledTimes(1);
     });
 

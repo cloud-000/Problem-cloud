@@ -18,6 +18,9 @@
         focusModeActive,
         canGoBack,
         canGoForward = false,
+        showSkip = false,
+        hideNavigation = false,
+        drawingNext = false,
         segmented = false,
         canSegmentForward = false,
         lastSegment = true,
@@ -43,9 +46,8 @@
         onReport,
         onForward,
         onSkip,
-        onAnother,
         hideRatingFeedback = false,
-        onJumpToLatest,
+        onJumpToLatest: _onJumpToLatest,
         onLoadProblem,
         onSubmitAnswer,
         onSubmitTest,
@@ -57,8 +59,10 @@
         paused: boolean;
         focusModeActive: boolean;
         canGoBack: boolean;
-        /** Whether a stepped-back forward history entry exists (shows → Forward instead of Skip). */
         canGoForward?: boolean;
+        showSkip?: boolean;
+        hideNavigation?: boolean;
+        drawingNext?: boolean;
         /** Segmented Test pacing: replaces the whole-test footer with per-segment lock+advance. */
         segmented?: boolean;
         /** Whether Next can step to another problem within the current segment. */
@@ -83,17 +87,14 @@
         coachAvailable?: boolean;
         coachMode?: boolean;
         coachExpanded?: boolean;
-        /** Subtle center caption shown after finalizing a problem ("Next from AIME 10+", "Unfinished", "Review"). */
         footerCaption?: string | null;
-        /** Primary CTA label when finalized ("Next", "Return", "Finish"). */
         nextLabel?: string;
         onBack: () => void;
         onReport: () => void;
         onForward: () => void;
         onSkip: () => void;
-        onAnother?: () => void;
         hideRatingFeedback?: boolean;
-        onJumpToLatest: () => void;
+        onJumpToLatest?: () => void;
         onLoadProblem: () => void;
         onSubmitAnswer: () => void;
         onSubmitTest: () => void;
@@ -108,6 +109,7 @@
             paused,
             focusMode: focusModeActive,
             canGoBack,
+            canGoForward,
         }),
     );
 
@@ -128,10 +130,10 @@
     )}
 >
     <div class="flex min-w-0 items-center gap-1 justify-self-start">
-        {#if view.showBack}
+        {#if !hideNavigation && view.showBack}
             <Button
                 variant="ghost"
-                disabled={view.backDisabled}
+                disabled={view.backDisabled || drawingNext}
                 onclick={onBack}
                 aria-label="Previous problem"
                 title="Previous problem"
@@ -141,18 +143,16 @@
             </Button>
         {/if}
 
-        {#if view.mode !== "test" && !view.compact && (canGoForward || (view.showForward && !submitted))}
+        {#if !hideNavigation && view.showForward}
             <Button
                 variant="ghost"
-                onclick={canGoForward ? onForward : isLatest ? (onAnother ?? onSkip) : onForward}
-                aria-label={canGoForward ? "Next problem" : isLatest ? "Skip and keep work" : "Next problem"}
-                title={canGoForward ? "Next problem" : isLatest ? "Skip and keep work" : "Next problem"}
-                class="h-10 md:h-9 gap-1.5 px-2.5 text-sm md:text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
+                disabled={view.forwardDisabled || drawingNext}
+                onclick={onForward}
+                aria-label="Next problem"
+                title="Next problem"
+                class="h-10 md:h-9 px-2.5 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30"
             >
-                <Icon name={canGoForward ? "arrow_forward" : isLatest ? "skip_next" : "arrow_forward"} fontsize={19} />
-                {#if !canGoForward && isLatest}
-                    <span class="hidden sm:inline">Skip</span>
-                {/if}
+                <Icon name="arrow_forward" fontsize={19} />
             </Button>
         {/if}
 
@@ -298,15 +298,6 @@
                     Submit test
                 </Button>
             {/if}
-        {:else if view.mode === "historical"}
-            <Button
-                variant="outline"
-                onclick={onJumpToLatest}
-                class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
-            >
-                Latest
-                <Icon name="last_page" />
-            </Button>
         {:else if view.mode === "submitted"}
             {#if !hideRatingFeedback}
                 <span
@@ -343,6 +334,7 @@
             {/if}
             <Button
                 variant="primary"
+                disabled={drawingNext}
                 onclick={onLoadProblem}
                 class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >
@@ -350,6 +342,20 @@
                 <Icon name="arrow_forward" />
             </Button>
         {:else if !coachMode}
+            {#if showSkip}
+                <Button
+                    variant="ghost"
+                    disabled={paused || drawingNext}
+                    onclick={onSkip}
+                    aria-label="Skip and keep work"
+                    title="Skip and keep in Unfinished"
+                    class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1 rounded-xl md:rounded-lg px-3 md:px-2.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
+                >
+                    <Icon name="skip_next" fontsize={18} />
+                    <span>Skip</span>
+                </Button>
+            {/if}
+
             {#if isLatest && hasAnswer && triesUsed > 0 && triesPerProblem > 1}
                 <span
                     class="whitespace-nowrap text-[11px] text-muted-foreground tabular-nums"
@@ -362,7 +368,7 @@
 
             <Button
                 variant="primary"
-                disabled={cannotSubmit}
+                disabled={cannotSubmit || drawingNext}
                 onclick={onSubmitAnswer}
                 class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-xl md:rounded-lg px-5 md:px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >

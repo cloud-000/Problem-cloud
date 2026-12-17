@@ -9,17 +9,21 @@
     import { RangeSlider } from "#lib/components/range-slider/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
     import {
-        PRACTICE_TRACKS,
+        PRACTICE_PRESETS,
+        buildPresetSettings,
+        getPresetInfo,
+        identifyPreset,
+        selectionKey,
+        type BuiltInPresetId,
         type SeriesOption,
-    } from "#lib/practice/tracks.js";
+    } from "#lib/practice/presets.js";
     import {
-        CUSTOM_TRACK_ID,
-        findDuplicateTrack,
-        resolveTrackSettings,
-        validTrackCursor,
-        type PracticeWorkspaceState,
-        type WorkspaceTrack,
-    } from "#lib/practice/workspace.js";
+        findDuplicateSession,
+        findSessionForPreset,
+        isPresetCustomized,
+        type PracticeSessionModel,
+        type PracticeStoreState,
+    } from "#lib/practice/session-model.js";
     import type { SeriesDimensionRow, SeriesYearSpan } from "#lib/series-review.js";
     import {
         MAX_HISTORY_COUNT,
@@ -35,7 +39,7 @@
         type PracticeSettingsForm,
     } from "./practice-settings";
 
-    type ModalView = "list" | "editor" | "confirmDelete";
+    type ModalView = "list" | "editor" | "confirmRemove";
     type HistoryPreset = "unseen" | "missed" | "attempted" | "any";
 
     const HISTORY_PRESETS: readonly { id: HistoryPreset; label: string }[] = [
@@ -48,7 +52,7 @@
     let {
         open = $bindable(false),
         anchorEl = null,
-        workspace,
+        storeState,
         seriesOptions,
         supabase,
         loadSeriesDimensions,
@@ -57,13 +61,16 @@
         countMatches,
         historyAvailable = true,
         adaptiveAvailable = true,
-        onSelectTrack,
-        onSaveTrack,
-        onRemoveTrack,
+        onSelectPreset,
+        onSelectSession,
+        onSavePreset,
+        onSaveCustomSession,
+        onArchiveSession,
+        onDeleteSession,
     }: {
         open?: boolean;
         anchorEl?: HTMLElement | null;
-        workspace: PracticeWorkspaceState;
+        storeState: PracticeStoreState;
         seriesOptions: SeriesOption[];
         supabase?: SupabaseClient<Database>;
         loadSeriesDimensions?: (seriesId: number) => Promise<SeriesDimensionRow[]>;
@@ -78,19 +85,23 @@
         countMatches?: (settings: PracticeSettings) => Promise<number>;
         historyAvailable?: boolean;
         adaptiveAvailable?: boolean;
-        onSelectTrack: (trackId: string) => void;
-        onSaveTrack: (input: {
+        onSelectPreset: (presetKey: BuiltInPresetId) => void;
+        onSelectSession: (sessionId: string) => void;
+        onSavePreset: (input: { presetKey: BuiltInPresetId; settings: PracticeSettings }) => void;
+        onSaveCustomSession: (input: {
             mode: "temporary" | "persist";
-            editTrackId: string | null;
+            editSessionId: string | null;
             name: string;
             settings: PracticeSettings;
         }) => void;
-        onRemoveTrack: (trackId: string) => void;
+        onArchiveSession: (sessionId: string) => void;
+        onDeleteSession: (sessionId: string) => void;
     } = $props();
 
     let view = $state<ModalView>("list");
-    let editTrackId = $state<string | null>(null);
-    let trackNameDraft = $state("");
+    let editSessionId = $state<string | null>(null);
+    let editPresetKey = $state<BuiltInPresetId | null>(null);
+    let sessionNameDraft = $state("");
     let customForm = $state<PracticeSettingsForm>(createPracticeSettingsForm());
 
     let matchCount = $state<number | null>(null);
@@ -101,49 +112,82 @@
     $effect(() => {
         if (open && !wasOpen) {
             view = "list";
-            editTrackId = null;
-            trackNameDraft = "";
+            editSessionId = null;
+            editPresetKey = null;
+            sessionNameDraft = "";
             matchCount = null;
             countingMatches = false;
         }
         wasOpen = open;
     });
 
-    let builtinTracks = $derived(
-        workspace.tracks.filter(
-            (t) =>
-                t.kind === "builtin" &&
-                resolveTrackSettings(t, seriesOptions) !== null,
+    let availablePresets = $derived(
+        PRACTICE_PRESETS.filter(
+            (p) => buildPresetSettings(p.id, seriesOptions) !== null,
         ),
     );
 
-    let personalTracks = $derived(
-        workspace.tracks.filter((t) => t.kind !== "builtin"),
+    let customSessions = $derived(
+        storeState.sessions.filter((s) => s.status === "active" && !s.presetKey),
+    );
+
+    let editingSession = $derived(
+        editSessionId
+            ? (storeState.sessions.find((s) => s.id === editSessionId) ?? null)
+            : null,
     );
 
     let draftSettings = $derived(practiceSettingsFromForm(customForm));
 
-    let duplicateTrack = $derived.by(() => {
-        if (view !== "editor") return null;
-        return findDuplicateTrack(workspace, draftSettings, seriesOptions, editTrackId);
+    let presetDiffersFromDefault = $derived.by(() => {
+        if (!editPresetKey) return false;
+        const base = buildPresetSettings(editPresetKey, seriesOptions);
+        if (!base) return false;
+        return selectionKey(draftSettings) !== selectionKey(base);
     });
 
-    let isDuplicateBlocking = $derived(
-        Boolean(
-            duplicateTrack &&
-                !(
-                    duplicateTrack.id === CUSTOM_TRACK_ID &&
-                    editTrackId == null &&
-                    trackNameDraft.trim().length > 0
-                ),
-        ),
-    );
+    let duplicateTarget = $derived.by(():
+        | { kind: "session"; session: PracticeSessionModel }
+        | { kind: "preset"; presetKey: BuiltInPresetId; label: string }
+        | null => {
+        if (view !== "editor" || editPresetKey != null) return null;
+        const existingSession = findDuplicateSession(
+            storeState.sessions,
+            draftSettings,
+            editSessionId,
+        );
+        if (existingSession) {
+            // Allow naming/saving an ephemeral session whose filters already match itself.
+            if (
+                existingSession.id === editSessionId ||
+                (existingSession.isEphemeral &&
+                    editSessionId == null &&
+                    sessionNameDraft.trim().length > 0)
+            ) {
+                return null;
+            }
+            return { kind: "session", session: existingSession };
+        }
+        const matchedPreset = identifyPreset(draftSettings, seriesOptions);
+        if (matchedPreset && !(editSessionId == null && sessionNameDraft.trim().length > 0)) {
+            return {
+                kind: "preset",
+                presetKey: matchedPreset,
+                label: getPresetInfo(matchedPreset).label,
+            };
+        }
+        return null;
+    });
 
     let nameCollision = $derived.by(() => {
-        const trimmed = trackNameDraft.trim().toLowerCase();
+        if (editPresetKey != null) return false;
+        const trimmed = sessionNameDraft.trim().toLowerCase();
         if (!trimmed) return false;
-        return workspace.tracks.some(
-            (t) => t.id !== editTrackId && t.name.trim().toLowerCase() === trimmed,
+        return storeState.sessions.some(
+            (s) =>
+                s.status === "active" &&
+                s.id !== editSessionId &&
+                s.name.trim().toLowerCase() === trimmed,
         );
     });
 
@@ -240,35 +284,56 @@
         }
     }
 
-    function trackSubtitle(track: WorkspaceTrack): string {
-        const cursor = validTrackCursor(workspace, track.id, seriesOptions);
-        if (cursor) {
-            const isHere =
-                track.id === workspace.activeTrackId &&
-                workspace.currentAttemptId === cursor.id &&
-                !workspace.pass;
-            return `${isHere ? "Here" : "Resume"} · ${cursor.sourceLabel}`;
+    function presetSubtitle(presetKey: BuiltInPresetId, description: string): string {
+        const session = findSessionForPreset(storeState.sessions, presetKey);
+        if (!session) return description;
+        const customized = isPresetCustomized(session, seriesOptions);
+        const suffix = customized ? " · Customized" : "";
+        if (session.entryCount > 0) {
+            const isHere = storeState.activeSessionId === session.id;
+            const pos = Math.max(1, session.currentPosition || session.entryCount);
+            return `${isHere ? "Here" : "Resume"} · #${pos} of ${session.entryCount}${suffix}`;
         }
-        if (track.kind === "builtin") {
-            return PRACTICE_TRACKS.find((t) => t.id === track.id)?.description ?? "";
-        }
-        return track.kind === "custom" ? "Temporary custom selection" : "Saved track";
+        return `${description}${suffix}`;
     }
 
-    function openEditor(track: WorkspaceTrack | null) {
-        if (track) {
-            editTrackId = track.id;
-            trackNameDraft = track.kind === "saved" ? track.name : "";
-            const base =
-                resolveTrackSettings(track, seriesOptions) ?? defaultPracticeSettings();
-            const nextForm = untrack(() => createPracticeSettingsForm(base));
+    function customSessionSubtitle(session: PracticeSessionModel): string {
+        const isHere = storeState.activeSessionId === session.id;
+        if (session.entryCount > 0) {
+            const pos = Math.max(1, session.currentPosition || session.entryCount);
+            return `${isHere ? "Here" : "Resume"} · #${pos} of ${session.entryCount}`;
+        }
+        if (session.goalId != null) return "Goal session";
+        return session.isEphemeral ? "Temporary session" : "Saved session";
+    }
+
+    function openPresetEditor(presetKey: BuiltInPresetId) {
+        const existing = findSessionForPreset(storeState.sessions, presetKey);
+        editPresetKey = presetKey;
+        editSessionId = existing?.id ?? null;
+        sessionNameDraft = getPresetInfo(presetKey).label;
+        const base =
+            existing?.settings ??
+            buildPresetSettings(presetKey, seriesOptions) ??
+            defaultPracticeSettings();
+        const nextForm = untrack(() => createPracticeSettingsForm(base));
+        nextForm.problemIds = null;
+        customForm = nextForm;
+        matchCount = null;
+        view = "editor";
+    }
+
+    function openCustomEditor(session: PracticeSessionModel | null) {
+        editPresetKey = null;
+        if (session) {
+            editSessionId = session.id;
+            sessionNameDraft = session.isEphemeral ? "" : session.name;
+            const nextForm = untrack(() => createPracticeSettingsForm(session.settings));
             nextForm.problemIds = null;
             customForm = nextForm;
         } else {
-            editTrackId = null;
-            trackNameDraft = "";
-            // Seed with a clean, non-colliding filter so Save track and Practice once
-            // are immediately available (instead of auto-colliding with AIME 10+).
+            editSessionId = null;
+            sessionNameDraft = "";
             const seed: PracticeSettings = {
                 ...defaultPracticeSettings(),
                 adaptive: false,
@@ -284,36 +349,69 @@
         view = "editor";
     }
 
-    function handleChooseTrack(trackId: string) {
-        open = false;
-        onSelectTrack(trackId);
+    function restorePresetDefaults() {
+        if (!editPresetKey) return;
+        const base = buildPresetSettings(editPresetKey, seriesOptions);
+        if (!base) return;
+        const nextForm = untrack(() => createPracticeSettingsForm(base));
+        nextForm.problemIds = null;
+        customForm = nextForm;
     }
 
-    function handleSave(mode: "temporary" | "persist") {
+    function handleChoosePreset(presetKey: BuiltInPresetId) {
         open = false;
-        onSaveTrack({
-            mode,
-            editTrackId,
-            name: trackNameDraft.trim(),
+        onSelectPreset(presetKey);
+    }
+
+    function handleChooseSession(sessionId: string) {
+        open = false;
+        onSelectSession(sessionId);
+    }
+
+    function handleSavePreset() {
+        if (!editPresetKey) return;
+        const presetKey = editPresetKey;
+        open = false;
+        onSavePreset({
+            presetKey,
             settings: draftSettings,
         });
     }
 
-    function handleConfirmDelete() {
-        if (!editTrackId) return;
-        const targetId = editTrackId;
+    function handleSaveCustom(mode: "temporary" | "persist") {
         open = false;
-        onRemoveTrack(targetId);
+        onSaveCustomSession({
+            mode,
+            editSessionId,
+            name: sessionNameDraft.trim(),
+            settings: draftSettings,
+        });
+    }
+
+    function handleConfirmArchive() {
+        if (!editSessionId) return;
+        const targetId = editSessionId;
+        open = false;
+        onArchiveSession(targetId);
+    }
+
+    function handleConfirmDelete() {
+        if (!editSessionId) return;
+        const targetId = editSessionId;
+        open = false;
+        onDeleteSession(targetId);
     }
 
     let modalTitle = $derived(
         view === "list"
-            ? "Practice tracks"
-            : view === "confirmDelete"
-              ? "Remove this track?"
-              : editTrackId
-                ? "Edit track"
-                : "Customize practice",
+            ? "Practice sessions"
+            : view === "confirmRemove"
+              ? "Remove this session?"
+              : editPresetKey
+                ? `Customize ${getPresetInfo(editPresetKey).label}`
+                : editSessionId
+                  ? "Edit session"
+                  : "Customize practice",
     );
 
     let noMatches = $derived(
@@ -326,78 +424,91 @@
     title={modalTitle}
     align="left"
     {anchorEl}
-    widthPx={view === "editor" ? 456 : 368}
+    widthPx={view === "editor" ? 456 : 376}
 >
     {#if view === "list"}
         <div class="flex flex-col">
-            <section class="flex flex-col gap-1" aria-label="Recommended tracks">
-                {#each builtinTracks as track (track.id)}
-                    {@const isActive = workspace.activeTrackId === track.id && !workspace.pass}
-                    <button
-                        type="button"
-                        onclick={() => handleChooseTrack(track.id)}
-                        class={cn(
-                            "flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                            isActive
-                                ? "bg-primary text-primary-foreground"
-                                : "text-foreground hover:bg-muted/70",
-                        )}
-                    >
-                        <div class="min-w-0 flex-1">
-                            <div class="text-[15px] md:text-sm font-medium">{track.name}</div>
-                            <p
-                                class={cn(
-                                    "truncate text-[13px] md:text-xs",
-                                    isActive
-                                        ? "text-primary-foreground/80"
-                                        : "text-muted-foreground",
-                                )}
-                            >
-                                {trackSubtitle(track)}
-                            </p>
-                        </div>
-                        <Icon
-                            name={isActive ? "check" : "chevron_right"}
-                            fontsize={16}
+            <section class="flex flex-col gap-1" aria-label="Built-in sessions">
+                {#each availablePresets as preset (preset.id)}
+                    {@const existing = findSessionForPreset(storeState.sessions, preset.id)}
+                    {@const isActive = Boolean(existing && storeState.activeSessionId === existing.id)}
+                    <div class="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onclick={() => handleChoosePreset(preset.id)}
                             class={cn(
-                                "shrink-0",
-                                isActive ? "text-primary-foreground" : "text-muted-foreground",
+                                "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                                isActive
+                                    ? "bg-primary text-primary-foreground"
+                                    : "text-foreground hover:bg-muted/70",
                             )}
-                            aria-hidden="true"
-                        />
-                    </button>
+                        >
+                            <div class="min-w-0 flex-1">
+                                <div class="text-[15px] md:text-sm font-medium">{preset.label}</div>
+                                <p
+                                    class={cn(
+                                        "truncate text-[13px] md:text-xs",
+                                        isActive
+                                            ? "text-primary-foreground/80"
+                                            : "text-muted-foreground",
+                                    )}
+                                >
+                                    {presetSubtitle(preset.id, preset.description)}
+                                </p>
+                            </div>
+                            <Icon
+                                name={isActive ? "check" : "chevron_right"}
+                                fontsize={16}
+                                class={cn(
+                                    "shrink-0",
+                                    isActive ? "text-primary-foreground" : "text-muted-foreground",
+                                )}
+                                aria-hidden="true"
+                            />
+                        </button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
+                            aria-label={`Customize ${preset.label}`}
+                            title={`Customize ${preset.label}`}
+                            onclick={() => openPresetEditor(preset.id)}
+                        >
+                            <Icon name="tune" fontsize={16} />
+                        </Button>
+                    </div>
                 {/each}
             </section>
 
             <div class="my-3 border-t border-border/60"></div>
 
-            <section class="mb-3 flex flex-col gap-1" aria-label="My tracks">
+            <section class="mb-3 flex flex-col gap-1" aria-label="My sessions">
                 <div class="flex items-center justify-between px-2 pb-1">
                     <h3 class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                        My tracks
+                        My sessions
                     </h3>
                     <button
                         type="button"
-                        onclick={() => openEditor(null)}
-                        aria-label="New track"
-                        title="New track"
+                        onclick={() => openCustomEditor(null)}
+                        aria-label="New session"
+                        title="New session"
                         class="inline-flex min-h-9 md:min-h-0 items-center gap-1 rounded-md px-2.5 md:px-1.5 py-1 md:py-0.5 text-sm md:text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                         <Icon name="add" fontsize={16} aria-hidden="true" />
                         <span>New</span>
                     </button>
                 </div>
-                {#if personalTracks.length === 0}
+                {#if customSessions.length === 0}
                     <p class="px-2 py-1 text-xs text-muted-foreground">
-                        Save a custom filter to reuse it here with its own resume point.
+                        Create a custom session to keep its own problem list and position.
                     </p>
                 {:else}
-                    {#each personalTracks as track (track.id)}
-                        {@const isActive = workspace.activeTrackId === track.id && !workspace.pass}
+                    {#each customSessions as session (session.id)}
+                        {@const isActive = storeState.activeSessionId === session.id}
                         <div class="flex items-center gap-1">
                             <button
                                 type="button"
-                                onclick={() => handleChooseTrack(track.id)}
+                                onclick={() => handleChooseSession(session.id)}
                                 class={cn(
                                     "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                                     isActive
@@ -406,7 +517,7 @@
                                 )}
                             >
                                 <div class="min-w-0 flex-1">
-                                    <div class="truncate text-[15px] md:text-sm font-medium">{track.name}</div>
+                                    <div class="truncate text-[15px] md:text-sm font-medium">{session.name}</div>
                                     <p
                                         class={cn(
                                             "truncate text-[13px] md:text-xs",
@@ -415,7 +526,7 @@
                                                 : "text-muted-foreground",
                                         )}
                                     >
-                                        {trackSubtitle(track)}
+                                        {customSessionSubtitle(session)}
                                     </p>
                                 </div>
                                 <Icon
@@ -434,9 +545,9 @@
                                 variant="ghost"
                                 size="icon-sm"
                                 class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                                aria-label={`Edit ${track.name}`}
-                                title="Edit track"
-                                onclick={() => openEditor(track)}
+                                aria-label={`Edit ${session.name}`}
+                                title="Edit session"
+                                onclick={() => openCustomEditor(session)}
                             >
                                 <Icon name="more_horiz" fontsize={16} />
                             </Button>
@@ -448,7 +559,7 @@
             <Button
                 variant="outline"
                 class="w-full justify-center gap-2 text-primary-foreground border-border/70 hover:bg-primary/50"
-                onclick={() => openEditor(null)}
+                onclick={() => openCustomEditor(null)}
             >
                 <Icon name="add" fontsize={16} aria-hidden="true" />
                 <span>Customize practice</span>
@@ -577,57 +688,94 @@
                 </div>
             </details>
 
-            <label class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">Track name</span>
-                <Input
-                    type="text"
-                    maxlength={40}
-                    placeholder="Optional for temporary practice"
-                    bind:value={trackNameDraft}
-                    class="h-9 text-sm"
-                />
-            </label>
+            {#if !editPresetKey}
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-xs font-medium text-foreground">Session name</span>
+                    <Input
+                        type="text"
+                        maxlength={40}
+                        placeholder="Optional for temporary practice"
+                        bind:value={sessionNameDraft}
+                        class="h-9 text-sm"
+                    />
+                </label>
+            {/if}
 
             <div class="flex flex-col gap-2">
-                <div class="text-xs text-muted-foreground tabular-nums" role="status">
-                    {#if countMatches}
-                        {#if countingMatches}
-                            Counting matching problems…
-                        {:else if matchCount !== null}
-                            {matchCount === 0
-                                ? "No matching problems"
-                                : matchCount === 1
-                                  ? "1 matching problem"
-                                  : `${matchCount.toLocaleString()} matching problems`}
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums" role="status">
+                    <span>
+                        {#if countMatches}
+                            {#if countingMatches}
+                                Counting matching problems…
+                            {:else if matchCount !== null}
+                                {matchCount === 0
+                                    ? "No matching problems"
+                                    : matchCount === 1
+                                      ? "1 matching problem"
+                                      : `${matchCount.toLocaleString()} matching problems`}
+                            {/if}
                         {/if}
+                    </span>
+                    {#if editSessionId != null || editPresetKey != null}
+                        <span class="text-[11px] text-muted-foreground">
+                            Applies to future draws only
+                        </span>
                     {/if}
                 </div>
 
-                {#if isDuplicateBlocking && duplicateTrack}
+                {#if duplicateTarget}
                     <p class="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                        These filters match <strong class="font-semibold text-foreground">{duplicateTrack.name}</strong>.
+                        These filters match
+                        <strong class="font-semibold text-foreground">
+                            {duplicateTarget.kind === "session"
+                                ? duplicateTarget.session.name
+                                : duplicateTarget.label}
+                        </strong>.
                         You can open it with your place intact.
                     </p>
                 {:else if nameCollision}
-                    <p class="text-xs text-destructive">Choose another track name.</p>
+                    <p class="text-xs text-destructive">Choose another session name.</p>
                 {/if}
 
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    {#if isDuplicateBlocking && duplicateTrack}
+                    {#if editPresetKey}
+                        {#if presetDiffersFromDefault}
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="gap-1.5 text-muted-foreground hover:text-foreground"
+                                onclick={restorePresetDefaults}
+                            >
+                                <Icon name="restart_alt" fontsize={16} />
+                                <span>Restore defaults</span>
+                            </Button>
+                        {/if}
                         <Button
                             variant="primary"
                             size="sm"
-                            onclick={() => handleChooseTrack(duplicateTrack.id)}
+                            disabled={noMatches}
+                            onclick={handleSavePreset}
                         >
-                            Open existing track
+                            Save changes
+                        </Button>
+                    {:else if duplicateTarget}
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            onclick={() =>
+                                duplicateTarget.kind === "session"
+                                    ? handleChooseSession(duplicateTarget.session.id)
+                                    : handleChoosePreset(duplicateTarget.presetKey)}
+                        >
+                            Open existing session
                         </Button>
                     {:else}
-                        {#if editTrackId == null || editTrackId === CUSTOM_TRACK_ID}
+                        {#if editSessionId == null || editingSession?.isEphemeral}
                             <Button
                                 variant="outline"
                                 size="sm"
                                 disabled={noMatches}
-                                onclick={() => handleSave("temporary")}
+                                onclick={() => handleSaveCustom("temporary")}
                             >
                                 Practice once
                             </Button>
@@ -635,12 +783,12 @@
                         <Button
                             variant="primary"
                             size="sm"
-                            disabled={noMatches || nameCollision || !trackNameDraft.trim()}
-                            onclick={() => handleSave("persist")}
+                            disabled={noMatches || nameCollision || !sessionNameDraft.trim()}
+                            onclick={() => handleSaveCustom("persist")}
                         >
-                            {editTrackId && editTrackId !== CUSTOM_TRACK_ID
+                            {editSessionId && !editingSession?.isEphemeral
                                 ? "Save changes"
-                                : "Save track"}
+                                : "Save session"}
                         </Button>
                     {/if}
                 </div>
@@ -656,19 +804,19 @@
                     }}
                 >
                     <Icon name="arrow_back" fontsize={16} />
-                    <span>Tracks</span>
+                    <span>Sessions</span>
                 </Button>
 
-                {#if editTrackId}
+                {#if editSessionId && !editPresetKey}
                     <Button
                         variant="ghost"
                         size="sm"
                         class="text-destructive hover:bg-destructive/10 hover:text-destructive"
                         onclick={() => {
-                            view = "confirmDelete";
+                            view = "confirmRemove";
                         }}
                     >
-                        Remove track
+                        Remove session
                     </Button>
                 {/if}
             </div>
@@ -676,9 +824,9 @@
     {:else}
         <div class="flex flex-col gap-4">
             <p class="text-sm text-muted-foreground">
-                Only the selection is removed. Your work and bookmarks stay intact in Recent.
+                Archiving hides this session from the switcher while keeping all entries intact. Deleting removes the session record while keeping submitted answers in History.
             </p>
-            <div class="flex items-center justify-end gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
                 <Button
                     variant="ghost"
                     size="sm"
@@ -689,11 +837,22 @@
                     Cancel
                 </Button>
                 <Button
-                    variant="primary"
+                    variant="outline"
                     size="sm"
+                    class="gap-1.5"
+                    onclick={handleConfirmArchive}
+                >
+                    <Icon name="archive" fontsize={15} />
+                    <span>Archive</span>
+                </Button>
+                <Button
+                    variant="destructive"
+                    size="sm"
+                    class="gap-1.5"
                     onclick={handleConfirmDelete}
                 >
-                    Remove track
+                    <Icon name="delete" fontsize={15} />
+                    <span>Delete</span>
                 </Button>
             </div>
         </div>

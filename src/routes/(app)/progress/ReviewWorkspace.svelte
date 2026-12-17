@@ -14,7 +14,7 @@
     import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
     import { startSession } from "#lib/sessions.js";
-    import { writePracticeHandoff } from "#lib/practice/workspace.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { defaultPracticeSettings, defaultTimedSetSettings } from "#lib/trainer.js";
     import { cn, formatElapsed, formatProblemText, isMultipleChoice, problemLabel } from "#lib/utils.js";
@@ -153,13 +153,9 @@
                 } else {
                     const problemIds = targetItems.map((item) => item.problem.id);
                     writePracticeHandoff({
+                        kind: "review-queue",
                         name: customName ?? `Blind re-solve (${problemIds.length})`,
-                        settings: {
-                            ...defaultPracticeSettings(),
-                            problemIds,
-                            targetPaceMode: "auto",
-                        },
-                        reviewProblemIds: problemIds,
+                        problemIds,
                     });
                     await goto(resolve("practice"));
                 }

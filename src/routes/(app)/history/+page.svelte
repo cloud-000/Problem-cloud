@@ -19,7 +19,7 @@
     import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
     import { defaultPracticeSettings } from "#lib/trainer.js";
-    import { writePracticeHandoff } from "#lib/practice/workspace.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { cn, problemLabel } from "#lib/utils.js";
     import {
@@ -330,13 +330,9 @@
                 return;
             }
             writePracticeHandoff({
+                kind: "review-queue",
                 name: title ?? `Re-solve log (${ids.length})`,
-                settings: {
-                    ...defaultPracticeSettings(),
-                    problemIds: ids,
-                    targetPaceMode: "auto",
-                },
-                reviewProblemIds: ids,
+                problemIds: ids,
             });
             await goto(resolve("practice"));
         } catch (e) {

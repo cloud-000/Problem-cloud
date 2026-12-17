@@ -21,7 +21,7 @@
         debugActive = false,
         onOpenTests,
         onOpenReview,
-        onOpenRecent,
+        onOpenProblems,
         onToggleBookmark,
         onToggleTimer,
         onOpenPreferences,
@@ -48,7 +48,7 @@
         debugActive?: boolean;
         onOpenTests?: () => void;
         onOpenReview?: () => void;
-        onOpenRecent?: () => void;
+        onOpenProblems?: () => void;
         onToggleBookmark?: () => void;
         onToggleTimer?: () => void;
         onOpenPreferences?: () => void;
@@ -98,17 +98,17 @@
             </button>
         {/if}
 
-        {#if onOpenRecent}
+        {#if onOpenProblems}
             <button
                 type="button"
-                onclick={() => run(onOpenRecent)}
+                onclick={() => run(onOpenProblems)}
                 class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">Recent problems</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">Unfinished work and bookmarks</p>
+                    <div class="text-[15px] md:text-sm font-medium text-foreground">Problems</div>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">Session list, unfinished &amp; bookmarks</p>
                 </div>
-                <Icon name="history" fontsize={18} class="shrink-0 text-muted-foreground" />
+                <Icon name="list" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
@@ -124,7 +124,7 @@
                         {bookmarked ? "Remove bookmark" : "Bookmark problem"}
                     </div>
                     <p class="text-[13px] md:text-xs text-muted-foreground">
-                        {bookmarked ? "Saved in Recent → Bookmarks" : "Save this problem for later"}
+                        {bookmarked ? "Saved in Problems → Bookmarks" : "Save this problem for later"}
                     </p>
                 </div>
                 <Icon
@@ -184,7 +184,7 @@
                         {focusMode ? "Disable Focus Mode" : "Focus Mode"}
                     </div>
                     <p class="text-[13px] md:text-xs text-muted-foreground">
-                        {focusMode ? "Restore track bar and controls" : "Hide topbar clutter while solving"}
+                        {focusMode ? "Restore session bar and controls" : "Hide topbar clutter while solving"}
                     </p>
                 </div>
                 <Icon
@@ -204,7 +204,7 @@
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">Skip problem</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">Keep your work and move to another</p>
+                    <p class="text-[13px] md:text-xs text-muted-foreground">Keep your work in Unfinished</p>
                 </div>
                 <Icon name="skip_next" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>

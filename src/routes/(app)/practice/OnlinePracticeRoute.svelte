@@ -50,6 +50,11 @@
             resolved = true;
         }
     });
+    let requestedSessionId = $derived.by(() => {
+        if (!/^[1-9]\d*$/.test(sessionParam)) return null;
+        const parsed = Number(sessionParam);
+        return Number.isSafeInteger(parsed) ? parsed : null;
+    });
 </script>
 
 {#if !resolved}
@@ -77,6 +82,7 @@
     <PracticeView
         {data}
         {sessionParam}
+        {requestedSessionId}
         {requestedProblem}
         {requestedRetryProblemId}
         {startReviewQueue}

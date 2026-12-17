@@ -7,7 +7,7 @@ import type {
 import type { SessionHistoryEntry } from "#lib/sessions.js";
 import { answersMatch } from "#lib/utils/answer-matcher.js";
 
-export type PracticeSource = TrainerPracticeSource | "test";
+export type PracticeSource = TrainerPracticeSource | "library" | "test";
 
 export type PracticeAnswerState = {
     selectedChoice: number | null;

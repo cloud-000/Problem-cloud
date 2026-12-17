@@ -3,21 +3,19 @@
     import { Icon } from "#lib/components/icon/index.js";
     import PracticeSheet from "./PracticeSheet.svelte";
     import {
-        attemptDetailSubtitle,
-        attemptStatusLabel,
-        getTrack,
-        getUnfinishedQueue,
-        isMeaningfulWork,
-        type PracticeWorkspaceState,
-        type WorkspaceAttempt,
-    } from "#lib/practice/workspace.js";
+        entryDetailSubtitle,
+        entryStatusLabel,
+        getUnfinishedEntries,
+        isAtLatest,
+        type PracticeSessionModel,
+        type SessionEntry,
+    } from "#lib/practice/session-model.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
     export type BookmarkedProblemSummary = {
         problemId: number;
         canonicalId: number;
         sourceLabel: string;
-        attemptId: string | null;
         subtitle: string;
     };
 
@@ -27,82 +25,66 @@
         open = $bindable(false),
         anchorEl = null,
         initialTab = "all",
-        workspace,
+        session,
         bookmarkedCanonicalIds,
         extraBookmarks = [],
         bookmarksLoading = false,
-        onOpenAttempt,
-        onOpenProblemId,
-        onDismissAttempt,
-        onClearCasualSkips,
-        onStartUnfinishedPass,
+        onJumpToPosition,
+        onJumpToLatest,
+        onOpenBookmark,
+        onDismissEntry,
+        onClearUnfinished,
     }: {
         open?: boolean;
         anchorEl?: HTMLElement | null;
         initialTab?: DrawerTab;
-        workspace: PracticeWorkspaceState;
+        session: PracticeSessionModel | null;
         bookmarkedCanonicalIds: ReadonlySet<number>;
         extraBookmarks?: readonly BookmarkedProblemSummary[];
         bookmarksLoading?: boolean;
-        onOpenAttempt: (attemptId: string) => void;
-        onOpenProblemId: (problemId: number) => void;
-        onDismissAttempt: (attemptId: string) => void;
-        onClearCasualSkips: (trackId: string | null) => void;
-        onStartUnfinishedPass: (trackId: string | null) => void;
+        onJumpToPosition: (position: number) => void;
+        onJumpToLatest: () => void;
+        onOpenBookmark: (problemId: number) => void;
+        onDismissEntry: (entryId: string) => void;
+        onClearUnfinished: () => void;
     } = $props();
 
     let activeTab = $state<DrawerTab>("all");
-    // Default Unfinished to the active track so skipped/unfinished problems feel
-    // naturally tied to the track you are practicing (with one-click All practice toggle).
-    let localTrackOnly = $state(true);
 
     let wasOpen = false;
     $effect(() => {
         if (open && !wasOpen) {
             activeTab = initialTab;
-            localTrackOnly = true;
         }
         wasOpen = open;
     });
 
-    let activeTrackName = $derived(
-        getTrack(workspace, workspace.activeTrackId)?.name ?? "Current track",
-    );
+    let allEntries = $derived(session?.entries ?? []);
+    let unfinishedEntries = $derived(session ? getUnfinishedEntries(session) : []);
+    let atLatest = $derived(session ? isAtLatest(session) : true);
 
-    let scopeTrackId = $derived(localTrackOnly ? workspace.activeTrackId : null);
-
-    let unfinishedAll = $derived(getUnfinishedQueue(workspace));
-    let unfinishedScoped = $derived(
-        getUnfinishedQueue(workspace, { trackId: scopeTrackId }),
-    );
-    let hasCasualSkips = $derived(
-        unfinishedScoped.some((a) => !isMeaningfulWork(a) && !a.isRetry),
-    );
-
-    let allAttempts = $derived.by(() => {
-        const list: WorkspaceAttempt[] = [];
-        for (const id of workspace.visitedOrder) {
-            const a = workspace.attempts[id];
-            if (a) list.push(a);
+    let ordinalByEntryId = $derived.by(() => {
+        const map = new Map<string, number>();
+        for (let i = 0; i < allEntries.length; i++) {
+            map.set(allEntries[i]!.id, i + 1);
         }
-        return list;
+        return map;
     });
 
     let bookmarkItems = $derived.by((): BookmarkedProblemSummary[] => {
         const byCanonical = new Map<number, BookmarkedProblemSummary>();
-        // Workspace attempts first (preserve latest visit order and status)
-        for (const a of allAttempts) {
-            if (!bookmarkedCanonicalIds.has(a.canonicalId)) continue;
-            if (byCanonical.has(a.canonicalId)) continue;
-            byCanonical.set(a.canonicalId, {
-                problemId: a.problemId,
-                canonicalId: a.canonicalId,
-                sourceLabel: a.sourceLabel,
-                attemptId: a.id,
-                subtitle: `${attemptStatusLabel(a)} · ${formatElapsed(a.elapsedMs)}`,
+        // Current session entries first in reverse-most-recent position order
+        for (let i = allEntries.length - 1; i >= 0; i--) {
+            const entry = allEntries[i]!;
+            if (!bookmarkedCanonicalIds.has(entry.canonicalId)) continue;
+            if (byCanonical.has(entry.canonicalId)) continue;
+            byCanonical.set(entry.canonicalId, {
+                problemId: entry.problemId,
+                canonicalId: entry.canonicalId,
+                sourceLabel: entry.sourceLabel,
+                subtitle: `${entryStatusLabel(entry)} · ${formatElapsed(entry.elapsedMs)}`,
             });
         }
-        // Merge any server bookmarks not yet visited in this browser workspace
         for (const extra of extraBookmarks) {
             if (byCanonical.has(extra.canonicalId)) continue;
             byCanonical.set(extra.canonicalId, extra);
@@ -110,55 +92,51 @@
         return [...byCanonical.values()];
     });
 
-    function formatAttemptMeta(a: WorkspaceAttempt): string {
-        const detail = attemptDetailSubtitle(a);
-        const base = detail ?? attemptStatusLabel(a);
-        const parts = [base, formatElapsed(a.elapsedMs)];
-        if (bookmarkedCanonicalIds.has(a.canonicalId)) {
+    function formatEntryMeta(entry: SessionEntry): string {
+        const detail = entryDetailSubtitle(entry);
+        const base = detail ?? entryStatusLabel(entry);
+        const parts = [base, formatElapsed(entry.elapsedMs)];
+        if (bookmarkedCanonicalIds.has(entry.canonicalId)) {
             parts.push("Saved");
         }
         return parts.join(" · ");
     }
 
-    function openItem(attemptId: string) {
+    function openEntry(position: number) {
         open = false;
-        onOpenAttempt(attemptId);
+        onJumpToPosition(position);
+    }
+
+    function openLatest() {
+        open = false;
+        onJumpToLatest();
     }
 
     function openBookmark(item: BookmarkedProblemSummary) {
         open = false;
-        if (item.attemptId) {
-            onOpenAttempt(item.attemptId);
-        } else {
-            onOpenProblemId(item.problemId);
-        }
-    }
-
-    function startPass() {
-        if (unfinishedScoped.length === 0) return;
-        open = false;
-        onStartUnfinishedPass(scopeTrackId);
+        onOpenBookmark(item.problemId);
     }
 </script>
 
-<PracticeSheet bind:open title="Recent problems" align="right" {anchorEl} widthPx={410}>
+<PracticeSheet bind:open title="Problems" align="right" {anchorEl} widthPx={416}>
     <div class="flex flex-col gap-3">
         <!-- Tabs -->
         <div
             class="inline-flex w-fit items-center gap-0.5 rounded-lg bg-muted p-1"
             role="tablist"
-            aria-label="Recent problem views"
+            aria-label="Session problem views"
         >
             {#each [
-                { id: "all" as const, label: "All" },
+                {
+                    id: "all" as const,
+                    label: allEntries.length > 0 ? `All · ${allEntries.length}` : "All",
+                },
                 {
                     id: "unfinished" as const,
                     label:
-                        unfinishedScoped.length > 0
-                            ? `Unfinished · ${unfinishedScoped.length}`
-                            : unfinishedAll.length > 0
-                              ? `Unfinished · ${unfinishedAll.length}`
-                              : "Unfinished",
+                        unfinishedEntries.length > 0
+                            ? `Unfinished · ${unfinishedEntries.length}`
+                            : "Unfinished",
                 },
                 { id: "savedTab" as const, label: "Bookmarks" },
             ] as tab (tab.id)}
@@ -182,59 +160,37 @@
             {/each}
         </div>
 
-        {#if activeTab === "unfinished"}
-            <div class="flex items-center justify-between gap-2 pt-0.5">
-                <button
-                    type="button"
-                    onclick={() => {
-                        localTrackOnly = !localTrackOnly;
-                    }}
-                    class="inline-flex min-h-9 md:min-h-0 min-w-0 items-center gap-1 rounded-md px-2.5 md:px-2 py-1.5 text-sm md:text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    title="Switch unfinished queue scope"
-                >
-                    <span class="truncate">
-                        {localTrackOnly ? activeTrackName : "All practice"}
-                    </span>
-                    <Icon name="keyboard_arrow_down" fontsize={15} class="shrink-0" />
-                </button>
-
+        {#if activeTab !== "savedTab" && !atLatest && allEntries.length > 0}
+            <div class="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2">
+                <span class="text-xs text-muted-foreground truncate">
+                    Viewing an earlier problem in {session?.name ?? "session"}
+                </span>
                 <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={unfinishedScoped.length === 0}
-                    onclick={startPass}
+                    variant="outline"
+                    size="xs"
+                    class="shrink-0 gap-1"
+                    onclick={openLatest}
                 >
-                    Continue ({unfinishedScoped.length})
+                    <span>Jump to latest (#{allEntries.length})</span>
+                    <Icon name="last_page" fontsize={15} />
                 </Button>
             </div>
+        {/if}
 
-            {#if unfinishedScoped.length === 0}
-                <div class="flex flex-col items-center gap-2 py-6 text-center">
-                    <p class="text-xs text-muted-foreground">
-                        {localTrackOnly && unfinishedAll.length > 0
-                            ? `No unfinished problems in ${activeTrackName}.`
-                            : "Skipped problems and drafts appear here automatically."}
-                    </p>
-                    {#if localTrackOnly && unfinishedAll.length > 0}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onclick={() => {
-                                localTrackOnly = false;
-                            }}
-                        >
-                            Show all practice ({unfinishedAll.length})
-                        </Button>
-                    {/if}
-                </div>
+        {#if activeTab === "unfinished"}
+            {#if unfinishedEntries.length === 0}
+                <p class="py-6 text-center text-xs text-muted-foreground">
+                    Open problems and skipped items in this session appear here.
+                </p>
             {:else}
                 <div class="flex flex-col gap-1">
-                    {#each unfinishedScoped as attempt (attempt.id)}
-                        {@const isHere = workspace.currentAttemptId === attempt.id}
+                    {#each unfinishedEntries as entry (entry.id)}
+                        {@const isHere = session?.currentPosition === entry.position}
+                        {@const pos = ordinalByEntryId.get(entry.id) ?? entry.position}
                         <div class="flex items-center gap-1">
                             <button
                                 type="button"
-                                onclick={() => openItem(attempt.id)}
+                                onclick={() => openEntry(entry.position)}
                                 class={cn(
                                     "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                                     isHere
@@ -243,8 +199,20 @@
                                 )}
                             >
                                 <div class="min-w-0 flex-1">
-                                    <div class="truncate text-[15px] md:text-sm font-medium">
-                                        {attempt.isRetry ? `Retry · ${attempt.sourceLabel}` : attempt.sourceLabel}
+                                    <div class="flex items-center gap-2">
+                                        <span
+                                            class={cn(
+                                                "shrink-0 font-mono text-xs tabular-nums",
+                                                isHere
+                                                    ? "text-primary-foreground/85"
+                                                    : "text-muted-foreground",
+                                            )}
+                                        >
+                                            #{pos}
+                                        </span>
+                                        <span class="truncate text-[15px] md:text-sm font-medium">
+                                            {entry.sourceLabel}
+                                        </span>
                                     </div>
                                     <p
                                         class={cn(
@@ -254,7 +222,7 @@
                                                 : "text-muted-foreground",
                                         )}
                                     >
-                                        {formatAttemptMeta(attempt)}
+                                        {formatEntryMeta(entry)}
                                     </p>
                                 </div>
                                 {#if isHere}
@@ -272,9 +240,9 @@
                                 variant="ghost"
                                 size="icon-sm"
                                 class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                                aria-label={`Dismiss ${attempt.sourceLabel} from unfinished`}
-                                title="Dismiss from unfinished queue"
-                                onclick={() => onDismissAttempt(attempt.id)}
+                                aria-label={`Dismiss ${entry.sourceLabel} from unfinished`}
+                                title="Dismiss from unfinished"
+                                onclick={() => onDismissEntry(entry.id)}
                             >
                                 <Icon name="close" fontsize={16} />
                             </Button>
@@ -282,31 +250,29 @@
                     {/each}
                 </div>
 
-                {#if hasCasualSkips}
-                    <div class="border-t border-border/60 pt-2">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            class="w-full text-xs text-muted-foreground hover:text-foreground"
-                            onclick={() => onClearCasualSkips(scopeTrackId)}
-                        >
-                            Clear casual skips
-                        </Button>
-                    </div>
-                {/if}
+                <div class="border-t border-border/60 pt-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        class="w-full text-xs text-muted-foreground hover:text-foreground"
+                        onclick={onClearUnfinished}
+                    >
+                        Clear unfinished
+                    </Button>
+                </div>
             {/if}
         {:else if activeTab === "all"}
-            {#if allAttempts.length === 0}
+            {#if allEntries.length === 0}
                 <p class="py-6 text-center text-xs text-muted-foreground">
-                    Problems you view or work on appear here.
+                    Problems you view in this session appear here in order.
                 </p>
             {:else}
                 <div class="flex flex-col gap-1">
-                    {#each allAttempts as attempt (attempt.id)}
-                        {@const isHere = workspace.currentAttemptId === attempt.id}
+                    {#each allEntries as entry, idx (entry.id)}
+                        {@const isHere = session?.currentPosition === entry.position}
                         <button
                             type="button"
-                            onclick={() => openItem(attempt.id)}
+                            onclick={() => openEntry(entry.position)}
                             class={cn(
                                 "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                                 isHere
@@ -315,8 +281,20 @@
                             )}
                         >
                             <div class="min-w-0 flex-1">
-                                <div class="truncate text-sm font-medium">
-                                    {attempt.isRetry ? `Retry · ${attempt.sourceLabel}` : attempt.sourceLabel}
+                                <div class="flex items-center gap-2">
+                                    <span
+                                        class={cn(
+                                            "shrink-0 font-mono text-xs tabular-nums",
+                                            isHere
+                                                ? "text-primary-foreground/85"
+                                                : "text-muted-foreground",
+                                        )}
+                                    >
+                                        #{idx + 1}
+                                    </span>
+                                    <span class="truncate text-sm font-medium">
+                                        {entry.sourceLabel}
+                                    </span>
                                 </div>
                                 <p
                                     class={cn(
@@ -326,7 +304,7 @@
                                             : "text-muted-foreground",
                                     )}
                                 >
-                                    {formatAttemptMeta(attempt)}
+                                    {formatEntryMeta(entry)}
                                 </p>
                             </div>
                             {#if isHere}

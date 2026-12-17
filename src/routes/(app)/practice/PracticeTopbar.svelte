@@ -13,6 +13,13 @@
     import { shell } from "#lib/state/shell.svelte.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
+    export type PracticeOverlayHeader = {
+        title: string;
+        badge?: string | null;
+        backLabel: string;
+        onBack: () => void;
+    };
+
     let {
         sessionName,
         backHref = "practice",
@@ -22,12 +29,11 @@
         historyLength,
         onOpenOverview,
         onOpenSwitcher,
-        onOpenRecent,
+        onOpenProblems,
         onOpenReview,
         onOpenMore,
         dueCount = 0,
-        passProgress = null,
-        onExitPass,
+        overlayMode = null,
         showTestClock = true,
         showTimer = true,
         timeLimitSeconds,
@@ -68,12 +74,11 @@
         historyLength: number;
         onOpenOverview?: () => void;
         onOpenSwitcher?: (anchor: HTMLElement | null) => void;
-        onOpenRecent?: (anchor: HTMLElement | null) => void;
+        onOpenProblems?: (anchor: HTMLElement | null) => void;
         onOpenReview?: (anchor: HTMLElement | null) => void;
         onOpenMore?: (anchor: HTMLElement | null) => void;
         dueCount?: number;
-        passProgress?: { current: number; total: number } | null;
-        onExitPass?: () => void;
+        overlayMode?: PracticeOverlayHeader | null;
         showTestClock?: boolean;
         showTimer?: boolean;
         timeLimitSeconds: number | null;
@@ -178,7 +183,7 @@
         isTest && backHref === "practice" ? "tests" : backHref,
     );
     let showDuePill = $derived(
-        !isTest && !passProgress && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),
+        !isTest && !overlayMode && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),
     );
 </script>
 
@@ -186,7 +191,7 @@
 
 {#snippet contextLeft()}
     <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
-        {#if mobileNavHidden && !isTest && !passProgress && onOpenSwitcher}
+        {#if mobileNavHidden && !isTest && !overlayMode && onOpenSwitcher}
             <Button
                 variant="ghost"
                 size="icon-sm"
@@ -201,18 +206,20 @@
             </Button>
         {/if}
 
-        {#if passProgress && onExitPass && !isTest}
+        {#if overlayMode && !isTest}
             <button
                 type="button"
-                onclick={onExitPass}
+                onclick={overlayMode.onBack}
                 class="inline-flex h-10 md:h-9 shrink-0 items-center gap-1.5 rounded-lg md:rounded-md px-2.5 md:px-2 text-[15px] md:text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <Icon name="arrow_back" fontsize={18} />
-                <span class="max-w-36 truncate">{sessionName ?? "Practice"}</span>
+                <span class="max-w-44 truncate">{overlayMode.backLabel}</span>
             </button>
-            <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground tabular-nums">
-                Unfinished · {passProgress.current} / {passProgress.total}
-            </span>
+            {#if overlayMode.badge}
+                <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground tabular-nums">
+                    {overlayMode.badge}
+                </span>
+            {/if}
         {:else if onOpenSwitcher && !isTest}
             {#if !focusModeActive}
                 <button
@@ -220,7 +227,7 @@
                     onclick={(e) => onOpenSwitcher(e.currentTarget)}
                     disabled={loading}
                     aria-haspopup="dialog"
-                    aria-label={`Choose practice track · ${sessionName ?? "Practice"}`}
+                    aria-label={`Choose practice session · ${sessionName ?? "Practice"}`}
                     class="inline-flex h-10 md:h-[var(--density-control-h,2.25rem)] min-w-0 max-w-64 items-center gap-1.5 rounded-lg md:rounded-md px-2.5 md:px-2 text-[15px] md:text-[var(--density-text-sm,0.875rem)] font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
                     <span class="truncate">{sessionName ?? "Practice"}</span>
@@ -365,53 +372,51 @@
             </Button>
         {/if}
 
-        {#if !isTest && !focusModeActive && onOpenRecent}
+        {#if !isTest && !overlayMode && !focusModeActive && onOpenProblems}
             <button
                 type="button"
-                onclick={(e) => onOpenRecent(e.currentTarget)}
+                onclick={(e) => onOpenProblems(e.currentTarget)}
                 class="hidden h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
-                aria-label="Recent problems"
-                title="Recent problems"
+                aria-label="Session problems"
+                title="Problems"
             >
-                <Icon name="history" fontsize={18} class="shrink-0" />
-                <span class="hidden sm:inline">Recent</span>
+                <Icon name="list" fontsize={18} class="shrink-0" />
+                <span class="hidden sm:inline">Problems</span>
             </button>
         {/if}
 
-        {#if !passProgress}
-            {#if onOpenMore && !isTest}
+        {#if onOpenMore && !isTest}
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                class="relative size-10 md:size-9 text-muted-foreground hover:text-foreground"
+                onclick={(e) => onOpenMore(e.currentTarget)}
+                aria-haspopup="dialog"
+                aria-label={showDuePill
+                    ? `More Practice options (${dueCount} due for review)`
+                    : "More Practice options"}
+                title="Options"
+            >
+                <Icon name="more_horiz" fontsize={20} class={iconClass} />
+                {#if showDuePill}
+                    <span
+                        class="pointer-events-none absolute top-2 right-2 size-2 rounded-full bg-primary-foreground ring-2 ring-background sm:hidden"
+                        aria-hidden="true"
+                    ></span>
+                {/if}
+            </Button>
+        {:else if !overlayMode}
+            <DropdownMenu options={moreOptions}>
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="relative size-10 md:size-9 text-muted-foreground hover:text-foreground"
-                    onclick={(e) => onOpenMore(e.currentTarget)}
-                    aria-haspopup="dialog"
-                    aria-label={showDuePill
-                        ? `More Practice options (${dueCount} due for review)`
-                        : "More Practice options"}
+                    class="size-10 md:size-9 text-muted-foreground hover:text-foreground"
+                    aria-label="More Practice options"
                     title="Options"
                 >
                     <Icon name="more_horiz" fontsize={20} class={iconClass} />
-                    {#if showDuePill}
-                        <span
-                            class="pointer-events-none absolute top-2 right-2 size-2 rounded-full bg-primary-foreground ring-2 ring-background sm:hidden"
-                            aria-hidden="true"
-                        ></span>
-                    {/if}
                 </Button>
-            {:else}
-                <DropdownMenu options={moreOptions}>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        class="size-10 md:size-9 text-muted-foreground hover:text-foreground"
-                        aria-label="More Practice options"
-                        title="Options"
-                    >
-                        <Icon name="more_horiz" fontsize={20} class={iconClass} />
-                    </Button>
-                </DropdownMenu>
-            {/if}
+            </DropdownMenu>
         {/if}
     </div>
 {/snippet}

@@ -1,4 +1,4 @@
-export type FooterMode = "test" | "historical" | "submitted" | "answering";
+export type FooterMode = "test" | "submitted" | "answering";
 
 export type FooterViewState = {
     mode: FooterMode;
@@ -16,25 +16,22 @@ export function deriveFooterViewState(input: {
     paused: boolean;
     focusMode: boolean;
     canGoBack: boolean;
+    canGoForward?: boolean;
 }): FooterViewState {
     const mode: FooterMode = !input.gradeImmediately
         ? "test"
-        : !input.isLatest
-          ? "historical"
-          : input.submitted
-            ? "submitted"
-            : "answering";
+        : input.submitted
+          ? "submitted"
+          : "answering";
+    const canGoForward = input.canGoForward ?? !input.isLatest;
     return {
         mode,
         compact: input.focusMode,
         showBack: !input.focusMode || input.canGoBack,
         backDisabled: !input.canGoBack || (!input.gradeImmediately && input.paused),
-        showForward:
-            mode === "test"
-                ? !input.isLatest
-                : mode === "historical" || mode === "answering",
+        showForward: mode === "test" ? !input.isLatest : !input.focusMode,
         forwardDisabled:
             (!input.gradeImmediately && input.paused) ||
-            (mode === "answering" && input.isLatest && input.submitted),
+            (mode !== "test" && !canGoForward),
     };
 }

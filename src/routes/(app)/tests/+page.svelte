@@ -58,10 +58,7 @@
         writeSessionDraft,
         type SessionDraft,
     } from "#lib/practice-launch.js";
-    import {
-        getTrack,
-        loadPracticeWorkspace,
-    } from "#lib/practice/workspace.js";
+    import { readCachedActiveSessionName } from "#lib/practice/session-store.js";
     import { cn, formatElapsed } from "#lib/utils.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { onDestroy, onMount, untrack } from "svelte";
@@ -78,7 +75,7 @@
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let busy = $state(false);
-    let savedPracticeTrackName = $state<string>("AIME 10+");
+    let savedPracticeSessionName = $state<string>("AIME 10+");
 
     function isTestFormatSession(s: PracticeSessionRow): boolean {
         const settings = s.settings;
@@ -482,8 +479,7 @@
     }
 
     onMount(() => {
-        const ws = loadPracticeWorkspace(user?.id ?? null);
-        savedPracticeTrackName = getTrack(ws, ws.activeTrackId)?.name ?? "AIME 10+";
+        savedPracticeSessionName = readCachedActiveSessionName(user?.id ?? null);
         void loadTests();
         void loadSeries();
     });
@@ -634,7 +630,7 @@
 
 {#snippet topbarRight()}
     <span class="hidden pr-1 text-xs text-muted-foreground sm:inline">
-        Practice saved at <strong class="font-medium text-foreground">{savedPracticeTrackName}</strong>
+        Practice saved at <strong class="font-medium text-foreground">{savedPracticeSessionName}</strong>
     </span>
 {/snippet}
 
