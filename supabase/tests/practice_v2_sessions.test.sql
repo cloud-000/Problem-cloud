@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(12);
+select extensions.plan(15);
 
 insert into auth.users (id, aud, role, email, raw_user_meta_data)
 values
@@ -183,6 +183,25 @@ select extensions.throws_ok(
   'RLS prevents User B from inserting entries into User A session'
 );
 
+insert into public.practice_sessions (user_id, name, settings)
+values (auth.uid(), 'B practice', '{}');
+update public.practice_sessions set status = 'ended', ended_at = now() where name = 'B practice';
+
+select extensions.throws_ok(
+  $$update public.practice_sessions set goal_id = -960001 where name = 'B practice'$$,
+  '42501',
+  null,
+  'User B cannot attach User A goal to an existing session'
+);
+
+select extensions.throws_ok(
+  $$insert into public.practice_sessions (user_id, goal_id, name, settings)
+    values (auth.uid(), -960001, 'Foreign goal', '{}')$$,
+  '42501',
+  null,
+  'User B cannot create a session linked to User A goal'
+);
+
 -- Switch back to User A and verify deleting the active session clears active_session_id.
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000096001', true);
 
@@ -192,6 +211,13 @@ select extensions.throws_ok(
   '42501',
   null,
   'RLS prevents pointing active_session_id at an unowned or missing session'
+);
+
+update public.practice_sessions set current_position = 1 where goal_id = -960001;
+select extensions.is(
+  (select current_position from public.practice_sessions where goal_id = -960001),
+  1,
+  'User A can update a session linked to their own goal'
 );
 
 delete from public.practice_sessions

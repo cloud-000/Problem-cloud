@@ -89,13 +89,31 @@ create policy "Users can view their own sessions."
 create policy "Users can insert their own sessions."
   on public.practice_sessions for insert
   to authenticated
-  with check ( (select auth.uid()) = user_id );
+  with check (
+    (select auth.uid()) = user_id
+    and (
+      goal_id is null
+      or exists (
+        select 1 from public.goals g
+        where g.id = practice_sessions.goal_id and g.user_id = (select auth.uid())
+      )
+    )
+  );
 
 create policy "Users can update their own sessions."
   on public.practice_sessions for update
   to authenticated
   using ( (select auth.uid()) = user_id )
-  with check ( (select auth.uid()) = user_id );
+  with check (
+    (select auth.uid()) = user_id
+    and (
+      goal_id is null
+      or exists (
+        select 1 from public.goals g
+        where g.id = practice_sessions.goal_id and g.user_id = (select auth.uid())
+      )
+    )
+  );
 
 create policy "Users can delete their own sessions."
   on public.practice_sessions for delete
