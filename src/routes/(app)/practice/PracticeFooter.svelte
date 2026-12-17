@@ -113,6 +113,14 @@
         }),
     );
 
+    let attemptsLabel = $derived(
+        isLatest && hasAnswer && triesUsed > 0 && triesPerProblem > 1
+            ? `${triesRemaining} ${triesRemaining === 1 ? "try" : "tries"} left`
+            : null,
+    );
+
+    const navigationClass =
+        "h-11 w-10 md:h-9 md:w-auto px-0 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
     const mobileQuery = new MediaQuery("(max-width: 767px)", false);
     let isMobilePortrait = $derived(
@@ -122,14 +130,15 @@
     onMount(() => shell.suppressMobileNav());
 </script>
 
+<!-- Keep each group intact if larger text requires wrapping. -->
 <footer
     class={cn(
-        "sticky bottom-0 z-30 grid min-h-15 md:min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-border/60 bg-background px-4 py-2.5 md:py-2",
+        "sticky bottom-0 z-30 flex w-full shrink-0 flex-wrap min-h-15 md:min-h-14 items-center gap-1 md:gap-2 border-t border-border/60 bg-background px-1.5 min-[360px]:px-4 py-2",
         isMobilePortrait && "pb-[calc(0.375rem+var(--safe-area-bottom))]",
         coachMode && coachExpanded && mobileQuery.current && "hidden",
     )}
 >
-    <div class="flex min-w-0 items-center gap-1 justify-self-start">
+    <div class="flex flex-1 items-center md:gap-1">
         {#if !hideNavigation && view.showBack}
             <Button
                 variant="ghost"
@@ -137,7 +146,7 @@
                 onclick={onBack}
                 aria-label="Previous problem"
                 title="Previous problem"
-                class="h-10 md:h-9 px-2.5 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30"
+                class={navigationClass}
             >
                 <Icon name="arrow_back" fontsize={19} />
             </Button>
@@ -150,7 +159,7 @@
                 onclick={onForward}
                 aria-label="Next problem"
                 title="Next problem"
-                class="h-10 md:h-9 px-2.5 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30"
+                class={navigationClass}
             >
                 <Icon name="arrow_forward" fontsize={19} />
             </Button>
@@ -163,22 +172,43 @@
                 aria-label="Report problem or suggest an answer"
                 title="Report problem or suggest an answer"
                 class={cn(
-                    "h-10 md:h-9 px-2.5 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30",
+                    navigationClass,
                     submitted && "text-unsure hover:text-unsure",
                 )}
                 style="--attention-color: var(--color-unsure)"
             >
-                <span class:report-attention-icon={submitted} class="flex">
+                <span class={cn("flex", submitted && "report-attention-icon")}>
                     <Icon name="report" fontsize={19} />
                 </span>
             </Button>
         {/if}
     </div>
 
-    <div class="flex min-w-0 items-center justify-center">
+    <div class={cn("flex items-center justify-center empty:hidden", !coachAvailable && "min-w-0 flex-1")}>
         {#if coachAvailable && view.mode !== "test"}
+            {@const returnLabel = submitted ? "Problem" : "Answer"}
+            <Button
+                variant="ghost"
+                disabled={paused}
+                onclick={onToggleCoach}
+                aria-label={coachMode ? returnLabel : "Coach"}
+                class="h-11 gap-1 rounded-xl bg-muted px-2 text-sm font-medium md:hidden"
+            >
+                {#if coachMode}
+                    {returnLabel}
+                {:else}
+                    <Icon
+                        name="auto_awesome"
+                        fontsize={16}
+                        class={answerContributionAvailable
+                            ? "hidden min-[400px]:inline-flex"
+                            : "hidden min-[360px]:inline-flex"}
+                    />
+                    Coach
+                {/if}
+            </Button>
             <div
-                class="inline-flex items-center gap-0.5 rounded-xl md:rounded-lg bg-muted p-1 md:p-0.5"
+                class="hidden md:inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
                 role="tablist"
                 aria-label="Solver mode"
             >
@@ -191,13 +221,13 @@
                         if (coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "min-h-8 md:min-h-[var(--density-control-xs-h,0px)] rounded-lg md:rounded-md px-3.5 md:px-2.5 py-1.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "min-h-[var(--density-control-xs-h,0px)] rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         !coachMode
                             ? "bg-surface-container-lowest text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >
-                    {submitted ? "Problem" : "Answer"}
+                    {returnLabel}
                 </button>
                 <button
                     type="button"
@@ -208,7 +238,7 @@
                         if (!coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "inline-flex min-h-8 md:min-h-[var(--density-control-xs-h,0px)] items-center gap-1.5 md:gap-1 rounded-lg md:rounded-md px-3.5 md:px-2.5 py-1.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "inline-flex min-h-[var(--density-control-xs-h,0px)] items-center gap-1 rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         coachMode
                             ? "bg-surface-container-lowest text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
@@ -225,7 +255,7 @@
         {/if}
     </div>
 
-    <div class="col-start-3 flex min-w-0 items-center gap-2 justify-self-end">
+    <div class="flex flex-1 items-center justify-end gap-1 md:gap-2">
         {#if view.mode === "test"}
             {#if segmented}
                 {#if canSegmentForward}
@@ -336,7 +366,7 @@
                 variant="primary"
                 disabled={drawingNext}
                 onclick={onLoadProblem}
-                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
+                class="max-sm:grow max-sm:max-w-32 h-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-xl md:rounded-lg px-3 md:px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >
                 <span>{nextLabel}</span>
                 <Icon name="arrow_forward" />
@@ -349,20 +379,16 @@
                     onclick={onSkip}
                     aria-label="Skip and keep work"
                     title="Skip and keep in Unfinished"
-                    class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1 rounded-xl md:rounded-lg px-3 md:px-2.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
+                    class="h-11 min-w-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1 rounded-xl md:rounded-lg px-1.5 md:px-2.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
                 >
-                    <Icon name="skip_next" fontsize={18} />
+                    <Icon name="skip_next" fontsize={18} class="hidden md:inline-flex" />
                     <span>Skip</span>
                 </Button>
             {/if}
 
-            {#if isLatest && hasAnswer && triesUsed > 0 && triesPerProblem > 1}
-                <span
-                    class="whitespace-nowrap text-[11px] text-muted-foreground tabular-nums"
-                    title="Attempts remaining on this problem"
-                >
-                    {triesRemaining}
-                    {triesRemaining === 1 ? "try" : "tries"} left
+            {#if attemptsLabel}
+                <span class="hidden whitespace-nowrap text-[11px] text-muted-foreground tabular-nums md:inline">
+                    {attemptsLabel}
                 </span>
             {/if}
 
@@ -370,9 +396,14 @@
                 variant="primary"
                 disabled={cannotSubmit || drawingNext}
                 onclick={onSubmitAnswer}
-                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-xl md:rounded-lg px-5 md:px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
+                class="max-sm:grow max-sm:max-w-32 h-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 flex-col gap-0 rounded-xl md:rounded-lg px-2 min-[360px]:px-3 md:px-4 py-1 md:py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
             >
                 Submit
+                {#if attemptsLabel}
+                    <span class="text-[11px] leading-3 font-normal tabular-nums md:hidden">
+                        {attemptsLabel}
+                    </span>
+                {/if}
             </Button>
         {/if}
     </div>

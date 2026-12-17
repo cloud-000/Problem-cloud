@@ -3005,6 +3005,11 @@
          !answerState.submitted &&
          sourcePeekedForId !== problem?.id,
    );
+
+   let showSkip = $derived(
+      !answerState.submitted && !coachMode && transientOverlay?.kind !== "problem",
+   );
+   let skipInHeader = $derived(showSkip && mobileQuery.current && !focusModeActive);
 </script>
 
 <svelte:head>
@@ -3205,7 +3210,7 @@
 
                         {#if !focusModeActive}
                            <div class="flex min-h-9 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
-                              <div class="flex min-w-0 items-center gap-2">
+                              <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
                                  {#if displayPosition}
                                     <span
                                        class="shrink-0 font-mono text-xs font-medium text-foreground/80 tabular-nums"
@@ -3217,15 +3222,15 @@
                                  {/if}
 
                                  {#if sourceHidden}
-                                    <span class="truncate text-muted-foreground/75">Source hidden</span>
+                                    <span class="hidden truncate text-muted-foreground/75 sm:inline">Source hidden</span>
                                     <button
                                        type="button"
                                        onclick={() => {
                                           sourcePeekedForId = displayedProblemId;
                                        }}
-                                       class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                       class="rounded-md py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:shrink-0 sm:px-2"
                                     >
-                                       Reveal
+                                       Reveal <span class="sm:hidden">source</span>
                                     </button>
                                  {:else}
                                     <span class="truncate" title={problemSourceLabel}>{problemSourceLabel}</span>
@@ -3235,7 +3240,7 @@
                                           onclick={() => {
                                              sourcePeekedForId = null;
                                           }}
-                                          class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                          class="shrink-0 rounded-md px-1 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-2"
                                        >
                                           Hide
                                        </button>
@@ -3249,12 +3254,14 @@
                                        type="button"
                                        disabled={drawingNext}
                                        onclick={jumpToLatest}
-                                       class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                       class="inline-flex h-10 sm:h-7 shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
                                        title="Jump to latest problem in this session"
                                     >
                                        <span class="hidden sm:inline">Jump to latest</span>
                                        <span class="sm:hidden">Latest</span>
-                                       <Icon name="last_page" fontsize={15} />
+                                       {#if !skipInHeader}
+                                          <Icon name="last_page" fontsize={15} />
+                                       {/if}
                                     </button>
                                  {/if}
 
@@ -3272,6 +3279,19 @@
                                        )}
                                     >
                                        <Icon name="bookmark" fontsize={19} fill={isBookmarked} />
+                                    </button>
+                                 {/if}
+
+                                 {#if skipInHeader}
+                                    <button
+                                       type="button"
+                                       disabled={paused || drawingNext}
+                                       onclick={() => void handleSkip()}
+                                       aria-label="Skip and keep work"
+                                       title="Skip and keep in Unfinished"
+                                       class="h-10 min-w-11 shrink-0 rounded-lg px-1.5 font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    >
+                                       Skip
                                     </button>
                                  {/if}
 
@@ -3666,7 +3686,7 @@
                   {focusModeActive}
                   canGoBack={canBack}
                   canGoForward={canForward}
-                  showSkip={!transientOverlay || transientOverlay.kind === "retry"}
+                  showSkip={showSkip && !skipInHeader}
                   hideNavigation={Boolean(transientOverlay)}
                   {drawingNext}
                   submittingTest={false}
