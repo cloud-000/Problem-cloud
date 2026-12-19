@@ -432,13 +432,14 @@
                     value={searchValue}
                     oninput={updateSearch}
                     placeholder={searchPlaceholder}
-                    class="h-10 pl-10 type-body shadow-none"
+                    class="h-11 md:h-[var(--density-control-lg-h,2.5rem)] pl-10 type-body"
                 />
             </label>
             <div bind:this={filterAnchor} class="relative flex shrink-0">
                 <Button
                     variant="outline"
                     size="lg"
+                    class="h-11 md:h-[var(--density-control-lg-h,2.5rem)]"
                     aria-haspopup={dockFilters ? undefined : "dialog"}
                     aria-expanded={filtersOpen}
                     aria-controls="library-filters"
@@ -451,7 +452,7 @@
                 {#if filtersOpen && !dockFilters}
                     <button
                         type="button"
-                        class="fixed inset-0 z-40 bg-background/55 backdrop-blur-xs sm:hidden"
+                        class="fixed inset-0 z-70 bg-black/35 backdrop-blur-[2px] sm:hidden"
                         aria-label="Close filters"
                         onclick={closeFilters}
                     ></button>
@@ -461,7 +462,7 @@
                         role="dialog"
                         aria-labelledby="library-filters-title"
                         tabindex="-1"
-                        class="fixed right-0 bottom-[calc(3.5rem+var(--safe-area-bottom))] left-0 z-50 flex max-h-[min(78vh,46rem)] flex-col rounded-t-xl border border-border bg-surface-container-lowest shadow-xl outline-none sm:absolute sm:top-[calc(100%+0.5rem)] sm:right-0 sm:bottom-auto sm:left-auto sm:w-[min(26rem,calc(100vw-3rem))] sm:rounded-xl"
+                        class="fixed right-0 bottom-[calc(3.5rem+var(--safe-area-bottom))] left-0 z-70 flex max-h-[min(78vh,46rem)] flex-col rounded-t-xl border border-border bg-surface-container-lowest shadow-xl outline-none sm:absolute sm:top-[calc(100%+0.5rem)] sm:right-0 sm:bottom-auto sm:left-auto sm:w-[min(26rem,calc(100vw-3rem))] sm:rounded-xl"
                     >
                         {@render filterContents(true)}
                     </div>
@@ -519,11 +520,12 @@
         {#if filters.seriesId != null || filters.testId != null || activeFilterChips.length}
             <div class="flex flex-wrap items-center gap-1.5 border-b border-border py-3">
                 {#if filters.seriesId != null}
-                    <span class="inline-flex items-center gap-1 rounded-full bg-surface-container px-2.5 py-1 type-caption text-foreground">
+                    <span class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-soft pl-2.5 pr-1 py-0.5 type-caption font-medium text-primary-soft-foreground">
                         {seriesName}
                         <Button
                             variant="ghost"
                             size="icon-xs"
+                            class="size-6 rounded-full text-primary-soft-foreground hover:bg-primary/15 hover:text-primary-soft-foreground"
                             aria-label={`Remove ${seriesName} scope`}
                             onclick={() => removeScope("series")}
                         >
@@ -532,11 +534,12 @@
                     </span>
                 {/if}
                 {#if filters.testId != null}
-                    <span class="inline-flex items-center gap-1 rounded-full bg-surface-container px-2.5 py-1 type-caption text-foreground">
+                    <span class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-soft pl-2.5 pr-1 py-0.5 type-caption font-medium text-primary-soft-foreground">
                         {testName}
                         <Button
                             variant="ghost"
                             size="icon-xs"
+                            class="size-6 rounded-full text-primary-soft-foreground hover:bg-primary/15 hover:text-primary-soft-foreground"
                             aria-label={`Remove ${testName} scope`}
                             onclick={() => removeScope("test")}
                         >
@@ -545,11 +548,12 @@
                     </span>
                 {/if}
                 {#each activeFilterChips as chip (chip.key)}
-                    <span class="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 type-caption text-muted-foreground">
+                    <span class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-container-lowest pl-2.5 pr-1 py-0.5 type-caption text-foreground shadow-xs">
                         {chip.label}
                         <Button
                             variant="ghost"
                             size="icon-xs"
+                            class="size-6 rounded-full text-muted-foreground hover:text-foreground"
                             aria-label={`Remove ${chip.label} filter`}
                             onclick={() => removeFilter(chip.key)}
                         >

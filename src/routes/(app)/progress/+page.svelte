@@ -426,11 +426,24 @@
         </Page.Toolbar>
 
         {#if loading && allSubmissions.length === 0}
-            <div class="space-y-6" role="status" aria-label="Loading progress">
-                <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-                    {#each Array(4) as _, i (i)}
-                        <Skeleton class="h-16 rounded-lg" />
-                    {/each}
+            <div class="space-y-8" role="status" aria-label="Loading progress">
+                <div class="grid grid-cols-2 border-y border-border md:grid-cols-4">
+                    <div class="space-y-2 py-4 pr-4">
+                        <Skeleton class="h-3.5 w-16 rounded-sm" />
+                        <Skeleton class="h-8 w-14 rounded-md" />
+                    </div>
+                    <div class="space-y-2 border-l border-border py-4 pl-4 md:px-5">
+                        <Skeleton class="h-3.5 w-20 rounded-sm" />
+                        <Skeleton class="h-8 w-16 rounded-md" />
+                    </div>
+                    <div class="space-y-2 border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
+                        <Skeleton class="h-3.5 w-20 rounded-sm" />
+                        <Skeleton class="h-8 w-16 rounded-md" />
+                    </div>
+                    <div class="space-y-2 border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
+                        <Skeleton class="h-3.5 w-16 rounded-sm" />
+                        <Skeleton class="h-8 w-16 rounded-md" />
+                    </div>
                 </div>
                 <Skeleton class="h-56 w-full rounded-xl" />
                 <span class="sr-only">Loading progress…</span>
@@ -451,10 +464,10 @@
                         {#if pulse.needsDebriefCount > 0}
                             <a
                                 href={resolve("progress?view=review")}
-                                class="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-container-lowest px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
                             >
                                 <span>Needs debrief</span>
-                                <span class="rounded bg-unsure-container px-1.5 py-0.5 font-mono text-[11px] text-on-unsure-container tabular-nums">
+                                <span class="rounded-sm bg-unsure-container px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-on-unsure-container tabular-nums">
                                     {pulse.needsDebriefCount}
                                 </span>
                             </a>
@@ -462,10 +475,10 @@
                         {#if pulse.dueResolveCount > 0}
                             <a
                                 href={resolve("progress?view=review")}
-                                class="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-container-lowest px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
                             >
                                 <span>Re-solve due</span>
-                                <span class="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                                <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
                                     {pulse.dueResolveCount}
                                 </span>
                             </a>
@@ -474,24 +487,24 @@
                 {/if}
 
                 <!-- Core 4-stat summary -->
-                <div class="grid grid-cols-2 border-y border-border md:grid-cols-4">
+                <dl class="grid grid-cols-2 border-y border-border md:grid-cols-4">
                     <div class="py-4 pr-4">
-                        <div class="type-code text-foreground">{summaryStats.distinct}</div>
-                        <div class="type-caption text-muted-foreground">problems</div>
+                        <dt class="type-caption text-muted-foreground">Problems</dt>
+                        <dd class="mt-1 type-display tabular-nums text-foreground">{summaryStats.distinct}</dd>
                     </div>
                     <div class="border-l border-border py-4 pl-4 md:px-5">
-                        <div class="type-code text-foreground">{pct(summaryStats.coldAccuracy)}</div>
-                        <div class="type-caption text-muted-foreground">cold accuracy</div>
+                        <dt class="type-caption text-muted-foreground">Cold accuracy</dt>
+                        <dd class="mt-1 type-display tabular-nums text-foreground">{pct(summaryStats.coldAccuracy)}</dd>
                     </div>
                     <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
-                        <div class="type-code text-foreground">{fmtTime(summaryStats.medianTimeMs)}</div>
-                        <div class="type-caption text-muted-foreground">median time</div>
+                        <dt class="type-caption text-muted-foreground">Median time</dt>
+                        <dd class="mt-1 type-display tabular-nums text-foreground">{fmtTime(summaryStats.medianTimeMs)}</dd>
                     </div>
                     <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
-                        <div class="type-code text-foreground">{pct(summaryStats.onPaceRate)}</div>
-                        <div class="type-caption text-muted-foreground">on target</div>
+                        <dt class="type-caption text-muted-foreground">On target</dt>
+                        <dd class="mt-1 type-display tabular-nums text-foreground">{pct(summaryStats.onPaceRate)}</dd>
                     </div>
-                </div>
+                </dl>
 
                 <!-- Contest Band x Speed Table -->
                 {#if bandRows.length > 0 && selectedSeries}
@@ -506,7 +519,7 @@
                         {/snippet}
 
                         {#if aimeProjection}
-                            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border/70 bg-surface-container-lowest px-4 py-3 text-xs">
+                            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border bg-surface-container-lowest px-4 py-3 text-xs shadow-xs">
                                 <div>
                                     <span class="text-muted-foreground">180m projection</span>
                                     <span class="ml-2 font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -608,14 +621,14 @@
                 <!-- Weekly Trend + Rating -->
                 <div class="grid gap-10 lg:grid-cols-[1.08fr_0.92fr]">
                     <Page.Section title="Weekly volume & median time">
-                        <div class="grid grid-cols-6 gap-2 rounded-xl border border-border/70 bg-surface-container-lowest p-4">
+                        <div class="grid grid-cols-6 gap-2 rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
                             {#each weeklyTrend as wk (wk.weekStartIso)}
                                 {@const barPct = Math.round((wk.graded / maxWeeklyGraded) * 100)}
                                 <div class="flex flex-col items-center gap-1.5">
                                     <span class="font-mono text-[11px] font-semibold text-foreground tabular-nums">
                                         {wk.graded}
                                     </span>
-                                    <div class="flex h-24 w-full items-end justify-center rounded bg-surface-container-low/70 p-1">
+                                    <div class="flex h-24 w-full items-end justify-center rounded-sm bg-surface-container-low/80 p-1">
                                         <div
                                             class="w-full max-w-8 rounded-xs bg-primary transition-all"
                                             style:height={`${wk.graded > 0 ? Math.max(10, barPct) : 0}%`}
@@ -635,7 +648,7 @@
 
                     <Page.Section title="Rating">
                         {#snippet actions()}
-                            <span class="type-code text-foreground">
+                            <span class="type-code tabular-nums text-foreground">
                                 {latestRating == null ? "—" : Math.round(latestRating)}
                                 {#if ratingDelta != null && ratingDelta !== 0}
                                     <span class={ratingDelta > 0 ? "text-correct" : "text-destructive"}>
@@ -644,21 +657,23 @@
                                 {/if}
                             </span>
                         {/snippet}
-                        {#if visibleHistory.length > 0}
-                            <RatingChart
-                                points={visibleHistory}
-                                color="var(--color-primary)"
-                                bandColor="var(--color-primary-soft)"
-                                bandOpacity={0.5}
-                            />
-                            {#if ratingProvisional}
-                                <p class="type-caption text-muted-foreground">Provisional</p>
+                        <div class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
+                            {#if visibleHistory.length > 0}
+                                <RatingChart
+                                    points={visibleHistory}
+                                    color="var(--color-primary)"
+                                    bandColor="var(--color-primary-soft)"
+                                    bandOpacity={0.5}
+                                />
+                                {#if ratingProvisional}
+                                    <p class="mt-2 type-caption text-muted-foreground">Provisional</p>
+                                {/if}
+                            {:else}
+                                <p class="py-10 text-center type-secondary text-muted-foreground">
+                                    No rated matches in this range.
+                                </p>
                             {/if}
-                        {:else}
-                            <p class="py-10 type-secondary text-muted-foreground">
-                                No rated matches in this range.
-                            </p>
-                        {/if}
+                        </div>
                     </Page.Section>
                 </div>
 
@@ -684,7 +699,7 @@
                                     </div>
                                     <div class="h-1.5 overflow-hidden rounded-full bg-muted">
                                         <div
-                                            class="h-full rounded-full bg-foreground/75"
+                                            class="h-full rounded-full bg-primary/80"
                                             style:width={`${Math.round(stat.share * 100)}%`}
                                         ></div>
                                     </div>

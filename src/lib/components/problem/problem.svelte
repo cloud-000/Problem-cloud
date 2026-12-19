@@ -179,7 +179,7 @@
 
 {#snippet badge(text: string)}
     <span
-        class="inline-flex items-center rounded-full border border-border/60 bg-surface-container-lowest px-2 py-0.5 type-caption text-muted-foreground"
+        class="inline-flex items-center rounded-full border border-border bg-surface-container-lowest px-2 py-0.5 type-caption text-muted-foreground"
     >
         {text}
     </span>
@@ -221,7 +221,7 @@
     class={cn(
         appearance === "row"
             ? "relative border-b border-border bg-transparent py-5"
-            : "relative rounded-xl border border-border/70 bg-surface-container-lowest shadow-xs",
+            : "relative rounded-xl border border-border bg-surface-container-lowest shadow-xs",
         className,
     )}
 >
@@ -371,7 +371,7 @@
                         <Icon name="info" />
                     </summary>
                     <div
-                        class="absolute top-10 right-0 z-30 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface-container-highest p-3 type-caption shadow-lg"
+                        class="absolute top-10 right-0 z-60 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface-container-lowest p-3.5 type-caption shadow-xl"
                     >
                         <div class="mb-2 flex items-center gap-1.5 font-semibold text-foreground">
                             <Icon name="database" />

@@ -440,7 +440,7 @@
 {#if !user}
     <Page.Root width="standard">
         <Page.Header title="Practice as a guest" description="Guest practice is saved in this browser only." />
-        <section class="rounded-xl border border-border bg-surface-container-lowest p-6">
+        <section class="rounded-xl border border-border bg-surface-container-lowest p-6 shadow-xs">
             <p class="max-w-prose type-secondary text-muted-foreground">Create a free account to keep your progress, goals, and sessions across browsers and devices.</p>
             <div class="mt-5 flex flex-wrap gap-2">
                 <Button href={resolve('auth/signup')}>Create free account <Icon name="arrow_forward" /></Button>
@@ -476,7 +476,7 @@
         {#if loading}
         <div class="relative flex flex-col gap-10" role="status" aria-label="Loading your dashboard">
             <section
-                class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 sm:p-6"
+                class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs sm:p-6"
             >
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div class="space-y-2">
@@ -502,13 +502,22 @@
                     <Skeleton class="h-6 w-28 rounded-md" />
                     <Skeleton class="h-8 w-24 rounded-md" />
                 </div>
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {#each Array(4) as _, i (i)}
-                        <div class="rounded-xl border border-border bg-surface-container-lowest p-4 space-y-2">
-                            <Skeleton class="h-3 w-16 rounded-sm" />
-                            <Skeleton class="h-6 w-20 rounded-md" />
-                        </div>
-                    {/each}
+                <div class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
+                    <div class="space-y-2 py-4 pr-4 sm:pr-5">
+                        <Skeleton class="h-3.5 w-16 rounded-sm" />
+                        <Skeleton class="h-8 w-14 rounded-md" />
+                        <Skeleton class="h-3.5 w-24 rounded-sm" />
+                    </div>
+                    <div class="space-y-2 border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
+                        <Skeleton class="h-3.5 w-24 rounded-sm" />
+                        <Skeleton class="h-8 w-16 rounded-md" />
+                        <Skeleton class="h-3.5 w-20 rounded-sm" />
+                    </div>
+                    <div class="col-span-2 space-y-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
+                        <Skeleton class="h-3.5 w-14 rounded-sm" />
+                        <Skeleton class="h-8 w-16 rounded-md" />
+                        <Skeleton class="h-3.5 w-12 rounded-sm" />
+                    </div>
                 </div>
             </section>
             <span class="sr-only">Loading your next step…</span>
@@ -517,7 +526,7 @@
         <div class="flex flex-col gap-10 animate-fade-in">
             <section
                 aria-labelledby="next-up-title"
-                class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 sm:p-6"
+                class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs sm:p-6"
             >
                 <div
                     class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
@@ -637,10 +646,10 @@
                             {#if trainingPulse.needsDebriefCount > 0}
                                 <a
                                     href={resolve('progress?view=review')}
-                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
                                 >
                                     <span>Debrief</span>
-                                    <span class="rounded bg-unsure-container px-1.5 py-0.5 font-mono text-xs md:text-[11px] text-on-unsure-container tabular-nums">
+                                    <span class="rounded-sm bg-unsure-container px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-on-unsure-container tabular-nums">
                                         {trainingPulse.needsDebriefCount}
                                     </span>
                                 </a>
@@ -648,10 +657,10 @@
                             {#if trainingPulse.dueResolveCount > 0}
                                 <a
                                     href={resolve('progress?view=review')}
-                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
+                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
                                 >
                                     <span>Re-solve due</span>
-                                    <span class="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] text-primary-soft-foreground tabular-nums">
+                                    <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
                                         {trainingPulse.dueResolveCount}
                                     </span>
                                 </a>
@@ -662,7 +671,7 @@
                     <dl class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
                         <div class="py-4 pr-4 sm:pr-5">
                             <dt class="type-caption text-muted-foreground">This week</dt>
-                            <dd class="mt-1 type-display text-foreground">
+                            <dd class="mt-1 type-display tabular-nums text-foreground">
                                 {trainingPulse.weekSolved}
                             </dd>
                             <p class="mt-1 type-caption text-muted-foreground">
@@ -675,7 +684,7 @@
                                 <dt class="type-caption text-muted-foreground">
                                     {trainingPulse.focusBand.seriesName} {trainingPulse.focusBand.bandLabel}
                                 </dt>
-                                <dd class="mt-1 type-display text-foreground">
+                                <dd class="mt-1 type-display tabular-nums text-foreground">
                                     {formatPaceDuration(trainingPulse.focusBand.medianTimeMs / 1000)}
                                 </dd>
                                 <p class="mt-1 type-caption text-muted-foreground">
@@ -688,7 +697,7 @@
                         {:else if trainingPulse.onPaceRate30d != null}
                             <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
                                 <dt class="type-caption text-muted-foreground">On target (30d)</dt>
-                                <dd class="mt-1 type-display text-foreground">
+                                <dd class="mt-1 type-display tabular-nums text-foreground">
                                     {Math.round(trainingPulse.onPaceRate30d * 100)}%
                                 </dd>
                                 <p class="mt-1 type-caption text-muted-foreground">
@@ -700,7 +709,7 @@
                         {#if rating && progressMetrics.some((m) => m.key === "rating")}
                             <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
                                 <dt class="type-caption text-muted-foreground">Rating</dt>
-                                <dd class="mt-1 type-display text-foreground">
+                                <dd class="mt-1 type-display tabular-nums text-foreground">
                                     {Math.round(rating.rating)}
                                 </dd>
                                 <p class="mt-1 type-caption text-muted-foreground">
@@ -710,7 +719,7 @@
                         {:else if trainingPulse.focusBand && trainingPulse.onPaceRate30d != null}
                             <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
                                 <dt class="type-caption text-muted-foreground">On target (30d)</dt>
-                                <dd class="mt-1 type-display text-foreground">
+                                <dd class="mt-1 type-display tabular-nums text-foreground">
                                     {Math.round(trainingPulse.onPaceRate30d * 100)}%
                                 </dd>
                                 <p class="mt-1 type-caption text-muted-foreground">

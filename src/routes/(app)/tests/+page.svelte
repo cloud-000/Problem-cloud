@@ -7,7 +7,6 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { Modal } from "#lib/components/modal/index.js";
-    import { TopbarRegister } from "#lib/components/topbar/index.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
@@ -612,33 +611,23 @@
     <title>Tests · ProblemCloud</title>
 </svelte:head>
 
-<TopbarRegister left={topbarLeft} right={topbarRight} />
+<Page.Root width="standard">
+    <Page.Header
+        title="Tests"
+        description={user ? `Practice saved at ${savedPracticeSessionName}` : undefined}
+    >
+        {#snippet actions()}
+            <Button href={resolve("practice")} variant="outline" size="sm">
+                <Icon name="arrow_back" fontsize={16} />
+                Practice
+            </Button>
+        {/snippet}
+    </Page.Header>
 
-{#snippet topbarLeft()}
-    <div class="flex min-w-0 items-center gap-2">
-        <a
-            href={resolve("practice")}
-            class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-            <Icon name="arrow_back" fontsize={16} />
-            <span>Practice</span>
-        </a>
-        <span class="h-4 w-px bg-border/60" aria-hidden="true"></span>
-        <h1 class="truncate text-sm font-semibold text-foreground">Tests</h1>
-    </div>
-{/snippet}
-
-{#snippet topbarRight()}
-    <span class="hidden pr-1 text-xs text-muted-foreground sm:inline">
-        Practice saved at <strong class="font-medium text-foreground">{savedPracticeSessionName}</strong>
-    </span>
-{/snippet}
-
-<Page.Root width="narrow">
     {#if !user}
-        <div class="flex flex-col gap-4 rounded-xl border border-border/60 bg-surface-container-lowest p-6">
-            <h2 class="text-base font-semibold text-foreground">Sign in to take timed tests</h2>
-            <p class="text-sm text-muted-foreground">
+        <div class="flex flex-col gap-4 rounded-xl border border-border bg-surface-container-lowest p-6 shadow-xs">
+            <h2 class="type-section-title text-foreground">Sign in to take timed tests</h2>
+            <p class="max-w-prose type-secondary text-muted-foreground">
                 Full mock exams, timed problem sets, and saved test results require an account. Your casual practice stays saved in this browser.
             </p>
             <div class="flex flex-wrap gap-2">
@@ -647,29 +636,28 @@
             </div>
         </div>
     {:else if loading && sessions.length === 0}
-        <div class="space-y-3" role="status" aria-label="Loading tests">
-            {#each Array(3) as _, i (i)}
-                <Skeleton class="h-16 w-full rounded-lg" />
-            {/each}
+        <div class="space-y-4" role="status" aria-label="Loading tests">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <Skeleton class="h-20 w-full rounded-xl" />
+                <Skeleton class="h-20 w-full rounded-xl" />
+            </div>
+            <Skeleton class="h-36 w-full rounded-xl" />
         </div>
     {:else if errorMsg}
-        <div class="border-l-2 border-destructive py-2 pl-4 text-sm text-destructive">
+        <div class="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
             <p>{errorMsg}</p>
             <Button variant="ghost" size="sm" class="mt-2" onclick={loadTests}>
                 Retry
             </Button>
         </div>
     {:else}
-        <div class="flex flex-col gap-8">
+        <div class="flex flex-col gap-10 animate-fade-in">
             <!-- Active Tests -->
             {#if activeTests.length > 0}
-                <section class="flex flex-col gap-2.5" aria-label="In progress">
-                    <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                        In progress
-                    </h2>
+                <Page.Section title="In progress">
                     <div class="flex flex-col gap-2">
                         {#each activeTests as test (test.id)}
-                            <div class="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3">
+                            <div class="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-soft/55 px-4 py-3 shadow-xs">
                                 <a
                                     href={resolve(`practice?session=${test.id}`)}
                                     class="flex min-w-0 flex-1 items-center justify-between gap-3"
@@ -678,7 +666,7 @@
                                         <div class="truncate text-sm font-semibold text-foreground">
                                             {test.name?.trim() || "Timed test"}
                                         </div>
-                                        <p class="text-xs text-muted-foreground tabular-nums">
+                                        <p class="type-caption text-muted-foreground tabular-nums">
                                             In progress · {formatElapsed(test.current_elapsed_ms ?? 0)} elapsed
                                         </p>
                                     </div>
@@ -699,27 +687,24 @@
                             </div>
                         {/each}
                     </div>
-                </section>
+                </Page.Section>
             {/if}
 
             <!-- Start a Test -->
-            <section class="flex flex-col gap-3" aria-label="Start a test">
-                <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Timed exams &amp; sets
-                </h2>
+            <Page.Section title="Timed exams & sets">
                 <div class="grid gap-3 sm:grid-cols-2">
                     <button
                         type="button"
                         disabled={busy}
                         onclick={() => openDialog("test")}
-                        class="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-container-lowest p-4 text-left transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-container-lowest p-4 text-left shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
                         <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground">
                             <Icon name="timer" fontsize={20} />
                         </span>
                         <div class="min-w-0 flex-1">
                             <div class="text-sm font-semibold text-foreground">Full Mock Exam</div>
-                            <p class="text-xs text-muted-foreground">
+                            <p class="mt-0.5 type-caption text-muted-foreground">
                                 Official contest paper under exam timing
                             </p>
                         </div>
@@ -730,14 +715,14 @@
                         type="button"
                         disabled={busy}
                         onclick={() => openDialog("set")}
-                        class="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-container-lowest p-4 text-left transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-container-lowest p-4 text-left shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
-                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-container text-foreground">
                             <Icon name="schedule" fontsize={20} />
                         </span>
                         <div class="min-w-0 flex-1">
                             <div class="text-sm font-semibold text-foreground">Timed Set</div>
-                            <p class="text-xs text-muted-foreground">
+                            <p class="mt-0.5 type-caption text-muted-foreground">
                                 Custom problem set with a pooled clock
                             </p>
                         </div>
@@ -746,13 +731,13 @@
                 </div>
 
                 {#if availablePresets.length > 0}
-                    <div class="flex flex-wrap gap-2 pt-1">
+                    <div class="flex flex-wrap gap-2">
                         {#each availablePresets as item (item.preset.id)}
                             <button
                                 type="button"
                                 disabled={busy}
                                 onclick={() => openPresetDialog(item.preset, item.series)}
-                                class="inline-flex flex-col items-start rounded-lg border border-border/60 bg-surface-container-lowest px-3 py-2 text-left transition-colors hover:border-border hover:bg-muted/40 disabled:opacity-50"
+                                class="inline-flex flex-col items-start rounded-lg border border-border bg-surface-container-lowest px-3 py-2 text-left shadow-xs transition-colors hover:border-input hover:bg-muted/40 disabled:opacity-50"
                             >
                                 <span class="text-xs font-medium text-foreground">{item.preset.label}</span>
                                 <span class="text-[11px] text-muted-foreground">{item.preset.subtitle}</span>
@@ -760,21 +745,18 @@
                         {/each}
                     </div>
                 {/if}
-            </section>
+            </Page.Section>
 
             <!-- Past Results -->
-            <section class="flex flex-col gap-2.5 border-t border-border/60 pt-6" aria-label="Past results">
-                <h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Past results
-                </h2>
+            <Page.Section title="Past results">
                 {#if pastTests.length === 0}
-                    <p class="py-3 text-sm text-muted-foreground">
+                    <p class="py-3 type-secondary text-muted-foreground">
                         Your finished tests appear here.
                     </p>
                 {:else}
-                    <div class="divide-y divide-border/50 rounded-xl border border-border/60 bg-surface-container-lowest">
+                    <div class="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xs">
                         {#each pastTests as test (test.id)}
-                            <div class="flex items-center gap-2 px-4 py-3">
+                            <div class="flex items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/35">
                                 <a
                                     href={resolve(`practice?session=${test.id}`)}
                                     class="flex min-w-0 flex-1 items-center justify-between gap-3"
@@ -783,7 +765,7 @@
                                         <div class="truncate text-sm font-medium text-foreground">
                                             {test.name?.trim() || "Timed test"}
                                         </div>
-                                        <p class="text-xs text-muted-foreground tabular-nums">
+                                        <p class="type-caption text-muted-foreground tabular-nums">
                                             {formatShortDate(test.ended_at ?? test.started_at)}
                                             {#if test.total_time_ms > 0}
                                                 · {formatElapsed(test.total_time_ms)} elapsed
@@ -808,7 +790,7 @@
                         {/each}
                     </div>
                 {/if}
-            </section>
+            </Page.Section>
         </div>
     {/if}
 </Page.Root>
@@ -1044,7 +1026,7 @@
                         label={rule.unitLabel}
                         formatValue={sliderFormat}
                     />
-                    <p class="text-xxs text-muted-foreground">
+                    <p class="type-caption text-muted-foreground">
                         {timingSummary(rule, unitValue)}
                     </p>
                 </div>
@@ -1052,9 +1034,9 @@
 
             {#if !unlimited && isSegmentedRule}
                 <div class="flex items-center justify-between gap-3">
-                    <div class="flex flex-col gap-0">
+                    <div class="flex flex-col gap-0.5">
                         <span class="text-xs font-medium text-muted-foreground">Strict timing</span>
-                        <span class="text-xxs text-muted-foreground">
+                        <span class="type-caption text-muted-foreground">
                             {strictTiming
                                 ? "Locks each segment at 0:00"
                                 : "Timer turns red; you may overrun"}
@@ -1066,11 +1048,11 @@
 
             {#if !unlimited && isCountdownRule}
                 <div class="flex items-center justify-between gap-3">
-                    <div class="flex flex-col gap-0">
+                    <div class="flex flex-col gap-0.5">
                         <span class="text-xs font-medium text-muted-foreground">
                             Reveal after each problem
                         </span>
-                        <span class="text-xxs text-muted-foreground">
+                        <span class="type-caption text-muted-foreground">
                             {revealPerSegment
                                 ? "Show the answer before the next problem"
                                 : "Grade everything at the end"}
