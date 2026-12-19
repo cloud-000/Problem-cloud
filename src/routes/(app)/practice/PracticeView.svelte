@@ -312,13 +312,9 @@
                     hideNavigation={Boolean(ctrl.transientOverlay)}
                     drawingNext={ctrl.drawingNext}
                     cannotSubmit={ctrl.cannotSubmit}
-                    hasAnswer={ctrl.hasAnswer}
                     answerContributionAvailable={ctrl.capabilities.problemReports &&
                         ctrl.answerContributionAvailable}
                     onReport={() => ctrl.openProblemReport(true)}
-                    triesUsed={ctrl.answerState.triesUsed}
-                    triesPerProblem={ctrl.settingsForm.triesPerProblem}
-                    triesRemaining={ctrl.triesRemaining}
                     coachAvailable={ctrl.coachCtrl.modeAvailable}
                     coachMode={ctrl.coachCtrl.active}
                     coachExpanded={ctrl.coachCtrl.expanded}

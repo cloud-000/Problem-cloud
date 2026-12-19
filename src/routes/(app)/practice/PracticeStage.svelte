@@ -324,33 +324,49 @@
                         {/if}
 
                         {#if !ctrl.answerState.submitted}
-                            <div class="flex min-h-7 items-center justify-end gap-1.5">
-                                {#if coachCtrl.hintsAvailable}
-                                    <HintRail
-                                        level={coachCtrl.hintLevel}
-                                        disabled={ctrl.paused}
-                                        flashToken={coachCtrl.hintFlashToken}
-                                        onselect={(rung) => void coachCtrl.takeHint(rung)}
-                                    />
-                                {/if}
-
-                                <button
-                                    type="button"
-                                    disabled={ctrl.paused}
-                                    onclick={() => void ctrl.handleGiveUp()}
-                                    class="inline-flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
-                                    title="See solution"
+                            <div class="flex min-h-9 md:min-h-8 items-center justify-between gap-2">
+                                <div
+                                    class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+                                    aria-live="polite"
                                 >
-                                    <Icon name="book_5" fontsize={16} class="shrink-0" />
-                                    <span class="hidden sm:inline">Solution</span>
-                                </button>
-                            </div>
+                                    {#each ctrl.activeWrongLabels as wrongLabel, i (`${i}:${wrongLabel}`)}
+                                        <span
+                                            class="inline-flex h-6 max-w-full items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 text-xs font-medium text-destructive/90 tabular-nums"
+                                            title={`Tried ${wrongLabel}`}
+                                        >
+                                            <Icon name="close" fontsize={13} class="shrink-0 opacity-80" aria-hidden="true" />
+                                            <span class="truncate">{wrongLabel}</span>
+                                        </span>
+                                    {/each}
+                                    {#if ctrl.hasAnswer && ctrl.answerState.triesUsed > 0 && ctrl.settingsForm.triesPerProblem > 1}
+                                        <span class="whitespace-nowrap px-0.5 text-xs text-muted-foreground tabular-nums">
+                                            {ctrl.triesRemaining} left
+                                        </span>
+                                    {/if}
+                                </div>
 
-                            {#if ctrl.activeWrongLabels.length > 0}
-                                <p class="w-full max-w-[48rem] text-xs text-muted-foreground">
-                                    Tried {ctrl.activeWrongLabels.join(", ")}. You can try again.
-                                </p>
-                            {/if}
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    {#if coachCtrl.hintsAvailable}
+                                        <HintRail
+                                            level={coachCtrl.hintLevel}
+                                            disabled={ctrl.paused}
+                                            flashToken={coachCtrl.hintFlashToken}
+                                            onselect={(rung) => void coachCtrl.takeHint(rung)}
+                                        />
+                                    {/if}
+
+                                    <button
+                                        type="button"
+                                        disabled={ctrl.paused}
+                                        onclick={() => void ctrl.handleGiveUp()}
+                                        class="inline-flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
+                                        title="See solution"
+                                    >
+                                        <Icon name="book_5" fontsize={16} class="shrink-0" />
+                                        <span class="hidden sm:inline">Solution</span>
+                                    </button>
+                                </div>
+                            </div>
 
                             {#key answerKey}
                                 <ProblemAnswer

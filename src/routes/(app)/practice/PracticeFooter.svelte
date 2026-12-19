@@ -19,11 +19,7 @@
         hideNavigation = false,
         drawingNext = false,
         cannotSubmit,
-        hasAnswer,
         answerContributionAvailable,
-        triesUsed,
-        triesPerProblem,
-        triesRemaining,
         coachAvailable = false,
         coachMode = false,
         coachExpanded = false,
@@ -47,11 +43,7 @@
         hideNavigation?: boolean;
         drawingNext?: boolean;
         cannotSubmit: boolean;
-        hasAnswer: boolean;
         answerContributionAvailable: boolean;
-        triesUsed: number;
-        triesPerProblem: number;
-        triesRemaining: number;
         coachAvailable?: boolean;
         coachMode?: boolean;
         coachExpanded?: boolean;
@@ -76,12 +68,6 @@
             canGoBack,
             canGoForward,
         }),
-    );
-
-    let attemptsLabel = $derived(
-        isLatest && hasAnswer && triesUsed > 0 && triesPerProblem > 1
-            ? `${triesRemaining} ${triesRemaining === 1 ? "try" : "tries"} left`
-            : null,
     );
 
     const navigationClass =
@@ -247,24 +233,13 @@
                 </Button>
             {/if}
 
-            {#if attemptsLabel}
-                <span class="hidden whitespace-nowrap text-xs text-muted-foreground tabular-nums md:inline">
-                    {attemptsLabel}
-                </span>
-            {/if}
-
             <Button
                 variant="primary"
                 disabled={cannotSubmit || drawingNext}
                 onclick={onSubmitAnswer}
-                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 flex-col gap-0 rounded-md px-3 md:px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
+                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-md px-3 md:px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
             >
                 Submit
-                {#if attemptsLabel}
-                    <span class="text-[11px] leading-3 font-normal opacity-90 tabular-nums md:hidden">
-                        {attemptsLabel}
-                    </span>
-                {/if}
             </Button>
         {/if}
     </div>
