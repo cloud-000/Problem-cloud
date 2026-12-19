@@ -35,7 +35,6 @@
         loading,
         allowPause,
         submitted,
-        isLatest,
         paused,
         autoPaused = false,
         elapsedMs,
@@ -67,7 +66,6 @@
         loading: boolean;
         allowPause: boolean;
         submitted: boolean;
-        isLatest: boolean;
         paused: boolean;
         autoPaused?: boolean;
         elapsedMs: number;
@@ -103,12 +101,11 @@
         !clockIsRemaining &&
             targetPaceSeconds != null &&
             targetPaceSeconds > 0 &&
-            !submitted &&
-            isLatest,
+            !submitted,
     );
     let showClock = $derived(showTimer && !submitted && (loading || problemVisible));
     let canTogglePause = $derived(
-        allowPause && problemVisible && !loading && !submitted && isLatest,
+        allowPause && problemVisible && !loading && !submitted,
     );
     let showDuePill = $derived(
         !overlayMode && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),

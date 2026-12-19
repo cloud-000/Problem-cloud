@@ -179,7 +179,6 @@
         allowPause={ctrl.behavior.allowPause}
         showTimer={ctrl.solverPrefs.showTimer}
         submitted={ctrl.answerState.submitted}
-        isLatest={ctrl.isLatest}
         paused={ctrl.paused}
         autoPaused={ctrl.clock.autoPaused}
         elapsedMs={ctrl.clock.elapsedMs}
