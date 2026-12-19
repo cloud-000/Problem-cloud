@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import {
         PRACTICE_PRESETS,
@@ -22,7 +21,6 @@
         onSelectSession,
         onCustomizePreset,
         onEditCustomSession,
-        onNewCustomSession,
     }: {
         storeState: PracticeStoreState;
         seriesOptions: SeriesOption[];
@@ -30,7 +28,6 @@
         onSelectSession: (sessionId: string) => void;
         onCustomizePreset: (presetKey: BuiltInPresetId) => void;
         onEditCustomSession: (session: PracticeSessionModel) => void;
-        onNewCustomSession: () => void;
     } = $props();
 
     let availablePresets = $derived(
@@ -52,95 +49,116 @@
         const customized = isPresetCustomized(session, seriesOptions);
         const suffix = customized ? " · Customized" : "";
         if (session.entryCount > 0) {
-            const isHere = storeState.activeSessionId === session.id;
             const pos = Math.max(1, session.currentPosition || session.entryCount);
-            return `${isHere ? "Here" : "Resume"} · #${pos} of ${session.entryCount}${suffix}`;
+            return `#${pos} of ${session.entryCount}${suffix}`;
         }
         return `${description}${suffix}`;
     }
 
     function customSessionSubtitle(session: PracticeSessionModel): string {
-        const isHere = storeState.activeSessionId === session.id;
         if (session.entryCount > 0) {
             const pos = Math.max(1, session.currentPosition || session.entryCount);
-            return `${isHere ? "Here" : "Resume"} · #${pos} of ${session.entryCount}`;
+            return `#${pos} of ${session.entryCount}`;
         }
         if (session.goalId != null) return "Goal session";
         return session.isEphemeral ? "Temporary session" : "Saved session";
     }
 </script>
 
+{#snippet sessionRow({
+    title,
+    subtitle,
+    isActive,
+    settingsLabel,
+    onSelect,
+    onSettings,
+}: {
+    title: string;
+    subtitle: string;
+    isActive: boolean;
+    settingsLabel: string;
+    onSelect: () => void;
+    onSettings: () => void;
+})}
+    <div
+        class={cn(
+            "group flex items-center rounded-lg transition-colors",
+            isActive
+                ? "bg-primary-soft text-primary-soft-foreground"
+                : "text-foreground hover:bg-muted/70",
+        )}
+    >
+        <button
+            type="button"
+            onclick={onSelect}
+            aria-current={isActive ? "true" : undefined}
+            class="flex min-h-12 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-2.5 rounded-lg py-2.5 md:py-2 pl-3 pr-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40"
+        >
+            <div class="min-w-0 flex-1">
+                <div class="truncate text-[15px] md:text-sm font-medium">{title}</div>
+                <p
+                    class={cn(
+                        "truncate text-[13px] md:text-xs tabular-nums",
+                        isActive
+                            ? "text-primary-soft-foreground/80"
+                            : "text-muted-foreground",
+                    )}
+                >
+                    {subtitle}
+                </p>
+            </div>
+            {#if isActive}
+                <Icon
+                    name="check"
+                    fontsize={16}
+                    class="shrink-0 text-primary-soft-foreground"
+                    aria-hidden="true"
+                />
+            {/if}
+        </button>
+
+        <button
+            type="button"
+            onclick={onSettings}
+            aria-label={settingsLabel}
+            title={settingsLabel}
+            class={cn(
+                "mr-1.5 inline-flex size-9 md:size-7 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                isActive
+                    ? "text-primary-soft-foreground/75 hover:bg-primary/15 hover:text-primary-soft-foreground"
+                    : "text-muted-foreground/60 group-hover:text-muted-foreground hover:bg-background/70 hover:text-foreground focus-visible:text-foreground",
+            )}
+        >
+            <Icon name="tune" fontsize={16} />
+        </button>
+    </div>
+{/snippet}
+
 <div class="flex flex-col">
-    <section class="flex flex-col gap-1" aria-label="Built-in sessions">
+    <section class="flex flex-col gap-1" aria-label="Presets">
+        <h3 class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Presets
+        </h3>
         {#each availablePresets as preset (preset.id)}
             {@const existing = findSessionForPreset(storeState.sessions, preset.id)}
             {@const isActive = Boolean(existing && storeState.activeSessionId === existing.id)}
-            <div class="flex items-center gap-1">
-                <button
-                    type="button"
-                    onclick={() => onSelectPreset(preset.id)}
-                    class={cn(
-                        "flex min-h-12 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                        isActive
-                            ? "bg-primary-soft text-primary-soft-foreground"
-                            : "text-foreground hover:bg-muted/70",
-                    )}
-                >
-                    <div class="min-w-0 flex-1">
-                        <div class="text-[15px] md:text-sm font-medium">{preset.label}</div>
-                        <p
-                            class={cn(
-                                "truncate text-[13px] md:text-xs",
-                                isActive
-                                    ? "text-primary-soft-foreground/80"
-                                    : "text-muted-foreground",
-                            )}
-                        >
-                            {presetSubtitle(preset.id, preset.description)}
-                        </p>
-                    </div>
-                    <Icon
-                        name={isActive ? "check" : "chevron_right"}
-                        fontsize={16}
-                        class={cn(
-                            "shrink-0",
-                            isActive ? "text-primary-soft-foreground" : "text-muted-foreground",
-                        )}
-                        aria-hidden="true"
-                    />
-                </button>
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                    aria-label={`Customize ${preset.label}`}
-                    title={`Customize ${preset.label}`}
-                    onclick={() => onCustomizePreset(preset.id)}
-                >
-                    <Icon name="tune" fontsize={16} />
-                </Button>
-            </div>
+            {@render sessionRow({
+                title: preset.label,
+                subtitle: presetSubtitle(preset.id, preset.description),
+                isActive,
+                settingsLabel: `Configure ${preset.label}`,
+                onSelect: () => onSelectPreset(preset.id),
+                onSettings: () => onCustomizePreset(preset.id),
+            })}
         {/each}
     </section>
 
     <div class="my-3 border-t border-border/60"></div>
 
-    <section class="mb-3 flex flex-col gap-1" aria-label="My sessions">
-        <div class="flex items-center justify-between px-2 pb-1">
-            <h3 class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                My sessions
-            </h3>
-            <button
-                type="button"
-                onclick={onNewCustomSession}
-                aria-label="New session"
-                title="New session"
-                class="inline-flex min-h-9 md:min-h-0 items-center gap-1 rounded-md px-2.5 md:px-1.5 py-1 md:py-0.5 text-sm md:text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-                <Icon name="add" fontsize={16} aria-hidden="true" />
-                <span>New</span>
-            </button>
-        </div>
+    <section class="flex flex-col gap-1" aria-label="My sessions">
+        <h3 class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            My sessions
+        </h3>
         {#if customSessions.length === 0}
             <p class="px-2 py-1 text-xs text-muted-foreground">
                 Create a custom session to keep its own problem list and position.
@@ -148,63 +166,15 @@
         {:else}
             {#each customSessions as session (session.id)}
                 {@const isActive = storeState.activeSessionId === session.id}
-                <div class="flex items-center gap-1">
-                    <button
-                        type="button"
-                        onclick={() => onSelectSession(session.id)}
-                        class={cn(
-                            "flex min-h-12 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                            isActive
-                                ? "bg-primary-soft text-primary-soft-foreground"
-                                : "text-foreground hover:bg-muted/70",
-                        )}
-                    >
-                        <div class="min-w-0 flex-1">
-                            <div class="truncate text-[15px] md:text-sm font-medium">{session.name}</div>
-                            <p
-                                class={cn(
-                                    "truncate text-[13px] md:text-xs",
-                                    isActive
-                                        ? "text-primary-soft-foreground/80"
-                                        : "text-muted-foreground",
-                                )}
-                            >
-                                {customSessionSubtitle(session)}
-                            </p>
-                        </div>
-                        <Icon
-                            name={isActive ? "check" : "chevron_right"}
-                            fontsize={16}
-                            class={cn(
-                                "shrink-0",
-                                isActive
-                                    ? "text-primary-soft-foreground"
-                                    : "text-muted-foreground",
-                            )}
-                            aria-hidden="true"
-                        />
-                    </button>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                        aria-label={`Edit ${session.name}`}
-                        title="Edit session"
-                        onclick={() => onEditCustomSession(session)}
-                    >
-                        <Icon name="more_horiz" fontsize={16} />
-                    </Button>
-                </div>
+                {@render sessionRow({
+                    title: session.name,
+                    subtitle: customSessionSubtitle(session),
+                    isActive,
+                    settingsLabel: `Edit ${session.name}`,
+                    onSelect: () => onSelectSession(session.id),
+                    onSettings: () => onEditCustomSession(session),
+                })}
             {/each}
         {/if}
     </section>
-
-    <Button
-        variant="outline"
-        class="w-full justify-center gap-2 text-primary-soft-foreground border-border hover:bg-primary-soft/60"
-        onclick={onNewCustomSession}
-    >
-        <Icon name="add" fontsize={16} aria-hidden="true" />
-        <span>Customize practice</span>
-    </Button>
 </div>

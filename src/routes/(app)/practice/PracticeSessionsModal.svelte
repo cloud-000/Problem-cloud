@@ -195,12 +195,23 @@
             : view === "confirmRemove"
               ? "Remove this session?"
               : editPresetKey
-                ? `Customize ${getPresetInfo(editPresetKey).label}`
+                ? `Configure ${getPresetInfo(editPresetKey).label}`
                 : editSessionId
                   ? "Edit session"
-                  : "Customize practice",
+                  : "New session",
     );
 </script>
+
+{#snippet listFooter()}
+    <Button
+        variant="outline"
+        class="w-full justify-center gap-1.5"
+        onclick={() => openCustomEditor(null)}
+    >
+        <Icon name="add" fontsize={17} aria-hidden="true" />
+        <span>New session</span>
+    </Button>
+{/snippet}
 
 <PracticeSheet
     bind:open
@@ -208,6 +219,7 @@
     align="left"
     {anchorEl}
     widthPx={view === "editor" ? 456 : 376}
+    footer={view === "list" ? listFooter : undefined}
 >
     {#if view === "list"}
         <SessionListView
@@ -217,7 +229,6 @@
             onSelectSession={handleChooseSession}
             onCustomizePreset={openPresetEditor}
             onEditCustomSession={openCustomEditor}
-            onNewCustomSession={() => openCustomEditor(null)}
         />
     {:else if view === "editor"}
         <SessionEditorView

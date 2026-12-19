@@ -21,6 +21,7 @@
         widthPx = 400,
         onClose,
         class: className,
+        footer,
         children,
     }: {
         open?: boolean;
@@ -31,6 +32,7 @@
         widthPx?: number;
         onClose?: () => void;
         class?: string;
+        footer?: Snippet;
         children?: Snippet;
     } = $props();
 
@@ -80,7 +82,7 @@
 
     $effect(() => {
         if (!open || !isDesktop) return;
-        // Recompute whenever anchor, align, or widthPx changes (e.g. Tracks list → Customize practice)
+        // Recompute whenever anchor, align, or widthPx changes (e.g. Sessions list → New session)
         void anchorEl;
         void align;
         void widthPx;
@@ -188,6 +190,12 @@
             <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 text-[15px] md:text-sm text-foreground [scrollbar-width:thin]">
                 {@render children?.()}
             </div>
+
+            {#if footer}
+                <div class="shrink-0 border-t border-border/70 px-4 py-3">
+                    {@render footer()}
+                </div>
+            {/if}
         </section>
     </div>
 {/if}
