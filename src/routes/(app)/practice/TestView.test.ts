@@ -1,37 +1,10 @@
 import { describe, expect, mock, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import ts from "typescript";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import type { SessionHistoryEntry } from "#lib/sessions.js";
-import {
-    createPracticeHistoryEntry,
-    type PracticeHistoryEntry,
-} from "./practice-state";
-import {
-    applyTestOutcome,
-    loadTestDraft,
-    reconcileTestHistory,
-    restoreTestDraft,
-} from "./test-state";
-import { resolveSessionTargetPace } from "#lib/pacing.js";
-import {
-    canonicalProblemId,
-    classifyAttempt,
-    earnedMasteryFromAttempt,
-} from "#lib/debrief.js";
-
-const component = readFileSync(new URL("./TestView.svelte", import.meta.url), "utf8");
-const script = component.slice(component.indexOf(">") + 1, component.indexOf("</script>"));
-const ast = ts.createSourceFile("TestView.ts", script, ts.ScriptTarget.Latest, true);
-
-function componentFunction(name: string) {
-    const handler = ast.statements.find(
-        (node): node is ts.FunctionDeclaration =>
-            ts.isFunctionDeclaration(node) && node.name?.text === name,
-    );
-    if (!handler) throw new Error(`TestView ${name} handler not found`);
-    return ts.transpile(handler.getText(ast), { target: ts.ScriptTarget.ESNext });
-}
+import { createPracticeHistoryEntry } from "./practice-state";
+import { executeTestSubmission, initializeTestSession } from "./test-runner";
 
 const embeddedRating = Object.freeze({ rating: 1325, rd: 70, attempts: 12 });
 
@@ -41,52 +14,34 @@ describe("TestView test initialization", () => {
             const submissions = Promise.withResolvers<SessionHistoryEntry[]>();
             const problems = Promise.withResolvers<ProblemRow[]>();
             const trainerSource = {
-                kind: "online",
+                kind: "online" as const,
                 getSessionHistory: mock(() => submissions.promise),
                 getTestProblems: mock((_id: number) => problems.promise),
+                getProblemsByIds: mock(async () => [] as ProblemRow[]),
                 finishSession: mock(async () => {}),
             };
-            const bindings = {
+
+            const initialization = initializeTestSession({
+                session: { id: 3, status: "active" },
+                testId: 11,
+                problemIds: null,
+                isSegmented: false,
+                segmentSize: 0,
                 trainerSource,
-                createPracticeHistoryEntry,
-                reconcileTestHistory,
-                loadStoredTestDraft: loadTestDraft,
-                restoreTestDraft,
-                localStorage: { getItem: () => null },
-            };
-            const view = new Function(
-                ...Object.keys(bindings),
-                `
-                let loading, problem, error, history = [], historyIndex = -1, testFinished = false;
-                const settingsForm = { testId: 11 }, isSegmented = false;
-                const restore = (index) => { historyIndex = index; };
-                ${componentFunction("invalidateProblemRatings")}
-                ${componentFunction("initTest")}
-                return {
-                    init: () => initTest({ id: 3, status: "active" }),
-                    state: () => ({ loading, error, history, historyIndex, testFinished }),
-                };
-            `,
-            )(...Object.values(bindings)) as {
-                init(): Promise<void>;
-                state(): {
-                    loading: boolean;
-                    error?: string;
-                    history: PracticeHistoryEntry[];
-                    historyIndex: number;
-                    testFinished: boolean;
-                };
-            };
-            const initialization = view.init();
+                storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+                onErrorLog: () => {},
+            });
+
             expect(trainerSource.getSessionHistory).toHaveBeenCalledTimes(1);
             expect(trainerSource.getTestProblems).toHaveBeenCalledWith(11);
+
             const rows = [
                 { id: 7, canonical_id: 70, rating: embeddedRating },
                 { id: 8, canonical_id: null, rating: embeddedRating },
             ] as ProblemRow[];
             problems.resolve(rows);
             await problems.promise;
-            expect(view.state().history).toEqual([]);
+
             const graded: SessionHistoryEntry[] = submitted
                 ? [
                       {
@@ -103,10 +58,12 @@ describe("TestView test initialization", () => {
                   ]
                 : [];
             submissions.resolve(graded);
-            await initialization;
-            expect(view.state()).toMatchObject({ loading: false, testFinished: submitted });
-            expect(view.state().error).toBeUndefined();
-            expect(view.state().history).toMatchObject([
+            const result = await initialization;
+
+            expect(result.kind).toBe(submitted ? "finished" : "active");
+            if (result.kind === "empty") throw new Error("unexpected empty result");
+
+            expect(result.history).toMatchObject([
                 {
                     problem: { id: 7, canonical_id: 70 },
                     submitted,
@@ -120,21 +77,25 @@ describe("TestView test initialization", () => {
                     source: submitted ? "test" : "practice",
                 },
             ]);
-            expect(view.state().historyIndex).toBe(submitted ? 1 : 0);
-            expect(view.state().history.map((entry) => entry.problem.id)).toEqual([7, 8]);
-            if (submitted) {
-                expect(view.state().history[0]).toMatchObject({
+            expect(result.history.map((entry) => entry.problem.id)).toEqual([7, 8]);
+            if (result.kind === "finished") {
+                expect(result.historyIndex).toBe(1);
+                expect(result.history[0]).toMatchObject({
                     correct: true,
                     selectedChoice: 0,
                     elapsedMs: 123,
                 });
-                expect(view.state().history[1].skipped).toBe(true);
+                expect(result.history[1].skipped).toBe(true);
+            } else {
+                expect(result.initialIndex).toBe(0);
             }
-            expect(view.state().history[0].problem.rating).toBe(
+            expect(result.history[0].problem.rating).toBe(
                 submitted ? undefined : embeddedRating,
             );
-            expect(view.state().history[1].problem.rating).toBe(embeddedRating);
-            expect(trainerSource.finishSession).toHaveBeenCalledTimes(submitted ? 1 : 0);
+            expect(result.history[1].problem.rating).toBe(embeddedRating);
+            expect(trainerSource.finishSession).toHaveBeenCalledTimes(
+                submitted ? 1 : 0,
+            );
         });
     }
 });
@@ -159,8 +120,14 @@ describe("TestView test submission ratings", () => {
                     answer,
                 }),
             );
-            const bindings = {
+
+            const saving = executeTestSubmission({
                 history,
+                user: { id: "user-1" },
+                sessionId: 3,
+                supabase: null as unknown as SupabaseClient<Database>,
+                targetPaceMode: "auto",
+                targetPaceSeconds: null,
                 trainerSource: {
                     kind: "online",
                     recordTestSubmissions: () => pending.promise,
@@ -171,30 +138,11 @@ describe("TestView test submission ratings", () => {
                         }
                     },
                 },
-                applyTestOutcome,
-                resolveSessionTargetPace,
-                classifyAttempt,
-                earnedMasteryFromAttempt,
-                canonicalProblemId,
-                graduateRequeuedProblem: mock(async () => false),
-                supabase: null,
-                settingsForm: { targetPaceMode: "auto", targetPaceSeconds: null },
-                clearStoredTestDraft: () => {},
-                localStorage: {},
-                commitCurrent: () => {},
-                console: { error: mock(() => {}) },
-            };
-            const submit = new Function(
-                ...Object.keys(bindings),
-                `
-                const behavior = { gradeImmediately: false }, user = {}, currentSessionId = 3;
-                let testFinished = false, submittingTest = false, error, problem = history[0].problem;
-                ${componentFunction("invalidateProblemRatings")}
-                ${componentFunction("submitTest")}
-                return submitTest;
-            `,
-            )(...Object.values(bindings)) as () => Promise<void>;
-            const saving = submit();
+                storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+                graduateProblem: mock(async () => false),
+                onErrorLog: () => {},
+            }).catch(() => {});
+
             expect(history.map((entry) => entry.problem.rating)).toEqual(
                 Array(4).fill(embeddedRating),
             );

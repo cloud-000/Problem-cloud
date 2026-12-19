@@ -17,22 +17,14 @@
     import { WhiteboardPanel } from "#lib/components/whiteboard/index.js";
     import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
     import DebugInfo from "./DebugInfo.svelte";
-    import type { PlayerRating, ProblemRating, ProblemRow } from "#lib/library.js";
+    import type { ProblemRow } from "#lib/library.js";
     import {
         FORMAT_BEHAVIOR,
         type PracticeSettings,
         type ProblemProgress,
     } from "#lib/trainer.js";
-    import type { Mastery } from "#lib/progress.js";
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
     import { countdownRemainingMs } from "#lib/countdown.js";
-    import { resolveSessionTargetPace } from "#lib/pacing.js";
-    import {
-        canonicalProblemId,
-        classifyAttempt,
-        earnedMasteryFromAttempt,
-        graduateRequeuedProblem,
-    } from "#lib/debrief.js";
     import {
         isLastSegment,
         segmentCount,
@@ -53,17 +45,18 @@
     import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
     import { settings } from "#lib/state/settings.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
-    import ProblemReportModal from "./ProblemReportModal.svelte";
     import SettingsPanel from "./SettingsPanel.svelte";
     import PauseOverlay from "./PauseOverlay.svelte";
     import MetadataBar from "./MetadataBar.svelte";
-    import PracticeTopbar from "./PracticeTopbar.svelte";
-    import PracticeFooter from "./PracticeFooter.svelte";
+    import TestTopbar from "./TestTopbar.svelte";
+    import TestFooter from "./TestFooter.svelte";
     import TestResults from "./TestResults.svelte";
+    import { TrainerRatingsController } from "./trainer-ratings.svelte";
+    import { openProblemReportModal } from "./trainer-report";
+    import { executeTestSubmission, initializeTestSession } from "./test-runner";
     import {
         commitPracticeHistoryEntry,
         createPracticeAnswerState,
-        createPracticeHistoryEntry,
         restorePracticeAnswerState,
         type PracticeAnswerState,
         type PracticeHistoryEntry,
@@ -77,9 +70,6 @@
         applyTestOutcome,
         clearTestDraft as clearStoredTestDraft,
         createTestDraft,
-        loadTestDraft as loadStoredTestDraft,
-        reconcileTestHistory,
-        restoreTestDraft,
         summarizeTestResults,
         writeTestDraft as writeStoredTestDraft,
     } from "./test-state";
@@ -172,8 +162,7 @@
     let debugMode = $derived(settings.debugMode && debugPanelOpen);
     let showRawLatex = $state(false);
 
-    let playerRating = $state<PlayerRating | null>(null);
-    let problemRating = $state<ProblemRating | null>(null);
+    const ratings = new TrainerRatingsController(() => trainerSource);
 
     let startedAt = $state(Date.now());
     let timerNow = $state(Date.now());
@@ -229,104 +218,34 @@
     }
 
     // ---- Problem ratings -------------------------------------------------------
-    function invalidateProblemRatings(canonicalIds: number[]) {
-        if (trainerSource.kind !== "online") return;
-        const ids = new Set(canonicalIds);
-        for (const p of [problem, ...history.map((entry) => entry.problem)]) {
-            if (p && ids.has(p.canonical_id ?? p.id)) p.rating = undefined;
-        }
-    }
-
-    $effect(() => {
-        const id = problem?.id;
-        const rating = problem?.rating;
-        problemRating = rating ?? null;
-        // null is a loaded, unrated problem; undefined means it wasn't fetched.
-        if (id == null || rating !== undefined) return;
-        let current = true;
-        trainerSource
-            .getProblem(id)
-            .then((r) => {
-                if (current) problemRating = r?.rating ?? null;
-            })
-            .catch((e) => console.error("Failed to fetch problem rating:", e));
-        return () => {
-            current = false;
-        };
-    });
+    $effect(() => ratings.syncProblem(problem));
 
     // ---- Test initialization & submission --------------------------------------
     async function initTest(s: PracticeSessionRow) {
         loading = true;
         try {
-            const customIds = settingsForm.problemIds;
-            if (settingsForm.testId == null && !customIds?.length) {
+            const result = await initializeTestSession({
+                session: s,
+                testId: settingsForm.testId,
+                problemIds: settingsForm.problemIds,
+                isSegmented,
+                segmentSize,
+                trainerSource,
+                storage: localStorage,
+            });
+            if (result.kind === "empty") {
                 problem = null;
                 return;
             }
-
-            // A test is "submitted" once its graded rows exist. The session's
-            // `ended` status can lag — a prior submit may have recorded the rows
-            // but failed to end the session — so detect completion from the
-            // submissions themselves, not just status, and render the results.
-            const [graded, problems] = await Promise.all([
-                trainerSource.getSessionHistory(),
-                settingsForm.testId != null
-                    ? trainerSource.getTestProblems(settingsForm.testId)
-                    : trainerSource.getProblemsByIds(customIds ?? []),
-            ]);
-            if (s.status === "ended" || graded.length > 0) {
-                history = reconcileTestHistory(problems, graded);
-                invalidateProblemRatings(
-                    graded
-                        .filter((entry) => !entry.skipped && entry.isCorrect !== null)
-                        .map((entry) => entry.problem.canonical_id ?? entry.problem.id),
-                );
-                historyIndex = history.length - 1;
+            history = result.history;
+            if (result.kind === "finished") {
+                historyIndex = result.historyIndex;
                 testFinished = true;
-                if (s.status !== "ended") {
-                    trainerSource
-                        .finishSession()
-                        .catch((e) =>
-                            console.error("Failed to reconcile test session:", e),
-                        );
-                }
                 return;
             }
-
-            // Fresh / in-progress test: all problems, in order, editable.
-            history = problems.map((problem) =>
-                createPracticeHistoryEntry({
-                    problem,
-                    source: "practice",
-                    progress: null,
-                }),
-            );
-
-            // Restore any in-progress draft (answers + per-problem time + place).
-            const draft = loadStoredTestDraft(localStorage, s.id);
-
-            if (history.length > 0) {
-                const place = restoreTestDraft(history, draft);
-                if (isSegmented) {
-                    const maxSeg = Math.max(
-                        0,
-                        segmentCount(history.length, segmentSize) - 1,
-                    );
-                    currentSegment = Math.min(place.segmentIndex, maxSeg);
-                    const [segStart, segEnd] = segmentRange(
-                        currentSegment,
-                        segmentSize,
-                        history.length,
-                    );
-                    restore(
-                        place.historyIndex >= segStart && place.historyIndex < segEnd
-                            ? place.historyIndex
-                            : segStart,
-                    );
-                } else {
-                    restore(place.historyIndex);
-                }
+            if (result.history.length > 0 && result.initialIndex >= 0) {
+                currentSegment = result.initialSegment;
+                restore(result.initialIndex);
             }
         } catch (e) {
             error = (e as Error).message;
@@ -338,89 +257,19 @@
     async function submitTest() {
         if (behavior.gradeImmediately || testFinished || submittingTest) return;
         submittingTest = true;
-        // Snapshot the live timer/answer into the on-screen entry *before*
-        // flipping `testFinished` — that derives `timerRunning` to false, which
-        // would freeze `liveElapsed()` and drop the time spent on this problem.
         commitCurrent();
-        testFinished = true; // lock the UI immediately
+        testFinished = true;
         try {
-            if (user && currentSessionId != null) {
-                const rows = history.map((e) => {
-                    const outcome = applyTestOutcome(e);
-                    const target = resolveSessionTargetPace(
-                        e.problem,
-                        settingsForm.targetPaceMode,
-                        settingsForm.targetPaceSeconds,
-                    );
-                    return {
-                        problemId: e.problem.id,
-                        selectedChoice: e.selectedChoice,
-                        answer: e.answer.trim() ? e.answer : null,
-                        isCorrect: outcome.correct,
-                        skipped: outcome.skipped,
-                        flagged: e.flagged,
-                        elapsedMs: Math.max(0, Math.round(e.elapsedMs)),
-                        triesUsed: 0,
-                        hintsUsed: 0,
-                        targetMs: target ? target.seconds * 1000 : null,
-                    };
-                });
-                // Auto-graduate any previously requeued problems solved cleanly on pace.
-                if (trainerSource.kind === "online") {
-                    for (const row of rows) {
-                        const entry = history.find((e) => e.problem.id === row.problemId);
-                        if (!entry) continue;
-                        const cls = classifyAttempt(
-                            {
-                                isCorrect: row.isCorrect,
-                                skipped: row.skipped,
-                                elapsedMs: row.elapsedMs,
-                                hintsUsed: 0,
-                                targetMs: row.targetMs,
-                            },
-                            entry.problem,
-                        );
-                        if (cls.shouldAutoGraduate) {
-                            void graduateRequeuedProblem(
-                                supabase,
-                                user.id,
-                                canonicalProblemId(entry.problem),
-                            ).catch(() => undefined);
-                        }
-                    }
-                }
-                const gradedProblemIds = history
-                    .filter((entry) => !entry.skipped && entry.correct !== null)
-                    .map((entry) => entry.problem.canonical_id ?? entry.problem.id);
-                await trainerSource.recordTestSubmissions(rows);
-                invalidateProblemRatings(gradedProblemIds);
-                // Auto-assign earned mastery from outcome and pace (skips carry no
-                // knowledge signal, so they're left alone). Fire-and-forget.
-                for (const row of rows) {
-                    const e = history.find((item) => item.problem.id === row.problemId);
-                    if (!e || e.skipped || e.correct === null || e.progress?.mastery) continue;
-                    const cls = classifyAttempt(
-                        {
-                            isCorrect: row.isCorrect,
-                            skipped: row.skipped,
-                            elapsedMs: row.elapsedMs,
-                            hintsUsed: 0,
-                            targetMs: row.targetMs,
-                        },
-                        e.problem,
-                    );
-                    const m: Mastery = earnedMasteryFromAttempt(cls);
-                    trainerSource
-                        .setMastery(e.problem.id, m)
-                        .catch((err) =>
-                            console.error("Failed to auto-assign mastery:", err),
-                        );
-                }
-                clearStoredTestDraft(localStorage, currentSessionId);
-                trainerSource
-                    .finishSession()
-                    .catch((e) => console.error("Failed to end test session:", e));
-            }
+            await executeTestSubmission({
+                history,
+                user,
+                sessionId: currentSessionId,
+                supabase,
+                targetPaceMode: settingsForm.targetPaceMode,
+                targetPaceSeconds: settingsForm.targetPaceSeconds,
+                trainerSource,
+                storage: localStorage,
+            });
         } catch (e) {
             error = (e as Error).message;
         } finally {
@@ -787,30 +636,13 @@
     }
 
     function openProblemReport(emphasizeAnswer = false) {
-        if (!problem) return;
-        if (!capabilities.problemReports) {
-            toasts.info("Problem reports need an online practice session.");
-            return;
-        }
-        if (!user) {
-            toasts.error("Sign in to report a problem.");
-            return;
-        }
-        modal.show(
-            ProblemReportModal,
-            {
-                supabase,
-                user,
-                problemId: problem.id,
-                choices: problem.choices ?? [],
-                allowAnswerSuggestion: answerContributionAvailable,
-                emphasizeAnswer,
-            },
-            {
-                title: emphasizeAnswer ? "Report or suggest an answer" : "Report problem",
-                size: "md",
-            },
-        );
+        openProblemReportModal({
+            supabase,
+            user,
+            problem,
+            reportsEnabled: capabilities.problemReports,
+            emphasizeAnswer,
+        });
     }
 
     // ---- Settings persistence --------------------------------------------------
@@ -940,12 +772,7 @@
     });
 
     onMount(async () => {
-        trainerSource
-            .getPlayerRating()
-            .then((r) => {
-                playerRating = r;
-            })
-            .catch((e) => console.error("Failed to fetch player rating:", e));
+        ratings.loadInitialPlayerRating();
 
         if (capabilities.settings) {
             settingsAutosave = createSettingsAutosave({
@@ -1078,10 +905,9 @@
 </svelte:head>
 
 <div class="flex h-full w-full flex-col gap-0 overflow-hidden">
-    <PracticeTopbar
+    <TestTopbar
         sessionName={activeSession.name ?? testName}
         {backHref}
-        isTest={true}
         {showWhiteboard}
         {focusModeActive}
         {testFinished}
@@ -1095,16 +921,9 @@
         problemVisible={!!problem}
         {loading}
         allowPause={behavior.allowPause}
-        showTimer={true}
-        submitted={answerState.submitted}
-        {isLatest}
         {paused}
         {autoPaused}
-        {elapsedMs}
-        problemRemainingMs={null}
         {segmentRemainingMs}
-        coachAvailable={false}
-        showCoach={false}
         {moreOptions}
         onToggleWhiteboard={() => utilityPanel.toggle("whiteboard")}
         onTogglePause={togglePause}
@@ -1220,7 +1039,7 @@
                             {#key problem.id}
                                 <MetadataBar
                                     {problem}
-                                    {problemRating}
+                                    problemRating={ratings.problemRating}
                                     showLiveFeedback={false}
                                     {focusModeActive}
                                     {currentSource}
@@ -1235,8 +1054,8 @@
                             {#if debugMode && !focusModeActive}
                                 <DebugInfo
                                     {problem}
-                                    {playerRating}
-                                    {problemRating}
+                                    playerRating={ratings.playerRating}
+                                    problemRating={ratings.problemRating}
                                     bind:showRawLatex
                                     onClose={() => (debugPanelOpen = false)}
                                 />
@@ -1351,8 +1170,7 @@
                         {/if}
                     </div>
 
-                    <PracticeFooter
-                        gradeImmediately={false}
+                    <TestFooter
                         {isLatest}
                         submitted={answerState.submitted}
                         {paused}
@@ -1365,25 +1183,11 @@
                         {segmentRevealed}
                         onAdvanceSegment={requestAdvanceSegment}
                         {submittingTest}
-                        cannotSubmit={false}
-                        {hasAnswer}
                         answerContributionAvailable={capabilities.problemReports &&
                             answerContributionAvailable}
                         onReport={() => openProblemReport(true)}
-                        triesUsed={0}
-                        triesPerProblem={1}
-                        triesRemaining={0}
-                        playerRating={null}
-                        ratingDelta={null}
-                        correct={answerState.correct}
-                        coachAvailable={false}
-                        coachMode={false}
                         onBack={goBack}
                         onForward={goForward}
-                        onSkip={() => {}}
-                        onJumpToLatest={() => {}}
-                        onLoadProblem={() => {}}
-                        onSubmitAnswer={() => {}}
                         onSubmitTest={requestSubmitTest}
                     />
                 </div>

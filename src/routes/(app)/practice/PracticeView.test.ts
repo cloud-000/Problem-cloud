@@ -1,53 +1,51 @@
 import { describe, expect, mock, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import ts from "typescript";
 import type { ProblemRating, ProblemRow } from "#lib/library.js";
 import type { TrainerSubmissionResult } from "#lib/trainer-data-source.js";
-import { answersMatch } from "#lib/utils/answer-matcher.js";
+import type { PracticeSessionStore } from "#lib/practice/session-store.js";
 import {
     createPracticeAnswerState,
     createPracticeHistoryEntry,
-    hasTriedPracticeAnswer,
-    practiceAnswerKey,
 } from "./practice-state";
-import { classifyAttempt } from "#lib/debrief.js";
 import {
     appendSessionEntry,
     createPracticeSessionModel,
     createSessionEntry,
-    finalizeSessionEntry,
 } from "#lib/practice/session-model.js";
 import { defaultPracticeSettings } from "#lib/trainer.js";
+import { executePracticeSubmit } from "./practice-attempt";
+import {
+    invalidateCachedProblemRatings,
+    syncProblemRating,
+    type RatingCapableProblem,
+} from "./trainer-ratings";
+import {
+    finalizeStageAttempt,
+    flushStageDraft,
+    makeOverlayAttemptState,
+    markStageAssisted,
+    recordStageHint,
+    type TransientOverlay,
+} from "./practice-stage";
 
-// Execute the component's actual handler with its surrounding services supplied
-// by the test. This covers early-return ordering and try accounting without
-// mounting the trainer's unrelated auth, whiteboard, and Coach surfaces.
-const component = readFileSync(new URL("./PracticeView.svelte", import.meta.url), "utf8");
-const script = component.slice(component.indexOf(">") + 1, component.indexOf("</script>"));
-const ast = ts.createSourceFile("PracticeView.ts", script, ts.ScriptTarget.Latest, true);
-function componentFunction(name: string) {
-    const handler = ast.statements.find((node): node is ts.FunctionDeclaration =>
-        ts.isFunctionDeclaration(node) && node.name?.text === name,
-    );
-    if (!handler) throw new Error(`PracticeView ${name} handler not found`);
-    return ts.transpile(handler.getText(ast), { target: ts.ScriptTarget.ESNext });
-}
-const handlerJs = componentFunction("submitAnswer");
-
-function setup(isProblemMcq = false, options: {
-    rating?: ProblemRating | null;
-    kind?: "online" | "offline" | "guest";
-    hasAnswer?: boolean;
-    hints?: number;
-    assisted?: boolean;
-    persistence?: Promise<TrainerSubmissionResult>;
-} = {}) {
+function setup(
+    isProblemMcq = false,
+    options: {
+        rating?: ProblemRating | null;
+        kind?: "online" | "offline" | "guest";
+        hasAnswer?: boolean;
+        hints?: number;
+        assisted?: boolean;
+        persistence?: Promise<TrainerSubmissionResult>;
+    } = {},
+) {
     const answerState = createPracticeAnswerState();
-    const recordSubmission = mock(async (_input: {
-        isCorrect: boolean | null;
-        triesUsed: number;
-        answer: string | null;
-    }) => options.persistence ?? { submissionId: 1, operationId: null });
+    const recordSubmission = mock(
+        async (_input: {
+            isCorrect: boolean | null;
+            triesUsed?: number;
+            answer?: string | null;
+        }) => options.persistence ?? { submissionId: 1, operationId: null },
+    );
     const warning = mock(() => {});
     const trigger = mock(() => {});
     const problem = {
@@ -56,7 +54,9 @@ function setup(isProblemMcq = false, options: {
         answer_index: isProblemMcq ? 1 : 0,
         rating: options.rating ?? null,
     } as ProblemRow;
-    const history = [createPracticeHistoryEntry({ problem, source: "practice", progress: null })];
+    const history = [
+        createPracticeHistoryEntry({ problem, source: "practice", progress: null }),
+    ];
     const problemCache = new Map<number, { problem: ProblemRow; progress: null }>([
         [problem.id, { problem, progress: null }],
     ]);
@@ -77,76 +77,87 @@ function setup(isProblemMcq = false, options: {
         assisted: Boolean(options.assisted),
     });
     appendSessionEntry(activeSession, currentEntry);
-    const sessionStore = { updateEntry: mock(async () => {}) };
+    const sessionStore = {
+        updateEntry: mock(async () => {}),
+    } as unknown as PracticeSessionStore;
 
     const submissionWrites = new Map<number, Promise<TrainerSubmissionResult>>();
-    const bindings = {
-        answerState,
-        isProblemMcq,
-        behavior: { gradeImmediately: true },
-        problem,
-        history,
-        problemCache,
-        activeSession,
-        currentEntry,
-        transientOverlay: null,
-        sessionStore,
-        finalizeSessionEntry,
-        solutionOpen: false,
-        coachModeProblemId: null as number | null,
-        allDebriefs: [] as unknown[],
-        paused: false,
-        practiceAnswerKey,
-        hasTriedPracticeAnswer,
-        answerFeedback: { trigger },
-        toasts: { warning, success: mock(() => {}) },
-        startedAt: Date.now(),
-        responseKind: isProblemMcq ? "mcq" : "short_answer",
-        hasAnswer: options.hasAnswer ?? true,
-        answersMatch,
-        settingsForm: { triesPerProblem: 3 },
-        hintsAvailable: false,
-        hintFlashToken: 0,
-        HINT_LADDER_LENGTH: 4,
-        hintLevel: options.hints ?? 0,
-        activeTargetPace: null,
-        currentDebrief: null,
-        supabase: null,
-        classifyAttempt,
-        graduateRequeuedProblem: mock(async () => false),
-        scheduleRetry: mock(async (_id: number, _reason: string | null, _days?: number) => {}),
-        user: { id: "test-user" },
-        trainerSource: { kind: options.kind ?? "online", recordSubmission },
-        currentSource: "practice",
-        currentSessionNumericId: null,
-        submissionWrites,
-        submissionPending: false,
-        error: null,
-        attempts: [],
-        capabilities: { coach: false },
-        ratingDelta: null,
-        ratingCenter: null,
-        refreshPlayerRating: () => {},
-        console: { error: mock(() => {}) },
-    };
-    const view = new Function(...Object.keys(bindings), `
-        ${componentFunction("invalidateProblemRatings")}
-        ${componentFunction("formatGuessLabel")}
-        ${handlerJs}
-        return { submit: submitAnswer, show: (next) => { problem = next; } };
-    `)(...Object.values(bindings)) as { submit(force?: boolean): Promise<void>; show(problem: ProblemRow): void };
+    const graduateRequeuedProblem = mock((_cid: number) => {});
+    const scheduleRetry = mock((_id: number, _reason: string | null, _days?: number) => {});
+    const kind = options.kind ?? "online";
+    let currentProblem: ProblemRow = problem;
+
+    async function submit(force = false) {
+        await executePracticeSubmit({
+            force,
+            gradeImmediately: true,
+            problem: currentProblem,
+            answerState,
+            paused: false,
+            isProblemMcq,
+            responseKind: isProblemMcq ? "mcq" : "short_answer",
+            hasAnswer: options.hasAnswer ?? true,
+            triesPerProblem: 3,
+            elapsedMs: 1000,
+            hintLevel: options.hints ?? 0,
+            hintsAvailable: false,
+            hintLadderLength: 4,
+            activeTargetPaceSeconds: null,
+            targetPaceMode: "auto",
+            hasUser: true,
+            trainerSource: { kind, recordSubmission },
+            coachEnabled: false,
+            currentSource: "practice",
+            currentSessionNumericId: null,
+            stage: {
+                overlay: null,
+                session: activeSession,
+                entry: currentEntry,
+                store: sessionStore,
+            },
+            submissionWrites,
+            attemptCount: 0,
+            onTriggerFeedback: trigger,
+            onDuplicateGuessToast: warning,
+            onFlashHint: () => {},
+            onSubmissionPendingChange: () => {},
+            onPersistError: () => {},
+            onAttemptFinalized: () => {},
+            onRecordCoachConclusion: () => {},
+            onInvalidateRatings: (ids) => {
+                invalidateCachedProblemRatings(
+                    [
+                        currentProblem,
+                        ...history.map((e) => e.problem),
+                        ...Array.from(problemCache.values(), (c) => c.problem),
+                    ],
+                    ids,
+                    kind,
+                );
+            },
+            onAdvanceOfflineShadow: () => {},
+            onRefreshPlayerRating: () => {},
+            onGraduateReview: graduateRequeuedProblem,
+            onScheduleRetry: scheduleRetry,
+            onErrorLog: () => {},
+        });
+    }
+
     return {
         answerState,
         currentEntry,
-        ...view,
+        submit,
+        show: (next: ProblemRow) => {
+            currentProblem = next;
+        },
         problem,
         history,
         submissionWrites,
         recordSubmission,
         warning,
         trigger,
-        scheduleRetry: bindings.scheduleRetry,
-        graduateRequeuedProblem: bindings.graduateRequeuedProblem,
+        scheduleRetry,
+        graduateRequeuedProblem,
     };
 }
 
@@ -184,7 +195,8 @@ describe("PracticeView review scheduling", () => {
 
 describe("PracticeView submission retries", () => {
     test("equivalent wrong answers do not burn tries; distinct wrong guesses respect triesPerProblem", async () => {
-        const { answerState, currentEntry, submit, recordSubmission, warning, trigger } = setup();
+        const { answerState, currentEntry, submit, recordSubmission, warning, trigger } =
+            setup();
         answerState.answer = "1/2";
         await submit();
         expect(answerState.triesUsed).toBe(1);
@@ -217,7 +229,6 @@ describe("PracticeView submission retries", () => {
             answer: "10",
         });
 
-        // Exhausting triesPerProblem finalizes as incorrect
         const exhausted = setup();
         exhausted.answerState.answer = "1";
         await exhausted.submit();
@@ -247,29 +258,26 @@ describe("PracticeView submission retries", () => {
     });
 });
 
-const ratingEffect = ast.statements.find((node) =>
-    ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
-    && node.expression.expression.getText(ast) === "$effect"
-    && node.getText(ast).includes("problemRating ="),
-);
-if (!ratingEffect) throw new Error("PracticeView problem rating effect not found");
-const ratingEffectJs = ts.transpile(ratingEffect.getText(ast), { target: ts.ScriptTarget.ESNext });
-
-type RatedProblem = { id: number; rating?: ProblemRating | null };
 type RatingResult = { rating: ProblemRating | null } | null;
 
-function setupProblemRating(getProblem: (id: number) => Promise<RatingResult>, kind = "online") {
-    return new Function("trainerSource", `
-        let problem = null, problemRating = null, run, cleanup;
-        const $effect = (callback) => { run = callback; };
-        ${ratingEffectJs}
-        return {
-            show(next) { cleanup?.(); problem = next; cleanup = run(); },
-            get rating() { return problemRating; },
-        };
-    `)({ kind, getProblem }) as {
-        show(problem: RatedProblem | null): void;
-        readonly rating: ProblemRating | null;
+function setupProblemRating(getProblem: (id: number) => Promise<RatingResult>) {
+    let problemRating: ProblemRating | null = null;
+    let cleanup: (() => void) | null = null;
+    return {
+        show(next: RatingCapableProblem | null) {
+            cleanup?.();
+            cleanup = syncProblemRating(
+                next,
+                getProblem,
+                (rating) => {
+                    problemRating = rating;
+                },
+                () => {},
+            );
+        },
+        get rating() {
+            return problemRating;
+        },
     };
 }
 
@@ -279,7 +287,7 @@ describe("PracticeView problem rating requests", () => {
     for (const kind of ["online", "offline", "guest"]) {
         test(`${kind} reuses loaded ratings, including known unrated problems`, () => {
             const getProblem = mock(async (_id: number) => null);
-            const view = setupProblemRating(getProblem, kind);
+            const view = setupProblemRating(getProblem);
             view.show(Object.freeze({ id: 7, rating: embeddedRating }));
             expect(view.rating).toBe(embeddedRating);
             view.show(Object.freeze({ id: 8, rating: null }));
@@ -290,7 +298,7 @@ describe("PracticeView problem rating requests", () => {
         test(`${kind} uses its data source for rows lacking embedded ratings`, async () => {
             const pending = Promise.withResolvers<RatingResult>();
             const getProblem = mock((_id: number) => pending.promise);
-            const view = setupProblemRating(getProblem, kind);
+            const view = setupProblemRating(getProblem);
             view.show({ id: 6, rating: embeddedRating });
             view.show({ id: 7 });
             expect(view.rating).toBeNull();
@@ -303,7 +311,11 @@ describe("PracticeView problem rating requests", () => {
         });
     }
 
-    for (const next of [{ id: 8, rating: embeddedRating }, { id: 8, rating: null }, null]) {
+    for (const next of [
+        { id: 8, rating: embeddedRating },
+        { id: 8, rating: null },
+        null,
+    ]) {
         test(`a stale fallback cannot overwrite ${JSON.stringify(next)}`, async () => {
             const pending = Promise.withResolvers<RatingResult>();
             const view = setupProblemRating(() => pending.promise);
@@ -318,7 +330,9 @@ describe("PracticeView problem rating requests", () => {
     test("out-of-order fallback requests keep the current rating", async () => {
         const first = Promise.withResolvers<RatingResult>();
         const second = Promise.withResolvers<RatingResult>();
-        const view = setupProblemRating((id) => (id === 7 ? first.promise : second.promise));
+        const view = setupProblemRating((id) =>
+            id === 7 ? first.promise : second.promise,
+        );
         view.show({ id: 7 });
         view.show({ id: 8 });
         second.resolve({ rating: embeddedRating });
@@ -334,9 +348,18 @@ describe("PracticeView ratings after grading", () => {
         for (const correct of [true, false]) {
             test(`revisiting a saved ${correct ? "correct" : "incorrect"} answer refreshes ${initialRating ? "an existing rating" : "an unrated problem"}`, async () => {
                 const persistence = Promise.withResolvers<TrainerSubmissionResult>();
-                const view = setup(false, { rating: initialRating, persistence: persistence.promise });
+                const view = setup(false, {
+                    rating: initialRating,
+                    persistence: persistence.promise,
+                });
                 const alias = { ...view.problem, id: 17, canonical_id: 7 };
-                view.history.push(createPracticeHistoryEntry({ problem: alias, source: "practice", progress: null }));
+                view.history.push(
+                    createPracticeHistoryEntry({
+                        problem: alias,
+                        source: "practice",
+                        progress: null,
+                    }),
+                );
                 view.answerState.answer = correct ? "10" : "11";
                 await view.submit(true);
                 expect(view.problem.rating).toBe(initialRating);
@@ -364,7 +387,10 @@ describe("PracticeView ratings after grading", () => {
 
     test("a failed graded save retains the embedded rating", async () => {
         const persistence = Promise.withResolvers<TrainerSubmissionResult>();
-        const view = setup(false, { rating: embeddedRating, persistence: persistence.promise });
+        const view = setup(false, {
+            rating: embeddedRating,
+            persistence: persistence.promise,
+        });
         view.answerState.answer = "10";
         await view.submit();
         persistence.reject(new Error("database unavailable"));
@@ -389,7 +415,10 @@ describe("PracticeView ratings after grading", () => {
         await retry.submit();
         expect(retry.recordSubmission).not.toHaveBeenCalled();
         expect(retry.problem.rating).toBe(embeddedRating);
-        const ungraded = setup(false, { rating: embeddedRating, hasAnswer: false });
+        const ungraded = setup(false, {
+            rating: embeddedRating,
+            hasAnswer: false,
+        });
         ungraded.answerState.answer = "10";
         await ungraded.submit();
         await ungraded.submissionWrites.get(7);
@@ -407,30 +436,56 @@ describe("PracticeView ratings after grading", () => {
     }
 });
 
-test("settings edits enqueue snapshots after hydration without loading a problem", () => {
-    const effect = ast.statements.find((node) =>
-        ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
-        && node.expression.expression.getText(ast) === "$effect"
-        && node.getText(ast).includes("saver.set(snapshot)"),
-    );
-    if (!effect) throw new Error("Settings autosave effect not found");
-    const set = mock((_value: unknown) => {});
-    const view = new Function("set", `
-        let settingsAutosave = null, tries = 2, run;
-        const $effect = (callback) => { run = callback; };
-        const untrack = (callback) => callback();
-        const currentSettings = () => ({ tries });
-        ${ts.transpile(effect.getText(ast), { target: ts.ScriptTarget.ESNext })}
-        return {
-            run: () => run(),
-            hydrate: () => { settingsAutosave = { set }; },
-            edit: (value) => { tries = value; run(); },
+describe("Practice stage unified overlay/entry mutations", () => {
+    test("applies hints, assistance, draft flushes, and finalization to transient overlays without touching session store", () => {
+        const overlay: TransientOverlay = {
+            kind: "retry",
+            problemId: 9,
+            canonicalId: 9,
+            queueIds: [9],
+            queueIndex: 0,
+            scratchKey: "retry-1",
+            backLabel: "Back to AIME",
+            state: makeOverlayAttemptState(),
         };
-    `)(set);
-    view.run();
-    expect(set).not.toHaveBeenCalled();
-    view.hydrate();
-    view.run();
-    view.edit(4);
-    expect(set.mock.calls).toEqual([[{ tries: 2 }], [{ tries: 4 }]]);
+        const updateEntry = mock(async () => {});
+        const ctx = {
+            overlay,
+            session: null,
+            entry: null,
+            store: { updateEntry } as unknown as PracticeSessionStore,
+        };
+
+        markStageAssisted(ctx);
+        expect(overlay.state.assisted).toBe(true);
+
+        recordStageHint(ctx, 2);
+        expect(overlay.state.hintsUsed).toBe(2);
+
+        flushStageDraft(
+            ctx,
+            {
+                draftAnswer: "42",
+                selectedChoice: null,
+                eliminatedChoices: [1],
+                elapsedMs: 5000,
+                hintsUsed: 2,
+            },
+            true,
+        );
+        expect(overlay.state.draftAnswer).toBe("42");
+        expect(overlay.state.elapsedMs).toBe(5000);
+        expect(updateEntry).not.toHaveBeenCalled();
+
+        finalizeStageAttempt(ctx, {
+            status: "solved",
+            correct: true,
+            gaveUp: false,
+            elapsedMs: 6000,
+            hintsUsed: 2,
+        });
+        expect(overlay.state.submitted).toBe(true);
+        expect(overlay.state.correct).toBe(true);
+        expect(overlay.state.elapsedMs).toBe(6000);
+    });
 });

@@ -11,7 +11,8 @@
     import { deviceDetails } from "#lib/mobile.svelte.js";
     import type { PaceState } from "#lib/pacing.js";
     import { shell } from "#lib/state/shell.svelte.js";
-    import { cn, formatElapsed } from "#lib/utils.js";
+    import { cn } from "#lib/utils.js";
+    import TrainerClockButton from "./TrainerClockButton.svelte";
 
     export type PracticeOverlayHeader = {
         title: string;
@@ -23,22 +24,13 @@
     let {
         sessionName,
         backHref = "practice",
-        isTest,
-        testFinished,
-        historyIndex,
-        historyLength,
-        onOpenOverview,
         onOpenSwitcher,
         onOpenProblems,
         onOpenReview,
         onOpenMore,
         dueCount = 0,
         overlayMode = null,
-        showTestClock = true,
         showTimer = true,
-        timeLimitSeconds,
-        remainingMs,
-        totalElapsedMs,
         problemVisible,
         loading,
         allowPause,
@@ -48,7 +40,6 @@
         autoPaused = false,
         elapsedMs,
         problemRemainingMs = null,
-        segmentRemainingMs = null,
         targetPaceSeconds = null,
         targetPaceLabel = null,
         paceState = null,
@@ -59,31 +50,19 @@
         bookmarkBusy = false,
         canBookmark = false,
         onToggleBookmark,
-        coachAvailable: _coachAvailable = false,
-        showCoach: _showCoach = false,
-        moreOptions,
+        fallbackMoreOptions = [],
         onToggleWhiteboard,
-        onToggleCoach: _onToggleCoach,
         onTogglePause,
     }: {
         sessionName: string | null;
-        backHref?: "practice" | "offline" | "tests";
-        isTest: boolean;
-        testFinished: boolean;
-        historyIndex: number;
-        historyLength: number;
-        onOpenOverview?: () => void;
+        backHref?: "practice" | "offline";
         onOpenSwitcher?: (anchor: HTMLElement | null) => void;
         onOpenProblems?: (anchor: HTMLElement | null) => void;
         onOpenReview?: (anchor: HTMLElement | null) => void;
         onOpenMore?: (anchor: HTMLElement | null) => void;
         dueCount?: number;
         overlayMode?: PracticeOverlayHeader | null;
-        showTestClock?: boolean;
         showTimer?: boolean;
-        timeLimitSeconds: number | null;
-        remainingMs: number | null;
-        totalElapsedMs: number;
         problemVisible: boolean;
         loading: boolean;
         allowPause: boolean;
@@ -93,7 +72,6 @@
         autoPaused?: boolean;
         elapsedMs: number;
         problemRemainingMs?: number | null;
-        segmentRemainingMs?: number | null;
         targetPaceSeconds?: number | null;
         targetPaceLabel?: string | null;
         paceState?: PaceState | null;
@@ -104,11 +82,8 @@
         bookmarkBusy?: boolean;
         canBookmark?: boolean;
         onToggleBookmark?: () => void;
-        coachAvailable?: boolean;
-        showCoach?: boolean;
-        moreOptions: DropdownOption[];
+        fallbackMoreOptions?: DropdownOption[];
         onToggleWhiteboard: () => void;
-        onToggleCoach?: () => void;
         onTogglePause: () => void;
     } = $props();
 
@@ -118,72 +93,25 @@
         deviceDetails.isMobile && portraitQuery.current && !shell.mobileNavVisible,
     );
 
-    let clockMs = $derived.by(() => {
-        if (isTest) {
-            if (!showTestClock) return segmentRemainingMs;
-            return timeLimitSeconds == null ? totalElapsedMs : remainingMs;
-        }
-        return problemRemainingMs ?? elapsedMs;
-    });
-    let clockIsRemaining = $derived(
-        isTest ? timeLimitSeconds != null || !showTestClock : problemRemainingMs != null,
-    );
+    let clockMs = $derived(problemRemainingMs ?? elapsedMs);
+    let clockIsRemaining = $derived(problemRemainingMs != null);
     let clockLabel = $derived(
-        isTest
-            ? showTestClock
-                ? timeLimitSeconds == null
-                    ? "Test elapsed time"
-                    : "Test time remaining"
-                : "Segment time remaining"
-            : problemRemainingMs != null
-              ? "Time remaining on this problem"
-              : "Time on this problem",
+        clockIsRemaining ? "Time remaining on this problem" : "Time on this problem",
     );
-    let clockLow = $derived(
-        clockIsRemaining && clockMs != null && clockMs <= (isTest ? 60_000 : 10_000),
-    );
+    let clockLow = $derived(clockIsRemaining && clockMs <= 10_000);
     let showSoftTarget = $derived(
-        !isTest &&
-            !clockIsRemaining &&
+        !clockIsRemaining &&
             targetPaceSeconds != null &&
             targetPaceSeconds > 0 &&
             !submitted &&
             isLatest,
     );
-    let clockTone = $derived(
-        clockLow || paceState === "over" || paceState === "slow"
-            ? "text-destructive"
-            : paceState === "approaching"
-              ? "text-unsure"
-              : "text-muted-foreground",
-    );
-    let targetDisplay = $derived(
-        showSoftTarget && targetPaceSeconds != null
-            ? formatElapsed(targetPaceSeconds * 1000)
-            : null,
-    );
-    let showClock = $derived(
-        (isTest || (showTimer && !submitted)) &&
-            !testFinished &&
-            (loading || problemVisible) &&
-            (!isTest || historyLength > 0),
-    );
+    let showClock = $derived(showTimer && !submitted && (loading || problemVisible));
     let canTogglePause = $derived(
-        allowPause &&
-            problemVisible &&
-            !loading &&
-            (isTest ? !testFinished : !submitted && isLatest),
-    );
-    let displayedTime = $derived(clockMs == null ? "--:--" : formatElapsed(clockMs));
-    let timerAriaLabel = $derived(
-        `${paused || autoPaused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? ". Resume practice" : ". Pause practice") : ""}`,
-    );
-
-    let resolvedTestBackHref = $derived(
-        isTest && backHref === "practice" ? "tests" : backHref,
+        allowPause && problemVisible && !loading && !submitted && isLatest,
     );
     let showDuePill = $derived(
-        !isTest && !overlayMode && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),
+        !overlayMode && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),
     );
 </script>
 
@@ -191,7 +119,7 @@
 
 {#snippet contextLeft()}
     <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
-        {#if mobileNavHidden && !isTest && !overlayMode && onOpenSwitcher}
+        {#if mobileNavHidden && !overlayMode && onOpenSwitcher}
             <Button
                 variant="ghost"
                 size="icon-sm"
@@ -206,7 +134,7 @@
             </Button>
         {/if}
 
-        {#if overlayMode && !isTest}
+        {#if overlayMode}
             <button
                 type="button"
                 onclick={overlayMode.onBack}
@@ -220,7 +148,7 @@
                     {overlayMode.badge}
                 </span>
             {/if}
-        {:else if onOpenSwitcher && !isTest}
+        {:else if onOpenSwitcher}
             {#if !focusModeActive}
                 <button
                     type="button"
@@ -236,10 +164,10 @@
             {/if}
         {:else}
             <a
-                href={resolve(resolvedTestBackHref as "")}
+                href={resolve(backHref as "")}
                 class="inline-flex size-10 md:size-9 shrink-0 items-center justify-center rounded-lg md:rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                aria-label={resolvedTestBackHref === "tests" ? "Back to Tests" : "Back"}
-                title={resolvedTestBackHref === "tests" ? "Back to Tests" : "Back"}
+                aria-label="Back"
+                title="Back"
             >
                 <Icon name="arrow_back" fontsize={20} class={iconClass} />
             </a>
@@ -248,18 +176,6 @@
                 <span class="min-w-0 flex-1 truncate type-caption font-medium text-foreground sm:type-secondary">
                     {sessionName}
                 </span>
-            {/if}
-
-            {#if isTest && !testFinished && historyLength > 0}
-                <button
-                    type="button"
-                    onclick={onOpenOverview}
-                    class="inline-flex h-9 shrink-0 items-center rounded-md px-2 type-caption text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    aria-label={`View all problems. Problem ${historyIndex + 1} of ${historyLength}`}
-                    title="View all problems"
-                >
-                    <span class="hidden sm:inline">Problem&nbsp;</span>{historyIndex + 1} of {historyLength}
-                </button>
             {/if}
         {/if}
     </div>
@@ -281,61 +197,26 @@
         {/if}
 
         {#if showClock}
-            {#if canTogglePause}
-                <button
-                    type="button"
-                    onclick={onTogglePause}
-                    class={cn(
-                        "inline-flex h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 items-center gap-1.5 md:gap-1 rounded-lg md:rounded-md px-2 font-mono text-[13px] md:text-[var(--density-text-xs,0.75rem)] font-medium tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                        clockTone,
-                        !paused && autoPaused && "opacity-60",
-                    )}
-                    aria-label={timerAriaLabel}
-                    title={paused
-                        ? "Resume practice"
-                        : autoPaused
-                          ? `Timer paused while menu is open · ${displayedTime}`
-                          : targetDisplay
-                            ? `Pause practice · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
-                            : `Pause · ${displayedTime}`}
-                >
-                    <Icon
-                        name={paused ? "play_arrow" : "pause"}
-                        fontsize={16}
-                        class="shrink-0"
-                    />
-                    <span>
-                        {paused ? `Paused · ${displayedTime}` : displayedTime}
-                        {#if !paused && targetDisplay}
-                            <span class="text-muted-foreground/70"> / {targetDisplay}</span>
-                        {/if}
-                    </span>
-                </button>
-            {:else}
-                <span
-                    class={cn(
-                        "inline-flex h-9 shrink-0 items-center px-2 font-mono text-xs tabular-nums",
-                        clockTone,
-                        !paused && autoPaused && "opacity-60",
-                    )}
-                    aria-label={timerAriaLabel}
-                    title={targetDisplay
-                        ? `${clockLabel}: ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
-                        : `${clockLabel}: ${displayedTime}`}
-                >
-                    {paused ? `Paused · ${displayedTime}` : displayedTime}
-                    {#if !paused && targetDisplay}
-                        <span class="text-muted-foreground/70">&nbsp;/ {targetDisplay}</span>
-                    {/if}
-                </span>
-            {/if}
+            <TrainerClockButton
+                {clockMs}
+                {clockLabel}
+                {clockLow}
+                {paceState}
+                {targetPaceSeconds}
+                {targetPaceLabel}
+                showTarget={showSoftTarget}
+                {canTogglePause}
+                {paused}
+                {autoPaused}
+                {onTogglePause}
+            />
         {/if}
 
-        {#if !isTest && (showClock || showDuePill)}
+        {#if showClock || showDuePill}
             <span class="mx-1 hidden h-4 w-px bg-border/60 sm:block" aria-hidden="true"></span>
         {/if}
 
-        {#if problemVisible && !testFinished}
+        {#if problemVisible}
             <Button
                 variant="ghost"
                 size="icon-sm"
@@ -354,7 +235,7 @@
             </Button>
         {/if}
 
-        {#if !isTest && problemVisible && canBookmark && onToggleBookmark}
+        {#if problemVisible && canBookmark && onToggleBookmark}
             <Button
                 variant="ghost"
                 size="icon-sm"
@@ -372,7 +253,7 @@
             </Button>
         {/if}
 
-        {#if !isTest && !overlayMode && !focusModeActive && onOpenProblems}
+        {#if !overlayMode && !focusModeActive && onOpenProblems}
             <button
                 type="button"
                 onclick={(e) => onOpenProblems(e.currentTarget)}
@@ -385,7 +266,7 @@
             </button>
         {/if}
 
-        {#if onOpenMore && !isTest}
+        {#if onOpenMore}
             <Button
                 variant="ghost"
                 size="icon-sm"
@@ -406,7 +287,7 @@
                 {/if}
             </Button>
         {:else if !overlayMode}
-            <DropdownMenu options={moreOptions}>
+            <DropdownMenu options={fallbackMoreOptions}>
                 <Button
                     variant="ghost"
                     size="icon-sm"

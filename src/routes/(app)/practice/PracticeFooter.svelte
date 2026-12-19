@@ -1,9 +1,7 @@
 <script lang="ts">
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import type { PlayerRating } from "#lib/library.js";
     import { cn } from "#lib/utils.js";
-    import { fade } from "svelte/transition";
     import { deviceDetails } from "#lib/mobile.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
     import { MediaQuery } from "svelte/reactivity";
@@ -11,7 +9,6 @@
     import { deriveFooterViewState } from "./footer-state";
 
     let {
-        gradeImmediately,
         isLatest,
         submitted,
         paused,
@@ -21,22 +18,12 @@
         showSkip = false,
         hideNavigation = false,
         drawingNext = false,
-        segmented = false,
-        canSegmentForward = false,
-        lastSegment = true,
-        revealMode = false,
-        segmentRevealed = false,
-        onAdvanceSegment,
-        submittingTest,
         cannotSubmit,
         hasAnswer,
         answerContributionAvailable,
         triesUsed,
         triesPerProblem,
         triesRemaining,
-        playerRating,
-        ratingDelta,
-        correct,
         coachAvailable = false,
         coachMode = false,
         coachExpanded = false,
@@ -46,14 +33,10 @@
         onReport,
         onForward,
         onSkip,
-        hideRatingFeedback = false,
-        onJumpToLatest: _onJumpToLatest,
         onLoadProblem,
         onSubmitAnswer,
-        onSubmitTest,
         onToggleCoach,
     }: {
-        gradeImmediately: boolean;
         isLatest: boolean;
         submitted: boolean;
         paused: boolean;
@@ -63,27 +46,12 @@
         showSkip?: boolean;
         hideNavigation?: boolean;
         drawingNext?: boolean;
-        /** Segmented Test pacing: replaces the whole-test footer with per-segment lock+advance. */
-        segmented?: boolean;
-        /** Whether Next can step to another problem within the current segment. */
-        canSegmentForward?: boolean;
-        /** Whether the current segment is the last (its submit ends the test). */
-        lastSegment?: boolean;
-        /** Countdown per-segment reveal: the primary button grades in place first. */
-        revealMode?: boolean;
-        /** Reveal mode: the current segment has been graded and is showing its result. */
-        segmentRevealed?: boolean;
-        onAdvanceSegment?: () => void;
-        submittingTest: boolean;
         cannotSubmit: boolean;
         hasAnswer: boolean;
         answerContributionAvailable: boolean;
         triesUsed: number;
         triesPerProblem: number;
         triesRemaining: number;
-        playerRating: PlayerRating | null;
-        ratingDelta: number | null;
-        correct: boolean | null;
         coachAvailable?: boolean;
         coachMode?: boolean;
         coachExpanded?: boolean;
@@ -93,17 +61,14 @@
         onReport: () => void;
         onForward: () => void;
         onSkip: () => void;
-        hideRatingFeedback?: boolean;
-        onJumpToLatest?: () => void;
         onLoadProblem: () => void;
         onSubmitAnswer: () => void;
-        onSubmitTest: () => void;
         onToggleCoach?: () => void;
     } = $props();
 
     let view = $derived(
         deriveFooterViewState({
-            gradeImmediately,
+            gradeImmediately: true,
             isLatest,
             submitted,
             paused,
@@ -126,11 +91,9 @@
     let isMobilePortrait = $derived(
         deviceDetails.isMobile && portraitQuery.current,
     );
-    // While the trainer bar is up, the app shell drops its mobile bottom nav.
     onMount(() => shell.suppressMobileNav());
 </script>
 
-<!-- Keep each group intact if larger text requires wrapping. -->
 <footer
     class={cn(
         "sticky bottom-0 z-30 flex w-full shrink-0 flex-wrap min-h-15 md:min-h-14 items-center gap-1 md:gap-2 border-t border-border/60 bg-background px-1.5 min-[360px]:px-4 py-2",
@@ -185,7 +148,7 @@
     </div>
 
     <div class={cn("flex items-center justify-center empty:hidden", !coachAvailable && "min-w-0 flex-1")}>
-        {#if coachAvailable && view.mode !== "test"}
+        {#if coachAvailable}
             {@const returnLabel = submitted ? "Problem" : "Answer"}
             <Button
                 variant="ghost"
@@ -261,112 +224,7 @@
     </div>
 
     <div class="flex flex-1 items-center justify-end gap-1 md:gap-2">
-        {#if view.mode === "test"}
-            {#if segmented}
-                {#if canSegmentForward}
-                    <Button
-                        variant="ghost"
-                        onclick={onForward}
-                        disabled={paused}
-                        aria-label="Next problem"
-                        class="h-auto gap-1 px-2.5 py-1.5 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-3.5 disabled:opacity-30"
-                    >
-                        <Icon name="arrow_forward" />
-                    </Button>
-                {/if}
-                {#if revealMode}
-                    <Button
-                        variant="primary"
-                        onclick={() => onAdvanceSegment?.()}
-                        disabled={submittingTest || paused}
-                        class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
-                    >
-                        {#if !segmentRevealed}
-                            Submit
-                        {:else if lastSegment}
-                            <Icon name="done_all" />
-                            Finish test
-                        {:else}
-                            Next problem
-                            <Icon name="arrow_forward" />
-                        {/if}
-                    </Button>
-                {:else if lastSegment}
-                    <Button
-                        variant="primary"
-                        onclick={onSubmitTest}
-                        disabled={submittingTest || paused}
-                        class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
-                    >
-                        <Icon name="done_all" />
-                        Submit test
-                    </Button>
-                {:else}
-                    <Button
-                        variant="primary"
-                        onclick={() => onAdvanceSegment?.()}
-                        disabled={submittingTest || paused}
-                        class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
-                    >
-                        Submit &amp; continue
-                        <Icon name="arrow_forward" />
-                    </Button>
-                {/if}
-            {:else if !isLatest}
-                <Button
-                    variant="primary"
-                    onclick={onForward}
-                    disabled={paused}
-                    class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
-                >
-                    Next problem
-                    <Icon name="arrow_forward" />
-                </Button>
-            {:else}
-                <Button
-                    variant="primary"
-                    onclick={onSubmitTest}
-                    disabled={submittingTest || paused}
-                    class="h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
-                >
-                    <Icon name="done_all" />
-                    Submit test
-                </Button>
-            {/if}
-        {:else if view.mode === "submitted"}
-            {#if !hideRatingFeedback}
-                <span
-                    transition:fade={{ duration: 150 }}
-                    class={cn(
-                        "type-caption whitespace-nowrap text-muted-foreground",
-                        correct === true && "text-correct",
-                        correct === false && "text-destructive",
-                    )}
-                >
-                    {#if playerRating && ratingDelta !== null}
-                        <span class="hidden sm:inline">
-                            {correct === true ? "Correct" : correct === false ? "Incorrect" : "Recorded"}
-                            <span class="font-mono tabular-nums text-muted-foreground">
-                                · Rating {Math.round(playerRating.rating)}
-                            </span>
-                        </span>
-                        <span
-                            class={cn(
-                                "inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums sm:border-0 sm:p-0 sm:font-normal sm:text-muted-foreground",
-                                ratingDelta > 0 && "border-correct/30 bg-correct/10 text-correct sm:bg-transparent",
-                                ratingDelta < 0 && "border-destructive/30 bg-destructive/10 text-destructive sm:bg-transparent",
-                                ratingDelta === 0 && "border-border bg-muted text-muted-foreground sm:bg-transparent",
-                            )}
-                            title={`Rating ${Math.round(playerRating.rating)} (${ratingDelta >= 0 ? "+" : ""}${Math.round(ratingDelta)})`}
-                        >
-                            <span class="sm:hidden">{ratingDelta >= 0 ? "+" : ""}{Math.round(ratingDelta)}</span>
-                            <span class="hidden sm:inline">({ratingDelta >= 0 ? "+" : ""}{Math.round(ratingDelta)})</span>
-                        </span>
-                    {:else}
-                        {correct === true ? "Correct" : correct === false ? "Incorrect" : "Recorded"}
-                    {/if}
-                </span>
-            {/if}
+        {#if view.mode === "submitted"}
             <Button
                 variant="primary"
                 disabled={drawingNext}

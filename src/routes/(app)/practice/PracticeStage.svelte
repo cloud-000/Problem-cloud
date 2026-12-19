@@ -1,0 +1,539 @@
+<script lang="ts">
+    import { fade, fly, slide } from "svelte/transition";
+    import { Button } from "#lib/components/button/index.js";
+    import { Icon } from "#lib/components/icon/index.js";
+    import { MathStatement } from "#lib/components/math-statement/index.js";
+    import { ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
+    import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
+    import { CoachInline } from "#lib/components/coach/index.js";
+    import LaTeX from "#lib/components/LaTeX.svelte";
+    import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
+    import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
+    import { formatPaceDuration } from "#lib/pacing.js";
+    import { cn, formatProblemText, isMultipleChoice } from "#lib/utils.js";
+    import DebugInfo from "./DebugInfo.svelte";
+    import HintRail from "./HintRail.svelte";
+    import PostAnswerBar from "./PostAnswerBar.svelte";
+    import PauseOverlay from "./PauseOverlay.svelte";
+    import type { PracticeController } from "./practice-controller.svelte";
+
+    let { ctrl }: { ctrl: PracticeController } = $props();
+
+    let problem = $derived(ctrl.problem!);
+    let displayedProblemId = $derived(problem.id);
+    let coachCtrl = $derived(ctrl.coachCtrl);
+    let answerKey = $derived(
+        ctrl.transientOverlay
+            ? ctrl.transientOverlay.scratchKey
+            : (ctrl.currentEntry?.id ?? problem.id),
+    );
+</script>
+
+<div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
+    {#if ctrl.transientOverlay?.kind === "retry" || !ctrl.focusModeActive}
+        <div
+            class="flex shrink-0 justify-center px-4 pt-2 sm:px-6"
+            class:invisible={ctrl.paused}
+        >
+            <div class="flex w-full max-w-[48rem] flex-col gap-1">
+                {#if ctrl.transientOverlay?.kind === "retry"}
+                    <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-foreground">
+                        <Icon name="schedule" fontsize={14} class="shrink-0" />
+                        <span>
+                            {ctrl.answerState.submitted
+                                ? "Retry"
+                                : ctrl.transientOverlay.state.assisted || coachCtrl.hintLevel > 0
+                                  ? "Retry with help"
+                                  : "Independent retry"}
+                            {#if ctrl.transientOverlay.queueIds.length > 1}
+                                · {ctrl.transientOverlay.queueIndex + 1} / {ctrl.transientOverlay.queueIds.length}
+                            {/if}
+                        </span>
+                    </div>
+                {/if}
+
+                {#if !ctrl.focusModeActive}
+                    <div class="flex min-h-10 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
+                        <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                            {#if ctrl.displayPosition}
+                                <span
+                                    class="shrink-0 font-mono text-xs font-medium text-foreground/80 tabular-nums"
+                                    aria-label={`Problem ${ctrl.displayPosition.index} of ${ctrl.displayPosition.total}`}
+                                >
+                                    {ctrl.displayPosition.index} of {ctrl.displayPosition.total}
+                                </span>
+                                <span class="text-border" aria-hidden="true">·</span>
+                            {/if}
+
+                            {#if ctrl.sourceHidden}
+                                <span class="hidden truncate text-muted-foreground/75 sm:inline">Source hidden</span>
+                                <button
+                                    type="button"
+                                    onclick={() => {
+                                        ctrl.sourcePeekedForId = displayedProblemId;
+                                    }}
+                                    class="rounded-md py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:shrink-0 sm:px-2"
+                                >
+                                    Reveal <span class="sm:hidden">source</span>
+                                </button>
+                            {:else}
+                                <span class="truncate" title={ctrl.problemSourceLabel}>{ctrl.problemSourceLabel}</span>
+                                {#if ctrl.solverPrefs.hideSourceUntilSolved && !ctrl.answerState.submitted}
+                                    <button
+                                        type="button"
+                                        onclick={() => {
+                                            ctrl.sourcePeekedForId = null;
+                                        }}
+                                        class="shrink-0 rounded-md px-1 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-2"
+                                    >
+                                        Hide
+                                    </button>
+                                {/if}
+                            {/if}
+                        </div>
+
+                        <div class="flex shrink-0 items-center gap-1">
+                            {#if !ctrl.atLatest && !ctrl.transientOverlay}
+                                <button
+                                    type="button"
+                                    disabled={ctrl.drawingNext}
+                                    onclick={ctrl.jumpToLatest}
+                                    class="inline-flex h-10 sm:h-7 shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    title="Jump to latest problem in this session"
+                                >
+                                    <span class="hidden sm:inline">Jump to latest</span>
+                                    <span class="sm:hidden">Latest</span>
+                                    {#if !ctrl.skipInHeader}
+                                        <Icon name="last_page" fontsize={15} />
+                                    {/if}
+                                </button>
+                            {/if}
+
+                            {#if ctrl.review.isOnlineAuth}
+                                <button
+                                    type="button"
+                                    onclick={() => void ctrl.review.toggleBookmark()}
+                                    disabled={ctrl.review.bookmarkBusy}
+                                    aria-pressed={ctrl.review.isBookmarked}
+                                    aria-label={ctrl.review.isBookmarked ? "Remove bookmark" : "Bookmark"}
+                                    title={ctrl.review.isBookmarked ? "Remove bookmark" : "Bookmark"}
+                                    class={cn(
+                                        "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden",
+                                        ctrl.review.isBookmarked && "text-primary-foreground",
+                                    )}
+                                >
+                                    <Icon name="bookmark" fontsize={19} fill={ctrl.review.isBookmarked} />
+                                </button>
+                            {/if}
+
+                            {#if ctrl.skipInHeader}
+                                <button
+                                    type="button"
+                                    disabled={ctrl.paused || ctrl.drawingNext}
+                                    onclick={() => void ctrl.handleSkip()}
+                                    aria-label="Skip and keep work"
+                                    title="Skip and keep in Unfinished"
+                                    class="h-10 min-w-11 shrink-0 rounded-lg px-1.5 font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                >
+                                    Skip
+                                </button>
+                            {/if}
+
+                            {#if ctrl.problemSourceHref}
+                                <a
+                                    href={ctrl.problemSourceHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex size-9 sm:size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    aria-label="View problem source"
+                                    title="View problem source"
+                                >
+                                    <Icon name="open_in_new" fontsize={16} />
+                                </a>
+                            {/if}
+                        </div>
+                    </div>
+                {/if}
+            </div>
+        </div>
+    {/if}
+
+    <div
+        bind:clientHeight={coachCtrl.problemRegionHeight}
+        class="relative flex min-h-0 w-full flex-1 flex-col"
+    >
+        <div
+            style="height: {coachCtrl.statementShelfHeight};"
+            class={cn(
+                "flex w-full shrink-0 flex-col",
+                coachCtrl.expanded &&
+                    "relative transition-[height] duration-300 ease-out motion-reduce:transition-none",
+            )}
+        >
+            <div
+                class={cn(
+                    "flex min-h-0 w-full flex-1 flex-col items-center gap-5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6",
+                    !coachCtrl.active && "pb-5",
+                    coachCtrl.expanded && "overscroll-contain pb-6",
+                    coachCtrl.expanded &&
+                        coachCtrl.statementCollapsed &&
+                        "pointer-events-none overflow-hidden pb-0 opacity-0",
+                )}
+                aria-hidden={coachCtrl.expanded && coachCtrl.statementCollapsed ? "true" : undefined}
+            >
+                {#if ctrl.debugMode && !ctrl.focusModeActive}
+                    <DebugInfo
+                        {problem}
+                        playerRating={ctrl.ratings.playerRating}
+                        problemRating={ctrl.ratings.problemRating}
+                        bind:showRawLatex={ctrl.showRawLatex}
+                        onClose={() => (ctrl.debugPanelOpen = false)}
+                    />
+                {/if}
+
+                <div
+                    bind:this={coachCtrl.statementContent}
+                    bind:clientHeight={coachCtrl.statementContentHeight}
+                    style:margin-top={coachCtrl.active && !coachCtrl.expanded
+                        ? `${coachCtrl.compactStatementMarginTop}px`
+                        : undefined}
+                    class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center"
+                >
+                    {#if ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
+                        <pre
+                            class="w-full max-w-[48rem] overflow-x-auto rounded-lg border border-border/80 bg-surface-container/50 px-4 py-4 text-left font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">{problem.statement ?? ""}</pre>
+                    {:else}
+                        <MathStatement
+                            text={formatProblemText(
+                                problem.statement ?? "",
+                                ctrl.isProblemMcq && !coachCtrl.active,
+                            )}
+                            class="type-problem w-full max-w-[48rem] py-4 text-left font-serif text-foreground"
+                        />
+                    {/if}
+
+                    {#if coachCtrl.active && ctrl.isProblemMcq && isMultipleChoice(problem.choices) && !ctrl.hasEmbeddedChoices}
+                        <div class="flex w-full max-w-[48rem] flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-2 text-xs text-foreground sm:text-sm">
+                            {#each problem.choices as choice, i}
+                                <span class="inline-flex items-center gap-1 rounded-md border border-border/50 bg-surface-container/30 px-2 py-0.5">
+                                    <span class="font-semibold text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
+                                    <LaTeX>${choice}$</LaTeX>
+                                </span>
+                            {/each}
+                        </div>
+                    {/if}
+                </div>
+
+                {#if !coachCtrl.active}
+                    <div
+                        bind:clientHeight={null, coachCtrl.measureAnswerBox}
+                        in:fly={coachCtrl.panelIntro}
+                        out:fade={coachCtrl.panelOutro}
+                        class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-2 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
+                    >
+                        {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && ctrl.transientOverlay?.kind !== "retry"}
+                            <div class="flex items-center justify-between gap-2 text-xs">
+                                {#if ctrl.notePeekedForId === displayedProblemId}
+                                    <div class="flex w-full items-start justify-between gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-foreground">
+                                        <span class="min-w-0">
+                                            <span class="font-medium text-muted-foreground">Previous note: </span>
+                                            {ctrl.review.currentDebrief.takeaway}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            class="shrink-0 text-muted-foreground underline hover:text-foreground"
+                                            onclick={() => {
+                                                ctrl.notePeekedForId = null;
+                                            }}
+                                        >
+                                            Hide
+                                        </button>
+                                    </div>
+                                {:else}
+                                    <button
+                                        type="button"
+                                        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-container-low hover:text-foreground"
+                                        onclick={() => {
+                                            ctrl.notePeekedForId = displayedProblemId;
+                                        }}
+                                    >
+                                        <Icon name="lightbulb" fontsize={14} />
+                                        Show note
+                                    </button>
+                                {/if}
+                            </div>
+                        {/if}
+
+                        {#if ctrl.showPaceCheckpoint && ctrl.activeTargetPace}
+                            <div
+                                class="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-unsure/40 bg-unsure-container/30 px-3 py-2 text-xs text-foreground"
+                                role="status"
+                                aria-live="polite"
+                            >
+                                <div class="flex min-w-0 items-center gap-2">
+                                    <Icon name="schedule" fontsize={15} class="shrink-0 text-unsure" />
+                                    <span class="min-w-0">
+                                        <span class="font-medium">
+                                            {formatPaceDuration(ctrl.activeTargetPace.seconds)} reached
+                                        </span>
+                                        <span class="text-muted-foreground">
+                                            · {ctrl.activeTargetPace.label}
+                                        </span>
+                                    </span>
+                                </div>
+                                <div class="flex shrink-0 flex-wrap items-center gap-1">
+                                    {#if coachCtrl.modeAvailable}
+                                        <Button
+                                            variant="outline"
+                                            size="xs"
+                                            onclick={() => {
+                                                ctrl.checkpointDismissedForId = displayedProblemId;
+                                                coachCtrl.toggleMode();
+                                            }}
+                                        >
+                                            Coach
+                                        </Button>
+                                    {/if}
+                                    <Button
+                                        variant="ghost"
+                                        size="xs"
+                                        onclick={() => {
+                                            ctrl.checkpointDismissedForId = displayedProblemId;
+                                            void ctrl.handleSkip();
+                                        }}
+                                    >
+                                        Skip
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="xs"
+                                        onclick={() => {
+                                            ctrl.checkpointDismissedForId = displayedProblemId;
+                                        }}
+                                    >
+                                        Dismiss
+                                    </Button>
+                                </div>
+                            </div>
+                        {/if}
+
+                        {#if !ctrl.answerState.submitted}
+                            <div class="flex min-h-7 items-center justify-end gap-1.5">
+                                {#if coachCtrl.hintsAvailable}
+                                    <HintRail
+                                        level={coachCtrl.hintLevel}
+                                        disabled={ctrl.paused}
+                                        flashToken={coachCtrl.hintFlashToken}
+                                        onselect={(rung) => void coachCtrl.takeHint(rung)}
+                                    />
+                                {/if}
+
+                                <button
+                                    type="button"
+                                    disabled={ctrl.paused}
+                                    onclick={() => void ctrl.handleGiveUp()}
+                                    class="inline-flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 rounded-full border border-border/60 px-3 md:px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    title="See solution"
+                                >
+                                    <Icon name="book_5" fontsize={16} class="shrink-0" />
+                                    <span class="hidden sm:inline">Solution</span>
+                                </button>
+                            </div>
+
+                            {#if ctrl.activeWrongLabels.length > 0}
+                                <p class="w-full max-w-[48rem] text-xs text-muted-foreground">
+                                    Tried {ctrl.activeWrongLabels.join(", ")}. You can try again.
+                                </p>
+                            {/if}
+
+                            {#key answerKey}
+                                <ProblemAnswer
+                                    bind:this={ctrl.answerFeedback}
+                                    choices={problem.choices}
+                                    answerIndex={problem.answer_index}
+                                    responseKind={problem.response_kind}
+                                    answerStatus={problem.answer_status}
+                                    bind:answer={ctrl.answerState.answer}
+                                    bind:selectedChoice={ctrl.answerState.selectedChoice}
+                                    bind:eliminated={ctrl.answerState.eliminatedChoices}
+                                    showAnswerState={false}
+                                    disabled={ctrl.paused}
+                                    onEnter={() => void ctrl.submitAnswer()}
+                                />
+                            {/key}
+                        {:else}
+                            {#if !ctrl.answerState.gaveUp}
+                                {#key answerKey}
+                                    <ProblemAnswer
+                                        choices={problem.choices}
+                                        answerIndex={problem.answer_index}
+                                        responseKind={problem.response_kind}
+                                        answerStatus={problem.answer_status}
+                                        bind:answer={ctrl.answerState.answer}
+                                        bind:selectedChoice={ctrl.answerState.selectedChoice}
+                                        bind:eliminated={ctrl.answerState.eliminatedChoices}
+                                        showAnswerState={ctrl.isProblemMcq
+                                            ? ctrl.answerState.correct === true &&
+                                              ctrl.behavior.revealAnswerState &&
+                                              ctrl.hasAnswer
+                                            : false}
+                                        disabled={true}
+                                    />
+                                {/key}
+                            {/if}
+
+                            <PostAnswerBar
+                                correct={ctrl.answerState.correct}
+                                gaveUp={ctrl.answerState.gaveUp}
+                                isRetry={ctrl.transientOverlay?.kind === "retry"}
+                                assisted={ctrl.isAssisted}
+                                triesUsed={ctrl.answerState.triesUsed}
+                                hintsUsed={ctrl.answerState.hintsUsed}
+                                elapsedMs={ctrl.answerState.elapsedMs}
+                                answerLabel={ctrl.resolvedAnswerLabel}
+                                canReview={ctrl.review.isOnlineAuth}
+                                inReview={ctrl.review.isInReview}
+                                reviewLabel={ctrl.review.currentReviewLabel}
+                                isPastAttempt={ctrl.isViewingPastAttempt}
+                                reviewSaving={ctrl.review.reviewSaving}
+                                onToggleReview={() =>
+                                    ctrl.review.toggleReviewForCurrent({
+                                        gaveUp: ctrl.answerState.gaveUp,
+                                        correct: ctrl.answerState.correct,
+                                    })}
+                                hasSolutions={ctrl.hasSolutions}
+                                solutionOpen={ctrl.solutionOpen}
+                                onToggleSolution={() => {
+                                    ctrl.solutionOpen = !ctrl.solutionOpen;
+                                }}
+                                hasNote={Boolean(ctrl.review.currentDebrief?.takeaway)}
+                                noteOpen={ctrl.debriefExpandedForId === displayedProblemId}
+                                onToggleNote={
+                                    ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt
+                                        ? () => {
+                                              ctrl.debriefExpandedForId =
+                                                  ctrl.debriefExpandedForId === displayedProblemId
+                                                      ? null
+                                                      : displayedProblemId;
+                                          }
+                                        : undefined
+                                }
+                                steerOptions={ctrl.steerOptions}
+                                onSteer={ctrl.handleSteer}
+                            />
+
+                            {#if ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt && ctrl.debriefExpandedForId === displayedProblemId && ctrl.user}
+                                <ProblemDebriefCard
+                                    class="w-full max-w-[48rem]"
+                                    compact
+                                    supabase={ctrl.supabase}
+                                    userId={ctrl.user.id}
+                                    {problem}
+                                    attempt={ctrl.submittedDebriefAttempt}
+                                    debrief={ctrl.review.currentDebrief}
+                                    onsaved={(saved) => ctrl.review.upsertSavedDebrief(saved)}
+                                    onmasterysync={(synced) => {
+                                        ctrl.masteryTouched = true;
+                                        if (ctrl.currentProgress) ctrl.currentProgress.mastery = synced;
+                                    }}
+                                />
+                            {/if}
+
+                            {#if ctrl.solutionOpen && ctrl.hasSolutions}
+                                {#key `${answerKey}:sol`}
+                                    <div class="w-full max-w-[48rem]" transition:slide={{ duration: 180 }}>
+                                        <ProblemSolution
+                                            class="w-full"
+                                            solutions={problem.official_solutions}
+                                            defaultOpen={true}
+                                        />
+                                    </div>
+                                {/key}
+                            {/if}
+                        {/if}
+                    </div>
+                {/if}
+            </div>
+
+            {#if coachCtrl.expanded && coachCtrl.statementCollapsed}
+                <button
+                    type="button"
+                    onclick={() => (coachCtrl.statementCollapsed = false)}
+                    class="absolute inset-0 flex w-full items-center justify-center px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-container-low/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 sm:px-6"
+                    aria-label="Show problem statement"
+                >
+                    <span class="flex w-full max-w-[48rem] items-center justify-between gap-2">
+                        <span class="truncate">Show problem</span>
+                        <Icon name="expand_more" fontsize={20} class="shrink-0" />
+                    </span>
+                </button>
+            {:else if coachCtrl.expanded}
+                <div
+                    class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-background via-background/70 to-transparent"
+                    aria-hidden="true"
+                ></div>
+            {/if}
+        </div>
+
+        {#if coachCtrl.active}
+            <div
+                bind:clientHeight={null, coachCtrl.measureCompactCoach}
+                in:fly={coachCtrl.panelIntro}
+                out:fade={coachCtrl.panelOutro}
+                style:min-height={!coachCtrl.expanded && coachCtrl.emptyCoachFootprint > 0
+                    ? `${coachCtrl.emptyCoachFootprint}px`
+                    : undefined}
+                class={cn(
+                    "solver-panel bottom-0 flex w-full flex-col",
+                    coachCtrl.expanded ? "min-h-0 flex-1" : "shrink-0 justify-end",
+                )}
+            >
+                <CoachInline
+                    compact={!coachCtrl.expanded}
+                    quickActions={coachCtrl.quickActions}
+                    onQuickAction={(action) => coachCtrl.selectQuickAction(action)}
+                    bind:composerRef={coachCtrl.coachComposer}
+                    bind:chromeHeight={coachCtrl.coachChromeHeight}
+                    statementCollapsed={coachCtrl.statementCollapsed}
+                    onToggleStatement={() =>
+                        (coachCtrl.statementCollapsed = !coachCtrl.statementCollapsed)}
+                    onSetStatementCollapsed={(collapsed) =>
+                        (coachCtrl.statementCollapsed = collapsed)}
+                    closeLabel={ctrl.answerState.submitted ? "Problem" : "Answer"}
+                    onClose={() => void coachCtrl.setMode(false)}
+                />
+            </div>
+        {/if}
+
+        {#if ctrl.paused}
+            <PauseOverlay
+                timeMs={ctrl.pauseTimeMs}
+                canEndSession={false}
+                endingSession={ctrl.sessionBusy}
+                onResume={ctrl.togglePause}
+                onOpenSettings={() => {
+                    if (ctrl.hasSessionUI) {
+                        ctrl.preferencesOpen = true;
+                    } else {
+                        acknowledgePracticeSettingsOpen();
+                        utilityPanel.open("practice-settings");
+                    }
+                }}
+                onEndSession={() => void ctrl.finishSession()}
+            />
+        {/if}
+    </div>
+</div>
+
+<style>
+    /* Svelte marks the outgoing panel inert while it fades. */
+    .solver-panel:global([inert]) {
+        position: absolute;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .solver-panel:global([inert]) {
+            display: none;
+        }
+    }
+</style>
