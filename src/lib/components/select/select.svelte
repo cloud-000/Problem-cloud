@@ -335,10 +335,10 @@
                 {#if triggerContent}
                     {@render triggerContent(selectedOption)}
                 {:else}
-                    <span class="truncate pr-4">{selectedOption.label}</span>
+                    <span class="truncate pr-2">{selectedOption.label}</span>
                 {/if}
             {:else}
-                <span class="text-muted-foreground truncate pr-4"
+                <span class="text-muted-foreground truncate pr-2"
                     >{placeholder}</span
                 >
             {/if}

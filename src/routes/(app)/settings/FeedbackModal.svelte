@@ -76,13 +76,8 @@
 </script>
 
 <form onsubmit={handleSubmit} class="space-y-4">
-    <p class="text-xs text-muted-foreground">
-        Spotted a bug or have an idea? Let us know — it goes straight to the
-        team for review.
-    </p>
-
     <fieldset class="space-y-2">
-        <legend class="mb-1.5 text-xs font-medium text-muted-foreground">
+        <legend class="mb-1.5 type-caption text-muted-foreground">
             Category
         </legend>
         <div class="grid grid-cols-3 gap-2">
@@ -93,24 +88,24 @@
                     aria-pressed={isActive}
                     onclick={() => (category = option.value)}
                     class={cn(
-                        "flex flex-col items-center justify-center gap-1 rounded-lg border p-3 text-sm font-medium transition-colors outline-none select-none cursor-pointer",
+                        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border p-3 text-sm font-medium shadow-xs transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30",
                         isActive
-                            ? "border-primary bg-primary/10 text-foreground font-semibold"
-                            : "border-border/60 bg-surface-container-low text-muted-foreground hover:bg-surface-container",
+                            ? "border-primary bg-primary-soft font-semibold text-primary-soft-foreground"
+                            : "border-border bg-surface-container-lowest text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                 >
-                    <Icon name={option.icon} fontsize="1.3rem" />
+                    <Icon name={option.icon} fontsize="1.25rem" fill={isActive} />
                     {option.label}
                 </button>
             {/each}
         </div>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="type-caption text-muted-foreground">
             {activeCategory.description}
         </p>
     </fieldset>
 
-    <div class="space-y-1">
-        <label for="feedback-message" class="text-xs font-medium text-muted-foreground">
+    <div class="space-y-1.5">
+        <label for="feedback-message" class="block type-caption text-muted-foreground">
             Message
         </label>
         <textarea
@@ -119,20 +114,20 @@
             rows={5}
             disabled={submitting}
             placeholder="Describe it in as much detail as you like…"
-            class="w-full resize-y rounded-lg border border-border/60 bg-surface-container-low p-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none disabled:opacity-50"
+            class="w-full resize-y rounded-md border border-input bg-surface-container-lowest px-3 py-2 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50 md:text-[var(--density-text-sm,0.875rem)]"
         ></textarea>
     </div>
 
-    <div class="flex justify-end gap-2 pt-2">
+    <div class="flex justify-end gap-2 border-t border-border/60 pt-4">
         <Button type="button" variant="outline" onclick={() => modal.close()}>
             Cancel
         </Button>
         <Button type="submit" disabled={!message.trim() || submitting}>
             {#if submitting}
-                <Icon name="progress_activity" class="animate-spin" fontsize="1.1rem" />
+                <Icon name="progress_activity" class="animate-spin" fontsize="16px" />
                 Sending…
             {:else}
-                <Icon name="send" fontsize="1.1rem" />
+                <Icon name="send" fontsize="16px" />
                 Send feedback
             {/if}
         </Button>

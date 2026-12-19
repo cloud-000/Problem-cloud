@@ -79,13 +79,17 @@
 </script>
 
 <form onsubmit={handleSubmit} class="space-y-4">
-    <p class="text-xs text-muted-foreground">
-        Your key is stored in this browser only, and requests go straight from here to the
-        provider. It never reaches your ProblemCloud account or our servers.
-    </p>
+    <div
+        class="flex items-start gap-2.5 rounded-lg border border-border/70 bg-surface-container-low p-3"
+    >
+        <Icon name="shield" fontsize="16px" class="mt-0.5 shrink-0 text-muted-foreground" />
+        <p class="type-caption text-muted-foreground">
+            Stored in this browser only; requests go directly to the provider.
+        </p>
+    </div>
 
-    <div class="space-y-1">
-        <label for="ai-connection-preset" class="text-xs font-medium text-muted-foreground">
+    <div class="space-y-1.5">
+        <label for="ai-connection-preset" class="block type-caption text-muted-foreground">
             Provider
         </label>
         <Select
@@ -98,15 +102,15 @@
         />
     </div>
 
-    <div class="space-y-1">
-        <label for="ai-connection-label" class="text-xs font-medium text-muted-foreground">
+    <div class="space-y-1.5">
+        <label for="ai-connection-label" class="block type-caption text-muted-foreground">
             Name
         </label>
         <Input id="ai-connection-label" bind:value={label} maxlength={60} placeholder="My OpenAI" />
     </div>
 
-    <div class="space-y-1">
-        <label for="ai-connection-url" class="text-xs font-medium text-muted-foreground">
+    <div class="space-y-1.5">
+        <label for="ai-connection-url" class="block type-caption text-muted-foreground">
             Endpoint
         </label>
         <Input
@@ -117,15 +121,15 @@
             class={isCustom ? "" : "text-muted-foreground"}
         />
         {#if isCustom}
-            <p class="text-[11px] text-muted-foreground">
+            <p class="type-caption text-muted-foreground">
                 Any endpoint that speaks the OpenAI Chat Completions API. Local addresses work,
                 since the request is made by this browser.
             </p>
         {/if}
     </div>
 
-    <div class="space-y-1">
-        <label for="ai-connection-key" class="text-xs font-medium text-muted-foreground">
+    <div class="space-y-1.5">
+        <label for="ai-connection-key" class="block type-caption text-muted-foreground">
             API key
         </label>
         <Input
@@ -136,31 +140,32 @@
             placeholder={existing ? "Leave blank to keep the current key" : activePreset.keyPlaceholder}
         />
         {#if activePreset.docsUrl}
-            <p class="text-[11px] text-muted-foreground">
+            <p class="type-caption text-muted-foreground">
                 <a
                     href={activePreset.docsUrl}
                     target="_blank"
                     rel="noreferrer noopener"
-                    class="underline underline-offset-2 hover:text-foreground"
+                    class="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground"
                 >
                     Get a key from {activePreset.label}
+                    <Icon name="open_in_new" fontsize="13px" />
                 </a>
             </p>
         {/if}
     </div>
 
-    <div class="flex justify-end gap-2 pt-2">
+    <div class="flex justify-end gap-2 border-t border-border/60 pt-4">
         <Button type="button" variant="outline" onclick={() => modal.close()}>Cancel</Button>
         <Button type="button" variant="outline" onclick={test} disabled={!canSave || testing}>
             {#if testing}
-                <Icon name="progress_activity" class="animate-spin" fontsize="1.1rem" />
+                <Icon name="progress_activity" class="animate-spin" fontsize="16px" />
                 Testing…
             {:else}
                 Test
             {/if}
         </Button>
         <Button type="submit" disabled={!canSave}>
-            <Icon name="check" fontsize="1.1rem" />
+            <Icon name="check" fontsize="16px" />
             {existing ? "Save" : "Add connection"}
         </Button>
     </div>
