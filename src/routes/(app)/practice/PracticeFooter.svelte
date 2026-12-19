@@ -208,10 +208,15 @@
                 {/if}
             </Button>
             <div
-                class="hidden md:inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
+                class="isolate hidden grid-cols-2 rounded-lg bg-muted p-0.5 md:inline-grid"
                 role="tablist"
                 aria-label="Solver mode"
             >
+                <span
+                    aria-hidden="true"
+                    class="pointer-events-none col-start-1 row-start-1 -z-10 rounded-md bg-surface-container-lowest shadow-xs transition-transform duration-160 ease-out motion-reduce:transition-none"
+                    class:translate-x-full={coachMode}
+                ></span>
                 <button
                     type="button"
                     role="tab"
@@ -221,9 +226,9 @@
                         if (coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "min-h-[var(--density-control-xs-h,0px)] rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "col-start-1 row-start-1 min-h-[var(--density-control-xs-h,0px)] rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         !coachMode
-                            ? "bg-surface-container-lowest text-foreground shadow-xs"
+                            ? "text-foreground"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >
@@ -238,9 +243,9 @@
                         if (!coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "inline-flex min-h-[var(--density-control-xs-h,0px)] items-center gap-1 rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "col-start-2 row-start-1 inline-flex min-h-[var(--density-control-xs-h,0px)] items-center justify-center gap-1 rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
                         coachMode
-                            ? "bg-surface-container-lowest text-foreground shadow-xs"
+                            ? "text-foreground"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >

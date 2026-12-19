@@ -87,7 +87,7 @@
    import ProblemReportModal from "./ProblemReportModal.svelte";
    import { onDestroy, onMount, untrack } from "svelte";
    import { MediaQuery, SvelteMap, SvelteSet } from "svelte/reactivity";
-   import { slide } from "svelte/transition";
+   import { fade, fly, slide } from "svelte/transition";
    import SettingsPanel from "./SettingsPanel.svelte";
    import PauseOverlay from "./PauseOverlay.svelte";
    import PreferencesModal from "./PreferencesModal.svelte";
@@ -765,11 +765,23 @@
    );
    let coachComposer = $state<HTMLTextAreaElement | null>(null);
    let coachAnchor = $state<TrainerCoachAnchor>(releasedTrainerAnchor());
+   const reducedMotion = new MediaQuery("(prefers-reduced-motion: reduce)", false);
+   const panelIntro = $derived(reducedMotion.current ? { duration: 0 } : { y: 4, delay: 40, duration: 160 });
+   const panelOutro = $derived({ duration: reducedMotion.current ? 0 : 100 });
    const mobileQuery = new MediaQuery("(max-width: 767px)", false);
 
    function setCoachMode(enabled: boolean): Promise<void> {
       if (!problem || !coachModeAvailable) return Promise.resolve();
       if (enabled && paused) return Promise.resolve();
+      if (enabled && !coachMode && statementContent?.parentElement) {
+         const stack = statementContent.parentElement;
+         const top = statementContent.getBoundingClientRect().top -
+            stack.getBoundingClientRect().top + stack.scrollTop;
+         const marginTop = statementContent.previousElementSibling
+            ? parseFloat(getComputedStyle(statementContent).marginTop)
+            : top;
+         answerStatementPosition = { marginTop, precedingHeight: top - marginTop };
+      }
       coachModeProblemId = enabled ? problem.id : null;
       if (!enabled) return Promise.resolve();
       coach.closeQuickAsk(false);
@@ -823,7 +835,9 @@
    let answerBoxHeight = $state(0);
    let coachCompactHeight = $state(0);
    let coachChromeHeight = $state(0);
+   let statementContent = $state<HTMLDivElement>();
    let statementContentHeight = $state(0);
+   let answerStatementPosition = $state({ marginTop: 0, precedingHeight: 0 });
    let emptyCoachFootprint = $derived(
       answerBoxHeight > 0
          ? Math.min(
@@ -835,19 +849,22 @@
    let maxShelfVh = $derived(mobileQuery.current ? "26dvh" : "42dvh");
    let maxShelfRem = $derived(mobileQuery.current ? "13rem" : "22rem");
    let shelfOverhead = $derived(mobileQuery.current ? 44 : STATEMENT_SHELF_OVERHEAD_PX);
+   let compactStatementShelfHeight = $derived(
+      Math.max(0, problemRegionHeight - Math.max(coachCompactHeight, emptyCoachFootprint)),
+   );
+   let compactStatementMarginTop = $derived(
+      Math.max(0, Math.min(
+         answerStatementPosition.marginTop,
+         compactStatementShelfHeight - answerStatementPosition.precedingHeight - statementContentHeight,
+      )),
+   );
    let statementShelfHeight = $derived(
       coachExpanded
          ? coachStatementCollapsed
             ? `${MIN_STATEMENT_SHELF_PX}px`
             : `min(${statementContentHeight > 0 ? `${statementContentHeight + shelfOverhead}px` : maxShelfRem}, ${maxShelfVh}, ${maxShelfRem}, ${Math.max(MIN_STATEMENT_SHELF_PX, problemRegionHeight - coachChromeHeight - MIN_COACH_TRANSCRIPT_PX)}px)`
-         : problemRegionHeight > 0
-           ? `${Math.max(
-                0,
-                problemRegionHeight -
-                   (coachMode
-                      ? Math.max(coachCompactHeight, emptyCoachFootprint)
-                      : 0),
-             )}px`
+         : coachMode && problemRegionHeight > 0
+           ? `${compactStatementShelfHeight}px`
            : "100%",
    );
 
@@ -3209,7 +3226,7 @@
                         {/if}
 
                         {#if !focusModeActive}
-                           <div class="flex min-h-9 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
+                           <div class="flex min-h-10 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
                               <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
                                  {#if displayPosition}
                                     <span
@@ -3320,14 +3337,17 @@
                >
                   <div
                      style="height: {statementShelfHeight};"
-                     class="relative flex w-full shrink-0 flex-col transition-[height] duration-300 ease-out motion-reduce:transition-none"
+                     class={cn(
+                        "flex w-full shrink-0 flex-col",
+                        coachExpanded &&
+                           "relative transition-[height] duration-300 ease-out motion-reduce:transition-none",
+                     )}
                   >
                   <div
                      class={cn(
                         "flex min-h-0 w-full flex-1 flex-col items-center gap-5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6",
-                        coachExpanded
-                           ? "overscroll-contain pb-6"
-                           : "pb-5",
+                        !coachMode && "pb-5",
+                        coachExpanded && "overscroll-contain pb-6",
                         coachExpanded &&
                            coachStatementCollapsed &&
                            "pointer-events-none overflow-hidden pb-0 opacity-0",
@@ -3345,7 +3365,11 @@
                      {/if}
 
                      <div
+                        bind:this={statementContent}
                         bind:clientHeight={statementContentHeight}
+                        style:margin-top={coachMode && !coachExpanded
+                           ? `${compactStatementMarginTop}px`
+                           : undefined}
                         class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center"
                      >
                         {#if debugMode && showRawLatex && !focusModeActive}
@@ -3377,7 +3401,9 @@
                      {#if !coachMode}
                         <div
                            bind:clientHeight={null, measureAnswerBox}
-                           class="flex w-full max-w-[48rem] shrink-0 flex-col gap-2"
+                           in:fly={panelIntro}
+                           out:fade={panelOutro}
+                           class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-2 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
                         >
                            {#if !answerState.submitted && currentDebrief?.takeaway && transientOverlay?.kind !== "retry"}
                               <div class="flex items-center justify-between gap-2 text-xs">
@@ -3632,11 +3658,13 @@
                   {#if coachMode}
                      <div
                         bind:clientHeight={null, measureCompactCoach}
+                        in:fly={panelIntro}
+                        out:fade={panelOutro}
                         style:min-height={!coachExpanded && emptyCoachFootprint > 0
                            ? `${emptyCoachFootprint}px`
                            : undefined}
                         class={cn(
-                           "flex w-full flex-col",
+                           "solver-panel bottom-0 flex w-full flex-col",
                            coachExpanded
                               ? "min-h-0 flex-1"
                               : "shrink-0 justify-end",
@@ -3882,3 +3910,16 @@
       />
    </div>
 </div>
+
+<style>
+   /* Svelte marks the outgoing panel inert while it fades. */
+   .solver-panel:global([inert]) {
+      position: absolute;
+   }
+
+   @media (prefers-reduced-motion: reduce) {
+      .solver-panel:global([inert]) {
+         display: none;
+      }
+   }
+</style>
