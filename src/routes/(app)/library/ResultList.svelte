@@ -4,7 +4,6 @@
     import { Button } from "#lib/components/button/index.js";
     import { page } from "$app/state";
     import { resolve } from "$app/paths";
-    import { LinkMenu } from "#lib/components/link-menu/index.js";
     import { Problem } from "#lib/components/problem/index.js";
     import { ProblemSkeleton, ListRowSkeleton } from "#lib/components/skeleton/index.js";
     import { VirtualList } from "#lib/components/virtual-list/index.js";
@@ -188,7 +187,7 @@
 
 {#snippet badge(text: string)}
     <span
-        class="rounded-full bg-surface-container px-2 py-0.5 type-caption text-muted-foreground"
+        class="inline-flex items-center rounded-full border border-border/80 bg-surface-container-low px-2 py-0.5 type-caption text-muted-foreground"
     >
         {text}
     </span>
@@ -198,91 +197,127 @@
     {#if level === "series"}
         {@const series = row as SeriesRow}
         {@const seriesHref = aopsCommunityUrl(series.aops_id)}
-        {@const aopsLinks =
-            seriesHref != null
-                ? [{ label: "Art of Problem Solving", href: seriesHref }]
-                : []}
-        <div class="flex flex-col gap-3 border-b border-border py-4 sm:flex-row sm:items-center">
+        <div
+            class="group/row flex items-center gap-3 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:px-3"
+        >
             <button
                 type="button"
-                class="group flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                class="flex min-w-0 flex-1 flex-col items-start gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-sm"
                 onclick={() => onaction({ type: "series", seriesId: series.id })}
             >
-                <span class="min-w-0 flex-1">
-                    <span class="block type-body font-semibold text-foreground group-hover:underline">
+                <span class="flex max-w-full items-center gap-2">
+                    <span class="truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground">
                         {series.name}
                     </span>
-                    <span class="mt-1 flex flex-wrap items-center gap-1.5">
-                        {#if series.is_official}{@render badge("Official")}{/if}
-                        {@render badge(`Series ${series.id}`)}
-                    </span>
+                    {#if series.is_official}
+                        {@render badge("Official")}
+                    {/if}
                 </span>
-                <Icon name="chevron_right" class="shrink-0 text-muted-foreground" />
             </button>
-            {#if !contained && aopsLinks.length}
-                <div class="flex justify-end">
-                    <LinkMenu
-                        links={aopsLinks}
-                        label="Open in Art of Problem Solving"
-                    />
-                </div>
-            {/if}
+
+            <div class="flex shrink-0 items-center gap-1">
+                {#if !contained && seriesHref}
+                    <Button
+                        href={seriesHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant="ghost"
+                        size="icon-sm"
+                        class="size-8 text-muted-foreground/70 hover:text-foreground"
+                        aria-label={`Open ${series.name} on Art of Problem Solving`}
+                        title="Open on Art of Problem Solving"
+                    >
+                        <Icon name="open_in_new" fontsize={16} />
+                    </Button>
+                {/if}
+                <button
+                    type="button"
+                    aria-label={`Browse ${series.name}`}
+                    onclick={() => onaction({ type: "series", seriesId: series.id })}
+                    class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground/70 transition-colors group-hover/row:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                    <Icon name="chevron_right" fontsize={18} />
+                </button>
+            </div>
         </div>
     {:else if level === "tests"}
         {@const test = row as TestRow}
         {@const testHref = aopsCommunityUrl(test.aops_category_id)}
-        {@const aopsLinks =
-            testHref != null
-                ? [{ label: "Art of Problem Solving", href: testHref }]
-                : []}
-        <div class="flex flex-col gap-3 border-b border-border py-4 sm:flex-row sm:items-center">
+        {@const metaParts = [
+            test.series?.name,
+            test.year ? String(test.year) : null,
+            test.type,
+            test.is_computational ? "Computational" : null,
+        ].filter((part): part is string => Boolean(part))}
+        <div
+            class="group/row flex flex-col gap-2.5 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:flex-row sm:items-center sm:gap-3 sm:px-3"
+        >
             <button
                 type="button"
-                class="group flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                class="flex min-w-0 flex-1 flex-col items-start gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-sm"
                 onclick={() =>
                     onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
             >
-                <span class="min-w-0 flex-1">
-                    <span class="block type-body font-semibold text-foreground group-hover:underline">
-                        {test.name}
-                    </span>
-                    <span class="mt-1 flex flex-wrap items-center gap-1.5">
-                        {#if test.series?.name}{@render badge(test.series.name)}{/if}
-                        {#if test.year}{@render badge(String(test.year))}{/if}
-                        {#if test.type}{@render badge(test.type)}{/if}
-                        {@render badge(`Test ${test.id}`)}
-                        {#if test.is_computational}{@render badge("Computational")}{/if}
+                <span class="block max-w-full truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground">
+                    {test.name}
+                </span>
+                {#if metaParts.length > 0 || test.missing_answers_count > 0}
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 type-caption text-muted-foreground">
+                        {#each metaParts as part, idx (idx)}
+                            {#if idx > 0}
+                                <span class="text-border" aria-hidden="true">·</span>
+                            {/if}
+                            <span>{part}</span>
+                        {/each}
                         {#if test.missing_answers_count > 0}
-                            <span class="type-caption text-muted-foreground">
-                                {test.missing_answers_count} missing answer {test.missing_answers_count === 1 ? "key" : "keys"}
+                            {#if metaParts.length > 0}
+                                <span class="text-border" aria-hidden="true">·</span>
+                            {/if}
+                            <span class="text-unsure">
+                                {test.missing_answers_count} missing {test.missing_answers_count === 1 ? "answer" : "answers"}
                             </span>
                         {/if}
                     </span>
-                </span>
-                <Icon name="chevron_right" class="shrink-0 text-muted-foreground" />
+                {/if}
             </button>
-            {#if !contained}
-                <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
-                    {#if test.series_id != null}
-                        <Button
-                            href={practiceLaunchHref({ kind: "mock-test", testId: test.id, seriesId: test.series_id }, resolve('tests'))}
-                            variant="outline"
-                            size="sm"
-                            class="flex-1 gap-1.5 sm:flex-none"
-                            aria-label={`Take ${test.name} as a mock test`}
-                        >
-                            <Icon name="play_arrow" />
-                            Mock test
-                        </Button>
-                    {/if}
-                    {#if aopsLinks.length}
-                        <LinkMenu
-                            links={aopsLinks}
-                            label="Open in Art of Problem Solving"
-                        />
-                    {/if}
-                </div>
-            {/if}
+
+            <div class="flex shrink-0 items-center justify-end gap-1.5">
+                {#if !contained && testHref}
+                    <Button
+                        href={testHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant="ghost"
+                        size="icon-sm"
+                        class="size-8 text-muted-foreground/70 hover:text-foreground"
+                        aria-label={`Open ${test.name} on Art of Problem Solving`}
+                        title="Open on Art of Problem Solving"
+                    >
+                        <Icon name="open_in_new" fontsize={16} />
+                    </Button>
+                {/if}
+                {#if !contained && test.series_id != null}
+                    <Button
+                        href={practiceLaunchHref({ kind: "mock-test", testId: test.id, seriesId: test.series_id }, resolve('tests'))}
+                        variant="outline"
+                        size="sm"
+                        class="h-8 gap-1.5 px-2.5 text-xs"
+                        aria-label={`Take ${test.name} as a mock test`}
+                    >
+                        <Icon name="play_arrow" fontsize={16} />
+                        Mock test
+                    </Button>
+                {/if}
+                <button
+                    type="button"
+                    aria-label={`View problems in ${test.name}`}
+                    onclick={() =>
+                        onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
+                    class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground/70 transition-colors group-hover/row:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                    <Icon name="chevron_right" fontsize={18} />
+                </button>
+            </div>
         </div>
     {:else}
         {@const problem = row as ProblemRow}
@@ -306,8 +341,15 @@
         >
             {#snippet actions()}
                 {#if !contained && page.data.user && offlineMode.effective !== "local" && problem.statement}
-                    <Button variant="outline" size="sm" href={resolve(`practice?problem=${problem.id}`)}>
-                        <Icon name="play_arrow" /> Solve
+                    <span class="mx-1 h-4 w-px bg-border/70" aria-hidden="true"></span>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="h-8 gap-1 px-2.5 text-xs"
+                        href={resolve(`practice?problem=${problem.id}`)}
+                    >
+                        <Icon name="play_arrow" fontsize={16} />
+                        Solve
                     </Button>
                 {/if}
             {/snippet}

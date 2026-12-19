@@ -221,8 +221,8 @@
 <Page.Section
     title="Series matrix"
 >
-    <div class="space-y-6">
-        <div class="border-b border-border pb-5">
+    <div class="space-y-5">
+        <div class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
             <div class="grid gap-4 md:grid-cols-3">
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Series</span>

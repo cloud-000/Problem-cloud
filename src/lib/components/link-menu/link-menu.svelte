@@ -41,7 +41,7 @@
 
         <div
             role="menu"
-            class="pointer-events-none absolute top-7 right-0 z-20 flex w-56 -translate-y-1 flex-col gap-0.5 rounded-lg border border-border bg-surface-container-highest p-1 opacity-0 shadow-lg transition-[opacity,transform] duration-150 ease-out group-hover/links:pointer-events-auto group-hover/links:translate-y-0 group-hover/links:opacity-100 group-focus-within/links:pointer-events-auto group-focus-within/links:translate-y-0 group-focus-within/links:opacity-100"
+            class="pointer-events-none absolute top-7 right-0 z-60 flex w-56 -translate-y-1 flex-col gap-0.5 rounded-lg border border-border bg-surface-container-lowest p-1 opacity-0 shadow-xl transition-[opacity,transform] duration-150 ease-out group-hover/links:pointer-events-auto group-hover/links:translate-y-0 group-hover/links:opacity-100 group-focus-within/links:pointer-events-auto group-focus-within/links:translate-y-0 group-focus-within/links:opacity-100"
         >
             {#each links as link (link.href)}
                 <Button

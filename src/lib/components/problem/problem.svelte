@@ -241,7 +241,7 @@
                         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                             {#if showNumber}
                                 {#if appearance === "row"}
-                                    <span class="shrink-0 pt-0.5 type-caption tabular-nums text-muted-foreground">
+                                    <span class="shrink-0 font-mono type-caption font-semibold tabular-nums text-muted-foreground">
                                         #{problem.n + 1}
                                     </span>
                                 {:else}
@@ -323,7 +323,7 @@
 
             <nav
                 class={cn(
-                    "flex shrink-0 items-center gap-1",
+                    "flex shrink-0 items-center gap-0.5",
                     appearance === "row" && "w-full justify-end sm:w-auto",
                 )}
                 aria-label="Problem actions"
@@ -332,15 +332,13 @@
                     <Button
                         variant="ghost"
                         size="sm"
-                        class="px-2 text-muted-foreground"
+                        class="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
                         onclick={(event: MouseEvent) =>
                             onAsk(event.currentTarget as HTMLElement)}
                         aria-label="Ask about this problem"
                     >
-                        <Icon name="auto_awesome" />
-                        <span class="hidden h-4 items-center leading-none lg:inline-flex"
-                            >Ask</span
-                        >
+                        <Icon name="auto_awesome" fontsize={16} />
+                        <span class="hidden lg:inline">Ask</span>
                     </Button>
                 {/if}
 
@@ -351,24 +349,22 @@
                         rel="noopener noreferrer"
                         variant="ghost"
                         size="sm"
-                        class="px-2 text-muted-foreground"
+                        class="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
                         aria-label="Open problem discussion on Art of Problem Solving"
                         title="Open problem discussion on Art of Problem Solving"
                     >
-                        <Icon name="forum" class="size-4" fontsize="1rem" />
-                        <span class="hidden h-4 items-center leading-none lg:inline-flex"
-                            >Discuss</span
-                        >
+                        <Icon name="forum" fontsize={16} />
+                        <span class="hidden lg:inline">Discuss</span>
                     </Button>
                 {/if}
 
                 <details class="group/details relative" bind:open={detailsOpen}>
                     <summary
-                        class="flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                        class="flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
                         aria-label="Problem details"
                         title="Problem details"
                     >
-                        <Icon name="info" />
+                        <Icon name="info" fontsize={17} />
                     </summary>
                     <div
                         class="absolute top-10 right-0 z-60 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface-container-lowest p-3.5 type-caption shadow-xl"

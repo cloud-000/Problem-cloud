@@ -271,70 +271,76 @@
     }
 </script>
 
-<div class={cn("space-y-6 transition-all duration-200", selected && "pb-36 sm:pb-28")}>
-    <section class="space-y-4" aria-labelledby="problem-filter-heading">
-        <div class="border-b border-border pb-5">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h3 id="problem-filter-heading" class="type-section-title text-foreground">
-                    Problem filters
-                </h3>
-                {#if hasStateFilters}
-                    <Button variant="ghost" size="sm" onclick={clearStateFilters}>
-                        Clear filters
-                    </Button>
-                {/if}
-            </div>
-
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Activity</span>
-                    <Select options={activityOptions} bind:value={activityFilter} />
-                </label>
-                <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Mastery</span>
-                    <Select options={masteryOptions} bind:value={masteryFilter} />
-                </label>
-                <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Plan</span>
-                    <Select options={planOptions} bind:value={planFilter} />
-                </label>
-                <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Schedule</span>
-                    <Select options={dueOptions} bind:value={dueFilter} />
-                </label>
-            </div>
-
-            <div class="mt-4 grid grid-cols-3 divide-x divide-border border-y border-border">
-                <div class="px-3 py-3 text-center sm:px-4">
-                    <div class="type-code text-foreground">{summary.total}<span class="type-caption text-muted-foreground"> / {allSummary.total}</span></div>
-                    <div class="type-caption text-muted-foreground">shown</div>
-                </div>
-                <div class="px-3 py-3 text-center sm:px-4">
-                    <div class="type-code text-foreground">{summary.attempted}</div>
-                    <div class="type-caption text-muted-foreground">attempted</div>
-                </div>
-                <div class="px-3 py-3 text-center sm:px-4">
-                    <div class="type-code text-foreground">{summary.due}</div>
-                    <div class="type-caption text-muted-foreground">review due</div>
-                </div>
-            </div>
+<div class={cn("space-y-5 transition-all duration-200", selected && "pb-36 sm:pb-28")}>
+    <section
+        class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs"
+        aria-labelledby="problem-filter-heading"
+    >
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h3 id="problem-filter-heading" class="text-sm font-semibold text-foreground">
+                Problem filters
+            </h3>
+            {#if hasStateFilters}
+                <Button variant="ghost" size="sm" onclick={clearStateFilters}>
+                    Clear filters
+                </Button>
+            {/if}
         </div>
+
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label class="flex min-w-0 flex-col gap-1.5">
+                <span class="type-caption text-muted-foreground">Activity</span>
+                <Select options={activityOptions} bind:value={activityFilter} />
+            </label>
+            <label class="flex min-w-0 flex-col gap-1.5">
+                <span class="type-caption text-muted-foreground">Mastery</span>
+                <Select options={masteryOptions} bind:value={masteryFilter} />
+            </label>
+            <label class="flex min-w-0 flex-col gap-1.5">
+                <span class="type-caption text-muted-foreground">Plan</span>
+                <Select options={planOptions} bind:value={planFilter} />
+            </label>
+            <label class="flex min-w-0 flex-col gap-1.5">
+                <span class="type-caption text-muted-foreground">Schedule</span>
+                <Select options={dueOptions} bind:value={dueFilter} />
+            </label>
+        </div>
+
+        <dl class="mt-4 grid grid-cols-3 divide-x divide-border border-t border-border/70 pt-3">
+            <div class="px-3 text-center sm:px-4">
+                <dt class="type-caption text-muted-foreground">Shown</dt>
+                <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                    {summary.total}<span class="type-caption font-normal text-muted-foreground"> / {allSummary.total}</span>
+                </dd>
+            </div>
+            <div class="px-3 text-center sm:px-4">
+                <dt class="type-caption text-muted-foreground">Attempted</dt>
+                <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{summary.attempted}</dd>
+            </div>
+            <div class="px-3 text-center sm:px-4">
+                <dt class="type-caption text-muted-foreground">Review due</dt>
+                <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{summary.due}</dd>
+            </div>
+        </dl>
     </section>
 
-    <section class="w-full overflow-hidden border-t border-border" aria-labelledby="matrix-heading">
-        <div class="border-b border-border py-4">
+    <section
+        class="w-full overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xs"
+        aria-labelledby="matrix-heading"
+    >
+        <div class="border-b border-border/70 px-4 py-3.5 sm:px-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 id="matrix-heading" class="type-section-title text-foreground">Problem matrix</h3>
-                    <p class="mt-1 type-caption text-muted-foreground">
+                    <p class="mt-0.5 type-caption text-muted-foreground">
                         {visibleTests.length} test{visibleTests.length === 1 ? "" : "s"} · {summary.total} problem{summary.total === 1 ? "" : "s"}. Select a cell for details and review controls.
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-x-4 gap-y-2 type-caption text-muted-foreground" aria-label="Matrix legend">
                     {#each Object.entries(masteryMeta) as [key, meta] (key)}
-                        <span class="inline-flex items-center gap-1.5"><span class={cn("size-4 rounded border", meta.class)}></span>{meta.label}</span>
+                        <span class="inline-flex items-center gap-1.5"><span class={cn("size-4 rounded-sm border", meta.class)}></span>{meta.label}</span>
                     {/each}
-                    <span class="inline-flex items-center gap-1.5"><span class="size-4 rounded border border-border bg-surface-container-lowest ring-2 ring-primary/60 ring-offset-1 ring-offset-background"></span>Due</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-sm border border-border bg-surface-container-lowest ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest"></span>Due</span>
                 </div>
             </div>
         </div>
@@ -357,8 +363,8 @@
                 aria-colcount={matrixColumnCount}
             >
                 <thead bind:this={tableHead}><tr>
-                    <th scope="col" class="sticky left-0 z-30 w-16 bg-surface-container-low px-2 py-1 text-left type-caption text-muted-foreground">Year</th>
-                    {#if showTestColumn}<th scope="col" class={cn("sticky left-16 z-30 bg-surface-container-low px-2 py-1 type-caption text-muted-foreground", testColumnClass.th)}>Test</th>{/if}
+                    <th scope="col" class="sticky left-0 z-30 w-16 bg-surface-container-lowest px-2 py-1 text-left type-caption text-muted-foreground">Year</th>
+                    {#if showTestColumn}<th scope="col" class={cn("sticky left-16 z-30 bg-surface-container-lowest px-2 py-1 type-caption text-muted-foreground", testColumnClass.th)}>Test</th>{/if}
                     {#each columns as column (column)}<th scope="col" class="size-8 min-w-8 text-center type-caption font-mono text-muted-foreground">{column + 1}</th>{/each}
                     <th scope="col" class="w-auto p-0 border-none"></th>
                 </tr></thead>
@@ -382,8 +388,8 @@
                         {#each yearTests as test, rowIndex (test.id)}
                             {@const byNumber = new Map(test.problems.map((problem) => [problem.n, problem]))}
                             <tr aria-rowindex={yearGroupRowStarts[virtualGroup.index] + rowIndex}>
-                                {#if rowIndex === 0}<th scope="rowgroup" rowspan={yearTests.length} class="sticky left-0 z-20 w-16 bg-surface-container-low px-2 text-left align-top type-caption text-foreground">{year ?? "Other"}</th>{/if}
-                                {#if showTestColumn}<th scope="row" class={cn("sticky left-16 z-10 bg-surface-container-low px-2 type-caption text-foreground", testColumnClass.cell)} title={test.name}><span class={cn("block truncate", testColumnClass.inner)}>{reviewRowLabel(test)}</span></th>{/if}
+                                {#if rowIndex === 0}<th scope="rowgroup" rowspan={yearTests.length} class="sticky left-0 z-20 w-16 bg-surface-container-lowest px-2 text-left align-top type-caption text-foreground">{year ?? "Other"}</th>{/if}
+                                {#if showTestColumn}<th scope="row" class={cn("sticky left-16 z-10 bg-surface-container-lowest px-2 type-caption text-foreground", testColumnClass.cell)} title={test.name}><span class={cn("block truncate", testColumnClass.inner)}>{reviewRowLabel(test)}</span></th>{/if}
                                 {#each columns as column (column)}
                                     {@const problem = byNumber.get(column)}
                                     <td class="size-8 min-w-8 p-0 text-center align-middle">
@@ -393,7 +399,7 @@
                                             {@const mastery = masteryMeta[masteryKey(problem)]}
                                             <button
                                                 type="button"
-                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded border transition hover:-translate-y-px hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", mastery.class, reviewIsDue(progress) && "ring-2 ring-primary/60 ring-offset-1 ring-offset-background", selected?.problem.id === problem.id && "z-10 scale-110 border-foreground/40 shadow-md")}
+                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", mastery.class, reviewIsDue(progress) && "ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/60 ring-2 ring-foreground/50 ring-offset-1 ring-offset-surface-container-lowest")}
                                                 aria-label={cellLabel(test, problem)}
                                                 aria-pressed={selected?.problem.id === problem.id}
                                                 onclick={() => (selected = selected?.problem.id === problem.id ? null : { test, problem })}
