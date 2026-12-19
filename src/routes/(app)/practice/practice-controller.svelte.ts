@@ -190,6 +190,7 @@ export class PracticeController {
 
     // Anchored popups & sheets
     sessionsModalOpen = $state(false);
+    sessionsModalInitialView = $state<"list" | "activeEditor">("list");
     sessionsAnchorEl = $state<HTMLElement | null>(null);
     problemsModalOpen = $state(false);
     problemsAnchorEl = $state<HTMLElement | null>(null);
@@ -615,6 +616,15 @@ export class PracticeController {
             reportsEnabled: this.capabilities.problemReports,
             emphasizeAnswer,
         });
+    }
+
+    openSessionsModal(
+        initialView: "list" | "activeEditor" = "list",
+        anchor?: HTMLElement | null,
+    ): void {
+        if (anchor !== undefined) this.sessionsAnchorEl = anchor;
+        this.sessionsModalInitialView = initialView;
+        this.sessionsModalOpen = true;
     }
 
     openProblemsModal(tab: "all" | "unfinished" | "savedTab" = "all", anchor?: HTMLElement | null): void {

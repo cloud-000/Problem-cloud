@@ -147,8 +147,13 @@
         onOpenSwitcher={ctrl.hasSessionUI
             ? (el) => {
                   acknowledgePracticeSettingsOpen();
-                  ctrl.sessionsAnchorEl = el;
-                  ctrl.sessionsModalOpen = true;
+                  ctrl.openSessionsModal("list", el);
+              }
+            : undefined}
+        onOpenSessionSettings={ctrl.hasSessionUI && ctrl.activeSession
+            ? (el) => {
+                  acknowledgePracticeSettingsOpen();
+                  ctrl.openSessionsModal("activeEditor", el);
               }
             : undefined}
         onOpenProblems={ctrl.hasSessionUI
@@ -266,7 +271,7 @@
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onclick={() => (ctrl.sessionsModalOpen = true)}
+                                onclick={() => ctrl.openSessionsModal("list")}
                             >
                                 Sessions
                             </Button>

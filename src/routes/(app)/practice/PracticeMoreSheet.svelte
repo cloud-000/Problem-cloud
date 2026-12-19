@@ -9,8 +9,6 @@
         showReview = false,
         dueCount = 0,
         showTimer = true,
-        hideSourceUntilSolved = false,
-        triesPerProblem = 3,
         focusMode = false,
         showSkipInFocus = false,
         canBookmark = false,
@@ -23,6 +21,7 @@
         onOpenReview,
         onOpenProblems,
         onToggleBookmark,
+        onOpenSessionSettings,
         onToggleTimer,
         onOpenPreferences,
         onToggleFocusMode,
@@ -36,8 +35,6 @@
         showReview?: boolean;
         dueCount?: number;
         showTimer?: boolean;
-        hideSourceUntilSolved?: boolean;
-        triesPerProblem?: number;
         focusMode?: boolean;
         showSkipInFocus?: boolean;
         canBookmark?: boolean;
@@ -50,6 +47,7 @@
         onOpenReview?: () => void;
         onOpenProblems?: () => void;
         onToggleBookmark?: () => void;
+        onOpenSessionSettings?: () => void;
         onToggleTimer?: () => void;
         onOpenPreferences?: () => void;
         onToggleFocusMode?: () => void;
@@ -58,56 +56,41 @@
         onToggleDebug?: () => void;
     } = $props();
 
+    const rowCls =
+        "flex min-h-11 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-[15px] md:text-sm font-medium text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40";
+
     function run(fn?: () => void) {
         open = false;
         fn?.();
     }
 </script>
 
-<PracticeSheet bind:open title="Practice" align="right" {anchorEl} widthPx={368}>
+<PracticeSheet bind:open title="Practice" align="right" {anchorEl} widthPx={268}>
     <div class="flex flex-col gap-0.5">
         {#if showTests && onOpenTests}
-            <button
-                type="button"
-                onclick={() => run(onOpenTests)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">Tests</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">Timed sets and results</p>
-                </div>
+            <button type="button" onclick={() => run(onOpenTests)} class={rowCls}>
+                <span>Tests</span>
                 <Icon name="chevron_right" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
         {#if showReview && onOpenReview}
-            <button
-                type="button"
-                onclick={() => run(onOpenReview)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">Review</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">
-                        {dueCount > 0
-                            ? `${dueCount} due today`
-                            : "Scheduled blind retries"}
-                    </p>
-                </div>
-                <Icon name="chevron_right" fontsize={18} class="shrink-0 text-muted-foreground" />
+            <button type="button" onclick={() => run(onOpenReview)} class={rowCls}>
+                <span>Review</span>
+                <span class="flex shrink-0 items-center gap-1.5">
+                    {#if dueCount > 0}
+                        <span class="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary-soft-foreground tabular-nums">
+                            {dueCount} due
+                        </span>
+                    {/if}
+                    <Icon name="chevron_right" fontsize={18} class="shrink-0 text-muted-foreground" />
+                </span>
             </button>
         {/if}
 
         {#if onOpenProblems}
-            <button
-                type="button"
-                onclick={() => run(onOpenProblems)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">Problems</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">Session list, unfinished &amp; bookmarks</p>
-                </div>
+            <button type="button" onclick={() => run(onOpenProblems)} class={rowCls}>
+                <span>Problems</span>
                 <Icon name="list" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
@@ -117,16 +100,9 @@
                 type="button"
                 disabled={bookmarkBusy}
                 onclick={() => run(onToggleBookmark)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40 sm:hidden"
+                class="{rowCls} sm:hidden"
             >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">
-                        {bookmarked ? "Remove bookmark" : "Bookmark problem"}
-                    </div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">
-                        {bookmarked ? "Saved in Problems → Bookmarks" : "Save this problem for later"}
-                    </p>
-                </div>
+                <span>{bookmarked ? "Remove bookmark" : "Bookmark"}</span>
                 <Icon
                     name="bookmark"
                     fontsize={18}
@@ -136,57 +112,32 @@
             </button>
         {/if}
 
-        <div class="my-2 border-t border-border/60"></div>
+        <div class="my-1.5 border-t border-border/60"></div>
 
-        {#if onToggleTimer}
-            <button
-                type="button"
-                onclick={() => run(onToggleTimer)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">
-                        {showTimer ? "Hide timer" : "Show timer"}
-                    </div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">
-                        Time still pauses when you leave.
-                    </p>
-                </div>
-                <Icon name="timer" fontsize={18} class="shrink-0 text-muted-foreground" />
-            </button>
-        {/if}
-
-        {#if onOpenPreferences}
-            <button
-                type="button"
-                onclick={() => run(onOpenPreferences)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">Solver preferences</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">
-                        {triesPerProblem} {triesPerProblem === 1 ? "try" : "tries"} ·
-                        {hideSourceUntilSolved ? "source hidden" : "source visible"}
-                    </p>
-                </div>
+        {#if onOpenSessionSettings}
+            <button type="button" onclick={() => run(onOpenSessionSettings)} class={rowCls}>
+                <span>Session settings</span>
                 <Icon name="tune" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
+        {#if onOpenPreferences}
+            <button type="button" onclick={() => run(onOpenPreferences)} class={rowCls}>
+                <span>Solver preferences</span>
+                <Icon name="settings" fontsize={18} class="shrink-0 text-muted-foreground" />
+            </button>
+        {/if}
+
+        {#if onToggleTimer}
+            <button type="button" onclick={() => run(onToggleTimer)} class={rowCls}>
+                <span>{showTimer ? "Hide timer" : "Show timer"}</span>
+                <Icon name="timer" fontsize={18} class="shrink-0 text-muted-foreground" />
+            </button>
+        {/if}
+
         {#if onToggleFocusMode}
-            <button
-                type="button"
-                onclick={() => run(onToggleFocusMode)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">
-                        {focusMode ? "Disable Focus Mode" : "Focus Mode"}
-                    </div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">
-                        {focusMode ? "Restore session bar and controls" : "Hide topbar clutter while solving"}
-                    </p>
-                </div>
+            <button type="button" onclick={() => run(onToggleFocusMode)} class={rowCls}>
+                <span>{focusMode ? "Exit focus mode" : "Focus mode"}</span>
                 <Icon
                     name={focusMode ? "center_focus_strong" : "center_focus_weak"}
                     fontsize={18}
@@ -197,44 +148,29 @@
         {/if}
 
         {#if showSkipInFocus && onSkip}
-            <button
-                type="button"
-                onclick={() => run(onSkip)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <div class="min-w-0 flex-1">
-                    <div class="text-[15px] md:text-sm font-medium text-foreground">Skip problem</div>
-                    <p class="text-[13px] md:text-xs text-muted-foreground">Keep your work in Unfinished</p>
-                </div>
+            <button type="button" onclick={() => run(onSkip)} class={rowCls}>
+                <span>Skip problem</span>
                 <Icon name="skip_next" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
-        <div class="my-2 border-t border-border/60"></div>
+        <div class="my-1.5 border-t border-border/60"></div>
 
         {#if onReport}
             <button
                 type="button"
                 disabled={!canReport}
                 onclick={() => run(onReport)}
-                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
+                class={rowCls}
             >
-                <span class="text-[15px] md:text-sm font-medium text-foreground">
-                    {canReport ? "Report problem" : "Report (online only)"}
-                </span>
+                <span>{canReport ? "Report problem" : "Report (online only)"}</span>
                 <Icon name="report" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
 
         {#if showDebugOption && onToggleDebug}
-            <button
-                type="button"
-                onclick={() => run(onToggleDebug)}
-                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-                <span class="text-[15px] md:text-sm font-medium text-foreground">
-                    {debugActive ? "Disable Debug" : "Debug"}
-                </span>
+            <button type="button" onclick={() => run(onToggleDebug)} class={rowCls}>
+                <span>{debugActive ? "Exit debug" : "Debug"}</span>
                 <Icon name="bug_report" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}

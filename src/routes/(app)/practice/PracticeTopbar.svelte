@@ -25,6 +25,7 @@
         sessionName,
         backHref = "practice",
         onOpenSwitcher,
+        onOpenSessionSettings,
         onOpenProblems,
         onOpenReview,
         onOpenMore,
@@ -56,6 +57,7 @@
         sessionName: string | null;
         backHref?: "practice" | "offline";
         onOpenSwitcher?: (anchor: HTMLElement | null) => void;
+        onOpenSessionSettings?: (anchor: HTMLElement | null) => void;
         onOpenProblems?: (anchor: HTMLElement | null) => void;
         onOpenReview?: (anchor: HTMLElement | null) => void;
         onOpenMore?: (anchor: HTMLElement | null) => void;
@@ -147,17 +149,33 @@
             {/if}
         {:else if onOpenSwitcher}
             {#if !focusModeActive}
-                <button
-                    type="button"
-                    onclick={(e) => onOpenSwitcher(e.currentTarget)}
-                    disabled={loading}
-                    aria-haspopup="dialog"
-                    aria-label={`Choose practice session · ${sessionName ?? "Practice"}`}
-                    class="inline-flex h-10 md:h-8 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-[15px] md:text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
-                >
-                    <span class="truncate">{sessionName ?? "Practice"}</span>
-                    <Icon name="keyboard_arrow_down" fontsize={18} class="shrink-0 text-muted-foreground" />
-                </button>
+                <div class="flex min-w-0 items-center gap-0.5">
+                    <button
+                        type="button"
+                        onclick={(e) => onOpenSwitcher(e.currentTarget)}
+                        disabled={loading}
+                        aria-haspopup="dialog"
+                        aria-label={`Choose practice session · ${sessionName ?? "Practice"}`}
+                        class="inline-flex h-10 md:h-8 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-[15px] md:text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                    >
+                        <span class="truncate">{sessionName ?? "Practice"}</span>
+                        <Icon name="keyboard_arrow_down" fontsize={18} class="shrink-0 text-muted-foreground" />
+                    </button>
+                    {#if onOpenSessionSettings}
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="hidden size-8 shrink-0 text-muted-foreground hover:text-foreground sm:inline-flex"
+                            disabled={loading}
+                            onclick={(e) => onOpenSessionSettings(e.currentTarget)}
+                            aria-haspopup="dialog"
+                            aria-label={`Session settings · ${sessionName ?? "Practice"}`}
+                            title="Session settings"
+                        >
+                            <Icon name="tune" fontsize={17} class={iconClass} />
+                        </Button>
+                    {/if}
+                </div>
             {/if}
         {:else}
             <a

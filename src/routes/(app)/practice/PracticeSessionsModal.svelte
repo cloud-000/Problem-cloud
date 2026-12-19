@@ -33,6 +33,8 @@
     let {
         open = $bindable(false),
         anchorEl = null,
+        align = "left",
+        initialView = "list",
         storeState,
         seriesOptions,
         supabase,
@@ -51,6 +53,8 @@
     }: {
         open?: boolean;
         anchorEl?: HTMLElement | null;
+        align?: "left" | "right" | "center";
+        initialView?: "list" | "activeEditor";
         storeState: PracticeStoreState;
         seriesOptions: SeriesOption[];
         supabase?: SupabaseClient<Database>;
@@ -88,10 +92,26 @@
     let wasOpen = false;
     $effect(() => {
         if (open && !wasOpen) {
-            view = "list";
-            editSessionId = null;
-            editPresetKey = null;
-            sessionNameDraft = "";
+            if (initialView === "activeEditor") {
+                const active =
+                    storeState.sessions.find((s) => s.id === storeState.activeSessionId) ??
+                    null;
+                if (active?.presetKey) {
+                    openPresetEditor(active.presetKey);
+                } else if (active) {
+                    openCustomEditor(active);
+                } else {
+                    view = "list";
+                    editSessionId = null;
+                    editPresetKey = null;
+                    sessionNameDraft = "";
+                }
+            } else {
+                view = "list";
+                editSessionId = null;
+                editPresetKey = null;
+                sessionNameDraft = "";
+            }
         }
         wasOpen = open;
     });
@@ -216,7 +236,7 @@
 <PracticeSheet
     bind:open
     title={modalTitle}
-    align="left"
+    {align}
     {anchorEl}
     widthPx={view === "editor" ? 456 : 376}
     footer={view === "list" ? listFooter : undefined}

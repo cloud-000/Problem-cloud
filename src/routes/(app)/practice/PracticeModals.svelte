@@ -92,6 +92,8 @@
 <PracticeSessionsModal
     bind:open={ctrl.sessionsModalOpen}
     anchorEl={ctrl.sessionsAnchorEl}
+    align={ctrl.sessionsAnchorEl && ctrl.sessionsAnchorEl === ctrl.moreAnchorEl ? "right" : "left"}
+    initialView={ctrl.sessionsModalInitialView}
     storeState={ctrl.storeState}
     seriesOptions={ctrl.seriesOptions}
     supabase={ctrl.supabase}
@@ -142,8 +144,6 @@
     showReview={Boolean(ctrl.user && ctrl.hasSessionUI)}
     dueCount={ctrl.review.reviewDueIds.length}
     showTimer={ctrl.solverPrefs.showTimer}
-    hideSourceUntilSolved={ctrl.solverPrefs.hideSourceUntilSolved}
-    triesPerProblem={ctrl.solverPrefs.triesPerProblem}
     focusMode={ctrl.settingsForm.focusMode}
     showSkipInFocus={Boolean(
         !ctrl.loading &&
@@ -166,6 +166,12 @@
     onOpenProblems={() =>
         ctrl.openProblemsModal("all", ctrl.problemsAnchorEl ?? ctrl.moreAnchorEl)}
     onToggleBookmark={() => void ctrl.review.toggleBookmark()}
+    onOpenSessionSettings={ctrl.hasSessionUI && ctrl.activeSession
+        ? () => {
+              acknowledgePracticeSettingsOpen();
+              ctrl.openSessionsModal("activeEditor", ctrl.moreAnchorEl);
+          }
+        : undefined}
     onToggleTimer={() =>
         ctrl.updateSolverPreferences({
             ...ctrl.solverPrefs,
