@@ -85,7 +85,7 @@
     );
 
     const navigationClass =
-        "h-11 w-10 md:h-9 md:w-auto px-0 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
+        "h-10 w-10 md:h-8 md:w-8 px-0 text-sm font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
     const mobileQuery = new MediaQuery("(max-width: 767px)", false);
     let isMobilePortrait = $derived(
@@ -96,7 +96,7 @@
 
 <footer
     class={cn(
-        "sticky bottom-0 z-30 flex w-full shrink-0 flex-wrap min-h-15 md:min-h-14 items-center gap-1 md:gap-2 border-t border-border/60 bg-background px-1.5 min-[360px]:px-4 py-2",
+        "sticky bottom-0 z-30 flex w-full shrink-0 flex-wrap min-h-14 items-center gap-1 md:gap-2 border-t border-border/70 bg-background/95 backdrop-blur-sm px-2 min-[360px]:px-4 py-2",
         isMobilePortrait && "pb-[calc(0.375rem+var(--safe-area-bottom))]",
         coachMode && coachExpanded && mobileQuery.current && "hidden",
     )}
@@ -136,13 +136,11 @@
                 title="Report problem or suggest an answer"
                 class={cn(
                     navigationClass,
-                    submitted && "text-unsure hover:text-unsure",
+                    submitted &&
+                        "bg-unsure-container/60 text-unsure hover:bg-unsure-container hover:text-unsure",
                 )}
-                style="--attention-color: var(--color-unsure)"
             >
-                <span class={cn("flex", submitted && "report-attention-icon")}>
-                    <Icon name="report" fontsize={19} />
-                </span>
+                <Icon name="report" fontsize={19} />
             </Button>
         {/if}
     </div>
@@ -155,7 +153,7 @@
                 disabled={paused}
                 onclick={onToggleCoach}
                 aria-label={coachMode ? returnLabel : "Coach"}
-                class="h-11 gap-1 rounded-xl bg-muted px-2 text-sm font-medium md:hidden"
+                class="h-10 gap-1.5 rounded-md border border-border/70 bg-surface-container-low px-3 text-sm font-medium md:hidden"
             >
                 {#if coachMode}
                     {returnLabel}
@@ -171,7 +169,7 @@
                 {/if}
             </Button>
             <div
-                class="isolate hidden grid-cols-2 rounded-lg bg-muted p-0.5 md:inline-grid"
+                class="isolate hidden grid-cols-2 rounded-lg border border-border/70 bg-surface-container-low p-0.5 md:inline-grid"
                 role="tablist"
                 aria-label="Solver mode"
             >
@@ -189,7 +187,7 @@
                         if (coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "col-start-1 row-start-1 min-h-[var(--density-control-xs-h,0px)] rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "col-start-1 row-start-1 min-h-8 rounded-md px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50",
                         !coachMode
                             ? "text-foreground"
                             : "text-muted-foreground hover:text-foreground",
@@ -206,7 +204,7 @@
                         if (!coachMode) onToggleCoach?.();
                     }}
                     class={cn(
-                        "col-start-2 row-start-1 inline-flex min-h-[var(--density-control-xs-h,0px)] items-center justify-center gap-1 rounded-md px-2.5 py-1.5 text-[var(--density-text-xs,0.75rem)] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                        "col-start-2 row-start-1 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50",
                         coachMode
                             ? "text-foreground"
                             : "text-muted-foreground hover:text-foreground",
@@ -223,13 +221,13 @@
         {/if}
     </div>
 
-    <div class="flex flex-1 items-center justify-end gap-1 md:gap-2">
+    <div class="flex flex-1 items-center justify-end gap-1.5 md:gap-2">
         {#if view.mode === "submitted"}
             <Button
                 variant="primary"
                 disabled={drawingNext}
                 onclick={onLoadProblem}
-                class="max-sm:grow max-sm:max-w-32 h-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-xl md:rounded-lg px-3 md:px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
+                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-md px-3.5 md:px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
             >
                 <span>{nextLabel}</span>
                 <Icon name="arrow_forward" />
@@ -242,7 +240,7 @@
                     onclick={onSkip}
                     aria-label="Skip and keep work"
                     title="Skip and keep in Unfinished"
-                    class="h-11 min-w-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1 rounded-xl md:rounded-lg px-1.5 md:px-2.5 text-sm md:text-[var(--density-text-xs,0.75rem)] font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
+                    class="h-10 min-w-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1 rounded-md px-2 md:px-3 text-sm md:text-[13px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
                 >
                     <Icon name="skip_next" fontsize={18} class="hidden md:inline-flex" />
                     <span>Skip</span>
@@ -250,7 +248,7 @@
             {/if}
 
             {#if attemptsLabel}
-                <span class="hidden whitespace-nowrap text-[11px] text-muted-foreground tabular-nums md:inline">
+                <span class="hidden whitespace-nowrap text-xs text-muted-foreground tabular-nums md:inline">
                     {attemptsLabel}
                 </span>
             {/if}
@@ -259,11 +257,11 @@
                 variant="primary"
                 disabled={cannotSubmit || drawingNext}
                 onclick={onSubmitAnswer}
-                class="max-sm:grow max-sm:max-w-32 h-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 flex-col gap-0 rounded-xl md:rounded-lg px-2 min-[360px]:px-3 md:px-4 py-1 md:py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold"
+                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 flex-col gap-0 rounded-md px-3 md:px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
             >
                 Submit
                 {#if attemptsLabel}
-                    <span class="text-[11px] leading-3 font-normal tabular-nums md:hidden">
+                    <span class="text-[11px] leading-3 font-normal opacity-90 tabular-nums md:hidden">
                         {attemptsLabel}
                     </span>
                 {/if}
@@ -271,29 +269,3 @@
         {/if}
     </div>
 </footer>
-
-<style>
-    @keyframes report-icon-attention {
-        0%,
-        100% {
-            transform: scale(1);
-            text-shadow: 0 0 0 transparent;
-        }
-        45% {
-            transform: scale(1.16);
-            text-shadow: 0 0 0.45rem
-                color-mix(in oklab, var(--attention-color) 55%, transparent);
-        }
-    }
-
-    .report-attention-icon {
-        transform-origin: center;
-        animation: report-icon-attention 2.4s ease-in-out infinite;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .report-attention-icon {
-            animation: none;
-        }
-    }
-</style>

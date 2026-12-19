@@ -25,6 +25,8 @@
         /** Indices of MCQ choices the user has crossed out (elimination aid). */
         eliminated?: number[];
         showAnswerState?: boolean;
+        /** Hide the inline StatusTag/HiddenText summary below the control (when parent renders its own outcome card). */
+        hideOutcomeSummary?: boolean;
         disabled?: boolean;
         isInstantFeedback?: boolean;
         /** Fired when the user presses Enter in the free-response input. */
@@ -52,6 +54,7 @@
         selectedChoice = $bindable<number | null>(null),
         eliminated = $bindable<number[]>([]),
         showAnswerState = false,
+        hideOutcomeSummary = false,
         disabled = false,
         isInstantFeedback = false,
         onEnter,
@@ -302,7 +305,8 @@
                     {disabled}
                     aria-pressed={selected}
                     class={cn(
-                        "flex min-h-12 md:min-h-11 w-full items-start gap-3 md:gap-2.5 rounded-xl md:rounded-md border border-border bg-background py-3 md:py-2.5 pr-12 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-all duration-200 ease-in-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 hover:-translate-y-0.5 hover:shadow-md hover:bg-muted/30 hover:border-muted-foreground/30 active:scale-[0.98]",
+                        "flex min-h-12 md:min-h-11 w-full items-start gap-3 md:gap-2.5 rounded-lg border border-border bg-surface-container-lowest py-3 md:py-2.5 pr-12 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 ease-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none hover:border-input hover:bg-surface-container-lowest hover:shadow-sm active:scale-[0.995]",
+                        disabled && !selected && !correct && !incorrect && "opacity-65",
                         selected &&
                             "border-primary bg-primary-soft/65 hover:bg-primary-soft/85 hover:border-primary",
                         correct && "border-correct bg-correct/10",
@@ -317,7 +321,7 @@
                             feedback?.result === null &&
                             "border-unsure bg-unsure/10",
                         struck &&
-                            "border-dashed opacity-35 bg-diagonal-stripes grayscale-50 scale-[0.99] hover:translate-y-0 hover:shadow-xs hover:opacity-60 hover:border-primary/30",
+                            "border-dashed opacity-40 bg-diagonal-stripes grayscale-50 hover:shadow-xs hover:opacity-65 hover:border-primary/30",
                     )}
                     onclick={() => chooseWithFeedback(i)}
                     oncontextmenu={(e) => handleChoiceContextMenu(e, i)}
@@ -380,7 +384,7 @@
             </div>
         {/each}
     </div>
-    {#if hasOutcome}
+    {#if hasOutcome && !hideOutcomeSummary}
         <div class="mt-2 flex flex-wrap items-center gap-2">
             <StatusTag
                 size="sm"
@@ -402,7 +406,7 @@
         rows={8}
         placeholder="Write your proof…"
         aria-label="Proof response"
-        class="min-h-44 w-full resize-y rounded-lg border border-input bg-transparent p-3.5 md:p-3 font-mono text-base md:text-sm leading-6 text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-input/30"
+        class="min-h-44 w-full resize-y rounded-lg border border-input bg-surface-container-lowest p-3.5 md:p-3 font-mono text-base md:text-sm leading-6 text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-80"
     ></textarea>
     <p class="text-xs text-muted-foreground">
         Proofs are saved as submitted work and are not graded yet.
@@ -431,7 +435,7 @@
                 onclick={startEditing}
                 onfocus={startEditing}
                 class={cn(
-                    "dark:bg-input/30 border-input h-11 md:h-[var(--density-control-h,2.25rem)] rounded-lg md:rounded-md border bg-transparent px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs w-full min-w-0 text-center flex items-center justify-center cursor-pointer transition-all hover:bg-muted/10 md:text-[var(--density-text-sm,0.875rem)] text-foreground",
+                    "border-input bg-surface-container-lowest h-11 md:h-[var(--density-control-h,2.25rem)] rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs w-full min-w-0 text-center flex items-center justify-center cursor-pointer transition-colors hover:bg-muted/30 disabled:cursor-default disabled:hover:bg-surface-container-lowest md:text-[var(--density-text-sm,0.875rem)] text-foreground",
                     hasOutcome && isCorrect && "border-correct bg-correct/10",
                     hasOutcome && !isCorrect && "border-destructive bg-destructive/10",
                 )}
@@ -442,8 +446,8 @@
         {:else}
             {#if isFocused && answer.trim()}
                 <!-- Floating live rendered preview popover -->
-                <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 pointer-events-none select-none">
-                    <div class="relative bg-surface-container-lowest border border-border rounded-lg shadow-lg p-2.5 min-h-8 min-w-[70px] flex items-center justify-center">
+                <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-90 pointer-events-none select-none">
+                    <div class="relative bg-surface-container-lowest border border-border rounded-lg shadow-xl p-2.5 min-h-8 min-w-[70px] flex items-center justify-center">
                         <LaTeX class="text-center">${answer}$</LaTeX>
                         <!-- Small pointer arrow -->
                         <div class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"></div>
@@ -475,7 +479,7 @@
             />
         {/if}
     </div>
-    {#if hasOutcome}
+    {#if hasOutcome && !hideOutcomeSummary}
         <div class="mt-2 flex flex-wrap items-center gap-2">
             <StatusTag
                 size="sm"

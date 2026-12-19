@@ -142,8 +142,8 @@
 
 <div
     class={cn(
-        "flex flex-col gap-2.5 border-t border-border/60",
-        compact ? "pt-3" : "rounded-xl border bg-surface-container-lowest p-4",
+        "flex flex-col gap-3 rounded-lg border border-border bg-surface-container-lowest shadow-xs",
+        compact ? "p-3.5" : "p-4",
         className,
     )}
 >
@@ -195,10 +195,10 @@
                 aria-pressed={active}
                 onclick={() => toggleBottleneck(opt.value)}
                 class={cn(
-                    "rounded-md border px-2.5 py-1 text-xs transition-colors",
+                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                     active
-                        ? "border-foreground bg-foreground text-background font-medium"
-                        : "border-border/70 bg-surface-container-low/60 text-muted-foreground hover:border-border hover:text-foreground",
+                        ? "border-primary/35 bg-primary-soft text-primary-soft-foreground"
+                        : "border-border bg-surface-container-low/70 text-muted-foreground hover:border-input hover:text-foreground",
                 )}
             >
                 {opt.label}
@@ -222,15 +222,15 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-xs text-muted-foreground">Re-solve</span>
-            <div class="flex items-center gap-1">
+            <div class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5">
                 <button
                     type="button"
                     onclick={() => { requeueDays = null; requeueTouched = true; savedFlash = false; }}
                     class={cn(
-                        "rounded px-2 py-0.5 text-xs transition-colors",
+                        "rounded-sm px-2 py-0.5 text-xs font-medium transition-colors",
                         requeueDays === null
-                            ? "bg-foreground text-background font-medium"
-                            : "bg-surface-container-low text-muted-foreground hover:text-foreground",
+                            ? "bg-primary-soft text-primary-soft-foreground"
+                            : "text-muted-foreground hover:text-foreground",
                     )}
                 >
                     Off
@@ -240,10 +240,10 @@
                         type="button"
                         onclick={() => { requeueDays = days; requeueTouched = true; savedFlash = false; }}
                         class={cn(
-                            "rounded px-2 py-0.5 font-mono text-xs transition-colors",
+                            "rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors",
                             requeueDays === days
-                                ? "bg-foreground text-background font-medium"
-                                : "bg-surface-container-low text-muted-foreground hover:text-foreground",
+                                ? "bg-primary-soft text-primary-soft-foreground"
+                                : "text-muted-foreground hover:text-foreground",
                         )}
                     >
                         {days}d

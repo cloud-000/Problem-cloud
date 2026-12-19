@@ -70,7 +70,7 @@
             <button
                 type="button"
                 onclick={() => run(onOpenTests)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">Tests</div>
@@ -84,7 +84,7 @@
             <button
                 type="button"
                 onclick={() => run(onOpenReview)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">Review</div>
@@ -102,7 +102,7 @@
             <button
                 type="button"
                 onclick={() => run(onOpenProblems)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">Problems</div>
@@ -117,7 +117,7 @@
                 type="button"
                 disabled={bookmarkBusy}
                 onclick={() => run(onToggleBookmark)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40 sm:hidden"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">
@@ -142,7 +142,7 @@
             <button
                 type="button"
                 onclick={() => run(onToggleTimer)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">
@@ -160,7 +160,7 @@
             <button
                 type="button"
                 onclick={() => run(onOpenPreferences)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">Solver preferences</div>
@@ -177,7 +177,7 @@
             <button
                 type="button"
                 onclick={() => run(onToggleFocusMode)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">
@@ -200,7 +200,7 @@
             <button
                 type="button"
                 onclick={() => run(onSkip)}
-                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-13 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <div class="min-w-0 flex-1">
                     <div class="text-[15px] md:text-sm font-medium text-foreground">Skip problem</div>
@@ -217,7 +217,7 @@
                 type="button"
                 disabled={!canReport}
                 onclick={() => run(onReport)}
-                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
             >
                 <span class="text-[15px] md:text-sm font-medium text-foreground">
                     {canReport ? "Report problem" : "Report (online only)"}
@@ -230,7 +230,7 @@
             <button
                 type="button"
                 onclick={() => run(onToggleDebug)}
-                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-xl px-3.5 md:px-3 py-3 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="flex min-h-12 md:min-h-0 w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
                 <span class="text-[15px] md:text-sm font-medium text-foreground">
                     {debugActive ? "Disable Debug" : "Debug"}

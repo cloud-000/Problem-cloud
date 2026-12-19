@@ -80,7 +80,7 @@
                     type="button"
                     onclick={() => onSelectPreset(preset.id)}
                     class={cn(
-                        "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "flex min-h-12 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
                         isActive
                             ? "bg-primary-soft text-primary-soft-foreground"
                             : "text-foreground hover:bg-muted/70",
@@ -153,7 +153,7 @@
                         type="button"
                         onclick={() => onSelectSession(session.id)}
                         class={cn(
-                            "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "flex min-h-12 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
                             isActive
                                 ? "bg-primary-soft text-primary-soft-foreground"
                                 : "text-foreground hover:bg-muted/70",

@@ -32,7 +32,7 @@
 <div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
     {#if ctrl.transientOverlay?.kind === "retry" || !ctrl.focusModeActive}
         <div
-            class="flex shrink-0 justify-center px-4 pt-2 sm:px-6"
+            class="flex shrink-0 justify-center px-4 pt-3 pb-1 sm:px-6"
             class:invisible={ctrl.paused}
         >
             <div class="flex w-full max-w-[48rem] flex-col gap-1">
@@ -53,11 +53,11 @@
                 {/if}
 
                 {#if !ctrl.focusModeActive}
-                    <div class="flex min-h-10 md:min-h-0 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
+                    <div class="flex min-h-9 md:min-h-7 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
                         <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
                             {#if ctrl.displayPosition}
                                 <span
-                                    class="shrink-0 font-mono text-xs font-medium text-foreground/80 tabular-nums"
+                                    class="shrink-0 font-mono text-xs font-medium text-foreground/85 tabular-nums"
                                     aria-label={`Problem ${ctrl.displayPosition.index} of ${ctrl.displayPosition.total}`}
                                 >
                                     {ctrl.displayPosition.index} of {ctrl.displayPosition.total}
@@ -66,7 +66,7 @@
                             {/if}
 
                             {#if ctrl.sourceHidden}
-                                <span class="hidden truncate text-muted-foreground/75 sm:inline">Source hidden</span>
+                                <span class="hidden truncate text-muted-foreground/80 sm:inline">Source hidden</span>
                                 <button
                                     type="button"
                                     onclick={() => {
@@ -84,7 +84,7 @@
                                         onclick={() => {
                                             ctrl.sourcePeekedForId = null;
                                         }}
-                                        class="shrink-0 rounded-md px-1 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-2"
+                                        class="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:px-2"
                                     >
                                         Hide
                                     </button>
@@ -98,7 +98,7 @@
                                     type="button"
                                     disabled={ctrl.drawingNext}
                                     onclick={ctrl.jumpToLatest}
-                                    class="inline-flex h-10 sm:h-7 shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    class="inline-flex h-9 sm:h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
                                     title="Jump to latest problem in this session"
                                 >
                                     <span class="hidden sm:inline">Jump to latest</span>
@@ -118,7 +118,7 @@
                                     aria-label={ctrl.review.isBookmarked ? "Remove bookmark" : "Bookmark"}
                                     title={ctrl.review.isBookmarked ? "Remove bookmark" : "Bookmark"}
                                     class={cn(
-                                        "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden",
+                                        "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40 sm:hidden",
                                         ctrl.review.isBookmarked && "text-primary-soft-foreground",
                                     )}
                                 >
@@ -133,7 +133,7 @@
                                     onclick={() => void ctrl.handleSkip()}
                                     aria-label="Skip and keep work"
                                     title="Skip and keep in Unfinished"
-                                    class="h-10 min-w-11 shrink-0 rounded-lg px-1.5 font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    class="h-9 min-w-11 shrink-0 rounded-md px-2 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
                                 >
                                     Skip
                                 </button>
@@ -201,7 +201,7 @@
                 >
                     {#if ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
                         <pre
-                            class="w-full max-w-[48rem] overflow-x-auto rounded-lg border border-border/80 bg-surface-container/50 px-4 py-4 text-left font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">{problem.statement ?? ""}</pre>
+                            class="w-full max-w-[48rem] overflow-x-auto rounded-lg border border-border bg-surface-container-lowest px-4 py-4 text-left font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">{problem.statement ?? ""}</pre>
                     {:else}
                         <MathStatement
                             text={formatProblemText(
@@ -215,7 +215,7 @@
                     {#if coachCtrl.active && ctrl.isProblemMcq && isMultipleChoice(problem.choices) && !ctrl.hasEmbeddedChoices}
                         <div class="flex w-full max-w-[48rem] flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-2 text-xs text-foreground sm:text-sm">
                             {#each problem.choices as choice, i}
-                                <span class="inline-flex items-center gap-1 rounded-md border border-border/50 bg-surface-container/30 px-2 py-0.5">
+                                <span class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-container-lowest px-2.5 py-0.5">
                                     <span class="font-semibold text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
                                     <LaTeX>${choice}$</LaTeX>
                                 </span>
@@ -229,7 +229,7 @@
                         bind:clientHeight={null, coachCtrl.measureAnswerBox}
                         in:fly={coachCtrl.panelIntro}
                         out:fade={coachCtrl.panelOutro}
-                        class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-2 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
+                        class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-3 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
                     >
                         {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && ctrl.transientOverlay?.kind !== "retry"}
                             <div class="flex items-center justify-between gap-2 text-xs">
@@ -332,7 +332,7 @@
                                     type="button"
                                     disabled={ctrl.paused}
                                     onclick={() => void ctrl.handleGiveUp()}
-                                    class="inline-flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 rounded-full border border-border/60 px-3 md:px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    class="inline-flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
                                     title="See solution"
                                 >
                                     <Icon name="book_5" fontsize={16} class="shrink-0" />
@@ -377,6 +377,7 @@
                                               ctrl.behavior.revealAnswerState &&
                                               ctrl.hasAnswer
                                             : false}
+                                        hideOutcomeSummary={true}
                                         disabled={true}
                                     />
                                 {/key}
@@ -441,11 +442,15 @@
 
                             {#if ctrl.solutionOpen && ctrl.hasSolutions}
                                 {#key `${answerKey}:sol`}
-                                    <div class="w-full max-w-[48rem]" transition:slide={{ duration: 180 }}>
+                                    <div
+                                        class="w-full max-w-[48rem] rounded-lg border border-border bg-surface-container-lowest p-4 shadow-xs sm:p-5"
+                                        transition:slide={{ duration: 180 }}
+                                    >
                                         <ProblemSolution
                                             class="w-full"
                                             solutions={problem.official_solutions}
                                             defaultOpen={true}
+                                            hideHeader={true}
                                         />
                                     </div>
                                 {/key}

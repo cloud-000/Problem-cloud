@@ -91,7 +91,7 @@
     <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
         <a
             href={resolve(resolvedBackHref as "")}
-            class="inline-flex size-10 md:size-9 shrink-0 items-center justify-center rounded-lg md:rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            class="inline-flex size-10 md:size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             aria-label={resolvedBackHref === "tests" ? "Back to Tests" : "Back"}
             title={resolvedBackHref === "tests" ? "Back to Tests" : "Back"}
         >
@@ -108,7 +108,7 @@
             <button
                 type="button"
                 onclick={onOpenOverview}
-                class="inline-flex h-9 shrink-0 items-center rounded-md px-2 type-caption text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="inline-flex h-8 shrink-0 items-center rounded-md px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 aria-label={`View all problems. Problem ${historyIndex + 1} of ${historyLength}`}
                 title="View all problems"
             >
@@ -137,7 +137,7 @@
                 variant="ghost"
                 size="icon-sm"
                 class={cn(
-                    "size-10 md:size-9 text-muted-foreground hover:text-foreground",
+                    "size-10 md:size-8 text-muted-foreground hover:text-foreground",
                     showWhiteboard && "bg-primary-soft text-primary-soft-foreground",
                 )}
                 onclick={onToggleWhiteboard}
@@ -146,7 +146,7 @@
                 aria-label="Scratchpad"
                 title={paused ? "Scratchpad is unavailable while paused" : "Scratchpad"}
             >
-                <Icon name="draw" fontsize={20} class={iconClass} fill={showWhiteboard} />
+                <Icon name="draw" fontsize={19} class={iconClass} fill={showWhiteboard} />
             </Button>
         {/if}
 
@@ -154,11 +154,11 @@
             <Button
                 variant="ghost"
                 size="icon-sm"
-                class="size-10 md:size-9 text-muted-foreground hover:text-foreground"
+                class="size-10 md:size-8 text-muted-foreground hover:text-foreground"
                 aria-label="More Test options"
                 title="Options"
             >
-                <Icon name="more_horiz" fontsize={20} class={iconClass} />
+                <Icon name="more_horiz" fontsize={19} class={iconClass} />
             </Button>
         </DropdownMenu>
     </div>

@@ -26,12 +26,15 @@
          * Read once at mount — callers key the panel per problem so it re-seeds.
          */
         defaultOpen?: boolean;
+        /** Hide the built-in collapsible "Solution(s)" toggle header when controlled externally. */
+        hideHeader?: boolean;
         class?: string;
     };
 
     let {
         solutions = null,
         defaultOpen = false,
+        hideHeader = false,
         class: className,
     }: Props = $props();
 
@@ -49,8 +52,10 @@
     let selected = $state(0);
     let videoMetadata = $state<Record<string, VideoMetadata | null>>({});
 
+    let isExpanded = $derived(hideHeader || expanded);
+
     $effect(() => {
-        if (!expanded) return;
+        if (!isExpanded) return;
 
         for (const link of videoLinks) {
             if (link in videoMetadata) continue;
@@ -79,22 +84,24 @@
 
 {#if totalCount > 0}
     <div class={cn("mx-auto w-full max-w-4xl shrink-0", className)}>
-        <button
-            type="button"
-            class="flex w-full select-none items-center gap-1.5 border-t border-border/50 pt-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            aria-expanded={expanded}
-            onclick={() => (expanded = !expanded)}
-        >
-            <Icon
-                name="expand_more"
-                opticalSize={20}
-                class={cn(toggleIconCls, expanded && "rotate-180")}
-            />
-            <span>{totalCount > 1 ? "Solutions" : "Solution"}</span>
-        </button>
+        {#if !hideHeader}
+            <button
+                type="button"
+                class="flex w-full select-none items-center gap-1.5 border-t border-border/60 pt-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                aria-expanded={expanded}
+                onclick={() => (expanded = !expanded)}
+            >
+                <Icon
+                    name="expand_more"
+                    opticalSize={20}
+                    class={cn(toggleIconCls, expanded && "rotate-180")}
+                />
+                <span>{totalCount > 1 ? "Solutions" : "Solution"}</span>
+            </button>
+        {/if}
 
-        {#if expanded}
-            <div transition:slide={{ duration: 180 }} class="pt-2">
+        {#if isExpanded}
+            <div transition:slide={{ duration: hideHeader ? 0 : 180 }} class={cn(!hideHeader && "pt-2")}>
                 {#if count > 1}
                     <div class="mb-2 flex items-center gap-1">
                         {#if useDropdown}
@@ -157,7 +164,7 @@
                                         rel="noopener noreferrer"
                                         variant="outline"
                                         title={videoMetadata[link]?.title ?? link}
-                                        class="group h-auto w-full min-w-0 justify-start gap-3 bg-background px-3 py-2.5 text-left shadow-xs hover:border-foreground/25 hover:bg-surface-container-low hover:text-foreground"
+                                        class="group h-auto w-full min-w-0 justify-start gap-3 bg-surface-container-lowest px-3 py-2.5 text-left shadow-xs hover:border-input hover:bg-surface-container-low hover:text-foreground"
                                     >
                                         <Icon
                                             name="play_circle"

@@ -58,9 +58,9 @@
     );
 
     const navigationClass =
-        "h-11 w-10 md:h-9 md:w-auto px-0 md:px-2 text-sm md:text-xs font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
+        "h-10 w-10 md:h-8 md:w-8 px-0 text-sm font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
     const primaryCtaClass =
-        "h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-xl md:rounded-lg px-4 py-2 text-sm md:text-[var(--density-text-xs,0.75rem)] font-semibold";
+        "h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-md px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
     let isMobilePortrait = $derived(
         deviceDetails.isMobile && portraitQuery.current,
@@ -70,7 +70,7 @@
 
 <footer
     class={cn(
-        "sticky bottom-0 z-30 flex w-full shrink-0 flex-wrap min-h-15 md:min-h-14 items-center gap-1 md:gap-2 border-t border-border/60 bg-background px-1.5 min-[360px]:px-4 py-2",
+        "sticky bottom-0 z-30 flex w-full shrink-0 flex-wrap min-h-14 items-center gap-1 md:gap-2 border-t border-border/70 bg-background/95 backdrop-blur-sm px-2 min-[360px]:px-4 py-2",
         isMobilePortrait && "pb-[calc(0.375rem+var(--safe-area-bottom))]",
     )}
 >

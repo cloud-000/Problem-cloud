@@ -72,11 +72,37 @@
         return "Recorded";
     });
 
-    let statusTone = $derived.by(() => {
-        if (gaveUp) return "text-foreground font-semibold";
-        if (correct === true) return "text-correct font-semibold";
-        if (correct === false) return "text-destructive font-semibold";
-        return "text-muted-foreground font-semibold";
+    let statusMeta = $derived.by(() => {
+        if (gaveUp) {
+            return {
+                icon: "book_5",
+                fill: false,
+                tone: "text-foreground",
+                border: "border-border",
+            };
+        }
+        if (correct === true) {
+            return {
+                icon: "check_circle",
+                fill: true,
+                tone: "text-correct",
+                border: "border-correct/30",
+            };
+        }
+        if (correct === false) {
+            return {
+                icon: "cancel",
+                fill: true,
+                tone: "text-destructive",
+                border: "border-destructive/30",
+            };
+        }
+        return {
+            icon: "check_circle",
+            fill: false,
+            tone: "text-muted-foreground",
+            border: "border-border",
+        };
     });
 
     let showSteer = $derived(
@@ -84,70 +110,98 @@
     );
 </script>
 
-<div
-    class="flex w-full max-w-[48rem] flex-col gap-3 md:gap-2.5 border-t border-border/60 pt-3.5 md:pt-3 text-[13px] md:text-xs text-muted-foreground"
+<section
+    aria-label="Attempt outcome"
+    class={cn(
+        "flex w-full max-w-[48rem] flex-col gap-3 rounded-lg border bg-surface-container-lowest px-4 py-3 shadow-xs",
+        statusMeta.border,
+    )}
 >
-    <!-- Row 1: Outcome summary + Review / Note controls -->
+    <!-- Row 1: Outcome summary + primary reflection actions -->
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1" role="status">
-            <span class={cn("text-[15px] md:text-sm", statusTone)}>{statusText}</span>
+            <span class={cn("inline-flex items-center gap-1.5 text-[15px] md:text-sm font-semibold", statusMeta.tone)}>
+                <Icon name={statusMeta.icon} fill={statusMeta.fill} fontsize={18} class="shrink-0" />
+                <span>{statusText}</span>
+            </span>
             <span class="font-mono text-[13px] md:text-xs tabular-nums text-muted-foreground">
                 {#if answerLabel}
-                    {gaveUp ? `Answer ${answerLabel}` : answerLabel} ·
+                    <span class="font-medium text-foreground/85">
+                        {gaveUp ? `Answer ${answerLabel}` : answerLabel}
+                    </span>
+                    <span class="mx-1 text-border">·</span>
                 {/if}
                 {formatElapsed(elapsedMs)}
             </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+            {#if !showSteer && hasSolutions && onToggleSolution}
+                <Button
+                    variant={solutionOpen ? "soft" : "outline"}
+                    size="sm"
+                    class="h-9 md:h-8 gap-1.5 px-2.5 text-[13px]"
+                    aria-expanded={solutionOpen}
+                    onclick={onToggleSolution}
+                >
+                    <Icon name="book_5" fontsize={16} class="shrink-0" />
+                    <span>{solutionOpen ? "Hide solution" : "See solution"}</span>
+                </Button>
+            {/if}
+
             {#if isPastAttempt}
-                <span class="px-1.5 text-[13px] md:text-xs text-muted-foreground">Past attempt</span>
+                <span class="rounded-sm bg-surface-container-low px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    Past attempt
+                </span>
             {:else if canReview}
                 <Button
-                    variant="ghost"
-                    size="xs"
+                    variant={inReview ? "soft" : "ghost"}
+                    size="sm"
                     class={cn(
-                        "h-9 md:h-7 gap-1.5 md:gap-1 font-medium text-muted-foreground hover:text-foreground",
-                        inReview && "text-primary-soft-foreground hover:text-primary-soft-foreground",
+                        "h-9 md:h-8 gap-1.5 px-2.5 text-[13px]",
+                        !inReview && "text-muted-foreground hover:text-foreground",
                     )}
                     aria-pressed={inReview}
                     disabled={reviewSaving}
                     onclick={() => onToggleReview?.()}
                 >
-                    {#if inReview}
-                        <Icon name="check" fontsize={15} class="shrink-0" />
-                        <span>{reviewLabel ?? "Retry tomorrow"}</span>
-                    {:else}
-                        <span>Add to review</span>
-                    {/if}
+                    <Icon
+                        name={inReview ? "check" : "schedule"}
+                        fontsize={15}
+                        class="shrink-0"
+                    />
+                    <span>{inReview ? (reviewLabel ?? "Retry tomorrow") : "Add to review"}</span>
                 </Button>
             {/if}
 
             {#if onToggleNote}
                 <Button
                     variant="ghost"
-                    size="xs"
+                    size="sm"
                     class={cn(
-                        "h-9 md:h-7 font-medium md:font-normal text-muted-foreground hover:text-foreground",
-                        noteOpen && "bg-muted/70 text-foreground",
+                        "h-9 md:h-8 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:text-foreground",
+                        noteOpen && "bg-muted text-foreground",
                     )}
+                    aria-pressed={noteOpen}
                     onclick={onToggleNote}
                 >
-                    {noteOpen ? "Hide note" : hasNote ? "Edit note" : "Note"}
+                    <Icon name="edit" fontsize={15} class="shrink-0" />
+                    <span>{noteOpen ? "Hide note" : hasNote ? "Edit note" : "Note"}</span>
                 </Button>
             {/if}
         </div>
     </div>
 
-    <!-- Row 2: Solution toggle + one-draw steering -->
-    {#if hasSolutions || showSteer}
-        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+    <!-- Row 2: Solution toggle + Next difficulty steering (only when steering is active) -->
+    {#if showSteer}
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/60 pt-2.5">
             <div>
                 {#if hasSolutions && onToggleSolution}
                     <Button
-                        variant="ghost"
-                        size="xs"
-                        class="h-9 md:h-7 gap-1.5 -ml-2 md:-ml-1.5 font-medium text-muted-foreground hover:text-foreground"
+                        variant={solutionOpen ? "soft" : "outline"}
+                        size="sm"
+                        class="h-9 md:h-8 gap-1.5 px-3 text-[13px]"
+                        aria-expanded={solutionOpen}
                         onclick={onToggleSolution}
                     >
                         <Icon name="book_5" fontsize={16} class="shrink-0" />
@@ -156,25 +210,27 @@
                 {/if}
             </div>
 
-            {#if showSteer}
+            <div class="flex items-center gap-2">
+                <span class="hidden text-xs font-medium text-muted-foreground sm:inline">
+                    Next:
+                </span>
                 <div
-                    class="flex items-center gap-0.5"
+                    class="inline-flex items-center rounded-md border border-border/70 bg-surface-container-low p-0.5"
                     role="group"
                     aria-label="Next problem difficulty"
                 >
                     {#each steerOptions as option (option.id)}
-                        <Button
-                            variant="ghost"
-                            size="xs"
-                            class="h-9 md:h-7 font-medium text-muted-foreground hover:text-foreground"
+                        <button
+                            type="button"
                             disabled={!option.enabled}
                             onclick={() => onSteer?.(option.id)}
+                            class="inline-flex h-8 md:h-7 items-center justify-center rounded-sm px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-container-lowest hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40"
                         >
                             {option.label}
-                        </Button>
+                        </button>
                     {/each}
                 </div>
-            {/if}
+            </div>
         </div>
     {/if}
-</div>
+</section>

@@ -57,7 +57,7 @@
         type="button"
         onclick={onTogglePause}
         class={cn(
-            "inline-flex h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 items-center gap-1.5 md:gap-1 rounded-lg md:rounded-md px-2 font-mono text-[13px] md:text-[var(--density-text-xs,0.75rem)] font-medium tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            "inline-flex h-10 md:h-8 shrink-0 items-center gap-1.5 md:gap-1 rounded-md px-2 font-mono text-[13px] font-medium tabular-nums transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
             clockTone,
             !paused && autoPaused && "opacity-60",
         )}
@@ -81,7 +81,7 @@
 {:else}
     <span
         class={cn(
-            "inline-flex h-9 shrink-0 items-center px-2 font-mono text-xs tabular-nums",
+            "inline-flex h-8 shrink-0 items-center px-2 font-mono text-[13px] tabular-nums",
             clockTone,
             !paused && autoPaused && "opacity-60",
         )}

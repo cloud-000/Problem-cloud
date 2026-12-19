@@ -113,8 +113,8 @@
          `items-end` so they stay pinned to the last line as the draft grows. -->
     <div
         class={cn(
-            "pointer-events-auto overflow-visible border border-border/80 bg-surface-container-lowest shadow-sm transition-colors focus-within:border-ring/70 focus-within:shadow-md",
-            compact ? "flex items-end gap-1.5 rounded-2xl p-1.5 pl-3.5" : "rounded-2xl",
+            "pointer-events-auto overflow-visible border border-border bg-surface-container-lowest shadow-sm transition-colors focus-within:border-ring/70 focus-within:shadow-md",
+            compact ? "flex items-end gap-1.5 rounded-xl p-1.5 pl-3.5" : "rounded-xl",
         )}
     >
         <textarea
@@ -149,7 +149,7 @@
     <Button
         variant="primary"
         size="icon-sm"
-        class="size-10 md:size-8 shrink-0 rounded-full shadow-none transition-transform enabled:hover:scale-105"
+        class="size-10 md:size-8 shrink-0 rounded-full shadow-none"
         onclick={() =>
             controller.streaming ? controller.stop() : controller.send()}
         disabled={!controller.streaming && !controller.draft.trim()}

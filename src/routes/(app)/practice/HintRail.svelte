@@ -104,15 +104,15 @@
                         ? `Take the ${rungs[state.index - 1]?.rung.label.toLowerCase()} hint first`
                         : state.rung.description}
                     class={cn(
-                        "flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 whitespace-nowrap rounded-full border px-3 md:px-2.5 text-[13px] md:text-xs transition-colors disabled:cursor-default motion-reduce:transition-none",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "flex h-9 md:h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] transition-colors disabled:cursor-default motion-reduce:transition-none",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
                         // The one takeable rung is the only filled chip in the row.
                         state.next &&
                             "border-transparent bg-primary-soft font-medium text-primary-soft-foreground hover:bg-primary hover:text-primary-foreground disabled:opacity-60",
                         // Spent and locked rungs stay chips rather than bare words, so
                         // the ladder reads as one row with one live step in it.
-                        state.used && "border-border/60 text-muted-foreground",
-                        state.locked && "border-border/40 text-muted-foreground/50",
+                        state.used && "border-border bg-surface-container-lowest text-muted-foreground",
+                        state.locked && "border-border/50 bg-surface-container-lowest/60 text-muted-foreground/50",
                     )}
                     onclick={() => take(state.rung, state.index)}
                 >
@@ -134,9 +134,9 @@
             ? "Hints, all used"
             : `Hints, ${level} of ${HINT_LADDER_LENGTH} used`}
         class={cn(
-            "flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 rounded-full border border-border/60 px-3 md:px-2 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none",
-            "hover:border-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-            open && "border-border text-foreground",
+            "flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 md:px-2.5 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors motion-reduce:transition-none",
+            "hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+            open && "border-input text-foreground",
         )}
         onclick={() => (pinned = !pinned)}
     >

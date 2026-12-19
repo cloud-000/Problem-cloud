@@ -5,15 +5,15 @@
     import type { ToastSeverity } from "#lib/state/toast.svelte.js";
 
     export const toastVariants = tv({
-        base: "pointer-events-auto flex w-80 items-start gap-3 rounded-lg border border-l-4 border-border bg-surface-container-lowest p-3 text-foreground shadow-xl transition-[border-color,box-shadow] duration-150 ease-out",
+        base: "pointer-events-auto flex w-80 items-start gap-3 rounded-lg border bg-surface-container-lowest p-3 text-foreground shadow-xl transition-[border-color,box-shadow] duration-150 ease-out",
         variants: {
             severity: {
-                info: "border-l-primary [&_[data-slot=toast-icon]]:text-primary-soft-foreground",
+                info: "border-primary/30 [&_[data-slot=toast-icon]]:text-primary-soft-foreground",
                 success:
-                    "border-l-correct [&_[data-slot=toast-icon]]:text-correct",
+                    "border-correct/35 [&_[data-slot=toast-icon]]:text-correct",
                 warning:
-                    "border-l-unsure [&_[data-slot=toast-icon]]:text-unsure",
-                error: "border-l-error [&_[data-slot=toast-icon]]:text-error",
+                    "border-unsure/40 [&_[data-slot=toast-icon]]:text-unsure",
+                error: "border-error/35 [&_[data-slot=toast-icon]]:text-error",
             },
         },
         defaultVariants: {
