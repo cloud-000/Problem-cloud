@@ -30,6 +30,7 @@ import {
     type WorkAnchorState,
 } from "#lib/ai/session/lifecycle.js";
 import { catalogFor, type AIModelCatalog } from "#lib/ai/catalog.js";
+import { randomUUID } from "#lib/uuid.js";
 import { resolveModel } from "#lib/ai/router.js";
 import { clientProviderById, clientProviderRegistry } from "#lib/ai/providers/client-registry.js";
 import {
@@ -505,7 +506,7 @@ class CoachStore {
 
         // Built before the new prompt joins the transcript so it carries prior turns only.
         const ephemeralHistory = this.ephemeralHistory();
-        const userMessageId = crypto.randomUUID();
+        const userMessageId = randomUUID();
         this.messages.push({
             id: userMessageId,
             role: "user",
@@ -683,7 +684,7 @@ class CoachStore {
      */
     #ensureConversationId(): string | undefined {
         if (!this.persisted) return undefined;
-        this.conversationId ??= crypto.randomUUID();
+        this.conversationId ??= randomUUID();
         return this.conversationId;
     }
 
@@ -1042,7 +1043,7 @@ class CoachStore {
             : { history: rawHistory, renderedContext: "" };
 
         const stream = await adapter.stream({
-            requestId: crypto.randomUUID(),
+            requestId: randomUUID(),
             conversationId: turn.conversationId,
             model: model.reference,
             task: "general",

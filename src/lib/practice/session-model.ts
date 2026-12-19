@@ -1,4 +1,5 @@
 import type { ProblemRow } from "#lib/library.js";
+import { randomUUID } from "#lib/uuid.js";
 import {
     defaultPracticeSettings,
     normalizePracticeHistory,
@@ -83,10 +84,11 @@ export function clonePracticeSettings(settings: PracticeSettings): PracticeSetti
 }
 
 export function generateClientKey(prefix = "entry"): string {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-        return `${prefix}-${crypto.randomUUID()}`;
+    try {
+        return `${prefix}-${randomUUID()}`;
+    } catch {
+        return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     }
-    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function formatProblemSourceLabel(problem: Pick<ProblemRow, "tests" | "n">): string {

@@ -1,5 +1,6 @@
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { PracticeSettings } from "#lib/trainer.js";
+import { randomUUID } from "#lib/uuid.js";
 import { normalizeScope } from "./contracts";
 import {
     DOWNLOAD_DEFAULT_PROBLEMS,
@@ -86,7 +87,7 @@ export async function downloadOfflinePackage(input: {
     const prior = input.packageId
         ? existing.find((entry) => entry.packageId === input.packageId)
         : null;
-    const packageId = input.packageId ?? crypto.randomUUID();
+    const packageId = input.packageId ?? randomUUID();
     const problemLimit = prior?.problemCount ?? Math.min(
         PACKAGE_MAX_CANONICALS,
         Math.max(1, Math.round(input.problemLimit ?? DOWNLOAD_DEFAULT_PROBLEMS)),
@@ -99,7 +100,7 @@ export async function downloadOfflinePackage(input: {
             {
                 version: 1,
                 packageId,
-                requestId: crypto.randomUUID(),
+                requestId: randomUUID(),
                 deviceId: await repository.getDeviceId(),
                 scope: prior?.scope ?? scopeFromSettings(session.settings as unknown as PracticeSettings),
                 problemLimit,

@@ -13,6 +13,8 @@
  * move it arbitrarily and a timezone change cannot (Unix time is Unix time).
  */
 
+import { randomUUID } from "#lib/uuid.js";
+
 export type LocalEventStamp = {
     runtimeId: string;
     /** Milliseconds since this runtime started. Exact only within one runtime. */
@@ -20,13 +22,6 @@ export type LocalEventStamp = {
     /** Device wall time, for display and audit. Never for ordering. */
     occurredAt: string;
 };
-
-function randomUUID(): string {
-    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-        return crypto.randomUUID();
-    }
-    throw new Error("crypto.randomUUID() is unavailable");
-}
 
 /** One runtime segment: a page load in one tab. */
 export class OfflineClock {

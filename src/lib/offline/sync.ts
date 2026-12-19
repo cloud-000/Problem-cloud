@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
+import { randomUUID } from "#lib/uuid.js";
 import { SYNC_MAX_OPERATIONS } from "./limits";
 import { checkoutAction, OfflineNetworkError, sendOfflineSync } from "./network";
 import { offlineRepository } from "./browser";
@@ -49,7 +50,7 @@ async function withLease(task: () => Promise<void>): Promise<void> {
     }
     const now = Date.now();
     if (remoteLeaseUntil > now) return;
-    const owner = crypto.randomUUID();
+    const owner = randomUUID();
     const prior = JSON.parse(localStorage.getItem(LEASE) ?? "null") as {
         owner?: string;
         expires?: number;

@@ -8,6 +8,7 @@ import {
     UnsupportedFeatureError,
 } from "@any-model/core";
 import { openAICompatible } from "@any-model/openai-compat";
+import { randomUUID } from "#lib/uuid.js";
 import { humanizeModelId, presetFor } from "../presets";
 import { isModelReference } from "../schemas";
 import type {
@@ -237,8 +238,8 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
     }
 
     async stream(request: NormalizedAIRequest): Promise<ReadableStream<NormalizedAIEvent>> {
-        const messageId = crypto.randomUUID();
-        const conversationId = request.conversationId ?? crypto.randomUUID();
+        const messageId = randomUUID();
+        const conversationId = request.conversationId ?? randomUUID();
         const reference = request.model;
         // resolveModel() runs before this and always hands over a concrete reference.
         const modelId = reference.startsWith(`${this.id}:`)

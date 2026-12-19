@@ -1,6 +1,7 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { cn } from "#lib/utils.js";
+    import { randomUUID } from "#lib/uuid.js";
     import InteractiveMathBlock from "./interactive-math-block.svelte";
 
     let {
@@ -114,16 +115,16 @@
                 }
             } else {
                 if (result.length === 0 || result[result.length - 1].type !== "text") {
-                    result.push({ id: crypto.randomUUID(), type: "text", value: "\u200b" });
+                    result.push({ id: randomUUID(), type: "text", value: "\u200b" });
                 }
                 result.push({ ...seg });
             }
         }
         if (result.length === 0 || result[0].type !== "text") {
-            result.unshift({ id: crypto.randomUUID(), type: "text", value: "\u200b" });
+            result.unshift({ id: randomUUID(), type: "text", value: "\u200b" });
         }
         if (result[result.length - 1].type !== "text") {
-            result.push({ id: crypto.randomUUID(), type: "text", value: "\u200b" });
+            result.push({ id: randomUUID(), type: "text", value: "\u200b" });
         }
 
         // Canonicalize text segments so they are never truly empty in the DOM
@@ -155,9 +156,9 @@
                 segments = normalizeSegments(
                     parseTextToSegments(currentVal).map(s => {
                         if (s.type === "text") {
-                            return { id: crypto.randomUUID(), type: "text", value: s.value };
+                            return { id: randomUUID(), type: "text", value: s.value };
                         } else {
-                            return { id: crypto.randomUUID(), type: "math", left: s.left, right: s.right, value: s.value, display: s.display };
+                            return { id: randomUUID(), type: "math", left: s.left, right: s.right, value: s.value, display: s.display };
                         }
                     })
                 );
@@ -190,9 +191,9 @@
         if (parsed.length > 1) {
             const newSegments = parsed.map(p => {
                 if (p.type === "text") {
-                    return { id: crypto.randomUUID(), type: "text", value: p.value } as Segment;
+                    return { id: randomUUID(), type: "text", value: p.value } as Segment;
                 } else {
-                    return { id: crypto.randomUUID(), type: "math", left: p.left, right: p.right, value: p.value, display: p.display } as Segment;
+                    return { id: randomUUID(), type: "math", left: p.left, right: p.right, value: p.value, display: p.display } as Segment;
                 }
             });
 
