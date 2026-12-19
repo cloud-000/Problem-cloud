@@ -29,9 +29,6 @@
         fill: boolean;
         iconClass: string;
         activeIconClass: string;
-        badgeClass: string;
-        activeBadgeClass: string;
-        summaryClass: string;
     };
 
     const STATUS_VISUAL: Record<EntryStatusCategory, StatusVisual> = {
@@ -40,60 +37,42 @@
             fill: true,
             iconClass: "text-correct",
             activeIconClass: "text-correct",
-            badgeClass: "border-correct/30 bg-correct/15 text-correct",
-            activeBadgeClass: "border-correct/40 bg-correct/20 text-correct",
-            summaryClass: "text-correct",
         },
         incorrect: {
             icon: "cancel",
             fill: true,
             iconClass: "text-destructive",
             activeIconClass: "text-destructive",
-            badgeClass: "border-destructive/30 bg-destructive/15 text-destructive",
-            activeBadgeClass: "border-destructive/40 bg-destructive/20 text-destructive",
-            summaryClass: "text-destructive",
         },
         revealed: {
             icon: "book_5",
             fill: false,
             iconClass: "text-muted-foreground",
             activeIconClass: "text-primary-soft-foreground/80",
-            badgeClass: "border-border bg-surface-container-high text-muted-foreground",
-            activeBadgeClass:
-                "border-primary/25 bg-surface-container-lowest/80 text-primary-soft-foreground",
-            summaryClass: "text-muted-foreground",
         },
         in_progress: {
             icon: "pending",
             fill: false,
             iconClass: "text-unsure",
             activeIconClass: "text-unsure",
-            badgeClass: "border-unsure/35 bg-unsure-container text-on-unsure-container",
-            activeBadgeClass: "border-unsure/45 bg-unsure-container text-on-unsure-container",
-            summaryClass: "text-unsure",
         },
         unanswered: {
             icon: "circle",
             fill: false,
-            iconClass: "text-muted-foreground/55",
-            activeIconClass: "text-primary-soft-foreground/80",
-            badgeClass: "border-border/60 bg-surface-container text-muted-foreground",
-            activeBadgeClass:
-                "border-primary/25 bg-surface-container-lowest/80 text-primary-soft-foreground",
-            summaryClass: "text-muted-foreground/60",
+            iconClass: "text-muted-foreground/50",
+            activeIconClass: "text-primary-soft-foreground/75",
         },
     };
 
     const SUMMARY_SPECS: ReadonlyArray<{
-        category: EntryStatusCategory;
         field: Exclude<keyof SessionEntrySummary, "total">;
         label: string;
     }> = [
-        { category: "solved", field: "solved", label: "solved" },
-        { category: "incorrect", field: "incorrect", label: "incorrect" },
-        { category: "revealed", field: "revealed", label: "viewed" },
-        { category: "in_progress", field: "inProgress", label: "in progress" },
-        { category: "unanswered", field: "unanswered", label: "unanswered" },
+        { field: "solved", label: "solved" },
+        { field: "incorrect", label: "incorrect" },
+        { field: "revealed", label: "viewed" },
+        { field: "inProgress", label: "open" },
+        { field: "unanswered", label: "unanswered" },
     ];
 
     type DrawerTab = "all" | "unfinished" | "savedTab";
@@ -140,12 +119,20 @@
     let unfinishedEntries = $derived(session ? getUnfinishedEntries(session) : []);
     let atLatest = $derived(session ? isAtLatest(session) : true);
     let entrySummary = $derived(summarizeSessionEntries(allEntries));
-    let summaryItems = $derived(
+
+    let summaryText = $derived(
         SUMMARY_SPECS.flatMap((spec) => {
             const count = entrySummary[spec.field];
-            if (count === 0) return [];
-            return [{ ...spec, count, visual: STATUS_VISUAL[spec.category] }];
-        }),
+            return count > 0 ? [`${count} ${spec.label}`] : [];
+        }).join(" · "),
+    );
+
+    let showJumpToLatest = $derived(
+        activeTab !== "savedTab" && !atLatest && allEntries.length > 0,
+    );
+
+    let showUtilityStrip = $derived(
+        (activeTab === "all" && summaryText.length > 0) || showJumpToLatest,
     );
 
     let ordinalByEntryId = $derived.by(() => {
@@ -158,7 +145,6 @@
 
     let bookmarkItems = $derived.by((): BookmarkedProblemSummary[] => {
         const byCanonical = new Map<number, BookmarkedProblemSummary>();
-        // Current session entries first in reverse-most-recent position order
         for (let i = allEntries.length - 1; i >= 0; i--) {
             const entry = allEntries[i]!;
             if (!bookmarkedCanonicalIds.has(entry.canonicalId)) continue;
@@ -178,13 +164,11 @@
         return [...byCanonical.values()];
     });
 
-    function formatEntryMeta(entry: SessionEntry): string {
+    function entryTooltip(entry: SessionEntry): string {
         const detail = entryDetailSubtitle(entry);
-        const base = detail ?? entryStatusLabel(entry);
-        const parts = [base, formatElapsed(entry.elapsedMs)];
-        if (bookmarkedCanonicalIds.has(entry.canonicalId)) {
-            parts.push("Saved");
-        }
+        const parts = [detail ?? entryStatusLabel(entry)];
+        if (entry.elapsedMs > 0) parts.push(formatElapsed(entry.elapsedMs));
+        if (bookmarkedCanonicalIds.has(entry.canonicalId)) parts.push("Bookmarked");
         return parts.join(" · ");
     }
 
@@ -204,27 +188,29 @@
     }
 </script>
 
-<PracticeSheet bind:open title="Problems" align="right" {anchorEl} widthPx={416}>
-    <div class="flex flex-col gap-3">
-        <!-- Tabs -->
+{#snippet sheetSubheader()}
+    <div class="flex flex-col gap-2">
         <div
-            class="inline-flex w-fit items-center gap-0.5 rounded-lg bg-muted p-1"
+            class="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-muted p-1"
             role="tablist"
             aria-label="Session problem views"
         >
             {#each [
                 {
                     id: "all" as const,
-                    label: allEntries.length > 0 ? `All · ${allEntries.length}` : "All",
+                    label: "All",
+                    count: allEntries.length,
                 },
                 {
                     id: "unfinished" as const,
-                    label:
-                        unfinishedEntries.length > 0
-                            ? `Unfinished · ${unfinishedEntries.length}`
-                            : "Unfinished",
+                    label: "Unfinished",
+                    count: unfinishedEntries.length,
                 },
-                { id: "savedTab" as const, label: "Bookmarks" },
+                {
+                    id: "savedTab" as const,
+                    label: "Bookmarks",
+                    count: bookmarkItems.length,
+                },
             ] as tab (tab.id)}
                 {@const selected = activeTab === tab.id}
                 <button
@@ -235,214 +221,219 @@
                         activeTab = tab.id;
                     }}
                     class={cn(
-                        "min-h-9 md:min-h-0 rounded-lg md:rounded-md px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "flex min-h-9 md:min-h-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm md:text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         selected
                             ? "bg-surface-container-lowest text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
                     )}
                 >
-                    {tab.label}
+                    <span class="truncate">{tab.label}</span>
+                    {#if tab.count > 0}
+                        <span
+                            class={cn(
+                                "text-[11px] tabular-nums",
+                                selected ? "text-muted-foreground" : "text-muted-foreground/70",
+                            )}
+                        >
+                            {tab.count}
+                        </span>
+                    {/if}
                 </button>
             {/each}
         </div>
 
-        {#if activeTab !== "savedTab" && !atLatest && allEntries.length > 0}
-            <div class="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2">
-                <span class="text-xs text-muted-foreground truncate">
-                    Viewing an earlier problem in {session?.name ?? "session"}
+        {#if showUtilityStrip}
+            <div class="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+                <span class="min-w-0 truncate tabular-nums">
+                    {activeTab === "all" ? summaryText : ""}
                 </span>
-                <Button
-                    variant="outline"
-                    size="xs"
-                    class="shrink-0 gap-1"
-                    onclick={openLatest}
-                >
-                    <span>Jump to latest (#{allEntries.length})</span>
-                    <Icon name="last_page" fontsize={15} />
-                </Button>
+                {#if showJumpToLatest}
+                    <button
+                        type="button"
+                        onclick={openLatest}
+                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                        <span>Latest #{allEntries.length}</span>
+                        <Icon name="last_page" fontsize={14} />
+                    </button>
+                {/if}
             </div>
         {/if}
-
-        {#if activeTab === "unfinished"}
-            {#if unfinishedEntries.length === 0}
-                <p class="py-6 text-center text-xs text-muted-foreground">
-                    Open problems and skipped items in this session appear here.
-                </p>
-            {:else}
-                <div class="flex flex-col gap-1">
-                    {#each unfinishedEntries as entry (entry.id)}
-                        {@const isHere = session?.currentPosition === entry.position}
-                        {@const pos = ordinalByEntryId.get(entry.id) ?? entry.position}
-                        <div class="flex items-center gap-1">
-                            {@render entryRow(entry, pos, isHere, true)}
-
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                                aria-label={`Dismiss ${entry.sourceLabel} from unfinished`}
-                                title="Dismiss from unfinished"
-                                onclick={() => onDismissEntry(entry.id)}
-                            >
-                                <Icon name="close" fontsize={16} />
-                            </Button>
-                        </div>
-                    {/each}
-                </div>
-
-                <div class="border-t border-border/60 pt-2">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        class="w-full text-xs text-muted-foreground hover:text-foreground"
-                        onclick={onClearUnfinished}
-                    >
-                        Clear unfinished
-                    </Button>
-                </div>
-            {/if}
-        {:else if activeTab === "all"}
-            {#if allEntries.length === 0}
-                <p class="py-6 text-center text-xs text-muted-foreground">
-                    Problems you view in this session appear here in order.
-                </p>
-            {:else}
-                {#if summaryItems.length > 0}
-                    <div
-                        class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
-                    >
-                        {#each summaryItems as item (item.category)}
-                            <span class="inline-flex items-center gap-1 tabular-nums">
-                                <Icon
-                                    name={item.visual.icon}
-                                    fill={item.visual.fill}
-                                    fontsize={14}
-                                    class={item.visual.summaryClass}
-                                    aria-hidden="true"
-                                />
-                                <span>{item.count} {item.label}</span>
-                            </span>
-                        {/each}
-                    </div>
-                {/if}
-                <div class="flex flex-col gap-1">
-                    {#each allEntries as entry, idx (entry.id)}
-                        {@const isHere = session?.currentPosition === entry.position}
-                        {@render entryRow(entry, idx + 1, isHere)}
-                    {/each}
-                </div>
-            {/if}
-        {:else}
-            {#if bookmarksLoading && bookmarkItems.length === 0}
-                <p class="py-6 text-center text-xs text-muted-foreground">
-                    Loading bookmarks…
-                </p>
-            {:else if bookmarkItems.length === 0}
-                <p class="py-6 text-center text-xs text-muted-foreground">
-                    Bookmark a problem while practicing to keep it here.
-                </p>
-            {:else}
-                <div class="flex flex-col gap-1">
-                    {#each bookmarkItems as item (item.canonicalId)}
-                        <button
-                            type="button"
-                            onclick={() => openBookmark(item)}
-                            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        >
-                            <div class="min-w-0 flex-1">
-                                <div class="truncate text-sm font-medium">{item.sourceLabel}</div>
-                                <p class="truncate text-xs text-muted-foreground">
-                                    {item.subtitle}
-                                </p>
-                            </div>
-                            <div class="flex shrink-0 items-center gap-1.5">
-                                {#if item.statusCategory}
-                                    {@const visual = STATUS_VISUAL[item.statusCategory]}
-                                    <Icon
-                                        name={visual.icon}
-                                        fill={visual.fill}
-                                        fontsize={16}
-                                        class={visual.iconClass}
-                                        aria-hidden="true"
-                                    />
-                                {/if}
-                                <Icon
-                                    name="chevron_right"
-                                    fontsize={16}
-                                    class="shrink-0 text-muted-foreground"
-                                />
-                            </div>
-                        </button>
-                    {/each}
-                </div>
-            {/if}
-        {/if}
     </div>
+{/snippet}
+
+{#snippet unfinishedFooter()}
+    <Button
+        variant="ghost"
+        size="sm"
+        class="w-full text-xs text-muted-foreground hover:text-foreground"
+        onclick={onClearUnfinished}
+    >
+        Clear unfinished
+    </Button>
+{/snippet}
+
+<PracticeSheet
+    bind:open
+    title="Problems"
+    align="right"
+    {anchorEl}
+    widthPx={368}
+    bodyClass="px-2 py-2"
+    subheader={sheetSubheader}
+    footer={activeTab === "unfinished" && unfinishedEntries.length > 0 ? unfinishedFooter : undefined}
+>
+    {#if activeTab === "unfinished"}
+        {#if unfinishedEntries.length === 0}
+            <p class="py-8 text-center text-xs text-muted-foreground">
+                No unfinished problems in this session.
+            </p>
+        {:else}
+            <div class="flex flex-col gap-0.5">
+                {#each unfinishedEntries as entry (entry.id)}
+                    {@const isHere = session?.currentPosition === entry.position}
+                    {@const pos = ordinalByEntryId.get(entry.id) ?? entry.position}
+                    {@render entryRow(entry, pos, isHere, true)}
+                {/each}
+            </div>
+        {/if}
+    {:else if activeTab === "all"}
+        {#if allEntries.length === 0}
+            <p class="py-8 text-center text-xs text-muted-foreground">
+                No problems in this session yet.
+            </p>
+        {:else}
+            <div class="flex flex-col gap-0.5">
+                {#each allEntries as entry, idx (entry.id)}
+                    {@const isHere = session?.currentPosition === entry.position}
+                    {@render entryRow(entry, idx + 1, isHere, false)}
+                {/each}
+            </div>
+        {/if}
+    {:else}
+        {#if bookmarksLoading && bookmarkItems.length === 0}
+            <p class="py-8 text-center text-xs text-muted-foreground">
+                Loading bookmarks…
+            </p>
+        {:else if bookmarkItems.length === 0}
+            <p class="py-8 text-center text-xs text-muted-foreground">
+                No bookmarked problems yet.
+            </p>
+        {:else}
+            <div class="flex flex-col gap-0.5">
+                {#each bookmarkItems as item (item.canonicalId)}
+                    <button
+                        type="button"
+                        onclick={() => openBookmark(item)}
+                        title={item.subtitle}
+                        class="flex min-h-10 md:min-h-9 w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                        <span class="min-w-0 flex-1 truncate text-sm font-medium">
+                            {item.sourceLabel}
+                        </span>
+                        {#if item.statusCategory}
+                            {@const visual = STATUS_VISUAL[item.statusCategory]}
+                            <Icon
+                                name={visual.icon}
+                                fill={visual.fill}
+                                fontsize={16}
+                                class={cn("shrink-0", visual.iconClass)}
+                                aria-hidden="true"
+                            />
+                        {/if}
+                    </button>
+                {/each}
+            </div>
+        {/if}
+    {/if}
 </PracticeSheet>
 
-{#snippet entryRow(entry: SessionEntry, pos: number, isHere: boolean, touchSized = false)}
+{#snippet entryRow(entry: SessionEntry, pos: number, isHere: boolean, dismissible: boolean)}
     {@const category = entryStatusCategory(entry)}
     {@const visual = STATUS_VISUAL[category]}
-    <button
-        type="button"
-        onclick={() => openEntry(entry.position)}
+    {@const isBookmarked = bookmarkedCanonicalIds.has(entry.canonicalId)}
+    {@const tooltip = entryTooltip(entry)}
+    <div
         class={cn(
-            "flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-            touchSized
-                ? "min-h-13 md:min-h-0 min-w-0 flex-1 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5"
-                : "w-full rounded-lg px-3 py-2.5",
+            "group flex items-center rounded-lg transition-colors",
             isHere
                 ? "bg-primary-soft text-primary-soft-foreground"
                 : "text-foreground hover:bg-muted/70",
         )}
     >
-        <div class="flex min-w-0 flex-1 items-center gap-2.5">
+        <button
+            type="button"
+            onclick={() => openEntry(entry.position)}
+            aria-current={isHere ? "true" : undefined}
+            title={tooltip}
+            class={cn(
+                "flex min-h-10 md:min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1.5 pl-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+                dismissible ? "pr-1" : "pr-2",
+            )}
+        >
             <span
                 class={cn(
-                    "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border px-1 font-mono text-xs font-semibold tabular-nums",
-                    isHere ? visual.activeBadgeClass : visual.badgeClass,
+                    "w-5 shrink-0 font-mono text-xs tabular-nums",
+                    isHere ? "text-primary-soft-foreground/75" : "text-muted-foreground/70",
                 )}
             >
                 {pos}
             </span>
-            <div class="min-w-0 flex-1">
-                <div
-                    class={cn(
-                        "truncate font-medium",
-                        touchSized ? "text-[15px] md:text-sm" : "text-sm",
-                    )}
-                >
-                    {entry.sourceLabel}
-                </div>
-                <p
-                    class={cn(
-                        "truncate",
-                        touchSized ? "text-[13px] md:text-xs" : "text-xs",
-                        isHere ? "text-primary-soft-foreground/80" : "text-muted-foreground",
-                    )}
-                >
-                    {formatEntryMeta(entry)}
-                </p>
-            </div>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-            <Icon
-                name={visual.icon}
-                fill={visual.fill}
-                fontsize={16}
-                class={cn("shrink-0", isHere ? visual.activeIconClass : visual.iconClass)}
-                title={entryStatusLabel(entry)}
-                aria-hidden="true"
-            />
-            {#if isHere}
-                <span class="text-xs font-medium text-primary-soft-foreground">Here</span>
-            {:else}
+
+            <span class="min-w-0 flex-1 truncate text-sm font-medium">
+                {entry.sourceLabel}
+            </span>
+
+            <span class="flex shrink-0 items-center gap-2">
+                {#if isBookmarked}
+                    <Icon
+                        name="bookmark"
+                        fill
+                        fontsize={14}
+                        class={cn(
+                            "shrink-0",
+                            isHere ? "text-primary-soft-foreground/80" : "text-muted-foreground/75",
+                        )}
+                        aria-hidden="true"
+                    />
+                {/if}
+
+                {#if entry.elapsedMs > 0}
+                    <span
+                        class={cn(
+                            "font-mono text-xs tabular-nums",
+                            isHere ? "text-primary-soft-foreground/75" : "text-muted-foreground/75",
+                        )}
+                    >
+                        {formatElapsed(entry.elapsedMs)}
+                    </span>
+                {/if}
+
                 <Icon
-                    name="chevron_right"
+                    name={visual.icon}
+                    fill={visual.fill}
                     fontsize={16}
-                    class="text-muted-foreground"
+                    class={cn("shrink-0", isHere ? visual.activeIconClass : visual.iconClass)}
+                    aria-hidden="true"
                 />
-            {/if}
-        </div>
-    </button>
+            </span>
+        </button>
+
+        {#if dismissible}
+            <button
+                type="button"
+                onclick={() => onDismissEntry(entry.id)}
+                aria-label={`Dismiss ${entry.sourceLabel} from unfinished`}
+                title="Dismiss from unfinished"
+                class={cn(
+                    "mr-1 inline-flex size-8 md:size-7 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                    isHere
+                        ? "text-primary-soft-foreground/75 hover:bg-primary/15 hover:text-primary-soft-foreground"
+                        : "text-muted-foreground/60 group-hover:text-muted-foreground hover:bg-background/70 hover:text-foreground focus-visible:text-foreground",
+                )}
+            >
+                <Icon name="close" fontsize={15} />
+            </button>
+        {/if}
+    </div>
 {/snippet}

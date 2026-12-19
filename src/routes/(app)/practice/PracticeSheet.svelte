@@ -21,6 +21,8 @@
         widthPx = 400,
         onClose,
         class: className,
+        bodyClass,
+        subheader,
         footer,
         children,
     }: {
@@ -32,6 +34,8 @@
         widthPx?: number;
         onClose?: () => void;
         class?: string;
+        bodyClass?: string;
+        subheader?: Snippet;
         footer?: Snippet;
         children?: Snippet;
     } = $props();
@@ -187,7 +191,18 @@
                 </Button>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 text-[15px] md:text-sm text-foreground [scrollbar-width:thin]">
+            {#if subheader}
+                <div class="shrink-0 border-b border-border/60 px-4 py-2.5">
+                    {@render subheader()}
+                </div>
+            {/if}
+
+            <div
+                class={cn(
+                    "min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[15px] md:text-sm text-foreground [scrollbar-width:thin]",
+                    bodyClass,
+                )}
+            >
                 {@render children?.()}
             </div>
 
