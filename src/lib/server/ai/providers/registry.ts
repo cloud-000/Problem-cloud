@@ -29,7 +29,3 @@ export function providerRegistry(): AIProviderAdapter[] {
     }
     return providers;
 }
-
-export function providerById(id: string): AIProviderAdapter | undefined {
-    return providerRegistry().find((provider) => provider.id === id);
-}

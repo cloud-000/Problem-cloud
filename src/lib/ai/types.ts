@@ -19,10 +19,9 @@ export type AICoachConnectionState =
     | "quota_exhausted"
     | "error";
 
-export type AIAuthMethod = "hosted" | "oauth" | "api_key" | "custom_endpoint";
+export type AIAuthMethod = "hosted" | "api_key" | "custom_endpoint";
 export type AIMessageRole = "user" | "assistant" | "system" | "tool";
 export type AIMessageStatus = "streaming" | "complete" | "failed" | "cancelled";
-export type AITaskType = "general" | "problem_help" | "agentic" | "vision";
 export type AIModelReference = "auto" | `${string}:${string}`;
 export type AIContextSource = "route" | "trainer" | "modal" | "selection";
 
@@ -182,8 +181,6 @@ export interface CoachContextLayer {
     policy: Policy;
 }
 
-export type AIToolConsequence = "read" | "navigate" | "write" | "destructive";
-export type AIToolConfirmation = "automatic" | "confirm" | "always_confirm";
 export type AIToolRunStatus =
     | "proposed"
     | "confirmed"
@@ -191,21 +188,6 @@ export type AIToolRunStatus =
     | "succeeded"
     | "cancelled"
     | "failed";
-
-export interface AIToolDefinition {
-    name: string;
-    version: number;
-    consequence: AIToolConsequence;
-    requiredPermission: string;
-    confirmation: AIToolConfirmation;
-}
-
-export interface AIAgentPermissions {
-    read: "allow" | "ask";
-    navigate: "allow" | "ask";
-    write: "confirm";
-    destructive: "always_confirm";
-}
 
 export interface AIUsage {
     inputTokens: number;
@@ -229,10 +211,11 @@ export interface NormalizedAIRequest {
     requestId: string;
     conversationId?: string;
     model: AIModelReference;
-    task: AITaskType;
     message: string;
     policy: Policy;
-    /** Resolved and policy-filtered context for the new user turn. */
+    /** Active scope (problem/test/series) appended to the system prompt. */
+    systemContext?: string;
+    /** Turn-local context (e.g. selected text) attached to the new user turn. */
     renderedContext: string;
     /** Prior turns supplied to the provider, oldest first, excluding the new prompt. */
     history: NormalizedAIMessage[];
@@ -351,7 +334,6 @@ export interface AIChatRequestBody {
     model: AIModelReference;
     message: string;
     contextSnapshot: ContextSnapshot;
-    task: AITaskType;
     /** Ask the provider adapter to echo its finalized message list; never persisted. */
     debug?: boolean;
     /**

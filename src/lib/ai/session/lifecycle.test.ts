@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+    evaluateWorkThreadOffer,
+    idleSince,
     workRetirable,
     workConcluded,
     workResumable,
@@ -67,5 +69,40 @@ describe("retirement", () => {
 
     test("both halves together retire the row", () => {
         expect(workRetirable(anchorState({ submitted: true, leftAnchor: true }))).toBe(true);
+    });
+});
+
+describe("work thread offer evaluation", () => {
+    const now = Date.parse("2026-08-06T12:00:00.000Z");
+    const summary = (lastActiveAt: string) => ({
+        id: "conv-1",
+        title: "AMC 10A #18",
+        preview: "Try parity",
+        messageCount: 2,
+        lastActiveAt,
+    });
+
+    test("treats unreadable timestamps as infinitely idle", () => {
+        expect(idleSince("not-a-date", now)).toBe(Number.POSITIVE_INFINITY);
+        expect(idleSince("2026-08-06T11:59:00.000Z", now)).toBe(60_000);
+    });
+
+    test("offers fresh threads with conclusion framing and retires stale ones", () => {
+        const fresh = evaluateWorkThreadOffer(
+            summary("2026-08-06T11:30:00.000Z"),
+            { submitted: true, skipped: false },
+            now,
+        );
+        expect(fresh).toEqual({
+            action: "offer",
+            offer: { ...summary("2026-08-06T11:30:00.000Z"), concluded: true },
+        });
+
+        const stale = evaluateWorkThreadOffer(
+            summary("2026-08-05T00:00:00.000Z"),
+            { submitted: false, skipped: false },
+            now,
+        );
+        expect(stale).toEqual({ action: "retire", conversationId: "conv-1" });
     });
 });

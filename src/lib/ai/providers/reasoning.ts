@@ -142,15 +142,3 @@ export function createReasoningDemux(): ReasoningDemux {
         },
     };
 }
-
-/**
- * Residual reasoning on a raw chunk that any-model did not already map.
- *
- * any-model 0.1.3 yields `reasoning-delta` for both `delta.reasoning_content`
- * (DeepSeek) and `delta.reasoning` (OpenRouter). Reading either off `raw` is
- * what doubled OpenRouter traces after the bump. Until a provider ships a
- * third convention, raw chunks have nothing left to contribute.
- */
-export function reasoningFromRawChunk(_value: unknown): string {
-    return "";
-}

@@ -304,7 +304,7 @@ export async function conversationHistory(
 export async function resolveTurnContext(
     contextSnapshot: ContextSnapshot,
     history: NormalizedAIMessage[],
-): Promise<{ renderedContext: string; history: NormalizedAIMessage[] }> {
+) {
     const client = admin();
     return compileContextFrames(client, history, contextSnapshot);
 }

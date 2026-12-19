@@ -1,5 +1,5 @@
 import { browser } from "$app/env";
-import { AI_PROVIDER_PRESETS } from "#lib/ai/presets.js";
+import { parseConnectionCredential } from "#lib/ai/schemas.js";
 import type { AIConnectionCredential, AIPresetId, StoredAIConnection } from "#lib/ai/types.js";
 
 /**
@@ -12,26 +12,20 @@ import type { AIConnectionCredential, AIPresetId, StoredAIConnection } from "#li
  */
 
 const STORAGE_KEY = "settings:aiConnections";
-const ID_PATTERN = /^[a-z0-9_-]{1,40}$/;
 
-/** Mirrors the server's `parseConnectionCredential`; bad rows are dropped, not thrown. */
+/** Reuses the shared credential parser; bad localStorage rows are dropped, not thrown. */
 function reviveConnection(value: unknown): StoredAIConnection | null {
     if (!value || typeof value !== "object") return null;
-    const row = value as Record<string, unknown>;
-    const id = typeof row.id === "string" ? row.id : "";
-    const preset = row.preset as AIPresetId;
-    if (!ID_PATTERN.test(id) || id === "mock") return null;
-    if (!preset || !(preset in AI_PROVIDER_PRESETS)) return null;
-    if (typeof row.baseURL !== "string" || typeof row.label !== "string") return null;
-    return {
-        id,
-        preset,
-        label: row.label,
-        baseURL: row.baseURL,
-        apiKey: typeof row.apiKey === "string" ? row.apiKey : "",
-        models: Array.isArray(row.models) ? row.models.filter((m) => typeof m === "string") : undefined,
-        createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
-    };
+    try {
+        const row = value as Record<string, unknown>;
+        const credential = parseConnectionCredential(row);
+        return {
+            ...credential,
+            createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date().toISOString(),
+        };
+    } catch {
+        return null;
+    }
 }
 
 function slugify(value: string): string {

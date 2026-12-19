@@ -1,26 +1,32 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type { ContextSnapshot, FactRef, FactWarning, ProblemAnswerContext, ResolvedFact, ScopeRef } from "./facts";
+import type {
+    ContextSnapshot,
+    FactRef,
+    FactWarning,
+    ProblemAnswerContext,
+    ResolvedFact,
+    ScopeRef,
+} from "./facts";
 import type { NormalizedAIMessage } from "../types";
-import type { Policy } from "./policy";
 import { hasComparableAnswer, resolveResponseKind } from "#lib/problem-response.js";
 import { boundCoachHistory } from "../conversations";
 import {
-    fitContextSections,
-    MAX_FACT_CHARS,
-    minimumContextChars,
-    renderFactSections,
     joinContextSections,
-    NO_ACTIVE_SCOPE_SECTION,
+    MAX_CONTEXT_CHARS,
+    MAX_FACT_CHARS,
+    renderFactSections,
+    SECTION_SEPARATOR,
 } from "./render";
-import { NOTICE, SECTION_JOIN_CHARS } from "../prompt";
+import { NOTICE } from "../prompt";
 
 type Supabase = SupabaseClient<Database>;
-type ProblemAnswerFields = Pick<Database["public"]["Tables"]["problems"]["Row"],
+type ProblemAnswerFields = Pick<
+    Database["public"]["Tables"]["problems"]["Row"],
     "response_kind" | "answer_status" | "choices" | "answer_index"
 >;
-export const HISTORY_CONTEXT_MAX_CHARS = 12_000;
-const REQUIRED_GROUP_MIN_CHARS = 96;
+
+export const HISTORY_CONTEXT_MAX_CHARS = MAX_CONTEXT_CHARS;
 
 const missing = (what: string): FactWarning => ({
     code: "missing",
@@ -142,184 +148,77 @@ export async function resolveFacts(
     );
 }
 
-function scopeRefKey(ref: ScopeRef): string {
-    return `${ref.kind}:${ref.id}`;
-}
-
-/**
- * Scope identity is provenance, never whatever prose the current renderer emits.
- *
- * Exported because the epoch walk below is not the only thing that has to answer "is
- * this the same context?": `coach.send()` uses it to decide whether an in-memory
- * one-shot is still about what the student is now asking about. Both must agree, or the
- * store would keep a transcript the compiler then splits across two problems.
- */
+/** Stable provenance key for a set of scope refs, independent of rendered prose. */
 export function scopeKey(refs: ScopeRef[]): string {
-    return refs.map(scopeRefKey).sort().join("|");
+    return refs.map((ref) => `${ref.kind}:${ref.id}`).sort().join("|");
 }
 
-function joinedLength(sections: string[]): number {
-    if (sections.length === 0) return 0;
-    return (
-        sections.reduce((total, section) => total + section.length, 0) +
-        SECTION_JOIN_CHARS * (sections.length - 1)
-    );
+/** Whether compiling these snapshots requires querying the database. */
+export function hasContextRefs(
+    history: readonly NormalizedAIMessage[],
+    current: ContextSnapshot,
+): boolean {
+    const hasRefs = (snapshot?: ContextSnapshot) =>
+        Boolean(snapshot && (snapshot.scope.length > 0 || snapshot.attachments.length > 0));
+    return hasRefs(current) || history.some((item) => hasRefs(item.contextSnapshot));
 }
 
-interface RequiredGroup {
-    sections: string[];
-    /** Current attachments first, then historical attachments newest first. */
-    priority: number;
-}
-
-/**
- * A run of adjacent turns sharing one scope, identified by the turn where it began.
- *
- * `index` is a position in the bounded history, or `null` for an epoch that begins at
- * the current prompt. Only the newest epoch can ever sit at `null`.
- */
-interface ScopeEpoch {
-    index: number | null;
-    key: string;
-    snapshot: ContextSnapshot;
+export interface CompiledContext {
+    /** Active scope (problem/test/series) to include in the system prompt. */
+    systemContext: string;
+    /** Turn-local attachments (e.g. selected text) for the current user message. */
+    renderedContext: string;
+    /** Bounded history with turn-local attachments and any superseded earlier scopes. */
+    history: NormalizedAIMessage[];
 }
 
 /**
- * Gives every required attachment group visible space, then spends the remainder in
- * priority order. `fitContextSections` makes every shortened group explicit.
- */
-function allocateRequiredGroups(groups: RequiredGroup[], budget: number): string[] {
-    if (groups.length === 0 || budget <= 0) return groups.map(() => "");
-    const fullLengths = groups.map((group) => joinedLength(group.sections));
-    const minimums = groups.map((group, index) =>
-        Math.min(
-            fullLengths[index],
-            Math.max(REQUIRED_GROUP_MIN_CHARS, minimumContextChars(group.sections)),
-        ),
-    );
-    const budgets = [...minimums];
-    let committed = budgets.reduce((sum, value) => sum + value, 0);
-
-    // Bounded history makes this exceptional, but keep the fallback deterministic if a
-    // future schema admits enough attachment groups to exceed even their visible minima.
-    if (committed > budget) {
-        const each = Math.floor(budget / groups.length);
-        for (let index = 0; index < budgets.length; index += 1) budgets[index] = each;
-        committed = each * groups.length;
-    }
-
-    let remaining = Math.max(0, budget - committed);
-    const order = groups
-        .map((group, index) => ({ index, priority: group.priority }))
-        .sort((a, b) => b.priority - a.priority);
-    for (const { index } of order) {
-        if (remaining === 0) break;
-        const extra = Math.min(remaining, fullLengths[index] - budgets[index]);
-        budgets[index] += extra;
-        remaining -= extra;
-    }
-
-    return groups.map((group, index) => fitContextSections(group.sections, budgets[index]));
-}
-
-/**
- * Compiles a bounded transcript into semantic context frames.
- *
- * Every frame is *pinned to the turn where it became true*: a scope epoch is emitted at
- * the turn that first carried it, and attachments stay on their owning turn. Nothing is
- * re-attached to "now".
- *
- * That placement is load-bearing twice over. A frame that slides forward each turn
- * rewrites the prefix of every request, so no provider can cache it and the transcript
- * stops matching the one the model actually answered. Worse, it drops a fully-stated
- * problem immediately above the student's newest words, and a model reading that
- * frequently answers the problem instead of the question. Pinned, the freshest thing in
- * the request is what the student just said.
- *
- * Budget follows meaning, not position: the *active* scope is guaranteed wherever its
- * frame landed, attachments come next, and superseded epochs share whatever is left.
+ * Resolves and budgets context for a turn:
+ * - Active scope (`current.scope`) goes into `systemContext` so the model always sees the
+ *   current problem in the system message and user turns stay pure student prose.
+ * - Turn-local attachments (`selection`) stay on their owning user turn.
+ * - Earlier scopes from a different problem in a multi-problem thread stay on the turn
+ *   where they first appeared, sharing whatever character budget remains.
+ * - The live request policy governs every fact so entering `test-locked` strips answer
+ *   keys across the entire request.
  */
 export async function compileContextFrames(
     supabase: Supabase,
     messages: NormalizedAIMessage[],
     current: ContextSnapshot,
-): Promise<{ history: NormalizedAIMessage[]; renderedContext: string }> {
-    // Both direct BYOK and server-backed callers cross this same bound before any ref is
-    // resolved. Applying it here also prevents future callers from paying for context
-    // attached only to transcript turns that cannot reach the provider.
+): Promise<CompiledContext> {
     const bounded = boundCoachHistory(messages);
-    // One policy governs the whole request — the live one — so a frame's rendering is
-    // still identified by its refs alone, and a test lock strips the answer key from
-    // every frame at once rather than only the newest.
     const policy = current.policy;
-    const renderCache = new Map<string, Promise<string[]>>();
-    const renderRefs = (refs: FactRef[]): Promise<string[]> => {
-        const key = JSON.stringify(refs);
-        let pending = renderCache.get(key);
+
+    const sectionCache = new Map<string, Promise<string[]>>();
+    const renderCached = (cacheKey: string, refs: FactRef[]): Promise<string[]> => {
+        if (refs.length === 0) return Promise.resolve([]);
+        let pending = sectionCache.get(cacheKey);
         if (!pending) {
             pending = resolveFacts(supabase, refs).then((facts) =>
                 renderFactSections(facts, policy),
             );
-            renderCache.set(key, pending);
+            sectionCache.set(cacheKey, pending);
         }
         return pending;
     };
-    const scopeCache = new Map<string, Promise<string[]>>();
-    const renderScope = (snapshot: ContextSnapshot): Promise<string[]> => {
-        const key = scopeKey(snapshot.scope);
-        let pending = scopeCache.get(key);
-        if (!pending) {
-            pending = renderRefs(snapshot.scope);
-            scopeCache.set(key, pending);
-        }
-        return pending;
-    };
+    const renderScope = (snapshot: ContextSnapshot) =>
+        renderCached(`scope:${scopeKey(snapshot.scope)}`, snapshot.scope);
     const renderAttachments = (snapshot: ContextSnapshot) =>
-        renderRefs(snapshot.attachments);
+        renderCached(`att:${JSON.stringify(snapshot.attachments)}`, snapshot.attachments);
 
     const userTurns = bounded.flatMap((message, index) =>
         message.role === "user" && message.contextSnapshot
             ? [{ index, snapshot: message.contextSnapshot }]
             : [],
     );
+
     const currentKey = scopeKey(current.scope);
 
-    // Establish scope epochs entirely from refs, across history *and* the current turn.
-    // Identical rendered statements can still be different problems, and a content
-    // correction must not manufacture a new epoch. The walk order is what pins each
-    // frame: an epoch belongs to the turn that opened it, and the current prompt opens
-    // one only when its scope is genuinely new — a first turn, a switch to another
-    // problem, or leaving the last one behind.
-    const epochs: ScopeEpoch[] = [];
-    let previousKey: string | null = null;
-    const opensEpoch = (key: string) => (previousKey === null ? key.length > 0 : key !== previousKey);
-    for (const turn of userTurns) {
-        const key = scopeKey(turn.snapshot.scope);
-        if (opensEpoch(key)) epochs.push({ index: turn.index, key, snapshot: turn.snapshot });
-        previousKey = key;
-    }
-    if (opensEpoch(currentKey)) epochs.push({ index: null, key: currentKey, snapshot: current });
-
-    // The newest epoch is the active scope by construction: every turn after it shares
-    // its key. Everything before it has been superseded and is best-effort below —
-    // except an earlier epoch the thread later returned to, whose refs are the same refs
-    // the active frame already renders.
-    const active = epochs.at(-1);
-    const superseded = epochs
-        .slice(0, -1)
-        .flatMap((epoch) =>
-            epoch.index === null || epoch.key === currentKey
-                ? []
-                : [{ ...epoch, index: epoch.index }],
-        );
-
-    // Only the already-bounded turns are resolved. Attachments are mandatory context,
-    // whereas the superseded epochs below are deliberately resolved lazily.
-    const [activeScopeSections, resolvedCurrentAttachments, historicalAttachments] =
+    // Resolve the active scope and all turn-local attachments in parallel.
+    const [activeScopeSections, currentAttachmentSections, historicalAttachments] =
         await Promise.all([
-            // Resolved from `current` rather than the epoch's own snapshot: the two carry
-            // the same refs (that is what shares the key), and this is the live scope.
-            active ? (currentKey ? renderScope(current) : Promise.resolve([NO_ACTIVE_SCOPE_SECTION])) : Promise.resolve([]),
+            renderScope(current),
             renderAttachments(current),
             Promise.all(
                 userTurns.map(async (turn) => ({
@@ -329,92 +228,59 @@ export async function compileContextFrames(
             ),
         ]);
 
-    const activeScopeBudget = Math.min(MAX_FACT_CHARS, joinedLength(activeScopeSections));
-    const activeScopeText = fitContextSections(activeScopeSections, activeScopeBudget);
+    const systemContext = joinContextSections(activeScopeSections, MAX_FACT_CHARS);
+    let remaining = Math.max(0, HISTORY_CONTEXT_MAX_CHARS - systemContext.length);
 
-    const attachmentGroups: RequiredGroup[] = [];
-    const attachmentTargets: ({ type: "current" } | { type: "history"; index: number })[] = [];
-    if (resolvedCurrentAttachments.length > 0) {
-        attachmentGroups.push({ sections: resolvedCurrentAttachments, priority: Number.MAX_SAFE_INTEGER });
-        attachmentTargets.push({ type: "current" });
-    }
-    for (let index = historicalAttachments.length - 1; index >= 0; index -= 1) {
-        const attachment = historicalAttachments[index];
-        if (attachment.sections.length === 0) continue;
-        attachmentGroups.push({ sections: attachment.sections, priority: index });
-        attachmentTargets.push({ type: "history", index: attachment.index });
-    }
+    // Current-turn selection gets priority after active scope.
+    const renderedContext =
+        currentAttachmentSections.length > 0 && remaining > 0
+            ? joinContextSections(currentAttachmentSections, remaining)
+            : "";
+    remaining = Math.max(0, remaining - renderedContext.length);
 
-    // The scope frame shares a turn with whatever attachments that same turn owns, so
-    // the separator is charged wherever the frame landed.
-    const scopeTurnAttachments = !active
-        ? []
-        : active.index === null
-          ? resolvedCurrentAttachments
-          : (historicalAttachments.find((entry) => entry.index === active.index)?.sections ?? []);
-    const scopeJoinOverhead =
-        activeScopeText && scopeTurnAttachments.length > 0 ? SECTION_JOIN_CHARS : 0;
-    const attachmentBudget = Math.max(
-        0,
-        HISTORY_CONTEXT_MAX_CHARS - activeScopeText.length - scopeJoinOverhead,
-    );
-    const attachmentTexts = allocateRequiredGroups(attachmentGroups, attachmentBudget);
+    // Historical turn-local attachments, newest first.
     const historySections = new Map<number, string[]>();
-    let currentAttachmentText = "";
-    attachmentTargets.forEach((target, index) => {
-        const text = attachmentTexts[index];
-        if (!text) return;
-        if (target.type === "current") currentAttachmentText = text;
-        else historySections.set(target.index, [text]);
-    });
+    for (let i = historicalAttachments.length - 1; i >= 0; i -= 1) {
+        const entry = historicalAttachments[i];
+        if (entry.sections.length === 0 || remaining <= 0) continue;
+        const fitted = joinContextSections(entry.sections, remaining);
+        if (!fitted) continue;
+        historySections.set(entry.index, [fitted]);
+        remaining = Math.max(0, remaining - fitted.length);
+    }
 
-    // Pin the active scope to the turn that opened it — the current prompt only when
-    // that is genuinely where it began.
-    let currentScopeText = "";
-    if (active && activeScopeText) {
-        if (active.index === null) currentScopeText = activeScopeText;
-        else {
-            historySections.set(active.index, [
-                activeScopeText,
-                ...(historySections.get(active.index) ?? []),
-            ]);
+    // Superseded scopes (only when a thread switched from a different problem/test), newest first.
+    const superseded: { index: number; snapshot: ContextSnapshot }[] = [];
+    let prevKey = "";
+    for (const turn of userTurns) {
+        const key = scopeKey(turn.snapshot.scope);
+        if (key && key !== prevKey && key !== currentKey) {
+            superseded.push(turn);
         }
+        prevKey = key;
     }
 
-    const currentSections = [currentScopeText, currentAttachmentText].filter(Boolean);
-    let renderedContext = joinContextSections(currentSections);
-    let remaining = Math.max(
-        0,
-        HISTORY_CONTEXT_MAX_CHARS -
-            renderedContext.length -
-            [...historySections.values()].reduce(
-                (total, sections) => total + joinedLength(sections),
-                0,
-            ),
-    );
-
-    // Superseded epochs are the only best-effort context. Newest gets the remaining
-    // budget first, and each stays at the historical turn where it became active.
-    for (let index = superseded.length - 1; index >= 0; index -= 1) {
-        const candidate = superseded[index];
+    for (let i = superseded.length - 1; i >= 0; i -= 1) {
+        const candidate = superseded[i];
         const existing = historySections.get(candidate.index) ?? [];
-        const overhead = existing.length > 0 ? SECTION_JOIN_CHARS : 0;
-        if (remaining <= overhead) continue;
-        const sections = candidate.key ? await renderScope(candidate.snapshot) : [NO_ACTIVE_SCOPE_SECTION];
-        const text = fitContextSections(sections, remaining - overhead);
-        if (!text) continue;
-        historySections.set(candidate.index, [text, ...existing]);
-        remaining -= text.length + overhead;
+        const overhead = existing.length > 0 ? SECTION_SEPARATOR.length : 0;
+        if (remaining <= overhead + 64) continue;
+        const sections = await renderScope(candidate.snapshot);
+        const fitted = joinContextSections(sections, remaining - overhead);
+        if (!fitted) continue;
+        historySections.set(candidate.index, [fitted, ...existing]);
+        remaining = Math.max(0, remaining - fitted.length - overhead);
     }
 
-    const rendered = bounded.map((message, index) => {
-        const sections = historySections.get(index) ?? [];
-        return {
-            ...message,
-            renderedContext: sections.length
-                ? joinContextSections(sections)
-                : undefined,
-        };
-    });
-    return { history: rendered, renderedContext };
+    return {
+        systemContext,
+        renderedContext,
+        history: bounded.map((message, index) => {
+            const sections = historySections.get(index) ?? [];
+            return {
+                ...message,
+                renderedContext: sections.length > 0 ? sections.join(SECTION_SEPARATOR) : undefined,
+            };
+        }),
+    };
 }

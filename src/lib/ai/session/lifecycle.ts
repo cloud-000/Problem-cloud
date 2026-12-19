@@ -1,3 +1,5 @@
+import type { CoachResumeOffer, WorkThreadSummary } from "../types";
+
 /**
  * Work-thread lifecycle.
  *
@@ -68,4 +70,40 @@ export function workResumable(state: WorkAnchorState): boolean {
  */
 export function workRetirable(state: WorkAnchorState): boolean {
     return workConcluded(state) && state.leftAnchor;
+}
+
+/**
+ * How long a thread has been idle, for the staleness cutoff. An unreadable timestamp
+ * counts as infinitely idle so its thread is never offered back.
+ */
+export function idleSince(lastActiveAt: string, now = Date.now()): number {
+    const parsed = Date.parse(lastActiveAt);
+    return Number.isFinite(parsed) ? Math.max(0, now - parsed) : Number.POSITIVE_INFINITY;
+}
+
+export type WorkThreadOfferDecision =
+    | { action: "offer"; offer: CoachResumeOffer }
+    | { action: "retire"; conversationId: string };
+
+/**
+ * Decides whether a work thread found at an anchor should be offered back to the
+ * student or retired so a fresh sitting can take the anchor slot.
+ */
+export function evaluateWorkThreadOffer(
+    existing: WorkThreadSummary,
+    state: Pick<WorkAnchorState, "submitted" | "skipped">,
+    now = Date.now(),
+): WorkThreadOfferDecision {
+    const lifecycle: WorkAnchorState = {
+        ...state,
+        leftAnchor: false,
+        idleMs: idleSince(existing.lastActiveAt, now),
+    };
+    if (workResumable(lifecycle)) {
+        return {
+            action: "offer",
+            offer: { ...existing, concluded: workConcluded(lifecycle) },
+        };
+    }
+    return { action: "retire", conversationId: existing.id };
 }

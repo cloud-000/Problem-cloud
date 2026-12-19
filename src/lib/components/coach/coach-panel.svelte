@@ -5,7 +5,6 @@
     import { coach } from "#lib/state/coach.svelte.js";
     import CoachHeader from "./coach-header.svelte";
     import CoachContextTray from "./coach-context-tray.svelte";
-    import CoachDebugToggle from "./coach-debug-toggle.svelte";
     import CoachRequestInspector from "./coach-request-inspector.svelte";
     import CoachConnectionGate from "./coach-connection-gate.svelte";
     import CoachConversationList from "./coach-conversation-list.svelte";
@@ -36,7 +35,6 @@
         <CoachConnectionGate />
     {:else}
         <CoachContextTray />
-        <CoachDebugToggle />
         <CoachRequestInspector />
         {#if coach.resumePrompt}
             <!-- Above the transcript, not over it: the blank Coach behind the offer is

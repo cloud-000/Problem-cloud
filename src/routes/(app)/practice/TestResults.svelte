@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
+    import { onDestroy } from "svelte";
     import type { Attachment } from "svelte/attachments";
     import { resolve } from "$app/paths";
     import type { SupabaseClient } from "@supabase/supabase-js";
@@ -192,10 +193,23 @@
         reviewOpen = true;
     }
 
+    function releaseReviewAnchor() {
+        if (!coach.workAnchor) return;
+        void coach.releaseWorkAnchor({
+            submitted: true,
+            skipped: Boolean(focusedEntry?.skipped),
+        });
+    }
+
     function closeReview() {
         reviewOpen = false;
         debriefOnly = false;
+        releaseReviewAnchor();
     }
+
+    onDestroy(() => {
+        if (reviewOpen) releaseReviewAnchor();
+    });
 
     function stepReview(delta: -1 | 1) {
         const list = debriefOnly ? attentionIndices : history.map((_, i) => i);

@@ -1,10 +1,36 @@
-import type { AIProviderSummary, NormalizedAIModel } from "./types";
+import { MOCK_PROVIDER_ID, type AIProviderSummary, type NormalizedAIModel } from "./types";
 import { parseNormalizedModel, parseProviderSummary } from "./schemas";
 import type { AIProviderAdapter } from "./providers/types";
 
 export interface AIModelCatalog {
     providers: AIProviderSummary[];
     models: NormalizedAIModel[];
+}
+
+/**
+ * Combines the server-owned catalog with browser-probed BYOK connections.
+ *
+ * The dev mock exists only as a zero-config fallback: once either the server
+ * offers a real hosted connection or the user configures their own BYOK
+ * connection, the mock steps aside so `auto` routing and pickers show real models.
+ */
+export function mergeModelCatalog(
+    server: AIModelCatalog,
+    client: AIModelCatalog,
+): AIModelCatalog {
+    const standDownMock =
+        client.providers.length > 0 ||
+        server.providers.some((connection) => connection.id !== MOCK_PROVIDER_ID);
+    const serverProviders = standDownMock
+        ? server.providers.filter((connection) => connection.id !== MOCK_PROVIDER_ID)
+        : server.providers;
+    const serverModels = standDownMock
+        ? server.models.filter((model) => model.providerId !== MOCK_PROVIDER_ID)
+        : server.models;
+    return {
+        providers: [...serverProviders, ...client.providers],
+        models: [...serverModels, ...client.models],
+    };
 }
 
 /**

@@ -1,5 +1,4 @@
 import { error, json } from "@sveltejs/kit";
-import type { RequestEvent } from "@sveltejs/kit";
 
 export async function requireAIUser(locals: App.Locals) {
     const { user } = await locals.safeGetSession();
@@ -61,12 +60,4 @@ export function anchorConflictResponse(conflict: { conversationId: string }): Re
         409,
         { conversationId: conflict.conversationId },
     );
-}
-
-export function requestIp(event: Pick<RequestEvent, "getClientAddress">): string {
-    try {
-        return event.getClientAddress();
-    } catch {
-        return "unknown";
-    }
 }

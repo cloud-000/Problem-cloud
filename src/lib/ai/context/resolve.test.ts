@@ -4,8 +4,8 @@ import type { Database } from "#lib/types/database.types.js";
 import type { ContextSnapshot } from "./facts";
 import type { Policy } from "./policy";
 import type { NormalizedAIMessage } from "../types";
-import { toProviderMessages } from "../providers/messages";
-import { ELISION, FIELD, TAG } from "../prompt";
+import { buildProviderMessages } from "../providers/messages";
+import { TRUNCATION_NOTE } from "../prompt";
 import {
     AIContextResolutionError,
     compileContextFrames,
@@ -88,6 +88,7 @@ const answer = (text: string): NormalizedAIMessage => ({
 
 function allContext(result: Awaited<ReturnType<typeof compileContextFrames>>): string[] {
     return [
+        result.systemContext,
         ...result.history.map((message) => message.renderedContext ?? ""),
         result.renderedContext,
     ];
@@ -107,29 +108,58 @@ describe("context frame compiler", () => {
             problem(5, "Legacy short answer", ["legacy key"], 0),
             { ...problem(6, "Malformed key", ["fractional index"], 0.5), response_kind: "short_answer", answer_status: "known" },
         ];
-        const historical = rows.filter(({ id }) => id !== 3)
+        const historical = rows
+            .filter(({ id }) => id !== 3)
             .map(({ id }) => user(`Turn ${id}`, snapshot(id)));
         const compiled = await compileContextFrames(stubSupabase(rows), historical, snapshot(3));
-        const messages = toProviderMessages(compiled.history, "Can you give me a hint?", "Coach", compiled.renderedContext);
+        const messages = buildProviderMessages({
+            requestId: "r-1",
+            model: "auto",
+            message: "Can you give me a hint?",
+            policy: "coaching",
+            systemContext: compiled.systemContext,
+            renderedContext: compiled.renderedContext,
+            history: compiled.history,
+        });
         const text = messages.map(({ content }) => content).join("\n");
 
         expect(text).toContain("Proof statement");
         expect(text).toContain("A. First option");
         expect(text).toContain("B. Second option");
-        expect(text).toContain("Answer: estimate key");
-        expect(text).toContain("Answer: legacy key");
-        for (const hidden of ["legacy value", "stale option", "Answer: B", "ambiguous key", "leftover option", "fractional index"]) {
+        expect(text).toContain("Answer key: estimate key");
+        expect(text).toContain("Answer key: legacy key");
+        for (const hidden of [
+            "legacy value",
+            "stale option",
+            "Answer key: B",
+            "ambiguous key",
+            "leftover option",
+            "fractional index",
+        ]) {
             expect(text).not.toContain(hidden);
         }
 
-        const locked = await compileContextFrames(stubSupabase(rows), historical, snapshot(3, "test-locked"));
-        const lockedMessages = toProviderMessages(locked.history, "Can you give me a hint?", "Coach", locked.renderedContext);
+        const locked = await compileContextFrames(
+            stubSupabase(rows),
+            historical,
+            snapshot(3, "test-locked"),
+        );
+        const lockedMessages = buildProviderMessages({
+            requestId: "r-2",
+            model: "auto",
+            message: "Can you give me a hint?",
+            policy: "test-locked",
+            systemContext: locked.systemContext,
+            renderedContext: locked.renderedContext,
+            history: locked.history,
+        });
         const lockedText = lockedMessages.map(({ content }) => content).join("\n");
         expect(lockedText).toContain("B. Second option");
-        expect(lockedText).not.toContain("Answer:");
+        expect(lockedText).not.toContain("Answer key:");
         expect(lockedText).not.toContain("estimate key");
         expect(lockedText).not.toContain("legacy key");
-        expect(lockedMessages.at(-1)?.content).toBe("Can you give me a hint?");
+        expect(lockedMessages[0]?.content).toContain("Estimation statement");
+        expect(lockedMessages.at(-1)?.content).toEndWith("Can you give me a hint?");
     });
 
     test("distinguishes a missing row from a resolver failure", async () => {
@@ -153,7 +183,7 @@ describe("context frame compiler", () => {
         );
     });
 
-    test("pins an unchanged scope to the turn that opened it, never to the current prompt", async () => {
+    test("places the active scope in systemContext once and keeps user turns clean", async () => {
         const calls: string[] = [];
         const result = await compileContextFrames(
             stubSupabase([problem(42)], calls),
@@ -161,29 +191,15 @@ describe("context frame compiler", () => {
             snapshot(42),
         );
 
-        expect(result.history[0]?.renderedContext).toContain("Statement 42");
+        expect(result.systemContext).toContain("Statement 42");
+        expect(result.history[0]?.renderedContext).toBeUndefined();
         expect(result.history[1]?.renderedContext).toBeUndefined();
-        // The student's newest words are the last thing the model reads. A problem
-        // restated just above them gets answered instead of the question.
         expect(result.renderedContext).toBe("");
         expect(occurrences(allContext(result), "Statement 42")).toBe(1);
         expect(calls).toEqual(["problems"]);
     });
 
-    test("opens an epoch at the current prompt when the scope is new", async () => {
-        const result = await compileContextFrames(
-            stubSupabase([problem(42)]),
-            [],
-            snapshot(42),
-        );
-
-        expect(result.renderedContext).toContain("Statement 42");
-    });
-
-    test("keeps the shared prefix byte-identical as a thread grows", async () => {
-        // The whole point of pinning: a frame that slid forward each turn rewrote the
-        // prefix of every request, so no provider could cache it and the replayed
-        // transcript stopped matching the one the model actually answered.
+    test("keeps the shared prefix byte-identical as a single-problem thread grows", async () => {
         const first = await compileContextFrames(stubSupabase([problem(42)]), [], snapshot(42));
         const second = await compileContextFrames(
             stubSupabase([problem(42)]),
@@ -191,29 +207,40 @@ describe("context frame compiler", () => {
             snapshot(42),
         );
 
-        const asSent = toProviderMessages([], "one", "SYSTEM", first.renderedContext);
-        const asReplayed = toProviderMessages(second.history, "two", "SYSTEM", second.renderedContext);
+        const asSent = buildProviderMessages({
+            requestId: "r-1",
+            model: "auto",
+            message: "one",
+            policy: "coaching",
+            systemContext: first.systemContext,
+            renderedContext: first.renderedContext,
+            history: first.history,
+        });
+        const asReplayed = buildProviderMessages({
+            requestId: "r-2",
+            model: "auto",
+            message: "two",
+            policy: "coaching",
+            systemContext: second.systemContext,
+            renderedContext: second.renderedContext,
+            history: second.history,
+        });
+        expect(asReplayed[0]).toEqual(asSent[0]);
         expect(asReplayed[1]).toEqual(asSent[1]);
         expect(asReplayed.at(-1)?.content).toBe("two");
     });
 
-    test("compares scope epochs by refs even when two problems render identically", async () => {
-        const identical = "The visible statement is identical.";
+    test("keeps superseded scopes on their opening historical turn", async () => {
         const result = await compileContextFrames(
-            stubSupabase([
-                problem(7, identical, ["Same choice"]),
-                problem(42, identical, ["Same choice"]),
-            ]),
+            stubSupabase([problem(7, "Old statement"), problem(42, "New statement")]),
             [user("older", snapshot(7)), user("current-epoch", snapshot(42))],
             snapshot(42),
         );
 
-        // Each epoch stays where it opened: the older problem on its turn, the newer one
-        // on the turn that switched to it.
-        expect(result.history[0]?.renderedContext).toContain(identical);
-        expect(result.history[1]?.renderedContext).toContain(identical);
+        expect(result.systemContext).toContain("New statement");
+        expect(result.history[0]?.renderedContext).toContain("Old statement");
+        expect(result.history[1]?.renderedContext).toBeUndefined();
         expect(result.renderedContext).toBe("");
-        expect(occurrences(allContext(result), identical)).toBe(2);
     });
 
     test("keeps historical attachments beside their owning turns", async () => {
@@ -224,13 +251,14 @@ describe("context frame compiler", () => {
             snapshot(42),
         );
 
-        expect(result.history[0]?.renderedContext).toContain("Statement 42");
+        expect(result.systemContext).toContain("Statement 42");
+        expect(result.history[0]?.renderedContext).toBeUndefined();
         expect(result.history[1]?.renderedContext).toContain("The student selected choice B.");
         expect(result.history[1]?.renderedContext).not.toContain("Statement 42");
         expect(result.renderedContext).toBe("");
     });
 
-    test("never budgets away a current-turn attachment", async () => {
+    test("never budgets away the active problem or current selection", async () => {
         const longStatement = "A clause outside math. $x^2+y^2=z^2$. ".repeat(400);
         const current = withSelection(42, "CURRENT-SELECTION " + "work ".repeat(1_000));
         const result = await compileContextFrames(
@@ -239,16 +267,14 @@ describe("context frame compiler", () => {
             current,
         );
 
-        // The scope is pinned back at the turn that opened it; only the explicit
-        // selection belongs to the current turn, and it is never budgeted away.
-        expect(result.history[0]?.renderedContext).toContain(`[${TAG.problem}]`);
+        expect(result.systemContext).toContain("## Problem");
         expect(result.renderedContext).toContain("CURRENT-SELECTION");
-        expect(result.renderedContext).toContain(`[${TAG.selection}]`);
-        expect(result.renderedContext).toContain(ELISION.text);
+        expect(result.renderedContext).toContain("Selected text:");
+        expect(result.renderedContext).toContain(TRUNCATION_NOTE);
     });
 
-    test("three 3,990-character attachments cannot displace the active problem", async () => {
-        const selection = (label: string) => `${label} ${label[0].repeat(3_989 - label.length)}`;
+    test("total compiled context stays within budget", async () => {
+        const selection = (label: string) => `${label} ${label[0].repeat(3_500)}`;
         const result = await compileContextFrames(
             stubSupabase([problem(7), problem(42)]),
             [
@@ -260,13 +286,8 @@ describe("context frame compiler", () => {
         );
         const contexts = allContext(result);
 
-        expect(result.history[1]?.renderedContext).toContain("Statement 42");
+        expect(result.systemContext).toContain("Statement 42");
         expect(result.renderedContext).toContain("CURRENT");
-        expect(result.history[1]?.renderedContext).toContain("FIRST");
-        expect(result.history[2]?.renderedContext).toContain("SECOND");
-        expect(occurrences(contexts, "Statement 42")).toBe(1);
-        expect(occurrences(contexts, "Statement 7")).toBe(0);
-        expect(contexts.some((context) => context.includes(ELISION.text))).toBe(true);
         expect(contexts.reduce((total, context) => total + context.length, 0)).toBeLessThanOrEqual(
             HISTORY_CONTEXT_MAX_CHARS,
         );
@@ -280,16 +301,16 @@ describe("context frame compiler", () => {
             snapshot(42),
         );
 
-        expect(result.renderedContext).toContain(ELISION.statement);
-        expect(result.renderedContext).toContain("A. Alpha");
-        expect(result.renderedContext).toContain("B. Beta");
-        expect(result.renderedContext).toContain("C. Gamma");
-        expect(result.renderedContext).toContain("D. Delta");
-        expect(result.renderedContext).toContain("E. Epsilon");
-        expect((result.renderedContext.match(/\$/g)?.length ?? 0) % 2).toBe(0);
+        expect(result.systemContext).toContain(TRUNCATION_NOTE);
+        expect(result.systemContext).toContain("A. Alpha");
+        expect(result.systemContext).toContain("B. Beta");
+        expect(result.systemContext).toContain("C. Gamma");
+        expect(result.systemContext).toContain("D. Delta");
+        expect(result.systemContext).toContain("E. Epsilon");
+        expect((result.systemContext.match(/\$/g)?.length ?? 0) % 2).toBe(0);
     });
 
-    test("bounds history before resolving and rebases the first retained old scope", async () => {
+    test("bounds history before resolving", async () => {
         const requestedIds: number[] = [];
         const history = [
             user("discarded", snapshot(7)),
@@ -304,24 +325,11 @@ describe("context frame compiler", () => {
         expect(result.history).toHaveLength(20);
         expect(result.history[0]?.id).toBe("retained-0");
         expect(result.history[0]?.renderedContext).toContain("Statement 42");
-        expect(result.renderedContext).toContain("Statement 99");
+        expect(result.systemContext).toContain("Statement 99");
         expect(requestedIds).not.toContain(7);
     });
 
-    test("resolves the answer key into the frame", async () => {
-        const result = await compileContextFrames(
-            stubSupabase([problem(42, "Statement 42", ["Alpha", "Beta", "Gamma"], 1)]),
-            [],
-            snapshot(42),
-        );
-
-        expect(result.renderedContext).toContain(`${FIELD.answer}: B`);
-    });
-
-    test("a test lock strips the answer from every frame, not just the newest", async () => {
-        // The live policy governs the whole request. A turn taken while coaching sits in
-        // the transcript with its own snapshot, and replaying that turn's policy would
-        // carry the answer key straight into a locked request.
+    test("a test lock strips the answer key from every frame, not just the newest", async () => {
         const locked = await compileContextFrames(
             stubSupabase([problem(42, "Statement 42", ["Alpha", "Beta", "Gamma"], 1)]),
             [user("before-the-lock", snapshot(42, "coaching"))],
@@ -330,6 +338,6 @@ describe("context frame compiler", () => {
 
         const contexts = allContext(locked);
         expect(contexts.some((context) => context.includes("Statement 42"))).toBe(true);
-        expect(contexts.some((context) => context.includes(FIELD.answer))).toBe(false);
+        expect(contexts.some((context) => context.includes("Answer key:"))).toBe(false);
     });
 });

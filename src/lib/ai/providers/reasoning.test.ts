@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createReasoningDemux, reasoningFromRawChunk } from "./reasoning";
+import { createReasoningDemux } from "./reasoning";
 
 /** Feed chunks through the demux and collect each lane's full text. */
 function run(chunks: string[]): { answer: string; reasoning: string } {
@@ -86,23 +86,5 @@ describe("createReasoningDemux", () => {
         const demux = createReasoningDemux();
         expect(demux.reasoning("step one")).toEqual([{ lane: "reasoning", text: "step one" }]);
         expect(demux.reasoning("")).toEqual([]);
-    });
-});
-
-describe("reasoningFromRawChunk", () => {
-    test("skips fields any-model already maps, so a trace is not doubled", () => {
-        expect(reasoningFromRawChunk({ choices: [{ delta: { reasoning: "hmm" } }] })).toBe("");
-        expect(
-            reasoningFromRawChunk({
-                choices: [{ delta: { reasoning: "hmm", reasoning_content: "hmm" } }],
-            }),
-        ).toBe("");
-    });
-
-    test("degrades to empty for any other shape", () => {
-        expect(reasoningFromRawChunk(null)).toBe("");
-        expect(reasoningFromRawChunk({})).toBe("");
-        expect(reasoningFromRawChunk({ choices: "no" })).toBe("");
-        expect(reasoningFromRawChunk({ choices: [{ delta: { content: "hi" } }] })).toBe("");
     });
 });

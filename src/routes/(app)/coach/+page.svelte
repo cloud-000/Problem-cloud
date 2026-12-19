@@ -12,7 +12,6 @@
         CoachConnectionGate,
         CoachContextTray,
         CoachConversationList,
-        CoachDebugToggle,
         CoachRequestInspector,
     } from "#lib/components/coach/index.js";
     import { coach } from "#lib/state/coach.svelte.js";
@@ -202,7 +201,6 @@
             <CoachConnectionGate />
         {:else}
             <CoachContextTray />
-            <CoachDebugToggle />
             <CoachRequestInspector class={rail} />
             <!-- Full-bleed, with the readable column as a rail *inside* the scroll
                  container: capping the chat itself would park its scrollbar in the

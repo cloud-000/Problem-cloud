@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { AIProviderMessage, NormalizedAIMessage } from "../types";
-import { CONTEXT_ACK, TAG } from "../prompt";
-import { toProviderMessages } from "./messages";
+import { buildProviderMessages, toProviderMessages } from "./messages";
 
-const user = (
-    text: string,
-    renderedContext?: string,
-): NormalizedAIMessage => ({
+const user = (text: string, renderedContext?: string): NormalizedAIMessage => ({
     id: text,
     role: "user",
     parts: [{ type: "text", text }],
@@ -26,67 +22,54 @@ const assistant = (text: string, status: "complete" | "failed" = "complete"): No
 const shape = (messages: AIProviderMessage[]) =>
     messages.map((message) => `${message.role}: ${message.content}`);
 
-const FRAME = `[${TAG.problem}]\nStatement`;
-
 describe("provider message assembly", () => {
-    test("hands the student's words over verbatim", () => {
-        // The whole point: a student turn is never wrapped, tagged, or joined to
-        // anything. Previously the first turn of every thread carried the frame and a
-        // [Student] tag while the rest were bare, so no two user messages had one shape.
-        const messages = toProviderMessages(
-            [
-                user("How do I start?", FRAME),
+    test("places active context in system and keeps every user turn verbatim", () => {
+        const messages = buildProviderMessages({
+            requestId: "r-1",
+            model: "auto",
+            message: "what now?",
+            policy: "coaching",
+            systemContext: "## Problem\nFind $x$.",
+            renderedContext: "",
+            history: [
+                user("How do I start?"),
                 assistant("What have you tried?"),
                 user("stuck"),
                 assistant("Try splitting it up."),
             ],
-            "what now?",
-            "SYSTEM",
-        );
-        const students = messages.filter(
-            (message) => message.role === "user" && !message.content.startsWith(`[${TAG.context}]`),
-        );
-        expect(students.map((message) => message.content)).toEqual([
-            "How do I start?",
-            "stuck",
-            "what now?",
-        ]);
-    });
+        });
 
-    test("puts context in its own message, bracketed by acknowledgements", () => {
-        expect(
-            shape(toProviderMessages([], "How do I start?", "SYSTEM", FRAME)),
-        ).toEqual([
-            "system: SYSTEM",
-            `user: [${TAG.context}]\n${FRAME}`,
-            `assistant: ${CONTEXT_ACK}`,
+        expect(messages[0]?.role).toBe("system");
+        expect(messages[0]?.content).toContain("## Problem\nFind $x$.");
+        expect(shape(messages.slice(1))).toEqual([
             "user: How do I start?",
+            "assistant: What have you tried?",
+            "user: stuck",
+            "assistant: Try splitting it up.",
+            "user: what now?",
         ]);
     });
 
-    test("emits no frame and no acknowledgement when there is no context", () => {
+    test("attaches turn-local context cleanly to its user turn without synthetic assistant turns", () => {
         const messages = toProviderMessages(
-            [user("hello"), assistant("hi")],
-            "what should I study?",
+            [],
+            "What does this line mean?",
             "SYSTEM",
+            "Selected text:\n> $a^2 - b^2$",
         );
         expect(shape(messages)).toEqual([
             "system: SYSTEM",
-            "user: hello",
-            "assistant: hi",
-            "user: what should I study?",
+            "user: Selected text:\n> $a^2 - b^2$\n\nWhat does this line mean?",
         ]);
+        expect(messages.filter((message) => message.role === "assistant")).toHaveLength(0);
     });
 
     test("never emits two messages of the same role in a row", () => {
-        // Chat templates (DeepSeek, vLLM) 400 on an adjacent same-role pair. A frame
-        // lands between two student turns whenever the assistant turn that belonged
-        // there failed and was dropped, which is exactly where a naive push would.
         const messages = toProviderMessages(
             [
-                user("first", FRAME),
+                user("first"),
                 assistant("broken", "failed"),
-                user("second", `[${TAG.selection}]\nchosen text`),
+                user("second", "Selected text:\n> chosen text"),
             ],
             "third",
             "SYSTEM",
@@ -95,25 +78,16 @@ describe("provider message assembly", () => {
             (message, index) => index > 0 && messages[index - 1].role === message.role,
         );
         expect(adjacent).toEqual([]);
+        expect(messages.filter((message) => message.role === "assistant")).toHaveLength(0);
         expect(shape(messages)).toEqual([
             "system: SYSTEM",
-            `user: [${TAG.context}]\n${FRAME}`,
-            `assistant: ${CONTEXT_ACK}`,
-            "user: first",
-            `assistant: ${CONTEXT_ACK}`,
-            `user: [${TAG.context}]\n[${TAG.selection}]\nchosen text`,
-            `assistant: ${CONTEXT_ACK}`,
-            // The live turn has no context of its own, so it merges into the student's
-            // previous words rather than opening a second user message.
-            "user: second\n\nthird",
+            "user: first\n\nSelected text:\n> chosen text\n\nsecond\n\nthird",
         ]);
     });
 
-    test("drops the frame of a turn whose text never reaches the provider", () => {
-        // Otherwise the frame is left acknowledging a message that was filtered out,
-        // and the model reads context attached to nothing.
+    test("drops empty turns", () => {
         const messages = toProviderMessages(
-            [user("", FRAME), assistant("hi")],
+            [user("", "Selected text:\n> ignored"), assistant("hi")],
             "go on",
             "SYSTEM",
         );

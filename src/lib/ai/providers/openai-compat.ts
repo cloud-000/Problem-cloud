@@ -24,7 +24,7 @@ import type {
 } from "../types";
 import { isChatModelId, probeModels, type FetchFunction, type ModelProbeResult } from "./openai-models";
 import { buildProviderMessages } from "./messages";
-import { createReasoningDemux, reasoningFromRawChunk, type LaneChunk } from "./reasoning";
+import { createReasoningDemux, type LaneChunk } from "./reasoning";
 import type { AIProviderAdapter } from "./types";
 
 /**
@@ -380,14 +380,8 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
                                 finish({ inputTokens: 0, outputTokens: 0 }, "failed", "error");
                                 return;
                             }
-                            case "raw":
-                                // any-model 0.1.3 maps both DeepSeek's
-                                // `reasoning_content` and OpenRouter's `reasoning`
-                                // onto `reasoning-delta`. The helper skips those
-                                // so a raw passthrough cannot double the trace.
-                                emit(demux.reasoning(reasoningFromRawChunk(part.value)));
-                                break;
                             // Phase 1 sends no tools.
+                            case "raw":
                             case "tool-call-start":
                             case "tool-call-delta":
                             case "tool-call-end":

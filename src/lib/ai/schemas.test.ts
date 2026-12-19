@@ -4,12 +4,10 @@ import {
     EPHEMERAL_HISTORY_MAX_MESSAGES,
     EPHEMERAL_HISTORY_MAX_MESSAGE_CHARS,
     EPHEMERAL_HISTORY_MAX_TOTAL_CHARS,
-    MAX_CONNECTIONS,
-    parseAgentPermissions,
     parseAIEvent,
     parseBootstrap,
     parseChatRequest,
-    parseCredentialEnvelope,
+    parseConnectionCredential,
     parseConversationDetail,
     parseConversationFlushRequest,
     parseConversationList,
@@ -18,18 +16,16 @@ import {
     parseEphemeralHistory,
     parseModelReference,
     parseThreadIdentity,
-    parseToolDefinition,
     parseWorkThreadResponse,
 } from "./schemas";
 
 describe("AI runtime schemas", () => {
     test("accepts a minimal provider-neutral chat request", () => {
         expect(
-            parseChatRequest({ model: "auto", message: "Hello", task: "general" }),
+            parseChatRequest({ model: "auto", message: "Hello" }),
         ).toEqual({
             model: "auto",
             message: "Hello",
-            task: "general",
             contextSnapshot: {
                 version: 2,
                 policy: "assist",
@@ -96,19 +92,15 @@ describe("AI runtime schemas", () => {
         }
     });
 
-    test("accepts a well-formed connection envelope", () => {
-        const connections = parseCredentialEnvelope([
-            {
-                id: "openai",
-                preset: "openai",
-                label: "My OpenAI",
-                baseURL: "https://api.openai.com/v1",
-                apiKey: "sk-secret",
-            },
-        ]);
-        expect(connections).toHaveLength(1);
-        expect(connections[0]?.baseURL).toBe("https://api.openai.com/v1");
-        expect(parseCredentialEnvelope(undefined)).toEqual([]);
+    test("accepts a well-formed connection credential", () => {
+        const connection = parseConnectionCredential({
+            id: "openai",
+            preset: "openai",
+            label: "My OpenAI",
+            baseURL: "https://api.openai.com/v1",
+            apiKey: "sk-secret",
+        });
+        expect(connection.baseURL).toBe("https://api.openai.com/v1");
     });
 
     test("allows a keyless custom endpoint but requires keys for presets", () => {
@@ -118,25 +110,22 @@ describe("AI runtime schemas", () => {
             label: "Local",
             baseURL: "https://llm.example.com/v1",
         };
-        expect(parseCredentialEnvelope([base])[0]?.apiKey).toBe("");
+        expect(parseConnectionCredential(base).apiKey).toBe("");
         expect(() =>
-            parseCredentialEnvelope([{ ...base, id: "openai", preset: "openai" }]),
+            parseConnectionCredential({ ...base, id: "openai", preset: "openai" }),
         ).toThrow(AISchemaError);
     });
 
     test("allows local endpoints, which the user's own browser reaches", () => {
-        // The browser makes these requests, not the server, so a loopback URL is a
-        // supported setup (local Ollama/vLLM) rather than an SSRF risk.
         for (const baseURL of [
             "http://localhost:11434/v1",
             "http://127.0.0.1:8000/v1",
             "https://192.168.1.10/v1",
         ]) {
             expect(
-                parseCredentialEnvelope([
-                    { id: "local", preset: "custom", label: "Local", baseURL },
-                ]),
-            ).toHaveLength(1);
+                parseConnectionCredential({ id: "local", preset: "custom", label: "Local", baseURL })
+                    .baseURL,
+            ).toBe(baseURL);
         }
     });
 
@@ -149,24 +138,14 @@ describe("AI runtime schemas", () => {
             apiKey: "sk-secret",
         };
         // "mock" and "hosted" are reserved for server-owned adapters.
-        expect(() => parseCredentialEnvelope([{ ...valid, id: "mock" }])).toThrow(AISchemaError);
-        expect(() => parseCredentialEnvelope([{ ...valid, id: "hosted" }])).toThrow(AISchemaError);
-        expect(() => parseCredentialEnvelope([{ ...valid, id: "Not Valid" }])).toThrow(
+        expect(() => parseConnectionCredential({ ...valid, id: "mock" })).toThrow(AISchemaError);
+        expect(() => parseConnectionCredential({ ...valid, id: "hosted" })).toThrow(AISchemaError);
+        expect(() => parseConnectionCredential({ ...valid, id: "Not Valid" })).toThrow(
             AISchemaError,
         );
         for (const baseURL of ["not a url", "ftp://example.com/v1", "file:///etc/passwd"]) {
-            expect(() => parseCredentialEnvelope([{ ...valid, baseURL }])).toThrow(AISchemaError);
+            expect(() => parseConnectionCredential({ ...valid, baseURL })).toThrow(AISchemaError);
         }
-        // Duplicate ids would collide in the provider registry.
-        expect(() => parseCredentialEnvelope([valid, valid])).toThrow(AISchemaError);
-        expect(() =>
-            parseCredentialEnvelope(
-                Array.from({ length: MAX_CONNECTIONS + 1 }, (_, index) => ({
-                    ...valid,
-                    id: `openai-${index}`,
-                })),
-            ),
-        ).toThrow(AISchemaError);
     });
 
     test("validates per-turn fact snapshots without accepting rendered prose", () => {
@@ -271,23 +250,6 @@ describe("AI runtime schemas", () => {
                 historyEnabled: true,
             }).models[0]?.reference,
         ).toBe("preview:model");
-        expect(
-            parseToolDefinition({
-                name: "progress.read",
-                version: 1,
-                consequence: "read",
-                requiredPermission: "progress",
-                confirmation: "automatic",
-            }).consequence,
-        ).toBe("read");
-        expect(
-            parseAgentPermissions({
-                read: "allow",
-                navigate: "allow",
-                write: "confirm",
-                destructive: "always_confirm",
-            }).destructive,
-        ).toBe("always_confirm");
     });
 });
 

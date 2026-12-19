@@ -2,7 +2,6 @@ import { AI_PRESET_IDS, presetFor } from "./presets";
 import { HOSTED_PROVIDER_ID, MOCK_PROVIDER_ID } from "./types";
 import { COACH_THREAD_KINDS, type CoachThreadKind } from "./session/tier";
 import type {
-    AIAgentPermissions,
     AIBootstrap,
     AIChatRequestBody,
     AIConnectionCredential,
@@ -14,10 +13,8 @@ import type {
     AIPersistTurnRequest,
     AIPresetId,
     AIProviderSummary,
-    AITaskType,
     AIThreadIdentity,
     AIUsage,
-    AIToolDefinition,
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationSummary,
@@ -308,16 +305,6 @@ export function parseConnectionCredential(value: unknown): AIConnectionCredentia
     };
 }
 
-export function parseCredentialEnvelope(value: unknown): AIConnectionCredential[] {
-    if (value === undefined || value === null) return [];
-    if (!Array.isArray(value)) throw new AISchemaError("connections must be an array");
-    if (value.length > MAX_CONNECTIONS) throw new AISchemaError("too many connections");
-    const connections = value.map(parseConnectionCredential);
-    const ids = new Set(connections.map((connection) => connection.id));
-    if (ids.size !== connections.length) throw new AISchemaError("connection ids must be unique");
-    return connections;
-}
-
 export function parseChatRequest(value: unknown): AIChatRequestBody {
     const input = record(value, "chat request");
     const message = string(input.message, "message", 8_000).trim();
@@ -340,12 +327,6 @@ export function parseChatRequest(value: unknown): AIChatRequestBody {
         model: parseModelReference(input.model ?? "auto"),
         message,
         contextSnapshot: snapshot,
-        task: oneOf<AITaskType>(input.task ?? "general", "task", [
-            "general",
-            "problem_help",
-            "agentic",
-            "vision",
-        ]),
         persist: input.persist === undefined ? true : boolean(input.persist, "persist"),
         ...(debug === undefined ? {} : { debug }),
         ephemeralHistory: ephemeralHistory.length > 0 ? ephemeralHistory : undefined,
@@ -550,7 +531,7 @@ export function parseProviderSummary(value: unknown): AIProviderSummary {
         id: string(input.id, "provider id", 100),
         label: string(input.label, "provider label", 120),
         authMethods: input.authMethods.map((method) =>
-            oneOf(method, "auth method", ["hosted", "oauth", "api_key", "custom_endpoint"] as const),
+            oneOf(method, "auth method", ["hosted", "api_key", "custom_endpoint"] as const),
         ),
         capabilities: parseCapabilities(input.capabilities),
         connectionState: oneOf(input.connectionState, "connection state", [
@@ -581,36 +562,6 @@ export function parseNormalizedModel(value: unknown): NormalizedAIModel {
         tags: input.tags.map((tag) => string(tag, "model tag", 80)),
         available: boolean(input.available, "model availability"),
         unavailableReason: optionalString(input.unavailableReason, "unavailable reason", 300),
-    };
-}
-
-export function parseToolDefinition(value: unknown): AIToolDefinition {
-    const input = record(value, "tool definition");
-    return {
-        name: string(input.name, "tool name", 120),
-        version: number(input.version, "tool version"),
-        consequence: oneOf(input.consequence, "tool consequence", [
-            "read",
-            "navigate",
-            "write",
-            "destructive",
-        ] as const),
-        requiredPermission: string(input.requiredPermission, "required permission", 120),
-        confirmation: oneOf(input.confirmation, "tool confirmation", [
-            "automatic",
-            "confirm",
-            "always_confirm",
-        ] as const),
-    };
-}
-
-export function parseAgentPermissions(value: unknown): AIAgentPermissions {
-    const input = record(value, "agent permissions");
-    return {
-        read: oneOf(input.read, "read permission", ["allow", "ask"] as const),
-        navigate: oneOf(input.navigate, "navigate permission", ["allow", "ask"] as const),
-        write: oneOf(input.write, "write permission", ["confirm"] as const),
-        destructive: oneOf(input.destructive, "destructive permission", ["always_confirm"] as const),
     };
 }
 

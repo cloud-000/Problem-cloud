@@ -1,4 +1,4 @@
-import type { AIModelReference, AITaskType, NormalizedAIModel } from "./types";
+import type { AIModelReference, NormalizedAIModel } from "./types";
 
 export class AIModelRoutingError extends Error {
     constructor(
@@ -12,20 +12,16 @@ export class AIModelRoutingError extends Error {
 
 export function resolveModel(
     requested: AIModelReference,
-    task: AITaskType,
-    models: NormalizedAIModel[],
+    models: readonly NormalizedAIModel[],
 ): NormalizedAIModel {
-    const eligible = models.filter((model) => {
-        if (!model.available || !model.capabilities.chat || !model.capabilities.streaming) return false;
-        if (task === "agentic" && !model.capabilities.tools) return false;
-        if (task === "vision" && !model.capabilities.vision) return false;
-        return true;
-    });
+    const eligible = models.filter(
+        (model) => model.available && model.capabilities.chat && model.capabilities.streaming,
+    );
     if (requested === "auto") {
-        const preferred = eligible
-            .slice()
-            .sort((a, b) => Number(b.capabilities.tools) - Number(a.capabilities.tools))[0];
-        if (!preferred) throw new AIModelRoutingError("no_eligible_model", "No eligible model is available");
+        const preferred = eligible[0];
+        if (!preferred) {
+            throw new AIModelRoutingError("no_eligible_model", "No eligible model is available");
+        }
         return preferred;
     }
     const model = models.find((candidate) => candidate.reference === requested);

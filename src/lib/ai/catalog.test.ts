@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { NormalizedAIModel } from "./types";
-import { catalogFor } from "./catalog";
+import { MOCK_PROVIDER_ID, type AIProviderSummary, type NormalizedAIModel } from "./types";
+import { catalogFor, mergeModelCatalog } from "./catalog";
 import type { AIProviderAdapter } from "./providers/types";
 
 const capabilities = {
@@ -80,5 +80,47 @@ describe("model catalog", () => {
         expect(catalog.providers.find((provider) => provider.id === "exploding")).toMatchObject({
             connectionState: "error",
         });
+    });
+
+    test("mergeModelCatalog stands down the dev mock when a real connection exists", () => {
+        const provider = (id: string): AIProviderSummary => ({
+            id,
+            label: id,
+            authMethods: [id === "openai" ? "api_key" : "hosted"],
+            capabilities,
+            connectionState: "connected",
+        });
+        const entry = (providerId: string, id: string): NormalizedAIModel => ({
+            reference: `${providerId}:${id}`,
+            providerId,
+            id,
+            label: id,
+            capabilities,
+            tags: [],
+            available: true,
+        });
+
+        const mockOnly = mergeModelCatalog(
+            { providers: [provider(MOCK_PROVIDER_ID)], models: [entry(MOCK_PROVIDER_ID, "std")] },
+            { providers: [], models: [] },
+        );
+        expect(mockOnly.providers.map((p) => p.id)).toEqual([MOCK_PROVIDER_ID]);
+
+        const withByok = mergeModelCatalog(
+            { providers: [provider(MOCK_PROVIDER_ID)], models: [entry(MOCK_PROVIDER_ID, "std")] },
+            { providers: [provider("openai")], models: [entry("openai", "gpt-4o")] },
+        );
+        expect(withByok.providers.map((p) => p.id)).toEqual(["openai"]);
+        expect(withByok.models.map((m) => m.reference)).toEqual(["openai:gpt-4o"]);
+
+        const withHosted = mergeModelCatalog(
+            {
+                providers: [provider(MOCK_PROVIDER_ID), provider("hosted")],
+                models: [entry(MOCK_PROVIDER_ID, "std"), entry("hosted", "auto")],
+            },
+            { providers: [], models: [] },
+        );
+        expect(withHosted.providers.map((p) => p.id)).toEqual(["hosted"]);
+        expect(withHosted.models.map((m) => m.reference)).toEqual(["hosted:auto"]);
     });
 });

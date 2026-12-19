@@ -47,7 +47,6 @@
     import { cn } from "#lib/utils.js";
     import CoachConnectionGate from "./coach-connection-gate.svelte";
     import CoachConversationList from "./coach-conversation-list.svelte";
-    import CoachDebugToggle from "./coach-debug-toggle.svelte";
     import CoachRequestInspector from "./coach-request-inspector.svelte";
     import CoachResumePrompt from "./coach-resume-prompt.svelte";
 
@@ -171,7 +170,6 @@
                 {@render sheetHeader(true)}
 
                 <div class={cn(rail, "shrink-0")}>
-                    <CoachDebugToggle class="sm:px-6" />
                     <CoachRequestInspector />
                 </div>
             {/if}

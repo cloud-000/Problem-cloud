@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import type { AIConnectionCredential, NormalizedAIEvent, NormalizedAIMessage, NormalizedAIRequest } from "../types";
 import { OpenAICompatAdapter } from "./openai-compat";
 import { toProviderMessages } from "./messages";
-import { CONTEXT_ACK } from "../prompt";
 import type { FetchFunction } from "./openai-models";
 
 const credential: AIConnectionCredential = {
@@ -17,7 +16,6 @@ const request = (overrides: Partial<NormalizedAIRequest> = {}): NormalizedAIRequ
     requestId: "request-1",
     conversationId: "conversation-1",
     model: "openai:gpt-4o",
-    task: "general",
     message: "Explain factoring",
     policy: "assist",
     renderedContext: "",
@@ -113,17 +111,16 @@ describe("any-model history mapping", () => {
         ]);
     });
 
-    test("places the compiled current scope in the provider payload once", () => {
+    test("places turn-local context in the provider payload once", () => {
         const messages = toProviderMessages(
             [historyMessage("user", "Earlier question")],
             "Current question",
             "SYSTEM",
-            "[Problem]\nStatement 42",
+            "Selected text:\n> Statement 42",
         );
         const payload = messages.map((message) => String(message.content)).join("\n");
 
         expect(payload.split("Statement 42")).toHaveLength(2);
-        expect(payload.split("[Application context]")).toHaveLength(2);
         expect(messages.at(-1)?.content).toContain("Current question");
     });
 });
@@ -197,7 +194,7 @@ describe("any-model provider adapter", () => {
             await adapter.stream(
                 request({
                     debug: true,
-                    renderedContext: "[Problem]\nStatement 42",
+                    systemContext: "## Problem\nStatement 42",
                 }),
             ),
         );
@@ -210,10 +207,9 @@ describe("any-model provider adapter", () => {
         expect(snapshot.type).toBe("request.snapshot");
         if (snapshot.type !== "request.snapshot") throw new Error("missing request snapshot");
         expect(snapshot.messages[0]?.role).toBe("system");
-        expect(snapshot.messages[0]?.content).toContain("You are the ProblemCloud coach");
+        expect(snapshot.messages[0]?.content).toContain("You are ProblemCloud Coach");
+        expect(snapshot.messages[0]?.content).toContain("## Problem\nStatement 42");
         expect(snapshot.messages.slice(1)).toEqual([
-            { role: "user", content: "[Application context]\n[Problem]\nStatement 42" },
-            { role: "assistant", content: CONTEXT_ACK },
             { role: "user", content: "Explain factoring" },
         ]);
         expect(events[1]?.type).toBe("message.start");

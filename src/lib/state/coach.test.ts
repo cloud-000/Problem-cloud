@@ -224,7 +224,6 @@ beforeEach(() => {
     coach.tier = "one-shot";
     coach.contextLayers = [];
     settings.debugMode = false;
-    settings.showModelRequest = false;
     streamReasoning = [];
     streamFinishReason = "stop";
 });
@@ -660,7 +659,6 @@ describe("coach conversation identity", () => {
 
     test("debug mode captures the finalized provider request and clears it with the chat", async () => {
         settings.debugMode = true;
-        settings.showModelRequest = true;
 
         await coach.send("show me the request");
 
@@ -757,15 +755,14 @@ describe("coach tiers", () => {
         ];
     });
 
-    test("the proxied path requests a runtime snapshot only while its debug view is on", async () => {
+    test("the proxied path requests a runtime snapshot only while debug mode is on", async () => {
         wireConnections = [];
         settings.debugMode = true;
-        settings.showModelRequest = true;
         await coach.send("inspect this");
         expect(chatCalls()[0]?.body.debug).toBe(true);
 
         recorded = [];
-        settings.showModelRequest = false;
+        settings.debugMode = false;
         coach.newConversation();
         await coach.send("do not inspect this");
         expect(chatCalls()[0]?.body.debug).toBeUndefined();

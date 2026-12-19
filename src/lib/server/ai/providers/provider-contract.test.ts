@@ -14,7 +14,6 @@ const request = (overrides: Partial<NormalizedAIRequest> = {}): NormalizedAIRequ
     requestId: "request-1",
     conversationId: "conversation-1",
     model: "mock:coach-standard",
-    task: "general",
     message: "Explain factoring",
     policy: "assist",
     renderedContext: "",

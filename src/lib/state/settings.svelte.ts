@@ -103,15 +103,6 @@ class SettingsStore {
      * something a student is meant to opt into by asking for early features.
      */
     #debugMode = $state(persisted("settings:debugMode", false));
-    /**
-     * The Coach's debug affordance: render the system and per-turn context rows in the
-     * finalized model request captured at the provider boundary. Only reachable while
-     * `debugMode` is on, and off by default so turning debug mode on for one screen
-     * does not fill every conversation with prompt text.
-     */
-    #showModelRequest = $state(
-        persisted("settings:showModelRequest", persisted("settings:showSystemPrompts", false)),
-    );
 
     get showBetaFeatures() {
         return this.#showBetaFeatures;
@@ -139,15 +130,6 @@ class SettingsStore {
     set debugMode(value: boolean) {
         this.#debugMode = value;
         persist("settings:debugMode", value);
-    }
-
-    get showModelRequest() {
-        return this.#showModelRequest;
-    }
-
-    set showModelRequest(value: boolean) {
-        this.#showModelRequest = value;
-        persist("settings:showModelRequest", value);
     }
 }
 

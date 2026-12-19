@@ -3,11 +3,9 @@ import { AISchemaError, parseChatRequest } from "#lib/ai/schemas.js";
 import {
     HOSTED_PROVIDER_ID,
     type AIEphemeralMessage,
-    type AIUsage,
-    type AIFinishReason,
-    type NormalizedAIEvent,
     type NormalizedAIMessage,
 } from "#lib/ai/types.js";
+import { createTurnAccumulator } from "#lib/ai/stream-events.js";
 import { aiCoachEnabled } from "#lib/server/ai/config.js";
 import { hostedLimits } from "#lib/server/ai/hosted-plan.js";
 import { catalogFor } from "#lib/ai/catalog.js";
@@ -65,7 +63,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             catalogFor(providers),
             preferencesFor(user.id),
         ]);
-        const model = resolveModel(body.model, body.task, models);
+        const model = resolveModel(body.model, models);
         const provider = providers.find((candidate) => candidate.id === model.providerId);
         if (!provider || (await provider.validateConnection()) !== "connected") {
             return stableError("connection_unavailable", "The selected AI connection is unavailable", 409);
@@ -114,65 +112,44 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             requestId: crypto.randomUUID(),
             conversationId,
             model: model.reference,
-            task: body.task,
             message: body.message,
             policy: body.contextSnapshot.policy,
+            systemContext: resolved.systemContext,
             renderedContext: resolved.renderedContext,
             history: resolved.history,
             debug: body.debug,
             signal: request.signal,
         });
 
-        let messageId = "";
-        let resolvedModel: string = model.reference;
-        let text = "";
-        let status: "streaming" | "complete" | "failed" | "cancelled" = "streaming";
-        let usage: AIUsage | undefined;
-        let finishReason: AIFinishReason | undefined;
-        let streamError: { code: string; message: string; retryable: boolean } | undefined;
+        const turn = createTurnAccumulator(model.reference);
         let saved = false;
 
         const persist = async () => {
-            if (!shouldPersist || saved || !messageId || !conversationId) return;
+            const summary = turn.snapshot();
+            if (!shouldPersist || saved || !summary.messageId || !conversationId) return;
             saved = true;
             await saveAssistantMessage({
-                id: messageId,
+                id: summary.messageId,
                 conversationId,
-                text,
-                status: status === "streaming" ? "cancelled" : status,
+                text: summary.text,
+                status: turn.finalStatus(),
                 providerId: provider.id,
-                model: resolvedModel,
-                usage,
-                finishReason,
-                error: streamError,
+                model: summary.model,
+                usage: summary.usage,
+                finishReason: summary.finishReason,
+                error: summary.error,
             });
         };
 
         const settleHosted = async () => {
             if (provider.id !== HOSTED_PROVIDER_ID) return;
-            await addAiHostedCredits(user.id, creditsFromUsage(usage ?? { inputTokens: 0, outputTokens: 0 }, hostedLimits()));
+            const usage = turn.snapshot().usage ?? { inputTokens: 0, outputTokens: 0 };
+            await addAiHostedCredits(user.id, creditsFromUsage(usage, hostedLimits()));
         };
 
         const stream = encodeEventStream(
             providerStream,
-            (event: NormalizedAIEvent) => {
-                if (event.type === "message.start") {
-                    messageId = event.messageId;
-                    resolvedModel = event.model;
-                } else if (event.type === "message.delta") text += event.delta;
-                else if (event.type === "usage") usage = event.usage;
-                else if (event.type === "error") {
-                    streamError = {
-                        code: event.code,
-                        message: event.message,
-                        retryable: event.retryable,
-                    };
-                    status = "failed";
-                } else if (event.type === "message.done") {
-                    status = event.status;
-                    finishReason = event.finishReason;
-                }
-            },
+            (event) => turn.record(event),
             async () => {
                 try {
                     await persist();
