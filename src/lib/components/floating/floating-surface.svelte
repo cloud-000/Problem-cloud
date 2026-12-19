@@ -45,7 +45,7 @@
         topRatio = 0.5,
         class: className,
         label,
-        zIndex = 50,
+        zIndex = 60,
         onDismiss,
         children,
     }: FloatingSurfaceProps = $props();

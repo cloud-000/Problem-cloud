@@ -104,10 +104,10 @@
         {@attach portal}
         bind:this={ref}
         class={cn(
-            "fixed inset-0 z-80 flex items-center justify-center",
+            "fixed inset-0 z-70 flex items-center justify-center",
             variant === "bare"
                 ? "bg-background/70 backdrop-blur-(--backdrop-blur) p-6"
-                : "bg-black/40 backdrop-blur-xs p-md",
+                : "bg-black/35 backdrop-blur-[2px] p-md",
             // In bare mode there is no panel, so the consumer's `class` styles the backdrop.
             variant === "bare" && className,
         )}
@@ -125,22 +125,22 @@
         <!-- Modal panel -->
         <div
             class={cn(
-                "flex flex-col bg-surface-container-lowest border border-border/80 shadow-xl transition-all",
+                "flex flex-col bg-surface-container-lowest border border-border shadow-xl transition-all",
                 overflowVisible ? "overflow-visible" : "overflow-hidden",
                 size === "full" ? "h-full" : "rounded-xl max-h-[90vh]",
                 sizeClasses[size],
                 className
             )}
-            transition:scale={{ duration: 150, start: 0.95, easing: cubicOut }}
+            transition:scale={{ duration: 150, start: 0.97, easing: cubicOut }}
         >
             <!-- Header -->
             <div class={cn(
-                "flex shrink-0 items-center justify-between border-b border-border/60 px-5 py-3.5 md:px-md md:py-sm",
+                "flex shrink-0 items-center justify-between border-b border-border/70 px-5 py-3.5 md:px-md md:py-3",
                 size !== "full" && "rounded-t-xl"
             )}>
                 <div class="flex flex-col gap-0.5">
                     {#if title}
-                        <h2 id="modal-title" class="text-lg font-semibold text-foreground leading-tight">
+                        <h2 id="modal-title" class="text-base md:text-[17px] font-semibold text-foreground leading-tight tracking-tight">
                             {title}
                         </h2>
                     {/if}
@@ -153,7 +153,7 @@
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="text-muted-foreground hover:text-foreground rounded-full animate-none"
+                    class="text-muted-foreground hover:text-foreground animate-none"
                     onclick={close}
                     aria-label="Close dialog"
                 >

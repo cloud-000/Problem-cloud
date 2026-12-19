@@ -35,7 +35,7 @@
 
 {#if form?.confirmationRequired}
     <section aria-labelledby="confirmation-title" class="space-y-5">
-        <Icon name="mark_email_unread" class="text-primary-foreground" fontsize={28} weight={500} aria-hidden="true" />
+        <Icon name="mark_email_unread" class="text-primary-soft-foreground" fontsize={28} weight={500} aria-hidden="true" />
         <div>
             <h1 id="confirmation-title" class="type-page-title">Check your email</h1>
             <p class="mt-2 type-secondary text-muted-foreground">
@@ -49,7 +49,7 @@
 
             <a
                 href={withSessionPresetReturn(resolve('auth/login'), returnTo)}
-                class="font-medium text-primary-foreground underline-offset-4 hover:underline"
+                class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline"
             >Log in</a>
         </p>
     </section>
@@ -145,7 +145,7 @@
 
         <a
             href={withSessionPresetReturn(resolve('auth/login'), returnTo)}
-            class="font-medium text-primary-foreground underline-offset-4 hover:underline"
+            class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline"
         >Log in</a>
     </p>
 {/if}

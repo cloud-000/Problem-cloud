@@ -195,7 +195,7 @@
             "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 type-caption tabular-nums",
             provisional
                 ? "border-border/60 bg-surface-container-lowest text-muted-foreground"
-                : "border-primary/20 bg-primary/10 text-primary-foreground",
+                : "border-primary/20 bg-primary-soft text-primary-soft-foreground",
         )}
     >
         <Icon name="speed" fontsize="0.9rem" />

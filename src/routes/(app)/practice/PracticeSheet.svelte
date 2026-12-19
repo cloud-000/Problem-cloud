@@ -149,10 +149,10 @@
         bind:this={dialogEl}
         {@attach portal}
         class={cn(
-            "fixed inset-0 z-80 bg-background/55 backdrop-blur-[2px]",
+            "fixed inset-0 z-70 bg-black/35 backdrop-blur-[2px]",
             !isDesktop && "flex items-center justify-center p-3",
         )}
-        transition:fade={{ duration: 140, easing: cubicOut }}
+        transition:fade={{ duration: 150, easing: cubicOut }}
         onclick={handleBackdropClick}
         role="dialog"
         aria-modal="true"
@@ -162,22 +162,22 @@
         <section
             style={isDesktop ? desktopStyle : undefined}
             class={cn(
-                "flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface-container-lowest shadow-2xl",
+                "flex flex-col overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xl",
                 isDesktop
                     ? "fixed transition-[width] duration-150 ease-out motion-reduce:transition-none"
                     : "max-h-[86dvh] w-full max-w-[26rem]",
                 className,
             )}
-            transition:fly={{ y: -6, duration: 150, easing: cubicOut }}
+            transition:fly={{ y: -4, duration: 150, easing: cubicOut }}
         >
-            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
                 <h2 class="text-base md:text-[15px] font-semibold tracking-tight text-foreground">
                     {title}
                 </h2>
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="rounded-full text-muted-foreground hover:text-foreground"
+                    class="text-muted-foreground hover:text-foreground"
                     onclick={close}
                     aria-label="Close"
                 >

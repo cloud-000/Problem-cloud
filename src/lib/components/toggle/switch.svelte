@@ -4,7 +4,7 @@
     import { type VariantProps, tv } from "tailwind-variants";
 
     export const switchVariants = tv({
-        base: "peer inline-flex shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 bg-input/60 dark:bg-surface-container-highest data-[state=checked]:bg-primary-foreground/90 outline-none",
+        base: "peer inline-flex shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 bg-input data-[state=checked]:bg-primary outline-none",
         variants: {
             size: {
                 default: "h-6 w-11",

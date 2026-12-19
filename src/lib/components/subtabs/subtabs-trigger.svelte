@@ -49,7 +49,7 @@
         context.variant === "line" && (context.orientation === "vertical"
             ? "justify-start text-left min-h-10 md:min-h-0 py-2 md:py-1.5 pr-3 pl-1 border-r-2 border-transparent -mr-px text-[15px] md:text-sm font-medium disabled:opacity-40"
             : "justify-center min-h-10 md:min-h-0 py-2.5 md:py-2 px-1.5 md:px-1 border-b-2 border-transparent -mb-px text-[15px] md:text-sm font-medium disabled:opacity-40"),
-        context.variant === "line" && active && "text-primary-foreground border-primary-foreground font-semibold",
+        context.variant === "line" && active && "text-primary-soft-foreground border-primary font-semibold",
         context.variant === "line" && !active && "text-muted-foreground hover:text-foreground",
 
         // Pill variant

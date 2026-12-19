@@ -37,7 +37,7 @@
 <div class="space-y-6 pb-12">
     <div class="border-b border-border/80 pb-4">
         <h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground">
-            <Icon name="schedule" fontsize="2.25rem" class="text-primary-foreground" />
+            <Icon name="schedule" fontsize="2.25rem" class="text-primary-soft-foreground" />
             Test Time Range
         </h1>
     </div>
@@ -88,7 +88,7 @@
         <div class="mt-4 space-y-2">
             {#each problems as problem, index (problem.n)}
                 {@const inRange = range !== null && index >= range.from && index <= range.to}
-                <div class={`grid grid-cols-[3rem_1fr_4.5rem] items-center gap-3 rounded-md px-2 py-1.5 ${inRange ? "bg-primary-foreground/12 ring-1 ring-inset ring-primary-foreground/60" : ""}`}>
+                <div class={`grid grid-cols-[3rem_1fr_4.5rem] items-center gap-3 rounded-md px-2 py-1.5 ${inRange ? "bg-primary/12 ring-1 ring-inset ring-primary/60" : ""}`}>
                     <span class="text-xs text-muted-foreground">#{problem.n}</span>
                     <div class="h-2 overflow-hidden rounded-full bg-surface-container-high">
                         <div class={`h-full rounded-full ${problem.result === "correct" ? "bg-correct" : problem.result === "incorrect" ? "bg-destructive" : "bg-unsure"}`} style={`width: ${Math.max(8, problem.seconds / 2.5)}%`}></div>

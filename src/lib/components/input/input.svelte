@@ -25,7 +25,7 @@
     }: Props = $props();
 
     const fieldClass =
-        "dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-11 md:h-[var(--density-control-h,2.25rem)] rounded-lg md:rounded-md border bg-transparent px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs transition-[color,box-shadow] file:h-7 file:text-sm file:font-medium focus-visible:ring-3 aria-invalid:ring-3 md:text-[var(--density-text-sm,0.875rem)] file:text-foreground placeholder:text-muted-foreground w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50";
+        "border-input bg-surface-container-lowest text-foreground focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-11 md:h-[var(--density-control-h,2.25rem)] rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 file:h-7 file:text-sm file:font-medium focus-visible:ring-3 aria-invalid:ring-3 md:text-[var(--density-text-sm,0.875rem)] file:text-foreground placeholder:text-muted-foreground w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50";
 
     let revealed = $state(false);
     const canReveal = $derived(revealable ?? type === "password");

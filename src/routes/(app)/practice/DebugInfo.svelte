@@ -66,7 +66,7 @@
         <div
             class="flex items-center gap-2 font-medium text-foreground text-xs uppercase tracking-wider"
         >
-            <Icon name="bug_report" class="text-primary-foreground" />
+            <Icon name="bug_report" class="text-primary-soft-foreground" />
             <span>Trainer Debug Info</span>
         </div>
         <button
@@ -191,7 +191,7 @@
         <div
             class="flex items-center gap-2 text-muted-foreground font-mono text-[10px] uppercase tracking-wider"
         >
-            <Icon name="swords" fontsize={14} class="text-primary-foreground" />
+            <Icon name="swords" fontsize={14} class="text-primary-soft-foreground" />
             <span>Glicko Match</span>
         </div>
 
@@ -256,7 +256,7 @@
                             >Expected score (E)</span
                         >
                         <span
-                            class="font-mono bg-primary/10 text-primary-foreground px-2 py-0.5 rounded border border-primary/30 font-semibold"
+                            class="font-mono bg-primary-soft text-primary-soft-foreground px-2 py-0.5 rounded border border-primary/25 font-semibold"
                             title="Your Glicko-expected solve probability for this problem"
                         >
                             {(match.expected * 100).toFixed(1)}%

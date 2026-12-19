@@ -446,7 +446,7 @@
                             <span class="flex items-center justify-between gap-3">
                                 <span class="text-sm font-medium text-foreground">{choice.title}</span>
                                 {#if intent === choice.value}
-                                    <span class="rounded-full bg-primary px-2 py-0.5 text-xxs font-semibold text-primary-foreground">
+                                    <span class="rounded-full bg-primary-soft px-2 py-0.5 text-xxs font-semibold text-primary-soft-foreground">
                                         ✓ Selected
                                     </span>
                                 {/if}

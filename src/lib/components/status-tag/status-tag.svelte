@@ -6,15 +6,15 @@
         base: "inline-flex items-center rounded-full border font-semibold whitespace-nowrap select-none",
         variants: {
             tone: {
-                correct: "bg-correct/10 text-correct border-correct/20",
+                correct: "bg-correct/12 text-correct border-correct/25",
                 destructive:
-                    "bg-destructive/15 text-destructive border-destructive/20",
-                unsure: "bg-surface-container text-unsure border-border/50",
+                    "bg-destructive/12 text-destructive border-destructive/25",
+                unsure: "bg-unsure/12 text-unsure border-unsure/25",
                 neutral:
-                    "bg-surface-container text-muted-foreground border-border/50",
+                    "bg-surface-container text-muted-foreground border-border/70",
                 primary:
-                    "bg-primary text-primary-foreground border-primary shadow-xs",
-                accent: "bg-primary text-primary-foreground border-primary",
+                    "bg-primary-soft text-primary-soft-foreground border-primary/20 shadow-xs",
+                accent: "bg-primary-soft text-primary-soft-foreground border-primary/20",
             },
             size: {
                 sm: "gap-1 px-2 py-0.5 text-xs",
@@ -183,9 +183,9 @@
         title={action.label}
         class={cn(
             statusTagVariants({ tone: resolvedTone, size }),
-            "group cursor-pointer shadow-xs transition disabled:pointer-events-none",
-            "hover:bg-primary hover:text-primary-foreground hover:border-primary hover:brightness-95 hover:shadow-sm",
-            "focus-visible:bg-primary focus-visible:text-primary-foreground focus-visible:border-primary focus-visible:brightness-95 focus-visible:outline-none",
+            "group cursor-pointer shadow-xs transition-[color,background-color,border-color,box-shadow] duration-150 disabled:pointer-events-none",
+            "hover:bg-primary hover:text-primary-foreground hover:border-primary hover:shadow-sm",
+            "focus-visible:bg-primary focus-visible:text-primary-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
             className,
         )}
         {...restProps}

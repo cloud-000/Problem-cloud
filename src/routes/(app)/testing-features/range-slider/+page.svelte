@@ -25,7 +25,7 @@
         <h1
             class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
         >
-            <Icon name="tune" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="tune" fontsize="2rem" class="text-primary-soft-foreground" />
             Range Slider
         </h1>
         <p class="text-sm text-muted-foreground">

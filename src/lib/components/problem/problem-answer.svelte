@@ -304,7 +304,7 @@
                     class={cn(
                         "flex min-h-12 md:min-h-11 w-full items-start gap-3 md:gap-2.5 rounded-xl md:rounded-md border border-border bg-background py-3 md:py-2.5 pr-12 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-all duration-200 ease-in-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 hover:-translate-y-0.5 hover:shadow-md hover:bg-muted/30 hover:border-muted-foreground/30 active:scale-[0.98]",
                         selected &&
-                            "border-primary bg-primary/30 hover:bg-primary/40 hover:border-primary-foreground/40",
+                            "border-primary bg-primary-soft/65 hover:bg-primary-soft/85 hover:border-primary",
                         correct && "border-correct bg-correct/10",
                         incorrect && "border-destructive bg-destructive/10",
                         feedbackActive &&
@@ -317,7 +317,7 @@
                             feedback?.result === null &&
                             "border-unsure bg-unsure/10",
                         struck &&
-                            "border-dashed opacity-35 bg-diagonal-stripes grayscale-50 scale-[0.99] hover:translate-y-0 hover:shadow-xs hover:opacity-60 hover:border-primary-foreground/25",
+                            "border-dashed opacity-35 bg-diagonal-stripes grayscale-50 scale-[0.99] hover:translate-y-0 hover:shadow-xs hover:opacity-60 hover:border-primary/30",
                     )}
                     onclick={() => chooseWithFeedback(i)}
                     oncontextmenu={(e) => handleChoiceContextMenu(e, i)}
@@ -326,7 +326,7 @@
                         class={cn(
                             "flex size-7 md:size-6 shrink-0 items-center justify-center rounded-full text-[13px] md:text-xs font-semibold select-none transition-all duration-200",
                             selected
-                                ? "bg-primary-foreground text-background"
+                                ? "bg-primary text-primary-foreground"
                                 : "bg-surface-container text-muted-foreground/80",
                             correct && "bg-correct text-on-correct",
                             incorrect && "bg-destructive text-destructive-foreground",

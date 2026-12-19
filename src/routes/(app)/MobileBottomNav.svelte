@@ -23,7 +23,7 @@
 
 <nav
     aria-label="Primary navigation"
-    class="scrollbar-none flex h-[var(--mobile-nav-height)] w-full shrink-0 items-center gap-1 overflow-x-auto border-t border-border bg-surface-container-low px-2 pb-[calc(var(--safe-area-bottom)+var(--mobile-nav-bottom-space))]"
+    class="scrollbar-none flex h-[var(--mobile-nav-height)] w-full shrink-0 items-center justify-around gap-1 border-t border-border bg-surface-container-low px-2 pb-[calc(var(--safe-area-bottom)+var(--mobile-nav-bottom-space))]"
 >
     {#each primaryTabs as tab (tab.href)}
         {@const isActive = isPrimaryActive(tab.href)}
@@ -32,9 +32,9 @@
             aria-label={tab.label}
             aria-current={isActive ? "page" : undefined}
             class={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex h-10 flex-1 max-w-14 items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-primary-soft text-primary-soft-foreground"
                     : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
             )}
         >
@@ -42,7 +42,7 @@
                 fill={isActive}
                 class={cn(
                     "shrink-0 transition-colors",
-                    isActive && "text-primary-foreground",
+                    isActive && "text-primary-soft-foreground",
                 )}
                 name={tab.icon}
             />
@@ -51,15 +51,15 @@
 
     <DropdownMenu
         options={moreOptions}
-        class="shrink-0"
-        triggerClass="flex size-11 items-center justify-center"
+        class="flex flex-1 max-w-14 justify-center"
+        triggerClass="flex h-11 w-full items-center justify-center"
     >
         <button
             type="button"
             class={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex h-10 w-full items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
                 isMoreActive
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-primary-soft text-primary-soft-foreground"
                     : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
             )}
             aria-label="More"

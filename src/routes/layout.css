@@ -4,6 +4,7 @@
 
 @import "tailwindcss";
 @plugin '@tailwindcss/forms';
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
     /* The status inset is needed with `viewport-fit=cover`. Do not reserve the
@@ -19,13 +20,15 @@
        ========================================================================== */
 
     /* Core Semantic Backgrounds & Text */
-    --background: #f8fafc; /* Surface Level 0 (Slate-50) */
-    --foreground: #191c1e; /* default on-background */
-    --background-foreground: #191c1e;
+    --background: #f5f7fa; /* S0 Canvas — crisp cool-slate off-white */
+    --foreground: #141a24; /* Deep slate ink */
+    --background-foreground: #141a24;
 
     /* Core Semantic Brand Colors */
-    --primary: rgb(219, 233, 254);
-    --primary-foreground: rgb(29, 78, 216);
+    --primary: #1d4ed8; /* Solid academic cobalt CTA */
+    --primary-foreground: #ffffff;
+    --primary-soft: #e6effe; /* Soft cobalt wash for active nav, badges, selections */
+    --primary-soft-foreground: #1d4ed8;
     --primary-container: #131b2e;
     --on-primary-container: #7c839b;
     --inverse-primary: #bec6e0;
@@ -35,54 +38,54 @@
     --secondary-container: #d5e3fd;
     --on-secondary-container: #57657b;
 
-    --tertiary: #000000;
+    --tertiary: #0f172a;
     --on-tertiary: #ffffff;
     --tertiary-container: #001e2c;
     --on-tertiary-container: #008ebf;
 
-    /* Surfaces & Containers */
-    --surface: #f7f9fb;
-    --surface-dim: #d8dadc;
-    --surface-bright: #f7f9fb;
-    --surface-container-lowest: #ffffff; /* Surface Level 1 (Card/Work surface) */
-    --surface-container-low: #f2f4f6;
-    --surface-container: #eceef0;
-    --surface-container-high: #e6e8ea;
-    --surface-container-highest: #e0e3e5;
-    --on-surface: #191c1e;
-    --on-surface-variant: #45464d;
-    --inverse-surface: #2d3133;
-    --inverse-on-surface: #eff1f3;
-    --surface-variant: #e0e3e5;
+    /* Surfaces & Containers (S0 Canvas -> S1 Chrome -> S2 Paper -> S3 Hover) */
+    --surface: #f5f7fa;
+    --surface-dim: #dce2ec;
+    --surface-bright: #ffffff;
+    --surface-container-lowest: #ffffff; /* S2 Paper (cards, inputs, modals, popovers) */
+    --surface-container-low: #edf1f7; /* S1 Chrome (sidebar, recessed wells) */
+    --surface-container: #e4e9f2; /* S3 Hover / grouped surface */
+    --surface-container-high: #dbe2ee;
+    --surface-container-highest: #d0d9e8;
+    --on-surface: #141a24;
+    --on-surface-variant: #445064;
+    --inverse-surface: #1e293b;
+    --inverse-on-surface: #f1f5f9;
+    --surface-variant: #e4e9f2;
     --surface-tint: #565e74;
 
     /* Borders & Outlines */
-    --border: #e2e8f0; /* 1px Slate-200 for spreadsheet / card outlines */
-    --input: #cbd5e1; /* Slate-300 standard inputs */
-    --ring: #0f172a; /* Primary Navy on focus */
+    --border: #dce3ee; /* Crisp 1px cool hairline */
+    --input: #c4cfdf; /* Standard input / select border */
+    --ring: #1d4ed8; /* Brand cobalt focus ring */
     --outline: #76777d;
-    --outline-variant: #c6c6cd;
+    --outline-variant: #c4cfdf;
 
     /* Interactive / Muted states */
-    --muted: #f1f5f9; /* Slate-100 (hover background) */
-    --muted-foreground: #475569; /* Slate-600 */
+    --muted: #e9eef5; /* Soft cool hover background */
+    --muted-foreground: #4c5a70; /* WCAG AA+ secondary ink */
 
     /* Errors & Destructive Actions */
-    --error: #ba1a1a;
+    --error: #b91c1c;
     --on-error: #ffffff;
-    --error-container: #ffdad6;
-    --on-error-container: #93000a;
-    --destructive: #ba1a1a;
+    --error-container: #fee2e2;
+    --on-error-container: #7f1d1d;
+    --destructive: #b91c1c;
     --destructive-foreground: #ffffff;
 
-    /*Correct Actions*/
-    --correct: #32a852;
+    /* Correct Actions (WCAG AA >= 4.5:1 on white and soft fills) */
+    --correct: #15803d;
     --on-correct: #ffffff;
-    --correct-container: #a8edbb;
-    --on-correct-container: #144220;
+    --correct-container: #dcfce7;
+    --on-correct-container: #14532d;
 
-    /*Unsure actions*/
-    --unsure: #fcba03;
+    /* Unsure / Warning Actions (WCAG AA >= 4.5:1 on white and soft fills) */
+    --unsure: #b45309;
     --on-unsure: #ffffff;
     --unsure-container: #fef3c7;
     --on-unsure-container: #78350f;
@@ -189,13 +192,15 @@
     --text-label-caps: 12px;
     --text-xxs: 10px;
 
-    /* Border Radii */
-    --radius-sm: 0.125rem; /* 2px standard rounded-sm card/button */
-    --radius-default: 0.25rem; /* 4px standard default */
-    --radius-md: 0.375rem; /* 6px */
-    --radius-lg: 0.5rem; /* 8px workspace container */
-    --radius-xl: 0.75rem; /* 12px */
-    --radius-full: 9999px; /* chips / rounded-full */
+    /* Border Radii — unified instrument scale across mobile & desktop */
+    --radius-xs: 0.25rem; /* 4px micro bars & small accents */
+    --radius-sm: 0.375rem; /* 6px badges, inline tags, code chips */
+    --radius-default: 0.5rem; /* 8px standard controls */
+    --radius-md: 0.5rem; /* 8px buttons, inputs, selects, dropdown rows */
+    --radius-lg: 0.75rem; /* 12px cards, MCQ options, dropdown menus, toasts */
+    --radius-xl: 1rem; /* 16px modals, floating sheets, bottom sheets */
+    --radius-2xl: 1.25rem; /* 20px hero showcases */
+    --radius-full: 9999px; /* pills, avatars, switches */
 
     /* Border Thicknesses */
     --border-width-sm: 1px;
@@ -226,6 +231,8 @@
 
     --color-primary: var(--primary);
     --color-primary-foreground: var(--primary-foreground);
+    --color-primary-soft: var(--primary-soft);
+    --color-primary-soft-foreground: var(--primary-soft-foreground);
     --color-primary-container: var(--primary-container);
     --color-on-primary-container: var(--on-primary-container);
     --color-inverse-primary: var(--inverse-primary);
@@ -340,11 +347,13 @@
     --text-xxs: 10px;
 
     /* Border Radii mapping */
+    --radius-xs: var(--radius-xs);
     --radius-sm: var(--radius-sm);
     --radius-default: var(--radius-default);
     --radius-md: var(--radius-md);
     --radius-lg: var(--radius-lg);
     --radius-xl: var(--radius-xl);
+    --radius-2xl: var(--radius-2xl);
     --radius-full: var(--radius-full);
 
     /* Border Thicknesses mapping */
@@ -412,7 +421,7 @@
         --type-problem-size: 1.1875rem;
         --density-control-h: 2.5rem;
         --density-control-sm-h: 2.25rem;
-        --density-control-xs-h: 1.875rem;
+        --density-control-xs-h: 2rem;
         --density-control-lg-h: 2.75rem;
         --density-topbar-h: 3.5rem;
         --density-text-sm: 0.9375rem;
@@ -431,7 +440,7 @@
 
     html,
     body {
-        background-color: var(--surface-container-low);
+        background-color: var(--background);
         color: var(--foreground);
         font-family: var(--font-sans);
         margin: 0;

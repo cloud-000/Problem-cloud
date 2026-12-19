@@ -43,7 +43,7 @@
             <Icon
                 name="data_usage"
                 fontsize="2.25rem"
-                class="text-primary-foreground"
+                class="text-primary-soft-foreground"
             />
             Segment Bar Test Bench
         </h1>

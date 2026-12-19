@@ -92,6 +92,6 @@ export function themePalette(
         ...themeInk(current, light, isDark),
         background: current?.["surface-container-lowest"] ?? "#ffffff",
         border: current?.border ?? "#e2e8f0",
-        primary: current?.["primary-foreground"] ?? "#326cec",
+        primary: current?.["primary"] ?? "#1d4ed8",
     };
 }

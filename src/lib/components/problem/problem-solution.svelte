@@ -119,7 +119,7 @@
                                     class={cn(
                                         "size-9 md:size-8 select-none rounded-md text-sm md:text-xs font-semibold tabular-nums transition-colors",
                                         selected === i
-                                            ? "bg-primary text-primary-foreground"
+                                            ? "bg-primary-soft text-primary-soft-foreground"
                                             : "text-muted-foreground hover:bg-muted hover:text-foreground",
                                     )}
                                 >

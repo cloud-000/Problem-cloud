@@ -144,7 +144,7 @@
                 <span class="max-w-44 truncate">{overlayMode.backLabel}</span>
             </button>
             {#if overlayMode.badge}
-                <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground tabular-nums">
+                <span class="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary-soft-foreground tabular-nums">
                     {overlayMode.badge}
                 </span>
             {/if}
@@ -187,7 +187,7 @@
             <button
                 type="button"
                 onclick={(e) => onOpenReview(e.currentTarget)}
-                class="mr-0.5 hidden h-7 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
+                class="mr-0.5 hidden h-7 shrink-0 items-center gap-1 rounded-full bg-primary-soft px-2.5 text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 sm:inline-flex"
                 aria-label={`${dueCount} due for review`}
                 title="Open due retries"
             >
@@ -222,8 +222,8 @@
                 size="icon-sm"
                 class={cn(
                     "size-10 md:size-9 text-muted-foreground hover:text-foreground",
-                    (showWhiteboard || hasScratchInk) && "text-primary-foreground",
-                    showWhiteboard && "bg-primary",
+                    (showWhiteboard || hasScratchInk) && "text-primary-soft-foreground",
+                    showWhiteboard && "bg-primary-soft",
                 )}
                 onclick={onToggleWhiteboard}
                 disabled={paused}
@@ -241,7 +241,7 @@
                 size="icon-sm"
                 class={cn(
                     "hidden size-10 md:size-9 text-muted-foreground hover:text-foreground sm:inline-flex",
-                    bookmarked && "text-primary-foreground",
+                    bookmarked && "text-primary-soft-foreground",
                 )}
                 onclick={onToggleBookmark}
                 disabled={bookmarkBusy}
@@ -281,7 +281,7 @@
                 <Icon name="more_horiz" fontsize={20} class={iconClass} />
                 {#if showDuePill}
                     <span
-                        class="pointer-events-none absolute top-2 right-2 size-2 rounded-full bg-primary-foreground ring-2 ring-background sm:hidden"
+                        class="pointer-events-none absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-background sm:hidden"
                         aria-hidden="true"
                     ></span>
                 {/if}

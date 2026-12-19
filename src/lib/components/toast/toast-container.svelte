@@ -35,7 +35,7 @@
     bind:this={ref}
     data-slot="toast-container"
     class={cn(
-        "pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2",
+        "pointer-events-none fixed bottom-4 right-4 z-100 flex flex-col gap-2",
         className,
     )}
     {...restProps}

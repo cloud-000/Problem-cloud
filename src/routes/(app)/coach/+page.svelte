@@ -121,7 +121,7 @@
         <header class="flex h-14 md:h-12 shrink-0 items-center gap-1 border-b border-border/40 px-4 md:px-3">
             <div class="mr-auto flex items-center gap-2.5 md:gap-2">
                 <div
-                    class="flex size-7 md:size-6 items-center justify-center rounded-lg md:rounded-md bg-primary text-primary-foreground"
+                    class="flex size-7 md:size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground"
                 >
                     <Icon name="auto_awesome" fontsize={16} fill />
                 </div>

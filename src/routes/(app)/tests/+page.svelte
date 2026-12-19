@@ -669,7 +669,7 @@
                     </h2>
                     <div class="flex flex-col gap-2">
                         {#each activeTests as test (test.id)}
-                            <div class="flex items-center gap-2 rounded-xl border border-primary-foreground/25 bg-primary/40 px-4 py-3">
+                            <div class="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3">
                                 <a
                                     href={resolve(`practice?session=${test.id}`)}
                                     class="flex min-w-0 flex-1 items-center justify-between gap-3"
@@ -682,7 +682,7 @@
                                             In progress · {formatElapsed(test.current_elapsed_ms ?? 0)} elapsed
                                         </p>
                                     </div>
-                                    <span class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-foreground">
+                                    <span class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-soft-foreground">
                                         Resume
                                         <Icon name="arrow_forward" fontsize={15} />
                                     </span>
@@ -714,7 +714,7 @@
                         onclick={() => openDialog("test")}
                         class="flex items-center gap-3 rounded-xl border border-border/70 bg-surface-container-lowest p-4 text-left transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
-                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground">
                             <Icon name="timer" fontsize={20} />
                         </span>
                         <div class="min-w-0 flex-1">
@@ -897,7 +897,7 @@
                                         class={cn(
                                             "rounded px-2 py-0.5 font-mono text-xs transition-colors",
                                             setCount === n
-                                                ? "bg-primary text-primary-foreground"
+                                                ? "bg-primary-soft text-primary-soft-foreground"
                                                 : "bg-surface-container-low text-muted-foreground hover:text-foreground",
                                         )}
                                     >

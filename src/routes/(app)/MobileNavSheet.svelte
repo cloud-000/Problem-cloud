@@ -87,8 +87,8 @@
     <div
         bind:this={dialogEl}
         {@attach portal}
-        class="fixed inset-0 z-80 flex items-end justify-center bg-background/55 backdrop-blur-[2px] sm:items-center sm:p-4"
-        transition:fade={{ duration: 140, easing: cubicOut }}
+        class="fixed inset-0 z-70 flex items-end justify-center bg-black/35 backdrop-blur-[2px] sm:items-center sm:p-4"
+        transition:fade={{ duration: 150, easing: cubicOut }}
         onclick={handleBackdropClick}
         role="dialog"
         aria-modal="true"
@@ -96,11 +96,11 @@
         tabindex="-1"
     >
         <nav
-            class="flex max-h-[84dvh] w-full max-w-[28rem] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border/80 bg-surface-container-lowest shadow-2xl sm:rounded-2xl sm:border-b"
-            transition:fly={{ y: 20, duration: 160, easing: cubicOut }}
+            class="flex max-h-[84dvh] w-full max-w-[28rem] flex-col overflow-hidden rounded-t-xl border border-b-0 border-border bg-surface-container-lowest shadow-xl sm:rounded-xl sm:border-b"
+            transition:fly={{ y: 16, duration: 160, easing: cubicOut }}
             aria-label="App navigation"
         >
-            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
                 <a
                     href={resolve("")}
                     onclick={close}
@@ -108,7 +108,7 @@
                 >
                     <Icon
                         name="cloud"
-                        class={offlineMode.isLocal ? "text-muted-foreground" : "text-primary-foreground"}
+                        class={offlineMode.isLocal ? "text-muted-foreground" : "text-primary-soft-foreground"}
                         fontsize={22}
                     />
                     <span>ProblemCloud</span>
@@ -121,7 +121,7 @@
                 <Button
                     variant="ghost"
                     size="icon-sm"
-                    class="rounded-full text-muted-foreground hover:text-foreground"
+                    class="text-muted-foreground hover:text-foreground"
                     onclick={close}
                     aria-label="Close navigation"
                 >
@@ -139,7 +139,7 @@
                             class={cn(
                                 "flex min-h-12 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                 tab.active
-                                    ? "bg-primary text-primary-foreground"
+                                    ? "bg-primary-soft text-primary-soft-foreground"
                                     : "bg-surface-container-low/60 text-foreground hover:bg-surface-container",
                             )}
                         >
@@ -149,7 +149,7 @@
                                 fontsize={18}
                                 class={cn(
                                     "shrink-0",
-                                    tab.active ? "text-primary-foreground" : "text-muted-foreground",
+                                    tab.active ? "text-primary-soft-foreground" : "text-muted-foreground",
                                 )}
                             />
                             <span class="truncate">{tab.label}</span>
@@ -168,7 +168,7 @@
                                 class={cn(
                                     "flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     tab.active
-                                        ? "bg-primary text-primary-foreground"
+                                        ? "bg-primary-soft text-primary-soft-foreground"
                                         : "text-foreground hover:bg-muted/70",
                                 )}
                             >
@@ -178,7 +178,7 @@
                                     fontsize={18}
                                     class={cn(
                                         "shrink-0",
-                                        tab.active ? "text-primary-foreground" : "text-muted-foreground",
+                                        tab.active ? "text-primary-soft-foreground" : "text-muted-foreground",
                                     )}
                                 />
                                 <span class="truncate">{tab.label}</span>

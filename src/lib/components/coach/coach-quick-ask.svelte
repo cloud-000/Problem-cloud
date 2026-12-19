@@ -80,7 +80,7 @@
         <!-- Top composer row -->
         <div class="flex shrink-0 items-center gap-2 px-3.5 py-2.5">
             <div
-                class="flex size-7 md:size-6 shrink-0 items-center justify-center rounded-lg md:rounded-md bg-primary text-primary-foreground"
+                class="flex size-7 md:size-6 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground"
             >
                 <Icon name="auto_awesome" fontsize={16} fill />
             </div>

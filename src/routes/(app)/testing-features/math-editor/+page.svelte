@@ -21,7 +21,7 @@
         <h1
             class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
         >
-            <Icon name="edit" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="edit" fontsize="2rem" class="text-primary-soft-foreground" />
             Math Editor Feature Test
         </h1>
         <p class="text-sm text-muted-foreground">

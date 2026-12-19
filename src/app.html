@@ -7,7 +7,7 @@
             content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
         />
         <meta name="text-scale" content="scale" />
-        <meta name="theme-color" content="#f8fafc" />
+        <meta name="theme-color" content="#f5f7fa" />
         <title>ProblemCloud</title>
         <script>
             (function () {
@@ -30,7 +30,7 @@
                     if (density === "comfortable") {
                         document.documentElement.setAttribute("data-density", density);
                     }
-                    var style = localStorage.getItem("theme:style");
+                    var style = localStorage.getItem("theme:style:v2");
                     if (style && theme && theme !== "light") {
                         document.documentElement.style.cssText = style;
                     } else if (theme && theme !== "light") {
@@ -41,9 +41,9 @@
                     }
                     var meta = document.querySelector('meta[name="theme-color"]');
                     if (meta && theme) {
-                        if (theme === "dark") meta.setAttribute("content", "#0b0f19");
+                        if (theme === "dark") meta.setAttribute("content", "#0b101b");
                         else if (theme === "kindle") meta.setAttribute("content", "#ffffff");
-                        else meta.setAttribute("content", "#f8fafc");
+                        else meta.setAttribute("content", "#f5f7fa");
                     }
 
                     var sidebarExpanded = localStorage.getItem("layout:sidebar-expanded");

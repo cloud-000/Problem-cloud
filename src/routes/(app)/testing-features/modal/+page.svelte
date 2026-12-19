@@ -66,7 +66,7 @@
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
         <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Icon name="picture_in_picture" fontsize="2.25rem" class="text-primary-foreground" />
+            <Icon name="picture_in_picture" fontsize="2.25rem" class="text-primary-soft-foreground" />
             Modal Test Bench
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -83,13 +83,13 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40">
             <div>
                 <span class="text-muted-foreground">Inline Modal Open:</span>
-                <span class={inlineOpen ? "text-primary-foreground font-semibold" : "text-foreground"}>
+                <span class={inlineOpen ? "text-primary-soft-foreground font-semibold" : "text-foreground"}>
                     {inlineOpen}
                 </span>
             </div>
             <div>
                 <span class="text-muted-foreground">Global Modal ID:</span>
-                <span class={modal.activeModal ? "text-primary-foreground font-semibold" : "text-foreground"}>
+                <span class={modal.activeModal ? "text-primary-soft-foreground font-semibold" : "text-foreground"}>
                     {modal.activeModal ? modal.activeModal.id : "null (closed)"}
                 </span>
             </div>
@@ -144,7 +144,7 @@
         <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col justify-between">
             <div>
                 <h3 class="text-lg font-semibold text-foreground flex items-center gap-1.5">
-                    <Icon name="code" class="text-primary-foreground" />
+                    <Icon name="code" class="text-primary-soft-foreground" />
                     Inline Modal
                 </h3>
                 <p class="text-sm text-muted-foreground mt-2">
@@ -163,7 +163,7 @@
         <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col justify-between">
             <div>
                 <h3 class="text-lg font-semibold text-foreground flex items-center gap-1.5">
-                    <Icon name="cloud" class="text-primary-foreground" />
+                    <Icon name="cloud" class="text-primary-soft-foreground" />
                     Global Modal Store
                 </h3>
                 <p class="text-sm text-muted-foreground mt-2">

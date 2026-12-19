@@ -17,7 +17,7 @@
     class={cn(
         "group inline-flex cursor-pointer select-none items-center gap-2 rounded-full border px-3 py-1.5 type-caption transition-all duration-200 focus-within:ring-2 focus-within:ring-ring/40 focus-within:outline-none",
         offlineMode.isLocal
-            ? "border-primary-foreground/30 bg-primary/20 text-foreground shadow-xs"
+            ? "border-primary/30 bg-primary-soft text-primary-soft-foreground shadow-xs"
             : "border-border/80 bg-surface-container-lowest text-muted-foreground hover:bg-surface-container-low hover:text-foreground shadow-xs",
         floating && "fixed right-3 top-3 z-[65] shadow-md backdrop-blur-md"
     )}

@@ -10,8 +10,8 @@
         points,
         height = 240,
         baseline = 1500,
-        color = "var(--color-primary-foreground)",
-        bandColor = "var(--color-primary)",
+        color = "var(--color-primary)",
+        bandColor = "var(--color-primary-soft)",
         bandOpacity = 0.12,
         class: className,
         ...restProps

@@ -59,9 +59,9 @@
                         >
                             <div class="min-w-0 flex-1">
                                 <div class="truncate text-[15px] md:text-sm font-medium">{item.sourceLabel}</div>
-                                <p class="text-[13px] md:text-xs text-primary-foreground">{item.dueLabel}</p>
+                                <p class="text-[13px] md:text-xs text-primary-soft-foreground">{item.dueLabel}</p>
                             </div>
-                            <span class="inline-flex shrink-0 items-center gap-1 text-[13px] md:text-xs font-medium text-primary-foreground">
+                            <span class="inline-flex shrink-0 items-center gap-1 text-[13px] md:text-xs font-medium text-primary-soft-foreground">
                                 Retry
                                 <Icon name="arrow_forward" fontsize={16} />
                             </span>

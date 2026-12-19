@@ -25,7 +25,7 @@
         <h1
             class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
         >
-            <Icon name="checklist" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="checklist" fontsize="2rem" class="text-primary-soft-foreground" />
             Combobox
         </h1>
         <p class="text-sm text-muted-foreground">

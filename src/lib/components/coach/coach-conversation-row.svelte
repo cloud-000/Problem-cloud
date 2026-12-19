@@ -84,7 +84,7 @@
     >
         <span class="flex w-full items-center gap-2">
             {#if active}
-                <span class="size-2 shrink-0 rounded-full bg-primary-foreground" aria-hidden="true"></span>
+                <span class="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
             {/if}
             <span class="min-w-0 flex-1 truncate text-[15px] md:text-[13px] font-medium text-foreground">
                 {conversation.title}

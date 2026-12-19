@@ -82,7 +82,7 @@
                     class={cn(
                         "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                         isActive
-                            ? "bg-primary text-primary-foreground"
+                            ? "bg-primary-soft text-primary-soft-foreground"
                             : "text-foreground hover:bg-muted/70",
                     )}
                 >
@@ -92,7 +92,7 @@
                             class={cn(
                                 "truncate text-[13px] md:text-xs",
                                 isActive
-                                    ? "text-primary-foreground/80"
+                                    ? "text-primary-soft-foreground/80"
                                     : "text-muted-foreground",
                             )}
                         >
@@ -104,7 +104,7 @@
                         fontsize={16}
                         class={cn(
                             "shrink-0",
-                            isActive ? "text-primary-foreground" : "text-muted-foreground",
+                            isActive ? "text-primary-soft-foreground" : "text-muted-foreground",
                         )}
                         aria-hidden="true"
                     />
@@ -135,7 +135,7 @@
                 onclick={onNewCustomSession}
                 aria-label="New session"
                 title="New session"
-                class="inline-flex min-h-9 md:min-h-0 items-center gap-1 rounded-md px-2.5 md:px-1.5 py-1 md:py-0.5 text-sm md:text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                class="inline-flex min-h-9 md:min-h-0 items-center gap-1 rounded-md px-2.5 md:px-1.5 py-1 md:py-0.5 text-sm md:text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
                 <Icon name="add" fontsize={16} aria-hidden="true" />
                 <span>New</span>
@@ -155,7 +155,7 @@
                         class={cn(
                             "flex min-h-13 md:min-h-0 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl md:rounded-lg px-3.5 md:px-3 py-2.5 md:py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                             isActive
-                                ? "bg-primary text-primary-foreground"
+                                ? "bg-primary-soft text-primary-soft-foreground"
                                 : "text-foreground hover:bg-muted/70",
                         )}
                     >
@@ -165,7 +165,7 @@
                                 class={cn(
                                     "truncate text-[13px] md:text-xs",
                                     isActive
-                                        ? "text-primary-foreground/80"
+                                        ? "text-primary-soft-foreground/80"
                                         : "text-muted-foreground",
                                 )}
                             >
@@ -178,7 +178,7 @@
                             class={cn(
                                 "shrink-0",
                                 isActive
-                                    ? "text-primary-foreground"
+                                    ? "text-primary-soft-foreground"
                                     : "text-muted-foreground",
                             )}
                             aria-hidden="true"
@@ -201,7 +201,7 @@
 
     <Button
         variant="outline"
-        class="w-full justify-center gap-2 text-primary-foreground border-border/70 hover:bg-primary/50"
+        class="w-full justify-center gap-2 text-primary-soft-foreground border-border hover:bg-primary-soft/60"
         onclick={onNewCustomSession}
     >
         <Icon name="add" fontsize={16} aria-hidden="true" />

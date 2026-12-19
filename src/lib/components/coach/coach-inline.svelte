@@ -294,7 +294,7 @@
                 </div>
 
                 <div class="flex items-center justify-center gap-2 justify-self-center">
-                    <div class="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                    <div class="flex size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground">
                         <Icon name="auto_awesome" fontsize={14} fill />
                     </div>
                     <span class="text-[15px] font-semibold tracking-tight text-foreground">Coach</span>
@@ -307,7 +307,7 @@
                 </div>
             {:else}
                 <div class="flex items-center gap-2">
-                    <div class="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                    <div class="flex size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground">
                         <Icon name="auto_awesome" fontsize={15} fill />
                     </div>
                     <span class="text-[var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground">Coach</span>

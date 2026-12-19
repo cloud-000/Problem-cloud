@@ -161,7 +161,7 @@
             <Icon
                 name="ads_click"
                 fontsize="1rem"
-                class="text-primary-foreground"
+                class="text-primary-soft-foreground"
             />
             <span>Selected problem</span>
         </div>
@@ -187,7 +187,7 @@
                 statusForReview(progress)
             ].label}
             {#if reviewIsDue(progress)}
-                · <span class="text-primary-foreground font-semibold"
+                · <span class="text-primary-soft-foreground font-semibold"
                     >Review due</span
                 >
             {/if}

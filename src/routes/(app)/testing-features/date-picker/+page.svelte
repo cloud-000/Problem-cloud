@@ -33,7 +33,7 @@
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
         <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Icon name="calendar_month" fontsize="2.25rem" class="text-primary-foreground" />
+            <Icon name="calendar_month" fontsize="2.25rem" class="text-primary-soft-foreground" />
             DatePicker Test Bench
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -52,27 +52,27 @@
             <div class="grid grid-cols-2 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40">
                 <div>
                     <span class="text-muted-foreground">Default:</span>
-                    <span class="text-primary-foreground font-semibold ml-1">{dateDefault || '"" (empty)'}</span>
+                    <span class="text-primary-soft-foreground font-semibold ml-1">{dateDefault || '"" (empty)'}</span>
                 </div>
                 <div>
                     <span class="text-muted-foreground">Initial:</span>
-                    <span class="text-primary-foreground font-semibold ml-1">{dateInitial}</span>
+                    <span class="text-primary-soft-foreground font-semibold ml-1">{dateInitial}</span>
                 </div>
                 <div>
                     <span class="text-muted-foreground">Bounded (10th-25th):</span>
-                    <span class="text-primary-foreground font-semibold ml-1">{dateBounded || '""'}</span>
+                    <span class="text-primary-soft-foreground font-semibold ml-1">{dateBounded || '""'}</span>
                 </div>
                 <div>
                     <span class="text-muted-foreground">Disabled:</span>
-                    <span class="text-primary-foreground font-semibold ml-1">{dateDisabled}</span>
+                    <span class="text-primary-soft-foreground font-semibold ml-1">{dateDisabled}</span>
                 </div>
                 <div>
                     <span class="text-muted-foreground">Range Start:</span>
-                    <span class="text-primary-foreground font-semibold ml-1">{rangeStart || '""'}</span>
+                    <span class="text-primary-soft-foreground font-semibold ml-1">{rangeStart || '""'}</span>
                 </div>
                 <div>
                     <span class="text-muted-foreground">Range End:</span>
-                    <span class="text-primary-foreground font-semibold ml-1">{rangeEnd || '""'}</span>
+                    <span class="text-primary-soft-foreground font-semibold ml-1">{rangeEnd || '""'}</span>
                 </div>
             </div>
         </div>

@@ -58,7 +58,7 @@ describe("theme mapping", () => {
             "surface-container-lowest": "#121414",
             foreground: "#e8eaed",
             border: "#333",
-            "primary-foreground": "#326cec",
+            primary: "#1d4ed8",
         };
         const light = { foreground: "#191c1e" };
         const palette = themePalette(current, light, true);

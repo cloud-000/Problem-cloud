@@ -149,7 +149,7 @@
         <h1
             class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
         >
-            <Icon name="labs" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="labs" fontsize="2rem" class="text-primary-soft-foreground" />
             Feature Tests
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -167,7 +167,7 @@
                 <Icon
                     name={card.icon}
                     fontsize="1.75rem"
-                    class="text-primary-foreground"
+                    class="text-primary-soft-foreground"
                 />
                 <span class="text-lg font-semibold text-foreground"
                     >{card.name}</span

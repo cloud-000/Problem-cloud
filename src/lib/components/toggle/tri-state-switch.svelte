@@ -14,9 +14,9 @@
                 lg: "h-7 w-18",
             },
             state: {
-                off: "bg-input/60 dark:bg-surface-container-highest",
+                off: "bg-input",
                 neutral: "bg-secondary/60 dark:bg-secondary/40",
-                on: "bg-primary-foreground/90",
+                on: "bg-primary",
             }
         },
         defaultVariants: {
@@ -113,7 +113,7 @@
                 <line x1="2" y1="5" x2="8" y2="5" />
             </svg>
         {:else if value === "on"}
-            <svg class="size-2.5 text-primary-foreground dark:text-blue-600" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="size-2.5 text-primary" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M2 5.5 L4.5 8 L8 3" />
             </svg>
         {/if}

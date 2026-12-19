@@ -37,7 +37,7 @@
             >
                 <Icon
                     name="cloud"
-                    class={offlineMode.isLocal ? "text-muted-foreground transition-colors" : "text-primary-foreground transition-colors"}
+                    class={offlineMode.isLocal ? "text-muted-foreground transition-colors" : "text-primary-soft-foreground transition-colors"}
                     aria-hidden="true"
                 />
                 <span>ProblemCloud</span>

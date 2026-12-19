@@ -59,7 +59,7 @@
             case "ungraded":
                 return "border-border bg-surface-container-high text-muted-foreground";
             case "answered":
-                return "border-primary-foreground bg-primary-foreground text-surface-container-lowest shadow-xs";
+                return "border-primary bg-primary text-primary-foreground shadow-xs";
             default:
                 return "border-border/60 bg-surface-container text-muted-foreground";
         }
@@ -152,8 +152,8 @@
 <style>
     .range-selected {
         background-image: linear-gradient(
-            color-mix(in srgb, var(--color-primary-foreground) 14%, transparent),
-            color-mix(in srgb, var(--color-primary-foreground) 14%, transparent)
+            color-mix(in srgb, var(--color-primary) 14%, transparent),
+            color-mix(in srgb, var(--color-primary) 14%, transparent)
         );
     }
 
@@ -163,19 +163,19 @@
         inset: 0;
         border-radius: inherit;
         pointer-events: none;
-        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary-foreground) 75%, transparent);
+        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary) 75%, transparent);
     }
 
     .range-endpoint {
         background-image: linear-gradient(
-            color-mix(in srgb, var(--color-primary-foreground) 24%, transparent),
-            color-mix(in srgb, var(--color-primary-foreground) 24%, transparent)
+            color-mix(in srgb, var(--color-primary) 24%, transparent),
+            color-mix(in srgb, var(--color-primary) 24%, transparent)
         );
         font-size: 0.875rem;
     }
 
     .range-endpoint::before {
-        box-shadow: inset 0 0 0 3px var(--color-primary-foreground);
+        box-shadow: inset 0 0 0 3px var(--color-primary);
     }
 
     .range-endpoint::after {
@@ -186,13 +186,13 @@
         right: 25%;
         height: 5px;
         border-radius: 0 0 3px 3px;
-        background: var(--color-primary-foreground);
+        background: var(--color-primary);
         pointer-events: none;
     }
 
     .hold-progress { animation: hold-confirm var(--hold-duration) linear forwards; }
     @keyframes hold-confirm {
-        from { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary-foreground) 15%, transparent); }
-        to { box-shadow: inset 0 0 0 3px var(--color-primary-foreground); }
+        from { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary) 15%, transparent); }
+        to { box-shadow: inset 0 0 0 3px var(--color-primary); }
     }
 </style>

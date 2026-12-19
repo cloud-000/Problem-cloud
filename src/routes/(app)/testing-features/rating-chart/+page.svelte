@@ -106,7 +106,7 @@
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
         <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Icon name="show_chart" fontsize="2.25rem" class="text-primary-foreground" />
+            <Icon name="show_chart" fontsize="2.25rem" class="text-primary-soft-foreground" />
             Rating Chart Test Bench
         </h1>
         <p class="text-sm text-muted-foreground mt-1">

@@ -100,7 +100,7 @@
                                     {entry.username || "Unknown"}
                                 </span>
                                 {#if isMe}
-                                    <span class="type-caption text-primary-foreground">You</span>
+                                    <span class="type-caption text-primary-soft-foreground">You</span>
                                 {/if}
                                 {#if provisional}
                                     <span class="type-caption text-muted-foreground">Provisional</span>

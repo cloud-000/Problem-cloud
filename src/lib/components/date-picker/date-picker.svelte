@@ -424,8 +424,8 @@
                             cell.isCurrentMonth
                                 ? "text-foreground hover:bg-muted"
                                 : "text-muted-foreground/45 hover:bg-muted/40",
-                            cell.isSelected && "bg-primary text-primary-foreground font-bold hover:bg-primary/95",
-                            cell.isToday && !cell.isSelected && "border border-primary-foreground/50 dark:border-primary-foreground/30 text-foreground font-bold",
+                            cell.isSelected && "bg-primary text-primary-foreground font-semibold hover:bg-primary/90",
+                            cell.isToday && !cell.isSelected && "border border-primary/50 text-foreground font-semibold",
                             cell.disabled && "opacity-25 cursor-not-allowed pointer-events-none"
                         )}
                         onclick={() => selectDate(cell.dateString)}
@@ -441,7 +441,7 @@
                 <button
                     type="button"
                     disabled={isDateDisabled(formatDateString(new Date()))}
-                    class="text-[11px] font-semibold text-primary-foreground hover:underline transition-all cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+                    class="text-[11px] font-semibold text-primary-soft-foreground hover:underline transition-all cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
                     onclick={selectToday}
                 >
                     Today

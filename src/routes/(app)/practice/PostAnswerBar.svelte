@@ -108,7 +108,7 @@
                     size="xs"
                     class={cn(
                         "h-9 md:h-7 gap-1.5 md:gap-1 font-medium text-muted-foreground hover:text-foreground",
-                        inReview && "text-primary-foreground hover:text-primary-foreground",
+                        inReview && "text-primary-soft-foreground hover:text-primary-soft-foreground",
                     )}
                     aria-pressed={inReview}
                     disabled={reviewSaving}

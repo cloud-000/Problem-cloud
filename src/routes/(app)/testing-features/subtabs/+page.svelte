@@ -23,7 +23,7 @@
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
         <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Icon name="tab" fontsize="2.25rem" class="text-primary-foreground" />
+            <Icon name="tab" fontsize="2.25rem" class="text-primary-soft-foreground" />
             Subtabs Test Bench
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -40,23 +40,23 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40">
             <div>
                 <span class="text-muted-foreground">Line Tab:</span>
-                <span class="text-primary-foreground font-semibold ml-1">{lineTab}</span>
+                <span class="text-primary-soft-foreground font-semibold ml-1">{lineTab}</span>
             </div>
             <div>
                 <span class="text-muted-foreground">Pill Tab:</span>
-                <span class="text-primary-foreground font-semibold ml-1">{pillTab}</span>
+                <span class="text-primary-soft-foreground font-semibold ml-1">{pillTab}</span>
             </div>
             <div>
                 <span class="text-muted-foreground">Card Tab:</span>
-                <span class="text-primary-foreground font-semibold ml-1">{cardTab}</span>
+                <span class="text-primary-soft-foreground font-semibold ml-1">{cardTab}</span>
             </div>
             <div>
                 <span class="text-muted-foreground">Vertical Tab:</span>
-                <span class="text-primary-foreground font-semibold ml-1">{verticalTab}</span>
+                <span class="text-primary-soft-foreground font-semibold ml-1">{verticalTab}</span>
             </div>
             <div>
                 <span class="text-muted-foreground">Mount Tab:</span>
-                <span class="text-primary-foreground font-semibold ml-1">{mountTab}</span>
+                <span class="text-primary-soft-foreground font-semibold ml-1">{mountTab}</span>
             </div>
         </div>
     </div>
@@ -65,7 +65,7 @@
     <div class="bg-surface-container-lowest border border-border rounded-xl p-6 shadow-xs space-y-6">
         <div>
             <h2 class="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Icon name="linear_scale" class="text-primary-foreground" />
+                <Icon name="linear_scale" class="text-primary-soft-foreground" />
                 Line Underline Variant (Horizontal)
             </h2>
             <p class="text-xs text-muted-foreground mt-0.5">
@@ -102,7 +102,7 @@
     <div class="bg-surface-container-lowest border border-border rounded-xl p-6 shadow-xs space-y-6">
         <div>
             <h2 class="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Icon name="pill" class="text-primary-foreground" />
+                <Icon name="pill" class="text-primary-soft-foreground" />
                 Pill Variant (Segmented Control style)
             </h2>
             <p class="text-xs text-muted-foreground mt-0.5">
@@ -139,7 +139,7 @@
     <div class="bg-surface-container-lowest border border-border rounded-xl p-6 shadow-xs space-y-6">
         <div>
             <h2 class="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Icon name="folder_open" class="text-primary-foreground" />
+                <Icon name="folder_open" class="text-primary-soft-foreground" />
                 Card Folder Variant (Integrated Content Panel)
             </h2>
             <p class="text-xs text-muted-foreground mt-0.5">
@@ -179,7 +179,7 @@
     <div class="bg-surface-container-lowest border border-border rounded-xl p-6 shadow-xs space-y-6">
         <div>
             <h2 class="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Icon name="view_week" class="text-primary-foreground" />
+                <Icon name="view_week" class="text-primary-soft-foreground" />
                 Vertical Tab Orientation
             </h2>
             <p class="text-xs text-muted-foreground mt-0.5">
@@ -215,7 +215,7 @@
     <div class="bg-surface-container-lowest border border-border rounded-xl p-6 shadow-xs space-y-6">
         <div>
             <h2 class="text-lg font-semibold text-foreground flex items-center gap-2">
-                <Icon name="layers" class="text-primary-foreground" />
+                <Icon name="layers" class="text-primary-soft-foreground" />
                 State Preservation vs. Fresh Unmounting
             </h2>
             <p class="text-xs text-muted-foreground mt-0.5">

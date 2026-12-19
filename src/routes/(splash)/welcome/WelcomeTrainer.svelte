@@ -199,7 +199,7 @@
                 <span
                     class={cn(
                         "rounded-md px-2 py-1 transition-colors",
-                        !coachMode && "bg-primary text-primary-foreground shadow-sm",
+                        !coachMode && "bg-primary-soft text-primary-soft-foreground shadow-xs",
                     )}
                 >
                     Answer

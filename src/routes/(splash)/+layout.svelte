@@ -29,12 +29,12 @@
         >
             <a
                 href="/welcome"
-                class="text-foreground hover:text-primary-foreground flex min-w-0 items-center gap-2 transition-colors"
+                class="text-foreground hover:text-primary-soft-foreground flex min-w-0 items-center gap-2 transition-colors"
             >
                 <Icon
                     name="cloud"
                     fontsize="22px"
-                    class={offlineMode.isLocal ? "text-muted-foreground transition-colors" : "text-primary-foreground transition-colors"}
+                    class={offlineMode.isLocal ? "text-muted-foreground transition-colors" : "text-primary-soft-foreground transition-colors"}
                 />
                 <span
                     class="truncate text-base font-semibold tracking-[-0.01em] max-sm:sr-only"

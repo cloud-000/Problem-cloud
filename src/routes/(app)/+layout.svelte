@@ -337,10 +337,10 @@
     <div class="flex h-full flex-1 flex-col overflow-hidden">
         {#if topbar.visible}
             <div
-                class="relative z-40 flex h-14 md:h-[var(--density-topbar-h,3rem)] shrink-0 items-center justify-between gap-x-3 gap-y-2 border-b border-border/50 px-3 md:px-2 select-none"
+                class="relative z-30 flex h-14 md:h-[var(--density-topbar-h,3rem)] shrink-0 items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 px-3 md:px-4 select-none"
             >
                 <div
-                    class="absolute inset-0 -z-10 bg-background backdrop-blur-(--backdrop-blur)"
+                    class="absolute inset-0 -z-10 bg-background/85 backdrop-blur-md"
                 ></div>
                 {#if topbar.leftSnippet}
                     {@render topbar.leftSnippet()}
@@ -421,7 +421,7 @@
     <ToastContainer
         onDismiss={onToastClose}
         class={cn(
-            utilityPanel.activeView && "utility-panel-toast-offset z-70",
+            utilityPanel.activeView && "utility-panel-toast-offset",
             coachFabVisible && "coach-fab-toast-offset",
         )}
         style={`--utility-panel-width: ${utilityPanel.renderedWidth}px; --utility-panel-height: ${utilityPanel.renderedHeight}px`}

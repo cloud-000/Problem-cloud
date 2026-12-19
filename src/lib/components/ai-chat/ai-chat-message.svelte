@@ -51,7 +51,7 @@
 >
     {#if message.role === "assistant" && !continues && showAssistantByline}
         <div class="mb-1.5 flex items-center gap-2 text-[13px] md:text-xs font-medium text-muted-foreground">
-            <div class="flex size-5 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <div class="flex size-5 items-center justify-center rounded-sm bg-primary-soft text-primary-soft-foreground">
                 <Icon name="auto_awesome" fontsize={13} fill />
             </div>
             <span>{assistantLabel}</span>
@@ -108,7 +108,7 @@
         <!-- A caret rather than a dot on its own line: the answer is still being
              written, and the mark belongs at the end of the writing. -->
         <span
-            class="ai-chat-caret mt-0.5 inline-block h-4 w-[2px] rounded-full bg-primary-foreground align-text-bottom"
+            class="ai-chat-caret mt-0.5 inline-block h-4 w-[2px] rounded-full bg-primary align-text-bottom"
             aria-hidden="true"
         ></span>
     {/if}

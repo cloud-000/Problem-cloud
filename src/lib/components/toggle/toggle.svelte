@@ -4,12 +4,12 @@
     import { type VariantProps, tv } from "tailwind-variants";
 
     export const toggleVariants = tv({
-        base: "focus-visible:border-ring focus-visible:ring-ring/50 rounded-md text-sm font-medium focus-visible:ring-3 active:translate-y-px inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 cursor-pointer [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 border border-transparent",
+        base: "focus-visible:border-ring focus-visible:ring-ring/40 rounded-md text-sm font-medium focus-visible:ring-3 active:translate-y-[0.5px] inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-150 outline-none select-none disabled:pointer-events-none disabled:opacity-50 cursor-pointer [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 border border-transparent",
         variants: {
             variant: {
-                default: "hover:bg-muted text-muted-foreground hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground",
-                outline: "border-border hover:bg-muted text-muted-foreground hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:border-primary/20 shadow-sm",
-                ghost: "hover:bg-muted/50 text-muted-foreground hover:text-foreground data-[state=on]:bg-surface-container data-[state=on]:text-foreground",
+                default: "hover:bg-muted text-muted-foreground hover:text-foreground data-[state=on]:bg-primary-soft data-[state=on]:text-primary-soft-foreground",
+                outline: "border-border bg-surface-container-lowest hover:bg-muted text-muted-foreground hover:text-foreground data-[state=on]:bg-primary-soft data-[state=on]:text-primary-soft-foreground data-[state=on]:border-primary/25 shadow-xs",
+                ghost: "hover:bg-muted/60 text-muted-foreground hover:text-foreground data-[state=on]:bg-surface-container data-[state=on]:text-foreground",
             },
             size: {
                 default: "h-9 px-3",

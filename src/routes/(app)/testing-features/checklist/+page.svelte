@@ -61,7 +61,7 @@
         <h1
             class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground"
         >
-            <Icon name="task_alt" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="task_alt" fontsize="2rem" class="text-primary-soft-foreground" />
             Checklist Test Bench
         </h1>
         <p class="mt-1 text-sm text-muted-foreground">

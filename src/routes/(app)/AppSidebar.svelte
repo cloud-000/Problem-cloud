@@ -41,24 +41,24 @@
 >
     <Sidebar.Header
         class={cn(
-            "border-b-0 px-3 py-3",
-            expanded ? "justify-between" : "justify-center",
+            "h-14 md:h-[var(--density-topbar-h,3rem)] border-b border-border/70 px-3 py-0",
+            expanded ? "justify-between" : "justify-center px-2",
         )}
     >
         {#if expanded}
             <a
                 href={resolve("")}
-                class="type-secondary flex min-h-10 items-center gap-2 rounded-md px-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                class="type-secondary flex h-9 items-center gap-2 rounded-md px-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="ProblemCloud home"
             >
                 <Icon
                     name="cloud"
                     class={offlineMode.isLocal
                         ? "text-muted-foreground transition-colors"
-                        : "text-primary-foreground transition-colors"}
-                    fontsize="24px"
+                        : "text-primary-soft-foreground transition-colors"}
+                    fontsize="22px"
                 />
-                <span class="font-semibold">ProblemCloud</span>
+                <span class="font-semibold tracking-tight">ProblemCloud</span>
                 {#if offlineMode.isLocal}
                     <span class="rounded-full bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                         Offline
@@ -69,7 +69,7 @@
         <Sidebar.Trigger />
     </Sidebar.Header>
 
-    <Sidebar.Group class="gap-1 px-2 py-3">
+    <Sidebar.Group class="gap-1 px-2 py-2.5">
         {#each primaryTabs as tab (tab.href)}
             {@const isActive = isPrimaryActive(tab.href)}
             <Sidebar.Item active={isActive} activeClass="" label={tab.label}>
@@ -81,7 +81,7 @@
                         class={cn(
                             "type-secondary relative flex min-h-10 w-full items-center gap-3 rounded-md px-3 py-2 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
                             isActive
-                                ? "bg-primary text-primary-foreground"
+                                ? "bg-primary-soft text-primary-soft-foreground font-medium"
                                 : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
                             expanded ? "justify-start" : "h-10 w-10 justify-center px-0",
                         )}
@@ -90,7 +90,7 @@
                             fill={isActive}
                             class={cn(
                                 "shrink-0 transition-colors",
-                                isActive && "text-primary-foreground",
+                                isActive && "text-primary-soft-foreground",
                             )}
                             name={tab.icon}
                         />
@@ -118,7 +118,7 @@
                             props.class,
                             "type-secondary relative flex min-h-10 w-full items-center gap-3 rounded-md px-3 py-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             isMoreActive
-                                ? "bg-primary text-primary-foreground"
+                                ? "bg-primary-soft text-primary-soft-foreground font-medium"
                                 : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
                             expanded ? "justify-start" : "h-10 w-10 justify-center px-0",
                         )}
@@ -127,7 +127,7 @@
                         <Icon
                             name="more_horiz"
                             fill={isMoreActive}
-                            class={cn(isMoreActive && "text-primary-foreground")}
+                            class={cn(isMoreActive && "text-primary-soft-foreground")}
                         />
                         {#if expanded}<span>More</span>{/if}
                     </button>
@@ -136,7 +136,7 @@
         </Sidebar.Item>
     </Sidebar.Group>
 
-    <Sidebar.Footer class="border-t border-border/50 p-2">
+    <Sidebar.Footer class="border-t border-border/70 p-2">
         <DropdownMenu
             options={accountOptions}
             class="w-full"
@@ -152,7 +152,7 @@
                 aria-label={hasSession ? "Profile menu" : "ProblemCloud menu"}
             >
                 {#if hasSession}
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary-soft-foreground">
                         {username?.charAt(0).toUpperCase() || "U"}
                     </span>
                     {#if expanded}
@@ -167,7 +167,7 @@
                         <Icon name="more_horiz" class="text-muted-foreground" />
                     {/if}
                 {:else}
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground">
                         <Icon name="cloud" fontsize="20px" />
                     </span>
                     {#if expanded}

@@ -96,7 +96,7 @@
 
     // Check if a tailwind color class is passed (vs standard hex/rgb color)
     function getTextColorClass(color: string | undefined): string {
-        if (!color) return "text-foreground hover:bg-muted dark:hover:bg-muted/50 data-[active=true]:bg-muted dark:data-[active=true]:bg-muted/50";
+        if (!color) return "text-foreground hover:bg-muted/80 data-[active=true]:bg-muted/80";
         if (color.startsWith("text-") || color.startsWith("bg-") || (!color.includes("#") && !color.includes("rgb") && !color.includes("hsl") && !color.includes("("))) {
             return color;
         }
@@ -139,7 +139,7 @@
     bind:this={menuEl}
     role="menu"
     tabindex="-1"
-    class="fixed z-50 min-w-[200px] rounded-lg border border-border bg-surface-container-lowest p-1 shadow-lg outline-none flex flex-col gap-0.5 select-none"
+    class="fixed z-90 min-w-[200px] rounded-lg border border-border bg-surface-container-lowest p-1 shadow-xl outline-none flex flex-col gap-0.5 select-none"
     style="top: {coords.top}px; left: {coords.left}px; visibility: {coords.visibility}; max-height: 85vh; overflow-y: auto;"
 >
     {#each options as option, i}
@@ -169,7 +169,7 @@
                         "w-full min-h-11 md:min-h-0 flex items-center gap-2.5 md:gap-2 px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-sm rounded-md text-left transition-colors cursor-pointer outline-none select-none disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none group",
                         getTextColorClass(option.color),
                         // Add generic styling for items with custom style colors to ensure correct hover backgrounds
-                        option.color && !getTextColorClass(option.color) && "hover:bg-muted dark:hover:bg-muted/50 data-[active=true]:bg-muted dark:data-[active=true]:bg-muted/50"
+                        option.color && !getTextColorClass(option.color) && "hover:bg-muted/80 data-[active=true]:bg-muted/80"
                     )}
                     style={getCustomStyle(option.color)}
                     onclick={(e) => {

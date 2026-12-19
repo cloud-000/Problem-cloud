@@ -132,9 +132,9 @@
         className,
     )}
     style="
-        --fill-color: var(--color-primary-foreground);
-        --damage-color: rgb(252, 186, 3);
-        --heal-color: rgb(50, 168, 82);
+        --fill-color: var(--color-primary);
+        --damage-color: var(--color-unsure);
+        --heal-color: var(--color-correct);
     "
 >
     <!-- Background layer is container itself -->
@@ -156,12 +156,12 @@
     @keyframes overtake-pulse {
         0%,
         100% {
-            box-shadow: 0 0 6px 1px var(--color-primary);
-            border-color: var(--color-primary-foreground);
+            box-shadow: 0 0 6px 1px var(--color-primary-soft);
+            border-color: var(--color-primary);
         }
         50% {
             box-shadow:
-                0 0 16px 4px var(--color-primary),
+                0 0 16px 4px var(--color-primary-soft),
                 0 0 4px 1px var(--color-unsure);
             border-color: var(--color-correct);
         }

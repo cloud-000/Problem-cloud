@@ -56,7 +56,7 @@
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
         <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Icon name="menu" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="menu" fontsize="2rem" class="text-primary-soft-foreground" />
             Dropdown Menu Feature Tests
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -67,7 +67,7 @@
     <!-- Overview Card -->
     <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col gap-4">
         <h2 class="text-lg font-semibold text-foreground flex items-center gap-1.5">
-            <Icon name="info" class="text-primary-foreground" />
+            <Icon name="info" class="text-primary-soft-foreground" />
             Component Features & State
         </h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-muted-foreground">

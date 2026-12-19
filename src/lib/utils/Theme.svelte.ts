@@ -99,7 +99,7 @@ export class Theme {
             root.style.cssText = "";
             if (browser && _doc === document) {
                 try {
-                    localStorage.removeItem("theme:style");
+                    localStorage.removeItem("theme:style:v2");
                 } catch (_) {}
             }
         } else {
@@ -107,7 +107,7 @@ export class Theme {
             root.style.cssText = cssText;
             if (browser && _doc === document) {
                 try {
-                    localStorage.setItem("theme:style", cssText);
+                    localStorage.setItem("theme:style:v2", cssText);
                 } catch (_) {}
             }
         }

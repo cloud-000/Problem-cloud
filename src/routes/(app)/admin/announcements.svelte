@@ -330,7 +330,7 @@
                         step="1"
                         bind:value={duration}
                         disabled={sending}
-                        class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary-foreground"
+                        class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary"
                     />
                 </div>
                 <p class="type-caption text-muted-foreground">

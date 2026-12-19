@@ -927,7 +927,7 @@ export function parseMathStatement(text: string): ASTNode[] {
 // them afterwards; [code] and [asy] are marked `katex-ignore` so KaTeX skips
 // them. Because this feeds {@html}, all literal text and URLs are escaped.
 
-const URL_CLASS = "text-primary-foreground hover:underline transition-all";
+const URL_CLASS = "text-primary-soft-foreground hover:underline transition-all";
 const CODE_CLASS =
     "katex-ignore px-1.5 py-0.5 rounded bg-surface-container-low text-foreground font-mono text-xs border border-border";
 const IMG_CLASS =

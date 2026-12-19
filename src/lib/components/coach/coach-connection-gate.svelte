@@ -19,7 +19,7 @@
     {#if !page.data.user}
         <a
             href={resolve('auth/signup')}
-            class="mt-2 text-sm font-bold text-primary-foreground underline-offset-4 hover:underline"
+            class="mt-2 text-sm font-bold text-primary-soft-foreground underline-offset-4 hover:underline"
         >
             Create an account to use free AI.
         </a>

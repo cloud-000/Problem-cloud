@@ -106,14 +106,9 @@
                     class={cn(
                         "flex h-9 md:h-7 shrink-0 items-center gap-1.5 md:gap-1 whitespace-nowrap rounded-full border px-3 md:px-2.5 text-[13px] md:text-xs transition-colors disabled:cursor-default motion-reduce:transition-none",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                        // The one takeable rung is the only filled chip in the row, and
-                        // it is filled the way every other primary control in the app is
-                        // (`bg-primary text-primary-foreground`) — the old `text-primary`
-                        // on a 10% wash of the *same* light blue was two near-identical
-                        // values stacked, so the actionable chip read fainter than the
-                        // spent ones beside it.
+                        // The one takeable rung is the only filled chip in the row.
                         state.next &&
-                            "border-transparent bg-primary font-medium text-primary-foreground shadow-sm hover:bg-primary-foreground hover:text-secondary-foreground hover:shadow-md disabled:opacity-60 disabled:shadow-none",
+                            "border-transparent bg-primary-soft font-medium text-primary-soft-foreground hover:bg-primary hover:text-primary-foreground disabled:opacity-60",
                         // Spent and locked rungs stay chips rather than bare words, so
                         // the ladder reads as one row with one live step in it.
                         state.used && "border-border/60 text-muted-foreground",

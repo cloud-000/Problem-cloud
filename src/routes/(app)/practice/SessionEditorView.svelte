@@ -292,7 +292,7 @@
                         class={cn(
                             "rounded-md border px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                             isPresetActive
-                                ? "border-primary bg-primary text-primary-foreground"
+                                ? "border-primary/35 bg-primary-soft text-primary-soft-foreground"
                                 : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
                         )}
                     >

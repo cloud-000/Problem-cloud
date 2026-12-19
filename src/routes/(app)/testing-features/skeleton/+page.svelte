@@ -68,7 +68,7 @@
             <Icon
                 name="pending"
                 fontsize="2.25rem"
-                class="text-primary-foreground"
+                class="text-primary-soft-foreground"
             />
             Skeleton Primitives
         </h1>
@@ -86,7 +86,7 @@
             <div class="flex items-center gap-2.5">
                 <span
                     class="text-xs font-semibold {isLoading
-                        ? 'text-primary-foreground font-bold'
+                        ? 'text-primary-soft-foreground font-bold'
                         : 'text-muted-foreground'}"
                 >
                     Skeleton View
@@ -98,7 +98,7 @@
                 />
                 <span
                     class="text-xs font-semibold {!isLoading
-                        ? 'text-primary-foreground font-bold'
+                        ? 'text-primary-soft-foreground font-bold'
                         : 'text-muted-foreground'}"
                 >
                     Loaded View
@@ -109,14 +109,14 @@
                 <span class="text-xs font-medium text-muted-foreground">Effect:</span>
                 <button
                     type="button"
-                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'shimmer' ? 'bg-primary text-primary-foreground font-semibold' : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
+                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'shimmer' ? 'bg-primary-soft text-primary-soft-foreground font-semibold' : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
                     onclick={() => (effectStyle = "shimmer")}
                 >
                     Shimmer (Sweep)
                 </button>
                 <button
                     type="button"
-                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'pulse' ? 'bg-primary text-primary-foreground font-semibold' : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
+                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'pulse' ? 'bg-primary-soft text-primary-soft-foreground font-semibold' : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
                     onclick={() => (effectStyle = "pulse")}
                 >
                     Pulse (Breathe)
@@ -149,7 +149,7 @@
     <section class="space-y-4">
         <div>
             <h2 class="text-xl font-semibold text-foreground flex items-center gap-2">
-                <Icon name="bolt" class="text-primary-foreground" />
+                <Icon name="bolt" class="text-primary-soft-foreground" />
                 Anti-Flicker Deferred Loading Lab
             </h2>
             <p class="text-sm text-muted-foreground mt-0.5">
@@ -169,7 +169,7 @@
                 </div>
                 <div class="flex items-center gap-3 text-xs font-mono text-muted-foreground">
                     <span>Active Query: {labQueryActive ? "FETCHING" : "IDLE"}</span>
-                    <span>Skeleton Rendered: <strong class={deferredLab.showSkeleton ? "text-primary-foreground" : "text-muted-foreground"}>{deferredLab.showSkeleton ? "YES" : "NO"}</strong></span>
+                    <span>Skeleton Rendered: <strong class={deferredLab.showSkeleton ? "text-primary-soft-foreground" : "text-muted-foreground"}>{deferredLab.showSkeleton ? "YES" : "NO"}</strong></span>
                 </div>
             </div>
 
@@ -204,7 +204,7 @@
     <section class="space-y-4">
         <div>
             <h2 class="text-xl font-semibold text-foreground flex items-center gap-2">
-                <Icon name="layers" class="text-primary-foreground" />
+                <Icon name="layers" class="text-primary-soft-foreground" />
                 Zero-CLS Composite Cards & Soft Fade-In
             </h2>
             <p class="text-sm text-muted-foreground mt-0.5">
@@ -423,7 +423,7 @@
     <section class="space-y-4">
         <div>
             <h2 class="text-xl font-semibold text-foreground flex items-center gap-2">
-                <Icon name="shapes" class="text-primary-foreground" />
+                <Icon name="shapes" class="text-primary-soft-foreground" />
                 Primitive Shapes & Radius Variants
             </h2>
             <p class="text-sm text-muted-foreground mt-0.5">
@@ -556,7 +556,7 @@
         class="rounded-xl border border-border/80 bg-surface-container-lowest p-6 shadow-xs space-y-3"
     >
         <h2 class="text-base font-semibold text-foreground flex items-center gap-2">
-            <Icon name="rule" class="text-primary-foreground" />
+            <Icon name="rule" class="text-primary-soft-foreground" />
             Accessibility & Motion Tokens
         </h2>
         <ul class="text-sm text-muted-foreground space-y-2 list-disc list-inside">

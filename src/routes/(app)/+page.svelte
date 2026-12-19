@@ -651,7 +651,7 @@
                                     class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground transition-colors hover:bg-surface-container-low"
                                 >
                                     <span>Re-solve due</span>
-                                    <span class="rounded bg-primary px-1.5 py-0.5 font-mono text-xs md:text-[11px] text-primary-foreground tabular-nums">
+                                    <span class="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] text-primary-soft-foreground tabular-nums">
                                         {trainingPulse.dueResolveCount}
                                     </span>
                                 </a>

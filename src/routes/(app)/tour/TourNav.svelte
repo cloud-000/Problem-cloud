@@ -16,7 +16,7 @@
             class={cn(
                 "flex size-10 items-center justify-center rounded-md",
                 isActive
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-primary-soft text-primary-soft-foreground"
                     : "text-muted-foreground",
             )}
             aria-current={isActive ? "page" : undefined}

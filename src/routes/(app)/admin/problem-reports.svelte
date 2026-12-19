@@ -195,7 +195,7 @@
                                                 >
                                                 {#if choice}
                                                 <span
-                                                    class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary type-caption text-primary-foreground"
+                                                    class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft type-caption text-primary-soft-foreground"
                                                 >
                                                     {String.fromCharCode(
                                                         65 +

@@ -131,7 +131,7 @@
                     name="bookmark"
                     fontsize={18}
                     fill={bookmarked}
-                    class={bookmarked ? "shrink-0 text-primary-foreground" : "shrink-0 text-muted-foreground"}
+                    class={bookmarked ? "shrink-0 text-primary-soft-foreground" : "shrink-0 text-muted-foreground"}
                 />
             </button>
         {/if}

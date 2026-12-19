@@ -185,7 +185,7 @@
                                     class={cn(
                                         "contest-chip shrink-0 rounded-lg border px-5 py-3 text-base whitespace-nowrap sm:text-lg",
                                         isFeaturedContest(series.name)
-                                            ? "border-primary/50 bg-primary/15 text-primary-foreground font-semibold"
+                                            ? "border-primary/40 bg-primary-soft text-primary-soft-foreground font-semibold"
                                             : "border-border/70 bg-surface-container-lowest text-muted-foreground",
                                     )}
                                     class:featured={isFeaturedContest(series.name)}
@@ -210,11 +210,11 @@
                 </p>
                 <h1 class="type-hero text-foreground text-balance">
                     <span class="block">Every problem in one place.</span>
-                    <span class="text-primary-foreground block">With free AI.</span>
+                    <span class="text-primary-soft-foreground block">With free AI.</span>
                 </h1>
                 <p class="type-secondary text-muted-foreground mt-md flex items-baseline gap-1.5">
                     Featuring
-                    <span class="featured-name text-primary-foreground min-w-0 font-semibold">
+                    <span class="featured-name text-primary-soft-foreground min-w-0 font-semibold">
                         <!-- Reserve the largest name's footprint throughout the rotation. -->
                         {#each catalog.series as series (series.id)}
                             <span class="invisible" aria-hidden="true">{series.name}</span>
@@ -445,7 +445,7 @@
             {#each questions as item (item.q)}
                 <details class="faq border-border/60 border-b">
                     <summary
-                        class="type-body text-foreground hover:text-primary-foreground flex cursor-pointer items-center justify-between gap-md py-md transition-colors"
+                        class="type-body text-foreground hover:text-primary-soft-foreground flex cursor-pointer items-center justify-between gap-md py-md transition-colors"
                     >
                         {item.q}
                         <Icon
@@ -617,8 +617,8 @@
 
     .contest-chip:hover {
         opacity: 1;
-        color: var(--color-primary-foreground);
-        background-color: color-mix(in srgb, var(--color-primary) 20%, var(--color-background));
+        color: var(--color-primary-soft-foreground);
+        background-color: var(--color-primary-soft);
         border-color: var(--color-primary);
         box-shadow: inset 0 0 0 1px var(--color-primary);
     }

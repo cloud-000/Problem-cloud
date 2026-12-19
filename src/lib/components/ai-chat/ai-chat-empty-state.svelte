@@ -29,7 +29,7 @@
 >
     <div class="flex w-full max-w-2xl flex-col items-center text-center">
         <div
-            class="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground"
+            class="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-foreground"
         >
             <Icon name={icon} fontsize={22} fill />
         </div>

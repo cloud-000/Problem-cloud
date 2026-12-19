@@ -53,7 +53,7 @@
             case "ungraded":
                 return "border-border bg-surface-container-high text-muted-foreground";
             case "answered":
-                return "border-primary-foreground bg-primary-foreground text-surface-container-lowest shadow-xs";
+                return "border-primary bg-primary text-primary-foreground shadow-xs";
             default:
                 return "border-border/60 bg-surface-container text-muted-foreground";
         }

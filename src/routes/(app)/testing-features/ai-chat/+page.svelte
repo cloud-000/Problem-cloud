@@ -219,7 +219,7 @@
             <Icon
                 name="chat"
                 fontsize="2rem"
-                class="text-primary-foreground"
+                class="text-primary-soft-foreground"
             />
             AI Chat
         </h1>

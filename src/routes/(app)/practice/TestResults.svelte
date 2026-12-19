@@ -393,7 +393,7 @@
         >
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <Icon name="task_alt" class="text-primary-foreground shrink-0" fontsize={20} />
+                    <Icon name="task_alt" class="text-primary-soft-foreground shrink-0" fontsize={20} />
                     <h2 class="text-base sm:text-lg font-semibold truncate">
                         {isCustomSet ? "Timed set complete" : "Test complete"}
                     </h2>
@@ -484,7 +484,7 @@
             <div class="rounded-xl border border-border/60 bg-surface-container-lowest p-3.5 sm:p-5 shadow-sm flex flex-col gap-2.5 sm:gap-3">
                 <div class="flex items-center justify-between gap-2 border-b border-border/40 pb-3">
                     <div class="flex items-center gap-2 shrink-0">
-                        <Icon name="bar_chart" class="text-primary-foreground" fontsize={20} />
+                        <Icon name="bar_chart" class="text-primary-soft-foreground" fontsize={20} />
                         <h3 class="hidden sm:inline font-semibold text-foreground text-sm">Time per Problem</h3>
                     </div>
                     <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center min-w-0">
@@ -562,9 +562,9 @@
                                         y={geo.y(yMax)}
                                         width={Math.min(geo.width, cx + colWidth / 2) - Math.max(0, cx - colWidth / 2)}
                                         height={geo.y(0) - geo.y(yMax)}
-                                        fill="var(--color-primary-foreground)"
+                                        fill="var(--color-primary)"
                                         fill-opacity={rangeEndpoint ? 0.22 : 0.12}
-                                        stroke="var(--color-primary-foreground)"
+                                        stroke="var(--color-primary)"
                                         stroke-width={rangeEndpoint ? 3 : 1}
                                         stroke-opacity={rangeEndpoint ? 1 : 0.65}
                                         class="pointer-events-none"
@@ -577,8 +577,8 @@
                                         y={geo.y(yMax)}
                                         width={colWidth}
                                         height={geo.y(0) - geo.y(yMax)}
-                                        fill="var(--color-primary-foreground)"
-                                        opacity="0.05"
+                                        fill="var(--color-primary)"
+                                        opacity="0.06"
                                         class="pointer-events-none"
                                     />
                                 {/if}

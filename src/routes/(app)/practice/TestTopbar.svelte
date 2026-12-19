@@ -138,7 +138,7 @@
                 size="icon-sm"
                 class={cn(
                     "size-10 md:size-9 text-muted-foreground hover:text-foreground",
-                    showWhiteboard && "bg-primary text-primary-foreground",
+                    showWhiteboard && "bg-primary-soft text-primary-soft-foreground",
                 )}
                 onclick={onToggleWhiteboard}
                 disabled={paused}

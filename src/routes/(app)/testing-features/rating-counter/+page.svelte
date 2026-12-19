@@ -30,7 +30,7 @@
 <div class="space-y-8">
     <div class="border-b border-border/80 pb-4 space-y-2">
         <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Icon name="countertops" fontsize="2rem" class="text-primary-foreground" />
+            <Icon name="countertops" fontsize="2rem" class="text-primary-soft-foreground" />
             Rating Counter
         </h1>
         <p class="text-sm text-muted-foreground">

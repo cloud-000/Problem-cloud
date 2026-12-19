@@ -11,7 +11,7 @@
 
     export const comboboxVariants = tv({
         // text-base on small viewports avoids iOS Safari auto-zoom on focus (<16px).
-        base: "border-input focus-within:border-ring focus-within:ring-ring/50 aria-invalid:ring-destructive/20 aria-invalid:border-destructive relative w-full min-w-0 rounded-md border bg-transparent px-2.5 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none focus-within:ring-3 aria-invalid:ring-3 has-disabled:pointer-events-none has-disabled:opacity-50 cursor-text md:text-sm",
+        base: "border-input bg-surface-container-lowest text-foreground focus-within:border-ring focus-within:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive relative w-full min-w-0 rounded-md border px-2.5 py-1 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none focus-within:ring-3 aria-invalid:ring-3 has-disabled:pointer-events-none has-disabled:opacity-50 cursor-text md:text-sm",
     });
 
     export type ComboboxProps = WithElementRef<
@@ -504,7 +504,7 @@
                             data-flash={flashKey === dupKey(option.value)
                                 ? "true"
                                 : undefined}
-                            class="inline-flex shrink-0 items-center gap-1 self-center rounded-md bg-muted px-1.5 py-0.5 text-xs text-foreground data-highlighted:bg-primary data-highlighted:text-primary-foreground data-[flash=true]:bg-destructive/15 data-[flash=true]:animate-cmb-flash"
+                            class="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-muted px-1.5 py-0.5 text-xs text-foreground data-highlighted:bg-primary-soft data-highlighted:text-primary-soft-foreground data-[flash=true]:bg-destructive/15 data-[flash=true]:animate-cmb-flash"
                         >
                             <span class="max-w-[16ch] truncate"
                                 >{option.label}</span
@@ -555,7 +555,7 @@
             id={listboxId}
             role="listbox"
             aria-multiselectable="true"
-            class="absolute top-full right-0 left-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-md border border-border bg-surface-container-low py-1 shadow-md touch-manipulation"
+            class="absolute top-full right-0 left-0 z-90 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface-container-lowest py-1 shadow-xl touch-manipulation"
             onpointerdown={beginListPointer}
         >
             {#each rows as row, i (row.kind + i + (row.kind !== "message" ? (row.kind === "option" ? row.option.value : row.text) : ""))}
@@ -572,7 +572,7 @@
                     class={cn(
                         "flex items-center px-2.5 py-2 text-base md:py-1.5 md:text-sm",
                         row.selectable
-                            ? "cursor-pointer data-active:bg-primary"
+                            ? "cursor-pointer hover:bg-muted/70 data-active:bg-primary-soft data-active:text-primary-soft-foreground"
                             : "text-muted-foreground",
                     )}
                     onpointerdown={(e) => {

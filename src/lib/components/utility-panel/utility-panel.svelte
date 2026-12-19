@@ -103,10 +103,10 @@
     {#if !isWide}
         <button
             type="button"
-            class="fixed inset-0 z-60 cursor-default bg-black/20 backdrop-blur-[1px]"
+            class="fixed inset-0 z-50 cursor-default bg-black/35 backdrop-blur-[2px]"
             aria-label="Close {activeRegistration.label}"
             onclick={() => utilityPanel.close()}
-            transition:fade={{ duration: reducedMotion ? 0 : 200, easing: cubicOut }}
+            transition:fade={{ duration: reducedMotion ? 0 : 150, easing: cubicOut }}
         ></button>
     {/if}
 
@@ -126,7 +126,7 @@
             onSizeChange={publishSize}
             bind:ref={panel}
             class={cn(
-                "utility-panel-shell fixed inset-y-0 right-0 z-60 flex shrink-0 flex-col border-l border-border/70 bg-background shadow-2xl xl:relative xl:z-30 xl:shadow-none",
+                "utility-panel-shell fixed inset-y-0 right-0 z-50 flex shrink-0 flex-col border-l border-border bg-surface-container-lowest shadow-xl xl:relative xl:z-30 xl:shadow-none",
                 isMobilePortrait
                     ? "transition-[height] duration-200 motion-reduce:transition-none"
                     : "transition-[width] duration-200 motion-reduce:transition-none",

@@ -37,7 +37,7 @@
         >
             <div class="flex w-full max-w-[48rem] flex-col gap-1">
                 {#if ctrl.transientOverlay?.kind === "retry"}
-                    <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-foreground">
+                    <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-soft-foreground">
                         <Icon name="schedule" fontsize={14} class="shrink-0" />
                         <span>
                             {ctrl.answerState.submitted
@@ -98,7 +98,7 @@
                                     type="button"
                                     disabled={ctrl.drawingNext}
                                     onclick={ctrl.jumpToLatest}
-                                    class="inline-flex h-10 sm:h-7 shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
+                                    class="inline-flex h-10 sm:h-7 shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 text-xs font-medium text-primary-soft-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40"
                                     title="Jump to latest problem in this session"
                                 >
                                     <span class="hidden sm:inline">Jump to latest</span>
@@ -119,7 +119,7 @@
                                     title={ctrl.review.isBookmarked ? "Remove bookmark" : "Bookmark"}
                                     class={cn(
                                         "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 sm:hidden",
-                                        ctrl.review.isBookmarked && "text-primary-foreground",
+                                        ctrl.review.isBookmarked && "text-primary-soft-foreground",
                                     )}
                                 >
                                     <Icon name="bookmark" fontsize={19} fill={ctrl.review.isBookmarked} />

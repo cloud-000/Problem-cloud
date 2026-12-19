@@ -61,7 +61,7 @@
             <Icon
                 name="toggle_on"
                 fontsize="2.25rem"
-                class="text-primary-foreground"
+                class="text-primary-soft-foreground"
             />
             Toggle & Switch Test Bench
         </h1>
@@ -88,7 +88,7 @@
                 <span class="text-muted-foreground">Bold:</span>
                 <span
                     class={isBold
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{isBold}</span
                 >
             </div>
@@ -96,7 +96,7 @@
                 <span class="text-muted-foreground">Italic:</span>
                 <span
                     class={isItalic
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{isItalic}</span
                 >
             </div>
@@ -104,7 +104,7 @@
                 <span class="text-muted-foreground">Underline:</span>
                 <span
                     class={isUnderline
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{isUnderline}</span
                 >
             </div>
@@ -112,7 +112,7 @@
                 <span class="text-muted-foreground">Switch 1:</span>
                 <span
                     class={switchChecked1
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{switchChecked1}</span
                 >
             </div>
@@ -120,7 +120,7 @@
                 <span class="text-muted-foreground">Algebra:</span>
                 <span
                     class={algebraChecked
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{algebraChecked}</span
                 >
             </div>
@@ -128,7 +128,7 @@
                 <span class="text-muted-foreground">Geometry:</span>
                 <span
                     class={geometryChecked
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{geometryChecked}</span
                 >
             </div>
@@ -136,7 +136,7 @@
                 <span class="text-muted-foreground">Dev Mode:</span>
                 <span
                     class={devMode
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{devMode}</span
                 >
             </div>
@@ -144,13 +144,13 @@
                 <span class="text-muted-foreground">Push-Notif:</span>
                 <span
                     class={pushNotifications
-                        ? "text-primary-foreground font-semibold"
+                        ? "text-primary-soft-foreground font-semibold"
                         : "text-foreground"}>{pushNotifications}</span
                 >
             </div>
             <div>
                 <span class="text-muted-foreground">Tri-State:</span>
-                <span class="text-primary-foreground font-semibold"
+                <span class="text-primary-soft-foreground font-semibold"
                     >{triStateVal}</span
                 >
             </div>
@@ -448,7 +448,7 @@
                     <Icon
                         name="looks_3"
                         fontsize="1.75rem"
-                        class="text-primary-foreground"
+                        class="text-primary-soft-foreground"
                     />
                     Tri-State Switches
                 </h3>
@@ -466,7 +466,7 @@
                             </p>
                             <p class="text-xs text-muted-foreground">
                                 Current: <span
-                                    class="font-semibold text-primary-foreground"
+                                    class="font-semibold text-primary-soft-foreground"
                                     >{triStateVal}</span
                                 >
                             </p>

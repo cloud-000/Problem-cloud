@@ -647,8 +647,8 @@
                         {#if visibleHistory.length > 0}
                             <RatingChart
                                 points={visibleHistory}
-                                color="var(--color-primary-foreground)"
-                                bandColor="var(--color-primary)"
+                                color="var(--color-primary)"
+                                bandColor="var(--color-primary-soft)"
                                 bandOpacity={0.5}
                             />
                             {#if ratingProvisional}

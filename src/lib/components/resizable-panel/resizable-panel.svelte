@@ -391,7 +391,7 @@
                 aria-label={handleAriaLabel?.(edge) ?? `Resize ${edge}`}
                 title={handleAriaLabel?.(edge) ?? `Resize ${edge}`}
                 class={cn(
-                    "group absolute z-50 touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60",
+                    "group absolute z-50 touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                     edgeClass(edge),
                 )}
                 onpointerdown={(event) => beginResize(event, [edge])}
@@ -400,7 +400,7 @@
             >
                 <span
                     class={cn(
-                        "pointer-events-none absolute rounded-full bg-border transition-all group-hover:bg-primary-foreground group-focus-visible:bg-primary-foreground",
+                        "pointer-events-none absolute rounded-full bg-border transition-all group-hover:bg-primary group-focus-visible:bg-primary",
                         edge === "left" || edge === "right"
                             ? "left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 group-hover:h-12"
                             : "left-1/2 top-1/2 h-0.5 w-8 -translate-x-1/2 -translate-y-1/2 group-hover:w-12",

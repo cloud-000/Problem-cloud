@@ -61,6 +61,6 @@
 
     <a
         href={withSessionPresetReturn(resolve('auth/signup'), returnTo)}
-        class="font-medium text-primary-foreground underline-offset-4 hover:underline"
+        class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline"
     >Create account</a>
 </p>

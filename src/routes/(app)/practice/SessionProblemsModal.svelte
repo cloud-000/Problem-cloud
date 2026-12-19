@@ -57,10 +57,10 @@
             icon: "book_5",
             fill: false,
             iconClass: "text-muted-foreground",
-            activeIconClass: "text-primary-foreground/75",
+            activeIconClass: "text-primary-soft-foreground/80",
             badgeClass: "border-border bg-surface-container-high text-muted-foreground",
             activeBadgeClass:
-                "border-primary-foreground/25 bg-surface-container-lowest/75 text-primary-foreground",
+                "border-primary/25 bg-surface-container-lowest/80 text-primary-soft-foreground",
             summaryClass: "text-muted-foreground",
         },
         in_progress: {
@@ -76,10 +76,10 @@
             icon: "circle",
             fill: false,
             iconClass: "text-muted-foreground/55",
-            activeIconClass: "text-primary-foreground/75",
+            activeIconClass: "text-primary-soft-foreground/80",
             badgeClass: "border-border/60 bg-surface-container text-muted-foreground",
             activeBadgeClass:
-                "border-primary-foreground/25 bg-surface-container-lowest/70 text-primary-foreground",
+                "border-primary/25 bg-surface-container-lowest/80 text-primary-soft-foreground",
             summaryClass: "text-muted-foreground/60",
         },
     };
@@ -392,7 +392,7 @@
                 ? "min-h-13 md:min-h-0 min-w-0 flex-1 rounded-xl md:rounded-lg px-3.5 md:px-3 py-3 md:py-2.5"
                 : "w-full rounded-lg px-3 py-2.5",
             isHere
-                ? "bg-primary text-primary-foreground"
+                ? "bg-primary-soft text-primary-soft-foreground"
                 : "text-foreground hover:bg-muted/70",
         )}
     >
@@ -418,7 +418,7 @@
                     class={cn(
                         "truncate",
                         touchSized ? "text-[13px] md:text-xs" : "text-xs",
-                        isHere ? "text-primary-foreground/80" : "text-muted-foreground",
+                        isHere ? "text-primary-soft-foreground/80" : "text-muted-foreground",
                     )}
                 >
                     {formatEntryMeta(entry)}
@@ -435,7 +435,7 @@
                 aria-hidden="true"
             />
             {#if isHere}
-                <span class="text-xs font-medium text-primary-foreground">Here</span>
+                <span class="text-xs font-medium text-primary-soft-foreground">Here</span>
             {:else}
                 <Icon
                     name="chevron_right"

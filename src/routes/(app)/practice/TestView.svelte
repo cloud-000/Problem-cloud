@@ -1133,7 +1133,7 @@
                                 transition:fade={{ duration: 150 }}
                             >
                                 <div
-                                    class="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                                    class="flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground"
                                 >
                                     <Icon
                                         name={segmentSize === 1 ? "bolt" : "layers"}
@@ -1288,7 +1288,7 @@
                     {@render swatch("bg-destructive/60", "Incorrect")}
                     {@render swatch("bg-unsure/60", "Skipped")}
                 {:else}
-                    {@render swatch("bg-primary/60", "Answered")}
+                    {@render swatch("bg-primary", "Answered")}
                     {@render swatch(
                         "bg-surface-container border border-border/60",
                         "Not answered",
