@@ -518,6 +518,7 @@
             {#if solution !== "hidden"}
                 {#key problem.id}
                     <ProblemSolution
+                        problemId={problem.id}
                         solutions={problem.official_solutions}
                         defaultOpen={solution === "open"}
                     />

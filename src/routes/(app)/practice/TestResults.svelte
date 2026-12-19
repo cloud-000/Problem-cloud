@@ -877,10 +877,13 @@
                     <!-- Worked Solutions -->
                     {#if focusedEntry.problem.official_solutions && focusedEntry.problem.official_solutions.length > 0}
                         <div class="border-t border-border/60 pt-4">
-                            <ProblemSolution
-                                solutions={focusedEntry.problem.official_solutions}
-                                defaultOpen={focusedEntry.correct === false}
-                            />
+                            {#key focusedEntry.problem.id}
+                                <ProblemSolution
+                                    problemId={focusedEntry.problem.id}
+                                    solutions={focusedEntry.problem.official_solutions}
+                                    defaultOpen={focusedEntry.correct === false}
+                                />
+                            {/key}
                         </div>
                     {/if}
                 </div>

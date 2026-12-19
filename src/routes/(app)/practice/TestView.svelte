@@ -1106,6 +1106,7 @@
                                 {#key problem.id}
                                     <ProblemSolution
                                         class="w-full max-w-[48rem]"
+                                        problemId={problem.id}
                                         solutions={problem.official_solutions}
                                         defaultOpen={answerState.correct === false}
                                     />

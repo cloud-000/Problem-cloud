@@ -6,6 +6,11 @@ export type VideoMetadata = {
 };
 
 const metadataCache = new Map<string, Promise<VideoMetadata | null>>();
+const resolvedMetadataCache = new Map<string, VideoMetadata | null>();
+
+export function getCachedVideoMetadata(url: string): VideoMetadata | null | undefined {
+    return resolvedMetadataCache.get(url);
+}
 
 export function isYouTubeUrl(value: string): boolean {
     try {
@@ -54,12 +59,16 @@ export async function fetchVideoMetadata(
     const promise = (async () => {
         try {
             const res = await customFetch(oembedUrl);
-            if (!res.ok) return null;
-            const data = await res.json();
-            if (!data || typeof data.title !== "string" || !data.title.trim()) {
+            if (!res.ok) {
+                resolvedMetadataCache.set(url, null);
                 return null;
             }
-            return {
+            const data = await res.json();
+            if (!data || typeof data.title !== "string" || !data.title.trim()) {
+                resolvedMetadataCache.set(url, null);
+                return null;
+            }
+            const meta: VideoMetadata = {
                 title: data.title.trim(),
                 authorName:
                     typeof data.author_name === "string" && data.author_name.trim()
@@ -76,8 +85,11 @@ export async function fetchVideoMetadata(
                         ? data.thumbnail_url.trim()
                         : undefined,
             };
+            resolvedMetadataCache.set(url, meta);
+            return meta;
         } catch {
             metadataCache.delete(url);
+            resolvedMetadataCache.delete(url);
             return null;
         }
     })();
@@ -118,4 +130,5 @@ export function formatVideoSubtitle(
 
 export function clearVideoMetadataCache(): void {
     metadataCache.clear();
+    resolvedMetadataCache.clear();
 }

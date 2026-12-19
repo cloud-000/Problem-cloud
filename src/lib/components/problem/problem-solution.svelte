@@ -11,15 +11,26 @@
     import { cn } from "#lib/utils.js";
     import { partitionProblemSolutions } from "./problem-solutions";
     import {
+        loadSelectedSolutionIndex,
+        saveSelectedSolutionIndex,
+        type ProblemSolutionKey,
+    } from "./solution-selection";
+    import {
         fetchVideoMetadata,
         formatVideoSubtitle,
         formatVideoTitle,
+        getCachedVideoMetadata,
         type VideoMetadata,
     } from "./video-metadata";
 
     type Props = {
         /** The problem's `official_solutions`; the panel self-hides when empty. */
         solutions?: string[] | null;
+        /**
+         * Stable identifier (e.g. `problem.id`) used to remember the selected
+         * solution index across Hide/See toggles, Coach switches, and navigation.
+         */
+        problemId?: ProblemSolutionKey;
         /**
          * Initial expanded state. Pass `true` on an incorrect answer so the work
          * is shown immediately; correct/ungraded outcomes leave it collapsed.
@@ -33,6 +44,7 @@
 
     let {
         solutions = null,
+        problemId = null,
         defaultOpen = false,
         hideHeader = false,
         class: className,
@@ -47,18 +59,52 @@
     let totalCount = $derived(count + videoLinks.length);
 
     // One-time seed: the panel mounts fresh per problem (callers key it), so the
-    // initial-value read is deliberate, not a stale-closure bug.
+    // initial-value read is deliberate, not a stale-closure bug. Reading the
+    // persisted selection synchronously avoids a 1-frame flash from Solution 1.
     let expanded = $state(untrack(() => defaultOpen));
-    let selected = $state(0);
-    let videoMetadata = $state<Record<string, VideoMetadata | null>>({});
+    let selected = $state(
+        untrack(() => loadSelectedSolutionIndex(problemId, items.length)),
+    );
+    let lastProblemId = untrack(() => problemId);
+    let videoMetadata = $state<Record<string, VideoMetadata | null>>(
+        untrack(() => {
+            const initial: Record<string, VideoMetadata | null> = {};
+            for (const link of videoLinks) {
+                const cached = getCachedVideoMetadata(link);
+                if (cached !== undefined) initial[link] = cached;
+            }
+            return initial;
+        }),
+    );
 
     let isExpanded = $derived(hideHeader || expanded);
+
+    function selectSolution(index: number) {
+        selected = index;
+        saveSelectedSolutionIndex(problemId, index);
+    }
+
+    $effect(() => {
+        if (problemId !== lastProblemId) {
+            lastProblemId = problemId;
+            selected = loadSelectedSolutionIndex(problemId, count);
+            return;
+        }
+        if (count > 0 && selected >= count) {
+            selected = 0;
+        }
+    });
 
     $effect(() => {
         if (!isExpanded) return;
 
         for (const link of videoLinks) {
             if (link in videoMetadata) continue;
+            const cached = getCachedVideoMetadata(link);
+            if (cached !== undefined) {
+                videoMetadata = { ...videoMetadata, [link]: cached };
+                continue;
+            }
             fetchVideoMetadata(link).then((meta) => {
                 videoMetadata = { ...videoMetadata, [link]: meta };
             });
@@ -77,7 +123,7 @@
         items.map((_, i) => ({
             label: `Solution ${i + 1}`,
             icon: i === selected ? "check" : null,
-            onclick: () => (selected = i),
+            onclick: () => selectSolution(i),
         })),
     );
 </script>
@@ -120,7 +166,7 @@
                             {#each items as _, i (i)}
                                 <button
                                     type="button"
-                                    onclick={() => (selected = i)}
+                                    onclick={() => selectSolution(i)}
                                     aria-label={`Solution ${i + 1}`}
                                     aria-pressed={selected === i}
                                     class={cn(
@@ -138,10 +184,12 @@
                 {/if}
 
                 {#if count > 0}
-                    <MathStatement
-                        text={items[selected] ?? ""}
-                        class="text-left font-serif text-base leading-relaxed text-foreground md:text-lg"
-                    />
+                    <div class="[overflow-anchor:none]">
+                        <MathStatement
+                            text={items[selected] ?? ""}
+                            class="text-left font-serif text-base leading-relaxed text-foreground md:text-lg"
+                        />
+                    </div>
                 {/if}
 
                 {#if videoLinks.length > 0}

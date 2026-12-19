@@ -19,11 +19,12 @@ import {
     trainerAnchorWork,
     type TrainerCoachAnchor,
 } from "./coach-anchor";
-
-const STATEMENT_STACK_GAP_PX = 20;
-const MIN_STATEMENT_SHELF_PX = 48;
-const MIN_COACH_TRANSCRIPT_PX = 96;
-const STATEMENT_SHELF_OVERHEAD_PX = 80;
+import {
+    computeEmptyCoachFootprint,
+    MIN_COACH_TRANSCRIPT_PX,
+    MIN_STATEMENT_SHELF_PX,
+    STATEMENT_SHELF_OVERHEAD_PX,
+} from "./coach-layout";
 
 export type PracticeCoachDeps = {
     getCoachCapability: () => boolean;
@@ -110,12 +111,12 @@ export class PracticeCoachController {
     }
 
     get emptyCoachFootprint(): number {
-        return this.answerBoxHeight > 0
-            ? Math.min(
-                  this.answerBoxHeight + STATEMENT_STACK_GAP_PX,
-                  Math.max(0, this.problemRegionHeight - MIN_STATEMENT_SHELF_PX),
-              )
-            : 0;
+        return computeEmptyCoachFootprint({
+            submitted: this.#deps.getSubmitted(),
+            answerBoxHeight: this.answerBoxHeight,
+            problemRegionHeight: this.problemRegionHeight,
+            statementContentHeight: this.statementContentHeight,
+        });
     }
 
     get compactStatementShelfHeight(): number {
@@ -127,6 +128,7 @@ export class PracticeCoachController {
     }
 
     get compactStatementMarginTop(): number {
+        if (this.#deps.getSubmitted()) return 0;
         return Math.max(
             0,
             Math.min(
@@ -173,6 +175,8 @@ export class PracticeCoachController {
         this.statementCollapsed = false;
         this.hintLevel = hintsUsed;
         this.hintFlashToken = 0;
+        this.answerBoxHeight = 0;
+        this.answerStatementPosition = { marginTop: 0, precedingHeight: 0 };
     }
 
     closeMode(): void {

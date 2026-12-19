@@ -386,6 +386,7 @@
                         <div class="border-t border-border/50 pt-4">
                             {#key activeCard.canonicalId}
                                 <ProblemSolution
+                                    problemId={activeCard.problem.id}
                                     solutions={activeCard.problem.official_solutions}
                                     defaultOpen={latest?.is_correct === false}
                                 />

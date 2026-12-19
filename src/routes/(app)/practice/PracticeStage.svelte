@@ -172,7 +172,7 @@
         >
             <div
                 class={cn(
-                    "flex min-h-0 w-full flex-1 flex-col items-center gap-5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6",
+                    "flex min-h-0 w-full flex-1 flex-col items-center gap-5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6 [scrollbar-gutter:stable_both-edges]",
                     !coachCtrl.active && "pb-5",
                     coachCtrl.expanded && "overscroll-contain pb-6",
                     coachCtrl.expanded &&
@@ -194,10 +194,13 @@
                 <div
                     bind:this={coachCtrl.statementContent}
                     bind:clientHeight={coachCtrl.statementContentHeight}
-                    style:margin-top={coachCtrl.active && !coachCtrl.expanded
+                    style:margin-top={coachCtrl.active && !coachCtrl.expanded && !ctrl.answerState.submitted
                         ? `${coachCtrl.compactStatementMarginTop}px`
                         : undefined}
-                    class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center"
+                    class={cn(
+                        "flex min-h-fit w-full flex-none flex-col items-center justify-center",
+                        !ctrl.answerState.submitted && "my-auto",
+                    )}
                 >
                     {#if ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
                         <pre
@@ -226,11 +229,14 @@
 
                 {#if !coachCtrl.active}
                     <div
-                        bind:clientHeight={null, coachCtrl.measureAnswerBox}
                         in:fly={coachCtrl.panelIntro}
-                        out:fade={coachCtrl.panelOutro}
+                        out:fade={ctrl.answerState.submitted ? { duration: 0 } : coachCtrl.panelOutro}
                         class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-3 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
                     >
+                        <div
+                            bind:clientHeight={null, coachCtrl.measureAnswerBox}
+                            class="flex w-full flex-col gap-3"
+                        >
                         {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && ctrl.transientOverlay?.kind !== "retry"}
                             <div class="flex items-center justify-between gap-2 text-xs">
                                 {#if ctrl.notePeekedForId === displayedProblemId}
@@ -422,7 +428,10 @@
                                 steerOptions={ctrl.steerOptions}
                                 onSteer={ctrl.handleSteer}
                             />
+                        {/if}
+                        </div>
 
+                        {#if ctrl.answerState.submitted}
                             {#if ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt && ctrl.debriefExpandedForId === displayedProblemId && ctrl.user}
                                 <ProblemDebriefCard
                                     class="w-full max-w-[48rem]"
@@ -448,6 +457,7 @@
                                     >
                                         <ProblemSolution
                                             class="w-full"
+                                            problemId={problem.id}
                                             solutions={problem.official_solutions}
                                             defaultOpen={true}
                                             hideHeader={true}
