@@ -89,7 +89,7 @@ export function practiceSessionName(goal: Pick<Goal, "title">): string {
 
 /**
  * Whether the button should say "practice what's left" or just "practice".
- * Only the set family has a remaining set to drain (§4).
+ * Only the set family has a remaining set to drain.
  */
 export function hasRemainingSet(goal: Pick<Goal, "target">): boolean {
     const type = targetOf(goal.target)?.type;

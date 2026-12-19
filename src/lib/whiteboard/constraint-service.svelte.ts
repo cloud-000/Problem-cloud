@@ -5,7 +5,7 @@
  * feedback state. It reads the current Document and feature selection through
  * its host, builds model-layer transactions, and hands successful commits back
  * to the host as one history step. The Document remains the only editable
- * model; no method reads or reconciles a Scene (INVARIANTS §0 and §4).
+ * model; no method reads or reconciles a Scene.
  */
 
 import type { Pair } from "#lib/asy/scene/types.js";

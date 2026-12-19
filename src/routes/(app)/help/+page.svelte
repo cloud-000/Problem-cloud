@@ -159,13 +159,13 @@
     <Page.Section
         id="practice"
         title="Practice"
-        description="One continuous workspace with persistent tracks and automatic work saving."
+        description="One continuous workspace with persistent sessions and automatic work saving."
     >
         <div class="flex flex-col gap-4 border-t border-border/60 py-4">
             <p class="type-secondary text-muted-foreground">
-                Opening Practice lands straight on a problem. Switch tracks anytime
+                Opening Practice lands straight on a problem. Switch sessions anytime
                 without losing your draft, skip freely, and return to unfinished work
-                from Recent. Timed mock exams and sets live under Tests.
+                from Problems → Unfinished. Timed mock exams and sets live under Tests.
             </p>
 
             <Button
@@ -183,8 +183,9 @@
     >
         <div class="flex flex-col gap-4 border-t border-border/60 py-4">
             <p class="type-secondary text-muted-foreground">
-                Search by problem, browse tests, or open a series and work through
-                its papers. Use this when you already know which contest you want.
+                Search by problem, browse tests, or open Coverage to see a
+                competition’s series matrix. Use this when you already know which
+                contest you want.
             </p>
 
             <Button
@@ -198,13 +199,13 @@
     <Page.Section
         id="progress"
         title="Progress"
-        description="Overview, Review, the Series matrix, and History live together."
+        description="Overview, Review, and Problem log live together."
     >
         <div class="flex flex-col gap-4 border-t border-border/60 py-4">
             <p class="type-secondary text-muted-foreground">
                 Overview is recent results. Review is problems due to come back.
-                The Series matrix is every problem in a competition, shaded by
-                how it went. History is the chronological log.
+                Problem log is the chronological history of your attempts. For the
+                competition-wide series matrix, open Coverage in Library.
             </p>
             <div class="flex flex-col gap-2 sm:flex-row">
                 <Button href={resolve('progress')} variant="outline">Open Progress <Icon name="arrow_forward" /></Button>

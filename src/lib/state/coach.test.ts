@@ -120,7 +120,7 @@ let workThreadCalls: string[] = [];
 /** How many times the history list has been paged in. */
 let conversationListCalls = 0;
 /**
- * Arms one work-anchor 409 (§2): the next write that could create a row is told another
+ * Arms one work-anchor 409: the next write that could create a row is told another
  * surface already owns this sitting, and which conversation won.
  */
 let anchorConflictWinner: string | null = null;
@@ -243,7 +243,7 @@ describe("coach quick-ask presentation", () => {
         coach.configure(true);
     });
 
-    test("§6.4: the quick-ask hides whenever a utility view is open", () => {
+    test("the quick-ask hides whenever a utility view is open", () => {
         // Both bind the same `messages`, so two visible at once renders a
         // streaming reply twice. The panel is a flex sibling at ≥1280px, so
         // nothing hides the quick-ask implicitly — this rule has to be explicit.
@@ -329,7 +329,7 @@ describe("coach chord", () => {
         utilityPanel.unregister("whiteboard", "test:whiteboard");
     });
 
-    test("§6.4: focuses the active inline composer instead of summoning", async () => {
+    test("focuses the active inline composer instead of summoning", async () => {
         let focusCalls = 0;
         const unregister = coach.registerInlineTarget({
             isActive: () => true,
@@ -421,7 +421,7 @@ describe("coach page presentation", () => {
 });
 
 describe("coach bootstrap ownership", () => {
-    test("§6.5: initialize() runs once no matter how many entry points call it", async () => {
+    test("initialize() runs once no matter how many entry points call it", async () => {
         // Every `openQuickAsk` above already called it, concurrently and
         // unawaited. Overlapping calls are held off by the in-flight guard and
         // later ones by `initialized`, so the whole file pays for one probe.
@@ -563,7 +563,7 @@ const archiveCalls = () =>
     recorded.filter(
         (entry) => entry.url.includes("/api/ai/conversations/") && entry.body.archived === true,
     );
-/** Releasing an anchor slot (§5) — deliberately a different write from deleting. */
+/** Releasing an anchor slot — deliberately a different write from deleting. */
 const retireCalls = () =>
     recorded.filter(
         (entry) => entry.url.includes("/api/ai/conversations/") && entry.body.retired === true,
@@ -729,7 +729,7 @@ describe("coach tiers", () => {
         streamGate = null;
     });
 
-    test("§1: a quick-ask that is never escalated leaves nothing behind", () => {
+    test("a quick-ask that is never escalated leaves nothing behind", () => {
         // Saving is *on*: the tier is what decides no row exists, not the preference.
         expect(coach.historyEnabled).toBe(true);
         coach.openQuickAsk(null);
@@ -851,7 +851,7 @@ describe("coach tiers", () => {
         expect([...flushCalls(), ...persistCalls()]).toHaveLength(0);
     });
 
-    test("§1: bootstrapping resumes nothing", async () => {
+    test("bootstrapping resumes nothing", async () => {
         await coach.initialize(true);
         expect(coach.conversationId).toBeUndefined();
         expect(coach.messages).toHaveLength(0);
@@ -859,7 +859,7 @@ describe("coach tiers", () => {
 });
 
 /**
- * §1 — a one-shot has no row and no surface that owns it, so the scope it was asked
+ * A one-shot has no row and no surface that owns it, so the scope it was asked
  * under is the only thing that can end it. Everything here goes through the proxied
  * path, where the transcript the store hands forward is visible in the request body.
  */
@@ -1008,7 +1008,7 @@ describe("coach work threads", () => {
         expect(workThreadCalls).toHaveLength(1);
     });
 
-    test("§5: an unconcluded thread is offered back", async () => {
+    test("an unconcluded thread is offered back", async () => {
         workThread = offeredThread(60_000);
         await coach.openWorkThread(ANCHOR, OPEN);
         expect(coach.resumePrompt?.id).toBe(workThread.id as string);
@@ -1055,7 +1055,7 @@ describe("coach work threads", () => {
         expect(archiveCalls()).toHaveLength(0);
     });
 
-    test("§5: returning to a finished problem is offered its chat back", async () => {
+    test("returning to a finished problem is offered its chat back", async () => {
         workThread = offeredThread(60_000);
         // The whole point of keeping the thread: "what was I struggling with here?".
         // Conclusion used to suppress this offer, which made a submitted or skipped
@@ -1103,7 +1103,7 @@ describe("coach work threads", () => {
         expect(coach.conversations.map((item) => item.id)).toEqual([workThread.id as string]);
     });
 
-    test("§5: a stale thread is retired rather than offered", async () => {
+    test("a stale thread is retired rather than offered", async () => {
         workThread = offeredThread(13 * 60 * 60 * 1000);
         await coach.openWorkThread(ANCHOR, OPEN);
         expect(coach.resumePrompt).toBeNull();
@@ -1158,7 +1158,7 @@ describe("coach work threads", () => {
         expect(persistCalls()[0].body.thread).toEqual({ kind: "assist" });
     });
 
-    test("§2: losing the anchor race attaches to the winner instead of forking", async () => {
+    test("losing the anchor race attaches to the winner instead of forking", async () => {
         await coach.openWorkThread(ANCHOR, OPEN);
         anchorConflictWinner = "33333333-3333-4333-8333-333333333333";
         await coach.send("hint please");
@@ -1214,11 +1214,11 @@ describe("coach work threads", () => {
         expect(coach.resumePrompt).toBeNull();
         expect(coach.messages).toHaveLength(2);
         // And the thread they started is genuinely theirs: the old row lets go of the
-        // anchor instead of winning the unique index and swallowing the turn (§2).
+        // anchor instead of winning the unique index and swallowing the turn.
         expect(retireCalls()).toHaveLength(1);
     });
 
-    test("§1: a quick-ask about another problem is not dragged into this sitting", async () => {
+    test("a quick-ask about another problem is not dragged into this sitting", async () => {
         workThread = offeredThread(60_000);
         wireConnections = [];
         coach.registerContext(askedProblemLayer(7));
@@ -1253,7 +1253,7 @@ describe("coach work threads", () => {
     });
 
     /**
-     * §4's session-less slot — the library, where there is no practice session. The
+     * The session-less slot — the library, where there is no practice session. The
      * index reserves it with `nulls not distinct`, so it is one slot per problem rather
      * than unlimited ones.
      */
@@ -1307,7 +1307,7 @@ describe("coach work threads", () => {
         });
 
         test("anchoring from an assist thread opens a new one and leaves it alone", async () => {
-            // §1's rule, both halves. The assist thread keeps its rows and its id; the
+            // Both halves of the assist→work rule: the assist thread keeps its rows and its id; the
             // anchored thread that replaces it on screen is a *new* work thread, not
             // that conversation relabelled.
             coach.present("panel");

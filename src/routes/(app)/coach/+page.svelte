@@ -53,7 +53,7 @@
         coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS,
     );
     onMount(() => {
-        // §6.4 — one transcript on screen. This page *is* the Coach, so the panel and
+        // One transcript on screen: this page *is* the Coach, so the panel and
         // the quick-ask stand down: the FAB has nothing to add, and the global chord
         // resolves to the composer below instead of summoning a second transcript.
         if (utilityPanel.activeView === "coach") utilityPanel.close(false);
@@ -76,7 +76,7 @@
                 // "saving is off".
                 await coach.initialize();
                 // Adopting the page as a presentation is what promotes a quick-ask that
-                // was still held in memory (§1); a thread that already has rows keeps
+                // was still held in memory; a thread that already has rows keeps
                 // the tier it had.
                 coach.present("page");
                 const requested = page.url.searchParams.get(CHAT_PARAM);

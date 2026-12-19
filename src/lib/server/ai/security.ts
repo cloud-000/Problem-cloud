@@ -49,7 +49,7 @@ export function stableError(
 }
 
 /**
- * A work-anchor collision (§2): another surface already owns this problem in this
+ * A work-anchor collision: another surface already owns this problem in this
  * sitting. The winner's id is named so the caller can attach to it — the "continue"
  * branch of the resume prompt, reached from a lost race. Structurally typed rather than
  * importing the error, to keep the service-role client out of this module.

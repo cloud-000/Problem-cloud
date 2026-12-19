@@ -34,7 +34,7 @@
 
     let status = $derived(consequentialStatus(goal, result, data, now));
     // A stored target is untrusted: an unknown `type` must render as one
-    // unreadable card, never a thrown page (architecture doc §7).
+    // unreadable card, never a thrown page.
     let readable = $derived(Boolean(targetOf(goal.target)));
 </script>
 

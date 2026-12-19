@@ -48,7 +48,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 /**
  * Creates a conversation, optionally with the turns it already has.
  *
- * This is the flush an escalated one-shot performs (§1): the thread existed only in
+ * This is the flush an escalated one-shot performs: the thread existed only in
  * the browser, so promoting it is a single write of the whole transcript rather than
  * an id negotiation — the browser minted the id before its first token, and every
  * message carries the id the transcript uses, so a repeated flush writes nothing new.

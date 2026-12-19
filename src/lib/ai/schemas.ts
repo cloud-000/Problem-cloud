@@ -192,7 +192,7 @@ function rowId(value: unknown, label: string): number {
 }
 
 /**
- * Which thread a request writes into (§2). An anchor is accepted only for `work`: a
+ * Which thread a request writes into. An anchor is accepted only for `work`: a
  * `kind`/anchor mismatch is a client bug, and silently keeping the anchor would file an
  * assist thread into the work-anchor index — the one place a wrong value is not inert.
  */
@@ -511,7 +511,7 @@ export function parseConversationDetail(value: unknown): ConversationDetailRespo
 }
 
 /**
- * The live work thread for an anchor, or null when there is none (§2). A null answer is
+ * The live work thread for an anchor, or null when there is none. A null answer is
  * the common case — it is what "no prompt, blank Coach" is made of — so it is a normal
  * response rather than a 404.
  */

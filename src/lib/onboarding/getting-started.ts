@@ -44,7 +44,7 @@ export function rankGettingStarted(input: GettingStartedInput): GettingStartedCa
     const items: GettingStartedItem[] = [
         {
             id: "solve-5",
-            label: "Solve 5 problems",
+            label: "Attempt 5 problems",
             href: PRACTICE_HREF,
             done: input.attempted >= 5,
         },

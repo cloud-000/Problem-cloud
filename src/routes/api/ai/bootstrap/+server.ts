@@ -42,7 +42,7 @@ export const GET: RequestHandler = async ({ locals }) => {
         // No server-owned connection is a normal state, not a failure: the user's own
         // connections may still make the Coach fully usable.
         //
-        // No transcript either: assist threads do not auto-resume (§1). Opening the
+        // No transcript either: assist threads do not auto-resume. Opening the
         // Coach starts fresh and history is one click away, so bootstrap no longer
         // hands back whichever thread happened to be newest.
         const bootstrap: AIBootstrap = {

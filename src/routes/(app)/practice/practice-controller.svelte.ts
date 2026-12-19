@@ -1262,7 +1262,9 @@ export class PracticeController {
         if (this.loading || this.paused || !this.problem || this.answerState.submitted) return;
         const confirmed = await modal.confirm({
             title: "See the solution?",
-            message: "This ends your attempt as unsolved and schedules a fresh try tomorrow. Your work stays saved in Problems.",
+            message: this.review.isOnlineAuth
+                ? "This ends your attempt as unsolved and schedules a fresh try tomorrow. Your work stays saved in Problems."
+                : "This ends your attempt as unsolved. Your work stays saved in Problems.",
             confirmLabel: "See solution",
             cancelLabel: "Keep trying",
         });

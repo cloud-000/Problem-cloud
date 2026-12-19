@@ -47,13 +47,13 @@ export const TOUR_STEPS: TourStep[] = [
     {
         id: "library",
         title: "Library",
-        body: "Find problems by topic, test, or series.",
+        body: "Find problems by topic, test, or series — and open Coverage for the series matrix.",
         nav: "library",
     },
     {
         id: "progress",
         title: "Progress",
-        body: "Your rating chart and a series matrix — tap a cell to see mastery across a competition.",
+        body: "Your rating chart, review queue, and problem log in one place.",
         nav: "progress",
     },
     {

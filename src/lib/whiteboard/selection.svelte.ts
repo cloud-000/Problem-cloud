@@ -7,7 +7,7 @@
  * Document to resolve feature hits but never mutates it, and it holds no tool,
  * preview, or history state.
  *
- * Boundary: selection is not the source of truth (INVARIANTS §0) — this class
+ * Boundary: selection is not the source of truth — this class
  * neither applies transactions nor reads the Scene as truth. Where selecting a
  * feature must also drop a stale constraint/dimension selection or solver
  * feedback (owned by ConstraintService), it asks the host to clear them rather

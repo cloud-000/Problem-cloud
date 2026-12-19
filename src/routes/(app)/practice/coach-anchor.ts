@@ -55,7 +55,7 @@ export function trainerAnchorLeft(
     return anchor.problemId !== null && anchor.problemId !== onScreenProblemId;
 }
 
-/** The half of the anchor the pure lifecycle rules (§5) read. */
+/** The half of the anchor the pure lifecycle rules read. */
 export function trainerAnchorWork(
     anchor: TrainerCoachAnchor,
 ): Pick<WorkAnchorState, "submitted" | "skipped"> {

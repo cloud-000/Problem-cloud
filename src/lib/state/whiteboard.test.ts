@@ -958,7 +958,7 @@ describe("WhiteboardStore characterization — asy round-trip", () => {
 // A smart arc is three real sketch points (center + two rim endpoints), so its
 // handles drag through Pipeline B and its points are ordinary snap/constraint
 // targets. These exercise that at the layer that orchestrates it — the store —
-// not just the pure model beneath (INVARIANTS §7).
+// not just the pure model beneath.
 describe("WhiteboardStore smart arc points", () => {
     /** A quarter arc: center (0,0), start (2,0) → r = 2, end (0,2) → 0°..90°. */
     function quarterArc(document = emptyWhiteboardDocument()) {
@@ -1299,7 +1299,7 @@ describe("WhiteboardStore smart arc points", () => {
 
 // Slice 2: arc constraints. These go through the store's relation surface
 // (selectFeature → applicableRelationActions → applyRelation), so they exercise
-// the wiring the pure model tests sit below (INVARIANTS §7).
+// the wiring the pure model tests sit below.
 describe("WhiteboardStore arc constraints", () => {
     function lineDistance(
         p: readonly [number, number],

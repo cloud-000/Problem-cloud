@@ -246,7 +246,7 @@ export function conjoinCreatedFeatures(
 /**
  * Snap inference *inside* the lift: if a freshly created endpoint landed on an
  * existing point feature, move it exactly onto it and record the coincidence.
- * Reads the Document only — never a Scene (INVARIANTS §4).
+ * Reads the Document only — never a Scene.
  */
 export function conjoinCreatedFeature(
     document: WhiteboardDocument,

@@ -19,7 +19,7 @@ function rowIdParam(raw: string | null): number | null | undefined {
  * this is a lookup rather than a search, and a null answer is the ordinary case — no
  * prompt, blank Coach — not an error.
  *
- * Staleness is deliberately decided by the caller: §5's `workResumable` also needs
+ * Staleness is deliberately decided by the caller: `workResumable` also needs
  * attempt state that only the trainer holds, so the row's `lastActiveAt` is handed back
  * and the one pure rule runs in one place.
  */

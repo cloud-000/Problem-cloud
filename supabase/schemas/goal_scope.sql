@@ -3,13 +3,13 @@
 --
 -- The scope resolver uses three objects:
 --
---   * `is_gradeable(...)`      — eligibility, as an immutable function (§4).
+--   * `is_gradeable(...)`      — eligibility, as an immutable function.
 --   * `canonical_placements`   — one row per (placement, canonical) carrying the
 --                                placement's contest coordinates and the
---                                canonical's gradeability (§3).
+--                                canonical's gradeability.
 --   * `goal_scope_canonicals(scope)` — THE resolver. Every goal family goes
 --                                through it, so no surface can invent a second
---                                answer to "what is in scope?" (§8).
+--                                answer to "what is in scope?".
 --
 -- Nothing here is goal-specific in its data: it reads only the world-readable
 -- catalog (`problems`/`tests`), so it is `security invoker` throughout and adds
@@ -70,7 +70,7 @@ create index problems_id_gradeable_idx
 --     graded at all.
 --
 -- Deliberately NOT filtered to gradeable rows: eligibility applies to the set
--- family only (§4), and event families must still resolve scope for work done
+-- family only, and event families must still resolve scope for work done
 -- on a problem whose answer has since been withdrawn.
 create or replace view public.canonical_placements
 with (security_invoker = on) as
@@ -109,13 +109,13 @@ grant select on public.canonical_placements to authenticated;
 --
 --   * a semi-join, not a join: the question is *does this canonical have any
 --     placement satisfying the scope?* Joining placements to events instead
---     would fan one submission into N rows and break every count (§3);
+--     would fan one submission into N rows and break every count;
 --   * series clauses are OR-ed, each AND-ed with its OWN divisions/formats,
 --     optional 1-based problemNumbers range (stored as problems.n + 1;
 --     matched against the placement's 0-based n), and optional inclusive
 --     yearRange on tests.year, so a division, #21–25, or 2010–2024 chosen
 --     for one series never filters another with a different vocabulary,
---     number line, or year span (§3). This mirrors `seriesScopeFilter` in
+--     number line, or year span. This mirrors `seriesScopeFilter` in
 --     `src/lib/trainer.ts`, and where they disagree, THIS is right and the
 --     client is the bug;
 --   * topic narrows the result across all clauses;
@@ -124,11 +124,11 @@ grant select on public.canonical_placements to authenticated;
 --     nothing chosen.
 --
 -- `gradeable` is returned rather than applied: the set family filters on it to
--- build its denominator, and the event families ignore it (§4).
+-- build its denominator, and the event families ignore it.
 --
 -- Returned as a set-returning function rather than a view with a scope column
 -- so that a batched, multi-scope family RPC can call it once per scope via
--- LATERAL and still issue one round trip (§8).
+-- LATERAL and still issue one round trip.
 create or replace function public.goal_scope_canonicals(p_scope jsonb)
 returns table (canonical_id bigint, gradeable boolean)
 language sql
@@ -144,7 +144,7 @@ as $$
   ),
   -- One row per selected series: the OR-ed clauses, each carrying its own
   -- division/format vocabulary, optional 1-based problem-number range, and
-  -- optional inclusive year range (§3).
+  -- optional inclusive year range.
   clauses as (
     select
       sid::bigint as series_id,

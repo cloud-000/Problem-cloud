@@ -4,7 +4,7 @@
  * Owns the single source of truth (`WhiteboardDocument`), its snapshot history,
  * and the one-directional projection to a `Scene`. It is the only place that
  * pushes to / pops from history, so "one gesture → one undo step" is enforced
- * here rather than scattered across the store (INVARIANTS §3).
+ * here rather than scattered across the store.
  *
  * Boundary: it holds the document as reactive `$state` and exposes `applyDocument`
  * / `undo` / `redo` / `pushBaseline`; it does **not** know about selection, tools,
@@ -14,7 +14,7 @@
  *
  * The projection (`scene`) is read-only and derived by
  * `resolveWhiteboardDocument`; nothing here ever folds a Scene back into the
- * Document (the forbidden seam, INVARIANTS §4).
+ * Document (the forbidden seam).
  */
 
 import type { Scene } from "#lib/asy/scene/types.js";

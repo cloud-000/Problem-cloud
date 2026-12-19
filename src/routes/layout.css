@@ -15,7 +15,7 @@
     --mobile-nav-height: calc(56px + var(--safe-area-bottom) + var(--mobile-nav-bottom-space));
 
     /* ==========================================================================
-       1. COLOR SYSTEM (Semantic & DESIGN.md Mapping)
+       1. COLOR SYSTEM (Semantic Tokens)
        ========================================================================== */
 
     /* Core Semantic Backgrounds & Text */

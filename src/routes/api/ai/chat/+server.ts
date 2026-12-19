@@ -71,7 +71,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             return stableError("connection_unavailable", "The selected AI connection is unavailable", 409);
         }
 
-        // A one-shot asks not to be recorded (§1) and there is no row to write into;
+        // A one-shot asks not to be recorded and there is no row to write into;
         // saving preferences still veto it, so `persist: false` never becomes true.
         const shouldPersist = preferences.history_enabled && body.persist !== false;
         let conversationId = body.conversationId;

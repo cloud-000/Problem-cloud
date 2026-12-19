@@ -8,7 +8,7 @@
  * control — sharing one set of derivations (`selectionGeometryBounds`,
  * `straightVertexEditablePath`, `hasTransformExtent`, `orientedRectangle`) that
  * feed each other. Assembled by `buildOverlay`, which stays the single overlay
- * assembly point (INVARIANTS §1/§5).
+ * assembly point.
  *
  * `screenRect`/`elementScreenRect` are injected because the label/element rect
  * measurement they close over stays in the assembler.

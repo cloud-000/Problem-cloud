@@ -74,7 +74,7 @@ insert into public.problems
   (-920302, -920014, 5, 'number theory', 'dup', '{a,b,c,d,e}', 2, 'known', -920301,  'test:goal-scope:d2');
 
 -- An alias whose canonical is NOT gradeable, while the alias row itself looks
--- perfectly fine. Eligibility is judged on the canonical (§4), because practice
+-- perfectly fine. Eligibility is judged on the canonical, because practice
 -- serves the canonical — so this must be excluded despite appearances.
 insert into public.problems
   (id, test_id, n, topic, statement, choices, answer_index, answer_status, canonical_id, sync_key) values
@@ -137,7 +137,7 @@ returns bigint language sql stable as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Eligibility (§4)
+-- Eligibility
 -- ---------------------------------------------------------------------------
 
 select extensions.is(
@@ -178,7 +178,7 @@ select extensions.is(
 );
 
 -- ---------------------------------------------------------------------------
--- Per-series vocabulary isolation (§3)
+-- Per-series vocabulary isolation
 -- ---------------------------------------------------------------------------
 
 -- alpha: State/Sprint 6, State/Team 1, National/Sprint 1 + dup canonical 1 +
@@ -220,7 +220,7 @@ select extensions.is(
 );
 
 -- ---------------------------------------------------------------------------
--- Canonical identity (§5)
+-- Canonical identity
 -- ---------------------------------------------------------------------------
 
 -- alpha reaches 10 canonicals and beta 4, but they SHARE two (the dup and the
@@ -239,7 +239,7 @@ select extensions.is(
 
 -- The dup's canonical lives under alpha; its alias is beta's. A scope of "beta
 -- only" must still reach it, or event metrics silently under-report work on
--- exactly the duplicated problems (§5).
+-- exactly the duplicated problems.
 select extensions.is(
   (select count(*)
      from scope_fixtures sf, lateral public.goal_scope_canonicals(sf.scope) g
@@ -257,7 +257,7 @@ select extensions.is(
 );
 
 -- ---------------------------------------------------------------------------
--- Topic and year (§3)
+-- Topic and year
 -- ---------------------------------------------------------------------------
 
 -- Of alpha's 10 canonicals, 7 are tagged 'geometry' — the dup ('number theory')

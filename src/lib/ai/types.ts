@@ -306,7 +306,7 @@ export interface AIEphemeralMessage {
 }
 
 /**
- * Which thread a request is writing into (§2/§4), sent on every path that can create a
+ * Which thread a request is writing into, sent on every path that can create a
  * conversation row. Absent means an assist thread with no anchor — the default a panel
  * or an escalated quick-ask takes.
  *
@@ -326,7 +326,7 @@ export interface WorkThreadSummary {
     title: string;
     preview: string;
     messageCount: number;
-    /** Drives §5's staleness cutoff; the client turns it into `idleMs`. */
+    /** Drives the staleness cutoff; the client turns it into `idleMs`. */
     lastActiveAt: string;
 }
 
@@ -335,7 +335,7 @@ export interface WorkThreadResponse {
 }
 
 /**
- * A found thread being offered back to the student (§5), plus the one thing the server
+ * A found thread being offered back to the student, plus the one thing the server
  * cannot know: whether the problem it is about has since been finished. That decides the
  * offer's framing — reviewing a sitting you finished, or picking one back up.
  */
@@ -356,7 +356,7 @@ export interface AIChatRequestBody {
     debug?: boolean;
     /**
      * Whether this turn may be written to history at all. Defaults to true; a one-shot
-     * (§1) sends false so the server streams without ever creating a conversation row.
+     * sends false so the server streams without ever creating a conversation row.
      * Saving preferences still override it — false never becomes true.
      */
     persist?: boolean;
@@ -370,7 +370,7 @@ export interface AIChatRequestBody {
 }
 
 /**
- * A one-shot's in-memory transcript, handed over when it is escalated (§1).
+ * A one-shot's in-memory transcript, handed over when it is escalated.
  *
  * Promotion is a flush, not an id negotiation: the browser already minted the
  * conversation id, so this creates the conversation with the turns it already has.
@@ -430,9 +430,9 @@ export interface ConversationDetailResponse {
 }
 
 /**
- * No `conversation` field, deliberately: assist threads do not auto-resume (§1).
+ * No `conversation` field, deliberately: assist threads do not auto-resume.
  * Opening the Coach starts a fresh thread and history is one click away, so bootstrap
- * has no transcript to carry. Work threads resume by anchor, not by recency (§2).
+ * has no transcript to carry. Work threads resume by anchor, not by recency.
  */
 export interface AIBootstrap {
     enabled: boolean;

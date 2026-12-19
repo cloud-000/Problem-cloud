@@ -185,7 +185,7 @@ export function arcEndpointInteractionGap(
  * (`center` / `start` / `end`), or `null` when the item is not a smart arc or
  * the control is a baked-only handle (`radius` / `focus1` / `focus2`). This is
  * the arc analogue of `pathNodeFeature`: it lets the pointer-down router send an
- * arc-handle grab into Pipeline B (INVARIANTS §3.1).
+ * arc-handle grab into Pipeline B.
  */
 export function arcControlFeature(
     document: WhiteboardDocument,

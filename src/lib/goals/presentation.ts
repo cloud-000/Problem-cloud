@@ -104,8 +104,7 @@ function withNoun(value: number, unit: GoalProgressUnit): string {
  * The headline: where the student is against the finish line.
  *
  * Three shapes, because the result has three: an unmeasurable window reports
- * its sample instead of a number (never a percentage — §5 of the architecture
- * doc), an `at_most` target reads as a ceiling rather than as a fraction, and
+ * its sample instead of a number (never a percentage), an `at_most` target reads as a ceiling rather than as a fraction, and
  * everything else is "x of y".
  */
 export function progressSummary(result: GoalProgressResult): string {
@@ -499,7 +498,7 @@ export function consequentialStatus(
 
 /**
  * A scope in words. Each series carries its own division/format narrowing in
- * parentheses, because that narrowing applies only within that clause (§3) and
+ * parentheses, because that narrowing applies only within that clause and
  * a flat list would read as though it applied to all of them.
  */
 export function describeScope(scope: GoalScope, names: SeriesNames): string {
@@ -565,7 +564,7 @@ export function statusChip(
     const status: GoalStatus = goalStatus(goal);
     if (status === "archived") return { label: "Archived", tone: "archived" };
     if (status === "achieved") return { label: "Achieved", tone: "achieved" };
-    // A passed deadline is a horizon, not a failure (§7) — it changes the
+    // A passed deadline is a horizon, not a failure — it changes the
     // wording and nothing else.
     const days = daysUntil(goal.deadline, now);
     if (days !== null && days < 0) return { label: "Overdue", tone: "overdue" };
@@ -626,7 +625,7 @@ export function deadlineLabel(
 
 /**
  * Achievement is sticky, so a goal can be achieved AND currently below its
- * finish line (§7). This is the second line that case needs; null when the two
+ * finish line. This is the second line that case needs; null when the two
  * facts agree and one line already tells the truth.
  */
 export function achievementNote(

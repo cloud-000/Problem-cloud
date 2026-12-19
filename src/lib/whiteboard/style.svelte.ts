@@ -12,7 +12,7 @@
  * as `WhiteboardDocument` transactions and handed back through the host
  * (`applyDocument` / `pushBaseline`); the tool-default edits are the only state
  * it mutates directly. This keeps it subordinate to the single source of truth
- * (INVARIANTS §0) — it produces transactions, it does not become a second one.
+ * — it produces transactions, it does not become a second one.
  */
 
 import type { Pen, Scene } from "#lib/asy/scene/types.js";

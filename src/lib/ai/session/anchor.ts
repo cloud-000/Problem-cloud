@@ -19,7 +19,7 @@ export interface WorkAnchor {
     /**
      * Which sitting. Null only for library work — practice always has a session, since
      * every user has an always-present root one. Null is a *single* slot rather than
-     * unlimited ones, because the unique index is `nulls not distinct` (§2).
+     * unlimited ones, because the unique index is `nulls not distinct`.
      */
     practiceSessionId: number | null;
 }

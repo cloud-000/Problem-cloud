@@ -170,7 +170,7 @@ function place<T>(
 /**
  * The eligible denominator for a scope on its own, for the creation preview and
  * for validating a count target against something real. Same resolver, same
- * numbers as the goal will report once it exists (§7) — the preview must never
+ * numbers as the goal will report once it exists — the preview must never
  * be computed a second way.
  */
 export async function fetchScopeTotals(
@@ -229,7 +229,7 @@ export async function createGoal(
  * a second observation must never move the date, and later catalog drift must
  * never clear it.
  *
- * The client stamping this is a settled decision (§11): a server RPC would need
+ * The client stamping this is a settled decision: a server RPC would need
  * a second implementation of every evaluator in SQL, and the only thing it
  * would prevent is a student lying to themselves about their own private goal.
  */
@@ -284,7 +284,7 @@ export async function stampAchievedGoals(
 
 /**
  * Changing scope or the finish line changes what the goal MEANS, so an achieved
- * goal must explicitly reopen; title and deadline preserve achievement (§7).
+ * goal must explicitly reopen; title and deadline preserve achievement.
  * Callers warn before passing `reopen`.
  */
 export async function updateGoal(

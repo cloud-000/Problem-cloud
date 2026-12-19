@@ -45,7 +45,7 @@ insert into public.problems
 
 -- The duplicated problem: canonical under alpha, alias under beta. All work
 -- below is submitted against the ALIAS, so every assertion about it is really
--- an assertion that canonicalization and scope resolution agree (§5).
+-- an assertion that canonicalization and scope resolution agree.
 insert into public.problems
   (id, test_id, n, statement, choices, answer_index, answer_status, canonical_id, sync_key) values
   (-930201, -930011, 3, 'dup', '{a,b,c,d,e}', 3, 'known', null,     'test:goal-families:d1'),

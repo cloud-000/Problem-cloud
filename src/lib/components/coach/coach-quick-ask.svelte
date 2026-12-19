@@ -73,7 +73,7 @@
         effectivePlacement === "sheet" ? "p-3" : "w-[min(440px,calc(100vw-2rem))]",
     )}
 >
-    <!-- Single, unified surface container following DESIGN.md -->
+    <!-- Single, unified surface container -->
     <div
         class="pointer-events-auto flex max-h-[80dvh] min-h-0 flex-col overflow-y-auto overscroll-contain divide-y divide-border/30 rounded-2xl border border-border/60 bg-surface-container-lowest/85 shadow-2xl backdrop-blur-(--backdrop-blur)"
     >

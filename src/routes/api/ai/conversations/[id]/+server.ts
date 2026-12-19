@@ -41,7 +41,7 @@ export const PATCH: RequestHandler = async ({ locals, params, request, url }) =>
     } catch {
         return stableError("invalid_request", "Invalid JSON request", 400);
     }
-    // Two different facts, deliberately not one flag (§5): `retired` releases a work
+    // Two different facts, deliberately not one flag: `retired` releases a work
     // thread's anchor slot and leaves it in history, `archived` is the user deleting it.
     const retiring = body?.retired === true;
     const submissionId = body?.concludedSubmissionId;

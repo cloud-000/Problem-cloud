@@ -36,7 +36,7 @@ describe("AI runtime schemas", () => {
                 scope: [],
                 attachments: [],
             },
-            // Recording a turn is the default; only a one-shot opts out (§1).
+            // Recording a turn is the default; only a one-shot opts out.
             persist: true,
         });
     });

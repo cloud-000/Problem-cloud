@@ -5,7 +5,7 @@
  * `buildArcGuide` converts either the arc tool's transient construction guide
  * or the single selected arc/elliptical-arc into the screen-space affordance
  * (`OverlayArcGuide`) the canvas and DOM overlays draw. Assembled by
- * `buildOverlay`, which stays the single overlay assembly point (INVARIANTS §1/§5).
+ * `buildOverlay`, which stays the single overlay assembly point.
  */
 import {
     arcPointAt,

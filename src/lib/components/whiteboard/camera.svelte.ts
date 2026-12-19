@@ -27,7 +27,7 @@ export interface CameraHost {
 
 /**
  * The whiteboard viewport: the single owner of screen ↔ asy-space conversion
- * for the view layer. Everything below the view is asy-space (INVARIANTS §1).
+ * for the view layer. Everything below the view is asy-space.
  */
 export class Camera {
     #host: CameraHost;

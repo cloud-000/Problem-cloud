@@ -101,7 +101,7 @@ describe("surface tips", () => {
 
     test("copy explains a consequence, not the layout", () => {
         expect(contextualTipCopy(CONTEXTUAL_TIP.firstReview).body).toContain(
-            "recently answered or skipped",
+            "re-solve",
         );
         expect(contextualTipCopy(CONTEXTUAL_TIP.firstMatrix).body).toContain(
             "cell",

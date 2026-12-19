@@ -7,9 +7,8 @@
  * DOM overlays need, already in screen pixels.
  *
  * The Document/Scene stay untouched — this module only *reads* the projected
- * Scene (INVARIANTS §0.2) and converts asy-space to pixels via the injected
- * `project` / `toScreenLength`, so screen coordinates never leak downward
- * (INVARIANTS §2).
+ * Scene and converts asy-space to pixels via the injected
+ * `project` / `toScreenLength`, so screen coordinates never leak downward.
  */
 import {
     DEFAULT_FONT_SIZE_UNITS,

@@ -110,7 +110,7 @@ export type Goal = {
     updatedAt: string;
 };
 
-/** Derived, never stored: there is no mutable `status` column (§7). */
+/** Derived, never stored: there is no mutable `status` column. */
 export type GoalStatus = "active" | "achieved" | "archived";
 
 export function goalStatus(goal: Pick<Goal, "achievedAt" | "archivedAt">): GoalStatus {

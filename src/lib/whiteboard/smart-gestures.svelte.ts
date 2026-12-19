@@ -5,7 +5,7 @@
  * feature, and translating / resizing / rotating a smart selection. Each
  * gesture runs `operations.ts` + the solver in `"preview"` mode while the
  * pointer moves (transient, render-only) and once more in `"commit"` mode on
- * release, producing **exactly one** Document transaction (INVARIANTS §3).
+ * release, producing **exactly one** Document transaction.
  *
  * Ownership is not decided here — `InteractionController` decides it once on
  * pointer-down and hands this controller the armed `SmartGesture`.

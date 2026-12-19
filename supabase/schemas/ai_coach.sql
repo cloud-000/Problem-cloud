@@ -32,7 +32,7 @@ create table public.ai_conversations (
   -- (coalesce(canonical_id, id)) for the same reason submissions are: an alias
   -- placement must not fork the thread.
   --
-  -- `set null`, not `cascade`: §3 wants a deleted problem to resolve into a degraded
+  -- `set null`, not `cascade`: a deleted problem should resolve into a degraded
   -- fact the renderer can explain. Cascade would take the user's own writing with it
   -- before anything had a chance to degrade.
   problem_id       bigint references public.problems(id) on delete set null,
@@ -43,7 +43,7 @@ create table public.ai_conversations (
   -- under `set null`, make the delete fail against the partial unique index below. A
   -- dangling id is harmless: the anchor is only looked up while that session is live.
   practice_session_id bigint,
-  -- Retention + staleness, without overloading updated_at. Also drives §5's
+  -- Retention + staleness, without overloading updated_at. Also drives the
   -- resumability cutoff, which is why every turn-saving write bumps it and nothing
   -- else touches it: set only at creation it would measure a thread's AGE, and a
   -- thread worked in all afternoon would read as stale.
@@ -55,7 +55,7 @@ create table public.ai_conversations (
   --
   -- Deliberately not `archived_at`. Retiring a work thread and deleting a conversation
   -- are different facts, and overloading one column made every concluded thread vanish
-  -- from the user's history — which §2/§5 promise it does not. Retired threads are
+  -- from the user's history. Retired threads are
   -- still listed, still readable, and still browsable; they simply no longer answer the
   -- anchor lookup.
   retired_at       timestamp with time zone,

@@ -45,8 +45,8 @@ export function tierPersists(tier: CoachTier): boolean {
 }
 
 /**
- * The tiers that reach the database, and so the values `ai_conversations.kind` may take
- * (§2). Deriving the column's domain from the tier union rather than restating it is
+ * The tiers that reach the database, and so the values `ai_conversations.kind` may take.
+ * Deriving the column's domain from the tier union rather than restating it is
  * what keeps the two from drifting apart.
  */
 export type CoachThreadKind = Exclude<CoachTier, "one-shot">;

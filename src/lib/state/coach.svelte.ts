@@ -74,7 +74,7 @@ import type {
 const CONVERSATION_PAGE_SIZE = 20;
 
 /**
- * How long a thread has been idle, for §5's staleness cutoff. An unreadable timestamp
+ * How long a thread has been idle, for the staleness cutoff. An unreadable timestamp
  * counts as infinitely idle: a thread whose age cannot be established is not one to
  * offer back to the student.
  */
@@ -103,13 +103,13 @@ class CoachStore {
     messages = $state<NormalizedAIMessage[]>([]);
     conversationId = $state<string | undefined>(undefined);
     /**
-     * Which family the active thread belongs to (§1). A session starts as a one-shot —
+     * Which family the active thread belongs to. A session starts as a one-shot —
      * the quick-ask is the cheapest way in — and is promoted the moment it is escalated
      * into a presentation that owns a thread. Nothing here is a user-facing toggle.
      */
     tier = $state<CoachTier>("one-shot");
     /**
-     * Which sitting a work thread is about (§4): the canonical problem plus the practice
+     * Which sitting a work thread is about: the canonical problem plus the practice
      * session it is being worked in. Null for every other tier, which is what keeps an
      * assist thread out of the work-anchor index.
      */
@@ -163,7 +163,7 @@ class CoachStore {
     /**
      * The scope the active thread's most recent turn was sent under — what the thread is
      * currently *about*. Empty for a thread with no turns. Recorded for every tier, but
-     * read for two different purposes: a one-shot ends when it changes (§1), while a
+     * read for two different purposes: a one-shot ends when it changes, while a
      * persisted thread only reacts to `startSubject`. Reactive because `oneShotStale` is
      * read during render.
      */
@@ -261,7 +261,7 @@ class CoachStore {
     }
 
     /**
-     * §6.4 — every presentation binds this same `messages` array, so two visible
+     * Every presentation binds this same `messages` array, so two visible
      * at once renders a streaming reply twice. At most one may show the
      * transcript, and the panel is a real flex sibling at ≥1280px rather than an
      * overlay, so nothing hides the quick-ask implicitly.
@@ -298,7 +298,7 @@ class CoachStore {
      * rather than to a fixed destination. It always means "talk to the Coach":
      * it toggles the quick-ask, toggles the panel off when the panel is the
      * Coach surface on screen, and displaces any other utility view — which
-     * would otherwise hide the quick-ask (§6.4) and leave the chord doing
+     * would otherwise hide the quick-ask and leave the chord doing
      * nothing visible.
      */
     toggleQuickAsk(invoker?: HTMLElement | null): void {
@@ -462,7 +462,7 @@ class CoachStore {
             // Assigned to the field, not the setter: this is the stored preference
             // arriving, so echoing it straight back would be a pointless write.
             this.#selectedModel = server.defaultModel;
-            // No transcript is adopted here: assist threads do not auto-resume (§1).
+            // No transcript is adopted here: assist threads do not auto-resume.
             // Bootstrapping used to drop the newest thread on whoever opened the Coach
             // next, so an unrelated question inherited a week-old conversation.
             this.initialized = true;
@@ -608,7 +608,7 @@ class CoachStore {
 
     /**
      * Binds an in-memory one-shot to the scope it was asked under, and starts a fresh one
-     * when the student asks about something else (§1).
+     * when the student asks about something else.
      *
      * A one-shot has no row and no surface that owns it, so nothing else ends it: the
      * quick-ask transcript used to outlive the question entirely, for the life of the
@@ -699,7 +699,7 @@ class CoachStore {
     }
 
     /**
-     * Promotion (§1). Escalating a one-shot is the moment a thread starts existing:
+     * Promotion. Escalating a one-shot is the moment a thread starts existing:
      * it takes the escalated presentation's tier, mints its id, and hands over the
      * transcript it already has in a single request.
      *
@@ -730,7 +730,7 @@ class CoachStore {
     }
 
     /**
-     * The trainer taking over a problem (§2, §4).
+     * The trainer taking over a problem.
      *
      * This is the only entry point that can attach the Coach to a *sitting*, and it does
      * four things in order that cannot be reordered: adopt the anchor (so a promotion
@@ -784,7 +784,7 @@ class CoachStore {
         if (this.conversationId && !this.streaming) this.newConversation();
         // The thread on screen is now this sitting's, and it is empty: adopting `work`
         // is a choice about what the *next* send writes, not a promotion of anything
-        // already written — which is all the assist→work rule protects. §1 prescribes
+        // already written — which is all the assist→work rule protects. The rule prescribes
         // exactly this ("starting work from an assist thread opens a *new* work thread
         // and leaves the assist thread alone"), but nothing performed the second half:
         // the new thread was still written `kind: "assist"` with no anchor, so the row
@@ -813,7 +813,7 @@ class CoachStore {
             // the fresh thread they started is the one they meant. It only *is* a fresh
             // thread if the old one lets go of the anchor first: left live, it keeps the
             // unique-index slot, so the turns they just typed lose the race and are
-            // silently filed into it by §2's 409 adoption, under a transcript that shows
+            // silently filed into it by 409 adoption, under a transcript that shows
             // none of them.
             if (this.messages.length > 0 || this.streaming) {
                 if (existing) await this.#retireThread(existing.id);
@@ -833,7 +833,7 @@ class CoachStore {
             }
             // Concluded or gone stale, so it is no longer offerable — and it still holds
             // this anchor's unique-index slot. Retiring it here is what lets the fresh
-            // thread be created at all; §5 routes both cases through the same
+            // thread be created at all; both cases go through the same
             // `retired_at = now()` as an explicit "new chat". It stays in history: this
             // is the thread the student comes back for after getting the problem wrong.
             await this.#retireThread(existing.id);
@@ -878,7 +878,7 @@ class CoachStore {
     /**
      * The student has moved off the anchor (another problem, or out of the trainer).
      *
-     * Concluded ≠ retired (§5): the row releases its anchor only now, once both halves
+     * Concluded ≠ retired: the row releases its anchor only now, once both halves
      * are true, which is what leaves a submitted thread live and writable for as long as
      * the student stays on the problem. Retiring it does not remove it from history —
      * the chat about a problem they just got wrong is one they may well come back for.
@@ -923,7 +923,7 @@ class CoachStore {
     }
 
     /**
-     * Which thread a request is writing into (§2). Captured before a turn's first await,
+     * Which thread a request is writing into. Captured before a turn's first await,
      * exactly like the conversation id: an anchor re-read afterwards could belong to a
      * problem the student has already moved on to.
      */
@@ -934,7 +934,7 @@ class CoachStore {
     }
 
     /**
-     * Two surfaces opened the same sitting and both minted an id (§2). The server refuses
+     * Two surfaces opened the same sitting and both minted an id. The server refuses
      * to fork the thread and names the row that won, so the loser attaches to it — the
      * "continue" branch of the resume prompt, reached from a lost race rather than a
      * choice. Consumes the response body, so callers must not also read it.
@@ -949,7 +949,7 @@ class CoachStore {
         return winner;
     }
 
-    /** Releases a thread's anchor slot (§5), without touching the active chat. */
+    /** Releases a thread's anchor slot, without touching the active chat. */
     async #retireThread(conversationId: string): Promise<void> {
         try {
             await fetch(`/api/ai/conversations/${conversationId}`, {

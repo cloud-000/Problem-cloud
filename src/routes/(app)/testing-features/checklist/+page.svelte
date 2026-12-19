@@ -5,7 +5,7 @@
     import { Switch } from "#lib/components/toggle/index.js";
 
     const playgroundSeed: ChecklistItem[] = [
-        { id: "solve-5", label: "Solve 5 problems", done: true },
+        { id: "solve-5", label: "Attempt 5 problems", done: true },
         { id: "practice-settings", label: "Try practice settings", done: false },
         { id: "whiteboard", label: "Use the whiteboard", done: false },
         { id: "coach", label: "Ask Coach", done: false },
@@ -18,7 +18,7 @@
     let dismissed = $state(false);
 
     const homeItems: ChecklistItem[] = [
-        { id: "solve-5", label: "Solve 5 problems", href: "/practice", done: true },
+        { id: "solve-5", label: "Attempt 5 problems", href: "/practice", done: true },
         {
             id: "practice-settings",
             label: "Try practice settings",

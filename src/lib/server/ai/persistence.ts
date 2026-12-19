@@ -44,7 +44,7 @@ export class AIPersistenceError extends Error {
 }
 
 /**
- * Two surfaces opened the same problem in the same sitting and both minted an id (§2).
+ * Two surfaces opened the same problem in the same sitting and both minted an id.
  *
  * The work-anchor index raises rather than letting the insert fork the thread, so the
  * loser is told which conversation actually owns the anchor. That is the same "continue"
@@ -310,13 +310,13 @@ export async function resolveTurnContext(
 }
 
 /**
- * Retires a work thread from its anchor (§5), freeing the unique-index slot.
+ * Retires a work thread from its anchor, freeing the unique-index slot.
  *
  * Deliberately not `archiveConversation`. Retiring is not deleting: the thread stays in
  * the user's history, stays readable, and is still offered back on a return visit — it
  * only stops being the *live* thread for the anchor, so the next sitting can start its
  * own. Archiving it here — one column doing both jobs — is what made every concluded
- * sitting's chat disappear from history, which §2 and §5 both promise it does not.
+ * sitting's chat disappear from history.
  */
 export async function retireConversation(userId: string, conversationId: string): Promise<void> {
     // Idempotent on purpose: a thread resumed after it was retired is retired again when
@@ -363,7 +363,7 @@ export async function ensureConversation(input: {
     userId: string;
     conversationId?: string;
     titleSource?: string;
-    /** Which family the row is created as (§2). Ignored for a conversation that exists. */
+    /** Which family the row is created as. Ignored for a conversation that exists. */
     thread?: AIThreadIdentity;
 }): Promise<string> {
     const { userId, thread } = input;
@@ -409,7 +409,7 @@ export async function ensureConversation(input: {
  *
  * Archived threads stay excluded — that is the user's own delete.
  *
- * Staleness is deliberately not applied here: §5's `workResumable` runs client-side, so
+ * Staleness is deliberately not applied here: `workResumable` runs client-side, so
  * the row (with `last_active_at`) is returned and the one pure rule decides in one place.
  */
 export async function workConversationForAnchor(
@@ -492,7 +492,7 @@ export async function saveUserMessage(
 }
 
 /**
- * Writes a one-shot's in-memory transcript when it is escalated (§1).
+ * Writes a one-shot's in-memory transcript when it is escalated.
  *
  * The whole thread lands in one statement, keyed on the ids the browser's transcript
  * already uses, so a re-flush resolves to the same rows instead of duplicating turns.
@@ -525,7 +525,7 @@ export async function saveTranscript(
     await touchConversation(conversationId);
 }
 
-/** Last-write-wins review back-pointer for a concluded work sitting (§4). */
+/** Last-write-wins review back-pointer for a concluded work sitting. */
 export async function concludeConversation(
     userId: string,
     conversationId: string,
@@ -576,7 +576,7 @@ export async function saveAssistantMessage(input: {
  * Marks a thread as having just been worked in.
  *
  * `last_active_at` is bumped here and nowhere else, which is the whole point of it being
- * separate from `updated_at`: §5 measures a thread's *idleness*, so a value written only
+ * separate from `updated_at`: staleness measures a thread's *idleness*, so a value written only
  * at creation would make a thread the student used all afternoon read as stale.
  */
 async function touchConversation(conversationId: string): Promise<void> {

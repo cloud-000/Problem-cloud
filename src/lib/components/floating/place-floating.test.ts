@@ -15,8 +15,8 @@ describe("placeFloating — anchorless", () => {
     });
 
     test("keeps the top third above the middle", () => {
-        // The Coach quick-ask is summoned by a chord with no anchor, and §6.2 wants
-        // it in the top third rather than dead center.
+        // The Coach quick-ask is summoned by a chord with no anchor, so it sits
+        // in the top third rather than dead center.
         const { top } = placeFloating(null, size, viewport, { topRatio: 0.22 });
         expect(top).toBeLessThan((viewport.height - size.height) / 2);
     });

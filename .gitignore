@@ -1,6 +1,5 @@
 node_modules
 .aiignore
-DESIGN.md
 
 # Output
 /.cache/render-assets/
@@ -44,11 +43,6 @@ CLAUDE.md
 GEMINI.md
 tmp
 /prototypes/
-PROJECT.md
-ORIGINAL_REQUEST.md
-src/lib/components/*/DOCS.md
-src/lib/components/DOCS.md
-.agents
 .claude
 .vscode
 .zed
@@ -60,7 +54,3 @@ static/vendor/
 static/icons/
 static/*.png
 static/*.svg
-
-# External DOCS
-library-docs/
-docs/problem-coverage-handoff.md

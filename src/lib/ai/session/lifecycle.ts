@@ -8,9 +8,9 @@
 
 /** What the trainer knows about the anchor the thread was opened for. */
 export interface WorkAnchorState {
-    /** A graded submission was written for this sitting. */
+    /** A graded submission or revealed-solution closeout was recorded for this sitting. */
     submitted: boolean;
-    /** The student explicitly skipped the problem — also a `submissions` row. */
+    /** Legacy/timed-test skip flag when a sitting is explicitly closed as skipped (Practice v2 Skip keeps work open without submitting). */
     skipped: boolean;
     /** The student has moved off the anchor (another problem, or left the trainer). */
     leftAnchor: boolean;
@@ -28,12 +28,11 @@ export const WORK_STALE_AFTER_MS = 12 * 60 * 60 * 1000;
  * the resume prompt is worded — returning to a finished sitting is a *review* of what you
  * struggled with, not a continuation of work in progress.
  *
- * A skip counts, and not only for symmetry: it writes a real `submissions` row and is
- * an explicit "I'm done with this". Left out, a skipped problem's thread would stay
- * live and hold its unique-index slot until staleness or a return visit cleared it.
+ * `skipped` is retained for flows where skipping closes a sitting, whereas Practice v2
+ * Skip keeps the draft open without submitting (`submitted` and `skipped` stay false).
  *
  * `revealed` deliberately has no say here — showing the answer is a *solution-access*
- * gate (§6's `get_solution`), not the end of the sitting; a student who reveals and
+ * gate (`get_solution`), not the end of the sitting; a student who reveals and
  * then asks "why?" is exactly who this thread is for.
  */
 export function workConcluded(state: WorkAnchorState): boolean {

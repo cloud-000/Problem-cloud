@@ -7,12 +7,12 @@
  * takes Pipeline A (the `Tool` state machine). The chosen pipeline is stored as
  * one explicit `ActiveGesture` value, so `pointerMove` / `pointerUp` dispatch on
  * a single discriminant instead of re-probing parallel nullable fields — there
- * is no mid-gesture pipeline switch (INVARIANTS §3).
+ * is no mid-gesture pipeline switch.
  *
  * Both pipelines converge on one write target: the Document. A tool's
  * `ToolCommit` becomes a Document transaction at exactly one place, the
  * `liftCommit` call in `#dispatch` (`commit-lift.ts`); no Scene is ever edited
- * and folded back (INVARIANTS §4). Previews are transient renders only.
+ * and folded back. Previews are transient renders only.
  */
 
 import type { Pen, Scene } from "#lib/asy/scene/types.js";
@@ -369,7 +369,7 @@ export class InteractionController {
         };
     }
 
-    /** The gesture-scoped inputs `commit-lift.ts` needs (INVARIANTS §4). */
+    /** The gesture-scoped inputs `commit-lift.ts` needs. */
     #liftContext(): LiftContext {
         return {
             toolKind: this.#host.toolKind,

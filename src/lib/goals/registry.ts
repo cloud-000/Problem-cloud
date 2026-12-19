@@ -42,7 +42,7 @@ export const MAX_SAMPLE_SIZE = 500;
 export type ValidationContext = {
     /**
      * The current eligible denominator for the goal's scope, when the caller
-     * has already resolved it. A count target may not exceed it (§7); when it
+     * has already resolved it. A count target may not exceed it; when it
      * is unknown, that particular rule is skipped rather than guessed.
      */
     eligibleTotal?: number;

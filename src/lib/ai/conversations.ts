@@ -95,7 +95,7 @@ export function boundCoachHistory(messages: NormalizedAIMessage[]): NormalizedAI
 }
 
 /**
- * The turns of an escalated one-shot that may be written to history (§1).
+ * The turns of an escalated one-shot that may be written to history.
  *
  * Mirrors the flush validator's bounds so a request the client builds is never
  * rejected, and drops what the schema will not accept anyway: a still-streaming
