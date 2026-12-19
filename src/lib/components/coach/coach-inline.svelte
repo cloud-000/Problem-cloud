@@ -141,7 +141,7 @@
         "relative flex min-h-0 flex-col",
         compact
             ? "h-auto bg-transparent"
-            : "h-full rounded-t-2xl border-t border-border/75 bg-background shadow-[0_-10px_28px_-14px_rgba(0,0,0,0.32)]",
+            : "h-full border-t border-border/75 bg-background max-md:rounded-t-2xl max-md:shadow-[0_-10px_28px_-14px_rgba(0,0,0,0.32)]",
         className,
     )}
     style="--ai-chat-composer-h: {compact || coach.historyViewOpen ? 0 : composerHeight}px;"
@@ -171,7 +171,7 @@
                 {@render sheetHeader(true)}
 
                 <div class={cn(rail, "shrink-0")}>
-                    <CoachDebugToggle />
+                    <CoachDebugToggle class="sm:px-6" />
                     <CoachRequestInspector />
                 </div>
             {/if}
@@ -253,10 +253,10 @@
         {#if !compact && (onToggleStatement || onSetStatementCollapsed)}
             <button
                 type="button"
-                class="group/handle flex h-6 w-full cursor-pointer items-center justify-center touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                class="group/handle flex h-4 md:h-3.5 w-full cursor-ns-resize items-center justify-center pt-1 touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
                 aria-label={statementCollapsed ? "Expand problem statement" : "Collapse problem statement"}
                 aria-expanded={!statementCollapsed}
-                title={statementCollapsed ? "Drag down or tap to show problem" : "Drag up or tap to focus on Coach"}
+                title={statementCollapsed ? "Drag down or click to show problem" : "Drag up or click to expand Coach"}
                 onpointerdown={handleSeamPointerDown}
                 onpointermove={handleSeamPointerMove}
                 onpointerup={handleSeamPointerUp}
@@ -264,7 +264,7 @@
                 onclick={handleSeamClick}
             >
                 <span
-                    class="h-1 w-10 rounded-full bg-border transition-colors group-hover/handle:bg-muted-foreground/60 group-active/handle:bg-muted-foreground"
+                    class="h-[3px] w-9 rounded-full bg-border/85 transition-colors group-hover/handle:bg-muted-foreground/65 group-active/handle:bg-muted-foreground"
                     aria-hidden="true"
                 ></span>
             </button>
@@ -272,10 +272,10 @@
 
         <div
             class={cn(
-                "mx-auto w-full max-w-[48rem] shrink-0 px-4",
+                "mx-auto w-full max-w-[48rem] shrink-0 px-4 sm:px-6",
                 mobileQuery.current
-                    ? "grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center pb-1"
-                    : "flex h-11 items-center justify-between pb-1",
+                    ? "grid h-10 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center pb-0.5"
+                    : "flex h-9 items-center justify-between pb-0.5",
             )}
         >
             {#if mobileQuery.current}
@@ -293,10 +293,8 @@
                     {/if}
                 </div>
 
-                <div class="flex items-center justify-center gap-2 justify-self-center">
-                    <div class="flex size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground">
-                        <Icon name="auto_awesome" fontsize={14} fill />
-                    </div>
+                <div class="flex items-center justify-center gap-1.5 justify-self-center">
+                    <Icon name="auto_awesome" fontsize={16} fill class="shrink-0 text-primary-soft-foreground" />
                     <span class="text-[15px] font-semibold tracking-tight text-foreground">Coach</span>
                 </div>
 
@@ -306,27 +304,33 @@
                     {/if}
                 </div>
             {:else}
-                <div class="flex items-center gap-2">
-                    <div class="flex size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground">
-                        <Icon name="auto_awesome" fontsize={15} fill />
-                    </div>
+                <div class="flex items-center gap-1.5">
+                    <Icon name="auto_awesome" fontsize={16} fill class="shrink-0 text-primary-soft-foreground" />
                     <span class="text-[var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground">Coach</span>
                 </div>
 
-                <div class="flex items-center gap-1">
+                <div class="-mr-1.5 flex items-center gap-0.5">
                     {#if showThreadActions}
                         {@render threadActions()}
                     {/if}
-                    {#if onClose}
+                    {#if !compact && (onToggleStatement || onSetStatementCollapsed)}
                         <Button
                             variant="ghost"
                             size="icon-sm"
                             class="text-muted-foreground hover:text-foreground"
-                            onclick={onClose}
-                            aria-label={`Return to ${closeLabel.toLowerCase()} mode`}
-                            title={`Return to ${closeLabel.toLowerCase()} mode`}
+                            onclick={() => setCollapsed(!statementCollapsed)}
+                            aria-label={statementCollapsed ? "Show problem statement" : "Hide problem statement"}
+                            aria-expanded={!statementCollapsed}
+                            title={statementCollapsed ? "Show problem" : "Expand Coach"}
                         >
-                            <Icon name="close" fontsize={18} />
+                            <Icon
+                                name="expand_more"
+                                fontsize={19}
+                                class={cn(
+                                    "transition-transform duration-200",
+                                    !statementCollapsed && "rotate-180",
+                                )}
+                            />
                         </Button>
                     {/if}
                 </div>

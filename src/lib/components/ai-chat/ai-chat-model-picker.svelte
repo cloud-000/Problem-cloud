@@ -103,7 +103,8 @@
     }
 
     :global([data-slot="ai-chat-model-picker"][data-compact]) {
-        padding: 0 0.25rem !important;
+        height: 2rem !important;
+        padding: 0 0.375rem !important;
     }
 
     @media (max-width: 767px) {
@@ -133,7 +134,8 @@
             overscroll-behavior: contain;
         }
 
-        :global([data-slot="ai-chat-model-picker"]) {
+        :global([data-slot="ai-chat-model-picker"]),
+        :global([data-slot="ai-chat-model-picker"][data-compact]) {
             min-width: 2.5rem;
             height: 2.5rem !important;
         }
