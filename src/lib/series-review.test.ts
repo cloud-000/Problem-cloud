@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
-    applyPersonalProblemState,
+    applySeriesProblemDebrief,
     normalizeReviewProblem,
     reviewRowLabel,
+    seriesProblemStatus,
     type SeriesReviewProblem,
     type SeriesReviewTest,
 } from "./series-review";
@@ -35,54 +36,85 @@ describe("series review canonical progress", () => {
         expect(problem.progress).toEqual(canonicalProgress);
     });
 
-    test("alias placement inherits canonical progress and ignores stale direct state", () => {
+    test("alias placement inherits canonical progress and debrief", () => {
+        const canonicalDebrief = {
+            requeue_after: "2026-08-06T12:00:00Z",
+            requeue_reason: "missed" as const,
+            bottleneck: "missed_insight" as const,
+            takeaway: "Look at parity",
+            bookmarked: true,
+        };
         const problem = normalizeReviewProblem({
             id: 40705,
             n: 8,
             canonical_id: 39563,
-            problem_progress: [{ ...canonicalProgress, mastery: "needs_work" }],
-            canonical: { problem_progress: [canonicalProgress] },
+            problem_progress: [{ ...canonicalProgress, times_correct: 0, solved: false }],
+            problem_debriefs: [],
+            canonical: {
+                problem_progress: [canonicalProgress],
+                problem_debriefs: [canonicalDebrief],
+            },
         });
 
         expect(problem.id).toBe(40705);
         expect(problem.stateProblemId).toBe(39563);
         expect(problem.progress).toEqual(canonicalProgress);
+        expect(problem.debrief).toEqual(canonicalDebrief);
+        expect(seriesProblemStatus(problem)).toBe("in_review");
     });
 
-    test("first organization choice creates local progress for every shared placement", () => {
+    test("debrief update propagates to every shared placement", () => {
         const alias: SeriesReviewProblem = {
             id: 40705,
             n: 8,
             stateProblemId: 39563,
-            progress: null,
+            progress: canonicalProgress,
+            debrief: null,
         };
-        const updated = applyPersonalProblemState(alias, {
+        const updated = applySeriesProblemDebrief(alias, {
+            user_id: "u1",
             problem_id: 39563,
-            mastery: "learning",
-            engagement: "working",
+            bottleneck: "slow_approach",
+            takeaway: "Use Vieta",
+            requeue_after: "2026-08-10T00:00:00Z",
+            requeue_reason: "slow",
+            bookmarked: true,
+            last_debriefed_at: "2026-08-05T00:00:00Z",
+            created_at: "2026-08-05T00:00:00Z",
+            updated_at: "2026-08-05T00:00:00Z",
         });
 
-        expect(updated.progress).toMatchObject({
-            times_seen: 0,
-            solved: false,
-            mastery: "learning",
-            engagement: "working",
+        expect(updated.debrief).toEqual({
+            bottleneck: "slow_approach",
+            takeaway: "Use Vieta",
+            requeue_after: "2026-08-10T00:00:00Z",
+            requeue_reason: "slow",
+            bookmarked: true,
         });
+        expect(seriesProblemStatus(updated)).toBe("in_review");
     });
 
-    test("organization result does not alter an unrelated placement", () => {
+    test("debrief update does not alter an unrelated placement", () => {
         const problem: SeriesReviewProblem = {
             id: 1,
             n: 0,
             stateProblemId: 1,
             progress: null,
+            debrief: null,
         };
 
         expect(
-            applyPersonalProblemState(problem, {
+            applySeriesProblemDebrief(problem, {
+                user_id: "u1",
                 problem_id: 2,
-                mastery: "confident",
-                engagement: null,
+                bottleneck: null,
+                takeaway: null,
+                requeue_after: null,
+                requeue_reason: null,
+                bookmarked: true,
+                last_debriefed_at: null,
+                created_at: "2026-08-05T00:00:00Z",
+                updated_at: "2026-08-05T00:00:00Z",
             }),
         ).toBe(problem);
     });

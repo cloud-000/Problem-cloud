@@ -5,26 +5,21 @@
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
-    import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
-    import { StatusTag } from "#lib/components/status-tag/index.js";
     import { topicLabel } from "#lib/library.js";
-    import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
     import { startSession } from "#lib/sessions.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
-    import { defaultPracticeSettings, defaultTimedSetSettings } from "#lib/trainer.js";
-    import { cn, formatElapsed, formatProblemText, isMultipleChoice, problemLabel } from "#lib/utils.js";
+    import { defaultTimedSetSettings } from "#lib/trainer.js";
+    import { formatElapsed, problemLabel } from "#lib/utils.js";
     import {
         BOTTLENECK_LABELS,
         REQUEUE_REASON_LABELS,
         deriveReviewQueues,
         fetchReviewWorkspace,
         groupSubmissionsByProblem,
-        saveProblemDebrief,
+        schedulePracticeRetry,
         type ProblemDebrief,
         type ProblemLogItem,
         type SubmissionWithPace,
@@ -43,22 +38,11 @@
     let submissions = $state<SubmissionWithPace[]>([]);
     let debriefs = $state<ProblemDebrief[]>([]);
     let extraProblems = $state<Map<number, ProblemLogItem["problem"]>>(new Map());
-    let activeTab = $state<"debrief" | "resolve">("debrief");
-    let tabInitialized = $state(false);
-    let deckIndex = $state(0);
     let startingSession = $state(false);
     let busyProblemId = $state<number | null>(null);
 
     let items = $derived(groupSubmissionsByProblem(submissions, debriefs, extraProblems));
     let queues = $derived(deriveReviewQueues(items));
-    let clampedDeckIndex = $derived(
-        queues.needsDebrief.length === 0
-            ? 0
-            : Math.min(deckIndex, queues.needsDebrief.length - 1),
-    );
-    let activeCard = $derived<ProblemLogItem | null>(
-        queues.needsDebrief[clampedDeckIndex] ?? null,
-    );
 
     async function load() {
         loading = true;
@@ -72,13 +56,6 @@
                 if (item.attempts.length === 0) extras.set(item.canonicalId, item.problem);
             }
             extraProblems = extras;
-            if (!tabInitialized) {
-                tabInitialized = true;
-                activeTab =
-                    ws.queues.needsDebrief.length > 0
-                        ? "debrief"
-                        : "resolve";
-            }
         } catch (e) {
             errorMsg = (e as Error).message || "Failed to load review queue";
         } finally {
@@ -99,38 +76,16 @@
         }
     }
 
-    async function dismissDebriefCard(item: ProblemLogItem) {
-        if (busyProblemId != null) return;
-        busyProblemId = item.canonicalId;
-        try {
-            const saved = await saveProblemDebrief(supabase, userId, {
-                problemId: item.canonicalId,
-                bottleneck: item.debrief?.bottleneck ?? null,
-                takeaway: item.debrief?.takeaway ?? null,
-                requeueAfter: item.debrief?.requeue_after ?? null,
-                requeueReason: item.debrief?.requeue_reason ?? null,
-                markDebriefed: true,
-            });
-            mergeSavedDebrief(saved);
-        } catch (e) {
-            toasts.error((e as Error).message || "Could not dismiss item.");
-        } finally {
-            busyProblemId = null;
-        }
-    }
-
     async function removeFromQueue(item: ProblemLogItem) {
         if (busyProblemId != null) return;
         busyProblemId = item.canonicalId;
         try {
-            const saved = await saveProblemDebrief(supabase, userId, {
-                problemId: item.canonicalId,
-                bottleneck: item.debrief?.bottleneck ?? null,
-                takeaway: item.debrief?.takeaway ?? null,
-                requeueAfter: null,
-                requeueReason: null,
-                markDebriefed: false,
-            });
+            const saved = await schedulePracticeRetry(
+                supabase,
+                userId,
+                item.canonicalId,
+                null,
+            );
             mergeSavedDebrief(saved);
         } catch (e) {
             toasts.error((e as Error).message || "Could not update queue.");
@@ -190,77 +145,16 @@
         }
         return days <= 1 ? "In 1 day" : `In ${days} days`;
     }
-
-    function handleDeckKeydown(event: KeyboardEvent) {
-        if (activeTab !== "debrief" || queues.needsDebrief.length <= 1) return;
-        const target = event.target as HTMLElement | null;
-        if (
-            target &&
-            (target.tagName === "INPUT" ||
-                target.tagName === "TEXTAREA" ||
-                target.isContentEditable)
-        ) {
-            return;
-        }
-        if (event.key === "ArrowLeft" && clampedDeckIndex > 0) {
-            event.preventDefault();
-            deckIndex = clampedDeckIndex - 1;
-        } else if (event.key === "ArrowRight" && clampedDeckIndex < queues.needsDebrief.length - 1) {
-            event.preventDefault();
-            deckIndex = clampedDeckIndex + 1;
-        }
-    }
 </script>
 
-<svelte:window onkeydown={handleDeckKeydown} />
-
 <div class="space-y-6">
-    <!-- Mode switcher -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div
-            class="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-surface-container-low p-1"
-            role="tablist"
-            aria-label="Review workflow"
-        >
-            <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "debrief"}
-                onclick={() => (activeTab = "debrief")}
-                class={cn(
-                    "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    activeTab === "debrief"
-                        ? "bg-surface-container-lowest text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                )}
-            >
-                <span>Needs debrief</span>
-                <span class="rounded-full bg-surface-container px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
-                    {queues.needsDebrief.length}
-                </span>
-            </button>
-            <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "resolve"}
-                onclick={() => (activeTab = "resolve")}
-                class={cn(
-                    "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    activeTab === "resolve"
-                        ? "bg-surface-container-lowest text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                )}
-            >
-                <span>Re-solve queue</span>
-                <span class="rounded-full bg-surface-container px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
-                    {queues.dueResolve.length}
-                </span>
-            </button>
-        </div>
-
+        <p class="type-caption text-muted-foreground">
+            Missed, hinted, or revealed problems cool down for 5 days, then return for a blind re-solve. Clean cold solves graduate automatically.
+        </p>
         <a
             href={resolve("history")}
-            class="type-secondary text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+            class="type-secondary shrink-0 text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
         >
             Open Problem Log
         </a>
@@ -279,154 +173,17 @@
                 Retry
             </Button>
         </div>
-    {:else if activeTab === "debrief"}
-        {#if !activeCard}
-            <div class="flex flex-col items-center gap-3 rounded-xl border border-border/60 bg-surface-container-lowest px-6 py-12 text-center">
-                <Icon name="task_alt" class="text-correct" fontsize={28} />
-                <h2 class="type-section-title text-foreground">All caught up</h2>
-                <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    {#if queues.dueResolve.length > 0}
-                        <Button onclick={() => (activeTab = "resolve")}>
-                            Re-solve ({queues.dueResolve.length})
-                        </Button>
-                    {:else}
-                        <Button href="/practice">Practice</Button>
-                    {/if}
-                </div>
-            </div>
-        {:else}
-            {const latest = $derived(activeCard.latestSubmission)}
-            {const cls = $derived(activeCard.latestClassification)}
-            <div class="flex flex-col gap-4 animate-fade-in">
-                <!-- Deck navigation header -->
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-surface-container-lowest px-4 py-3">
-                    <div class="flex flex-wrap items-center gap-2 min-w-0">
-                        <span class="font-mono text-xs text-muted-foreground tabular-nums">
-                            {clampedDeckIndex + 1} / {queues.needsDebrief.length}
-                        </span>
-                        <span class="font-semibold text-sm text-foreground truncate">
-                            {problemLabel(activeCard.problem)}
-                        </span>
-                        {#if activeCard.problem.topic}
-                            <span class="rounded-full border border-border/60 px-2 py-0.5 text-[11px] text-muted-foreground">
-                                {topicLabel(activeCard.problem.topic)}
-                            </span>
-                        {/if}
-                        {#if latest}
-                            <StatusTag status={submissionOutcome(latest)} size="sm" />
-                        {/if}
-                        {#if latest?.elapsed_ms != null && cls}
-                            <span class="font-mono text-xs text-muted-foreground tabular-nums">
-                                {formatElapsed(latest.elapsed_ms)} / {formatPaceDuration(cls.targetSeconds)}
-                            </span>
-                        {/if}
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <Button
-                            variant="ghost"
-                            size="xs"
-                            disabled={busyProblemId === activeCard.canonicalId}
-                            onclick={() => void dismissDebriefCard(activeCard)}
-                        >
-                            Skip debrief
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={clampedDeckIndex === 0}
-                            onclick={() => (deckIndex = clampedDeckIndex - 1)}
-                            aria-label="Previous problem"
-                            title="Previous (←)"
-                        >
-                            <Icon name="chevron_left" />
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={clampedDeckIndex >= queues.needsDebrief.length - 1}
-                            onclick={() => (deckIndex = clampedDeckIndex + 1)}
-                            aria-label="Next problem"
-                            title="Next (→)"
-                        >
-                            <Icon name="chevron_right" />
-                        </Button>
-                    </div>
-                </div>
-
-                <!-- Problem statement + recorded attempt + solution -->
-                <div class="flex flex-col gap-5 rounded-xl border border-border/60 bg-surface-container-lowest p-4 sm:p-6">
-                    <MathStatement
-                        text={formatProblemText(
-                            activeCard.problem.statement ?? "",
-                            isMultipleChoice(activeCard.problem.choices),
-                        )}
-                        class="type-problem w-full text-left font-serif text-foreground"
-                    />
-
-                    {#if latest}
-                        <div class="border-t border-border/50 pt-4">
-                            <ProblemAnswer
-                                choices={activeCard.problem.choices}
-                                answerIndex={activeCard.problem.answer_index}
-                                responseKind={activeCard.problem.response_kind}
-                                answerStatus={activeCard.problem.answer_status}
-                                answer={latest.answer ?? ""}
-                                selectedChoice={latest.selected_choice}
-                                showAnswerState={true}
-                                disabled={true}
-                                gradedResponse={{
-                                    selectedChoice: latest.selected_choice,
-                                    answer: latest.answer ?? "",
-                                }}
-                            />
-                        </div>
-                    {/if}
-
-                    {#if activeCard.problem.official_solutions && activeCard.problem.official_solutions.length > 0}
-                        <div class="border-t border-border/50 pt-4">
-                            {#key activeCard.canonicalId}
-                                <ProblemSolution
-                                    problemId={activeCard.problem.id}
-                                    solutions={activeCard.problem.official_solutions}
-                                    defaultOpen={latest?.is_correct === false}
-                                />
-                            {/key}
-                        </div>
-                    {/if}
-                </div>
-
-                <!-- 10-second Debrief Card -->
-                <ProblemDebriefCard
-                    {supabase}
-                    {userId}
-                    problem={activeCard.problem}
-                    attempt={latest
-                        ? {
-                              isCorrect: latest.is_correct,
-                              skipped: latest.skipped,
-                              elapsedMs: latest.elapsed_ms,
-                              hintsUsed: latest.hints_used ?? 0,
-                              targetMs: latest.target_ms ?? null,
-                          }
-                        : null}
-                    debrief={activeCard.debrief}
-                    saveLabel={queues.needsDebrief.length > 1 ? "Save & next" : "Save debrief"}
-                    onsaved={(saved) => {
-                        mergeSavedDebrief(saved);
-                    }}
-                />
-            </div>
-        {/if}
     {:else}
-        <!-- Re-solve Queue tab -->
         <div class="space-y-8 animate-fade-in">
             <section class="space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
+                    <div class="flex items-center gap-2">
                         <h2 class="type-section-title text-foreground">Due now</h2>
-                        <p class="mt-0.5 type-caption text-muted-foreground">
-                            Clears automatically on a cold, on-pace solve.
-                        </p>
+                        {#if queues.dueResolve.length > 0}
+                            <span class="rounded-full bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold text-primary-soft-foreground tabular-nums">
+                                {queues.dueResolve.length}
+                            </span>
+                        {/if}
                     </div>
                     {#if queues.dueResolve.length > 0}
                         <div class="flex flex-wrap items-center gap-2">
@@ -451,12 +208,20 @@
                 </div>
 
                 {#if queues.dueResolve.length === 0}
-                    <div class="rounded-xl border border-border/60 bg-surface-container-lowest px-6 py-10 text-center">
+                    <div class="flex flex-col items-center gap-2 rounded-xl border border-border/60 bg-surface-container-lowest px-6 py-10 text-center">
+                        <Icon name="task_alt" class="text-correct" fontsize={26} />
                         <h3 class="type-body font-medium text-foreground">Nothing due</h3>
                         {#if queues.upcomingResolve.length > 0}
-                            <p class="mt-1 type-secondary text-muted-foreground">
+                            <p class="type-secondary text-muted-foreground">
                                 {queues.upcomingResolve.length} cooling down below.
                             </p>
+                        {:else}
+                            <p class="type-secondary text-muted-foreground">
+                                Problems you miss or solve with help will queue here automatically.
+                            </p>
+                            <div class="pt-2">
+                                <Button href="/practice">Practice</Button>
+                            </div>
                         {/if}
                     </div>
                 {:else}
@@ -555,6 +320,11 @@
                                         {#if reason}
                                             <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
                                                 {REQUEUE_REASON_LABELS[reason]}
+                                            </span>
+                                        {/if}
+                                        {#if item.debrief?.bottleneck}
+                                            <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                                {BOTTLENECK_LABELS[item.debrief.bottleneck]}
                                             </span>
                                         {/if}
                                         <span class="font-mono text-xs text-muted-foreground">

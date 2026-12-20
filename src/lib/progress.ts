@@ -250,33 +250,6 @@ export async function recordSubmission(
     return data.id;
 }
 
-/**
- * Problems whose review is due (`next_review_at <= now`), soonest first, with
- * the problem embedded for display. RLS scopes rows to the current user. Powers
- * a future review queue / Trainer "review mode".
- */
-export async function fetchDueReviews(
-    supabase: Supabase,
-    limit = 20,
-): Promise<ProblemRow[]> {
-    const { data, error } = await supabase
-        .from("problem_progress")
-        .select(`next_review_at, ${PROBLEM_EMBED}`)
-        .not("next_review_at", "is", null)
-        .lte("next_review_at", new Date().toISOString())
-        .order("next_review_at")
-        .limit(limit);
-    if (error) throw error;
-    return (data ?? [])
-        .map((row) =>
-            collapseProblemEmbeds(
-                (row as unknown as { problems: RawEmbeddedProblem | null })
-                    .problems,
-            ),
-        )
-        .filter((p): p is ProblemRow => p != null);
-}
-
 export type RecentSubmissionRow = Tables<"submissions"> & {
     problems: ProblemRow | null;
 };

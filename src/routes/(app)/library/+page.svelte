@@ -153,6 +153,11 @@
         );
         add("quality", `Quality: ${filters.quality?.[0]}–${filters.quality?.[1]}`, Boolean(filters.quality));
         add(
+            "reviewStatus",
+            `Status: ${filters.reviewStatus?.map(readable).join(", ")}`,
+            Boolean(filters.reviewStatus?.length),
+        );
+        add(
             "mastery",
             `Mastery: ${filters.mastery?.map(readable).join(", ")}`,
             Boolean(filters.mastery?.length),

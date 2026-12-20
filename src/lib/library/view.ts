@@ -27,10 +27,11 @@ const keys: Record<Level, readonly (keyof Filters)[]> = {
     series: [...shared, "isOfficial"],
     tests: [...shared, ...scoped, "type", "isComputational"],
     problems: [...shared, ...scoped, "testId", "problemNumbers", "topic", "tags",
-        "difficulty", "quality", "isComputational", "verified", "mastery", "engagement"],
+        "difficulty", "quality", "isComputational", "verified", "reviewStatus", "mastery", "engagement"],
 };
 const enums: Partial<Record<keyof Filters, readonly string[]>> = {
     topic: ["A", "C", "G", "N", "K", "O"],
+    reviewStatus: ["unseen", "needs_work", "in_review", "mastered"],
     mastery: ["unassessed", "needs_work", "learning", "confident"],
     engagement: ["none", "working", "revisit", "later", "ignored"],
 };

@@ -1,10 +1,8 @@
 <script lang="ts">
     import type { SupabaseClient } from "@supabase/supabase-js";
     import type { Database } from "#lib/types/database.types.js";
-    import type { Engagement } from "#lib/progress.js";
     import type { SeriesDimensionRow, SeriesYearSpan } from "#lib/series-review.js";
     import { Button } from "#lib/components/button/index.js";
-    import { Combobox } from "#lib/components/combobox/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { Select } from "#lib/components/select/index.js";
@@ -46,12 +44,6 @@
         onFocusModeChange?: (value: boolean) => void;
     } = $props();
 
-    const masteryOptions = [
-        { value: "unassessed", label: "Unassessed" },
-        { value: "needs_work", label: "Needs work" },
-        { value: "learning", label: "Learning" },
-        { value: "confident", label: "Confident" },
-    ];
     const attemptOptions = [
         { value: "any", label: "Any" }, { value: "never", label: "Never attempted" },
         { value: "attempted", label: "At least once" }, { value: "custom", label: "Custom range" },
@@ -62,11 +54,6 @@
         { value: "outside", label: "No submission in the last" },
     ];
     const daysOptions = [1, 3, 7, 14, 30, 90].map((days) => ({ value: String(days), label: `${days} ${days === 1 ? "day" : "days"}` }));
-    const statusOptions = [
-        { value: "any", label: "Any (except Ignored)" },
-        { value: "working", label: "Working on" }, { value: "revisit", label: "Revisit" },
-        { value: "later", label: "Later" }, { value: "ignored", label: "Ignored" },
-    ];
     const counters: { key: CounterKey; label: string }[] = [
         { key: "correct", label: "Times correct" },
         { key: "skipped", label: "Times skipped" },
@@ -75,7 +62,7 @@
     const preset = $derived(attemptPreset(form));
     let attemptDrafts = $state<[string | null, string | null]>([null, null]);
     let attemptErrors = $state<[string | null, string | null]>([null, null]);
-    const moreHistoryActive = $derived(form.historyEngagement != null || form.lastOutcome !== "any" || counters.some(({ key }) => form.counterEnabled[key]) || form.historyOrder !== "random");
+    const moreHistoryActive = $derived(form.lastOutcome !== "any" || counters.some(({ key }) => form.counterEnabled[key]) || form.historyOrder !== "random");
     const sectionClass = "flex flex-col gap-4 border-t border-border/30 pt-4";
     const labelClass = "text-xs font-medium text-muted-foreground";
 
@@ -161,10 +148,6 @@
             {/if}
         </div>
         <div class="flex flex-col gap-2">
-            <span class={labelClass}>Mastery</span>
-            <Combobox bind:value={form.mastery} options={masteryOptions} strict placeholder="Any mastery" inputPlaceholder="Add mastery" disabled={!historyAvailable} aria-label="Mastery" />
-        </div>
-        <div class="flex flex-col gap-2">
             <span class={labelClass}>Last submission</span>
             <Select options={windowOptions} value={form.lastSubmissionDays == null ? "any" : form.lastSubmissionWindow} onchange={changeWindow} aria-label="Last submission window" disabled={!historyAvailable} />
             {#if form.lastSubmissionDays != null}
@@ -177,10 +160,6 @@
                 <Icon name="keyboard_arrow_down" class="size-[1em] transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
             <div class="mt-4 flex flex-col gap-4">
-                <div class="flex flex-col gap-2">
-                    <span class={labelClass}>Personal status</span>
-                    <Select options={statusOptions} value={form.historyEngagement ?? "any"} onchange={(value) => form.historyEngagement = value === "any" ? null : value as Engagement} aria-label="Personal status" disabled={!historyAvailable} />
-                </div>
                 <div class="flex flex-col gap-2">
                     <span class={labelClass}>Last graded result</span>
                     <Select options={[{ value: "any", label: "Any" }, { value: "correct", label: "Correct" }, { value: "incorrect", label: "Incorrect" }]} value={form.lastOutcome} onchange={(value) => form.lastOutcome = value as PracticeSettingsForm["lastOutcome"]} aria-label="Last graded result" disabled={!historyAvailable} />

@@ -96,7 +96,6 @@ export type HomeTrainingPulse = {
     weekDelta: number;
     onPaceRate30d: number | null;
     onPaceSample30d: number;
-    needsDebriefCount: number;
     dueResolveCount: number;
     focusBand: {
         seriesId: number;
@@ -426,35 +425,6 @@ export function computeHomeTrainingPulse(
         }
     }
 
-    // Needs-debrief & due-resolve counts (same contract as ReviewWorkspace).
-    const debriefMap = new Map(debriefs.map((d) => [d.problem_id, d]));
-    const latestByProblem = new Map<number, PaceSubmissionRow>();
-    for (const r of rows) {
-        const prev = latestByProblem.get(r.canonical_id);
-        if (!prev || new Date(r.created_at).getTime() > new Date(prev.created_at).getTime()) {
-            latestByProblem.set(r.canonical_id, r);
-        }
-    }
-    let needsDebriefCount = 0;
-    for (const [cid, latest] of latestByProblem.entries()) {
-        const target = effectiveTargetSeconds(latest);
-        const slow =
-            !latest.skipped &&
-            latest.elapsed_ms != null &&
-            latest.elapsed_ms > 0 &&
-            isSlowSolve(latest.elapsed_ms, target);
-        const attention =
-            latest.skipped ||
-            latest.is_correct === false ||
-            (latest.hints_used ?? 0) > 0 ||
-            slow;
-        if (!attention) continue;
-        const d = debriefMap.get(cid);
-        const debriefedAt = d?.last_debriefed_at ? new Date(d.last_debriefed_at).getTime() : 0;
-        if (debriefedAt < new Date(latest.created_at).getTime()) {
-            needsDebriefCount += 1;
-        }
-    }
     const dueResolveCount = debriefs.filter(
         (d) => requeueStateFor(d.requeue_after, now) === "due",
     ).length;
@@ -523,7 +493,6 @@ export function computeHomeTrainingPulse(
         weekDelta: weekSolvedSet.size - prevWeekSolvedSet.size,
         onPaceRate30d: graded30 > 0 ? onPace30 / graded30 : null,
         onPaceSample30d: graded30,
-        needsDebriefCount,
         dueResolveCount,
         focusBand,
     };

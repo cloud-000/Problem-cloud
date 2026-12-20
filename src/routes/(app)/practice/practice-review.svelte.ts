@@ -2,17 +2,20 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
-import type { Engagement } from "#lib/progress.js";
 import type { ProblemProgress } from "#lib/trainer.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
 import {
+    DEFAULT_REQUEUE_DAYS,
+    REQUEUE_PRESET_DAYS,
     canonicalProblemId,
     dueReviewProblemIds,
+    fetchBookmarkedProblemIds,
     fetchProblemDebrief,
     fetchUserDebriefs,
     graduateRequeuedProblem,
     requeueStateFor,
     schedulePracticeRetry,
+    setProblemBookmark,
     type ProblemDebrief,
     type RequeueReason,
 } from "#lib/debrief.js";
@@ -91,7 +94,17 @@ export class PracticeReviewController {
     }
 
     get currentReviewLabel(): string {
-        return formatDueLabel(this.currentDebrief?.requeue_after) || "Retry tomorrow";
+        return formatDueLabel(this.currentDebrief?.requeue_after) || `Re-solve in ${DEFAULT_REQUEUE_DAYS}d`;
+    }
+
+    get currentReviewDays(): number | null {
+        const iso = this.currentDebrief?.requeue_after;
+        if (!iso) return null;
+        const diffDays = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
+        if (!Number.isFinite(diffDays) || diffDays <= 0) return 0;
+        return REQUEUE_PRESET_DAYS.reduce((best, d) =>
+            Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best,
+        );
     }
 
     get reviewQueueItems(): ReviewQueueItem[] {
@@ -131,18 +144,10 @@ export class PracticeReviewController {
         const user = this.#deps.getUser();
         if (!user || this.#deps.getSource().kind !== "online") return;
         try {
-            const { data: rows, error: err } = await this.#deps
-                .getSupabase()
-                .from("problem_progress")
-                .select("problem_id")
-                .eq("user_id", user.id)
-                .eq("engagement", "later");
-            if (err || !rows) return;
+            const ids = await fetchBookmarkedProblemIds(this.#deps.getSupabase(), user.id);
             this.bookmarkedCanonicalIds.clear();
-            for (const r of rows) {
-                if (typeof r.problem_id === "number") {
-                    this.bookmarkedCanonicalIds.add(r.problem_id);
-                }
+            for (const id of ids) {
+                this.bookmarkedCanonicalIds.add(id);
             }
         } catch {
             // Non-blocking
@@ -186,29 +191,27 @@ export class PracticeReviewController {
 
     async toggleBookmark(): Promise<void> {
         const problem = this.#deps.getProblem();
-        if (!problem || this.bookmarkBusy || !this.isOnlineAuth) return;
-        const targetId = problem.id;
+        const user = this.#deps.getUser();
+        if (!problem || !user || this.bookmarkBusy || !this.isOnlineAuth) return;
         const cid = canonicalProblemId(problem);
         const wasSaved = this.bookmarkedCanonicalIds.has(cid);
-        const next: Engagement | null = wasSaved ? null : "later";
+        const nextSaved = !wasSaved;
         this.bookmarkBusy = true;
-        if (wasSaved) this.bookmarkedCanonicalIds.delete(cid);
-        else this.bookmarkedCanonicalIds.add(cid);
-        const progress = this.#deps.getCurrentProgress();
-        if (progress) progress.engagement = next;
+        if (nextSaved) this.bookmarkedCanonicalIds.add(cid);
+        else this.bookmarkedCanonicalIds.delete(cid);
         try {
-            const dependsOn = await this.#deps.getSubmissionDependencies(targetId);
-            await this.#deps.getSource().setEngagement(targetId, next, dependsOn);
+            const updated = await setProblemBookmark(
+                this.#deps.getSupabase(),
+                user.id,
+                cid,
+                nextSaved,
+            );
+            this.upsertSavedDebrief(updated);
             toasts.info(wasSaved ? "Bookmark removed" : "Bookmarked · Find it in Problems");
         } catch (e) {
             console.error("Failed to update bookmark:", e);
             if (wasSaved) this.bookmarkedCanonicalIds.add(cid);
             else this.bookmarkedCanonicalIds.delete(cid);
-            const currentProblem = this.#deps.getProblem();
-            const currentProgress = this.#deps.getCurrentProgress();
-            if (currentProblem?.id === targetId && currentProgress) {
-                currentProgress.engagement = wasSaved ? "later" : null;
-            }
             toasts.error("Could not update bookmark.");
         } finally {
             this.bookmarkBusy = false;
@@ -284,7 +287,7 @@ export class PracticeReviewController {
     async scheduleRetry(
         canonicalId: number,
         reason: RequeueReason | null,
-        days = 1,
+        days = DEFAULT_REQUEUE_DAYS,
     ): Promise<void> {
         const user = this.#deps.getUser();
         if (!user || this.#deps.getSource().kind !== "online") return;
@@ -340,17 +343,35 @@ export class PracticeReviewController {
             .catch(() => undefined);
     }
 
-    toggleReviewForCurrent(status: { gaveUp: boolean; correct: boolean | null }): void {
+    setReviewScheduleForCurrent(
+        days: number | null,
+        status: { gaveUp: boolean; correct: boolean | null; isSlow?: boolean },
+    ): void {
         const problem = this.#deps.getProblem();
         if (!problem || this.reviewSaving || !this.isOnlineAuth) return;
         const cid = canonicalProblemId(problem);
-        const nextReason: RequeueReason | null = this.isInReview
-            ? null
-            : status.gaveUp
-              ? "skipped"
-              : status.correct === false
-                ? "missed"
-                : "manual";
-        void this.scheduleRetry(cid, nextReason, 1);
+        if (days == null) {
+            void this.scheduleRetry(cid, null, DEFAULT_REQUEUE_DAYS);
+            return;
+        }
+        const reason: RequeueReason = status.gaveUp
+            ? "skipped"
+            : status.correct === false
+              ? "missed"
+              : status.isSlow
+                ? "slow"
+                : (this.currentDebrief?.requeue_reason ?? "manual");
+        void this.scheduleRetry(cid, reason, days);
+    }
+
+    toggleReviewForCurrent(status: {
+        gaveUp: boolean;
+        correct: boolean | null;
+        isSlow?: boolean;
+    }): void {
+        this.setReviewScheduleForCurrent(
+            this.isInReview ? null : DEFAULT_REQUEUE_DAYS,
+            status,
+        );
     }
 }

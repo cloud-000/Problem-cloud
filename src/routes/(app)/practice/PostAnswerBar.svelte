@@ -11,6 +11,7 @@
 <script lang="ts">
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { DEFAULT_REQUEUE_DAYS, REQUEUE_PRESET_DAYS } from "#lib/debrief.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
     let {
@@ -25,9 +26,11 @@
         canReview,
         inReview,
         reviewLabel = null,
+        reviewDays = null,
+        suggestSlowRequeue = false,
         isPastAttempt = false,
         reviewSaving = false,
-        onToggleReview,
+        onSelectReviewDays,
         hasSolutions = false,
         solutionOpen = false,
         onToggleSolution,
@@ -48,9 +51,11 @@
         canReview: boolean;
         inReview: boolean;
         reviewLabel?: string | null;
+        reviewDays?: number | null;
+        suggestSlowRequeue?: boolean;
         isPastAttempt?: boolean;
         reviewSaving?: boolean;
-        onToggleReview?: () => void;
+        onSelectReviewDays?: (days: number | null) => void;
         hasSolutions?: boolean;
         solutionOpen?: boolean;
         onToggleSolution?: () => void;
@@ -60,6 +65,31 @@
         steerOptions?: readonly SteerOption[];
         onSteer?: (direction: SteerDirection) => void;
     } = $props();
+
+    let scheduleMenuOpen = $state(false);
+    let scheduleContainer = $state<HTMLDivElement | null>(null);
+
+    function handleWindowPointerdown(event: PointerEvent) {
+        if (
+            scheduleMenuOpen &&
+            scheduleContainer &&
+            !scheduleContainer.contains(event.target as Node)
+        ) {
+            scheduleMenuOpen = false;
+        }
+    }
+
+    function handleWindowKeydown(event: KeyboardEvent) {
+        if (scheduleMenuOpen && event.key === "Escape") {
+            event.preventDefault();
+            scheduleMenuOpen = false;
+        }
+    }
+
+    function pickSchedule(days: number | null) {
+        scheduleMenuOpen = false;
+        onSelectReviewDays?.(days);
+    }
 
     let statusText = $derived.by(() => {
         if (gaveUp) return "Solution viewed";
@@ -110,6 +140,11 @@
     );
 </script>
 
+<svelte:window
+    onpointerdown={handleWindowPointerdown}
+    onkeydown={handleWindowKeydown}
+/>
+
 <section
     aria-label="Attempt outcome"
     class={cn(
@@ -154,24 +189,85 @@
                     Past attempt
                 </span>
             {:else if canReview}
-                <Button
-                    variant={inReview ? "soft" : "ghost"}
-                    size="sm"
-                    class={cn(
-                        "h-9 md:h-8 gap-1.5 px-2.5 text-[13px]",
-                        !inReview && "text-muted-foreground hover:text-foreground",
-                    )}
-                    aria-pressed={inReview}
-                    disabled={reviewSaving}
-                    onclick={() => onToggleReview?.()}
-                >
-                    <Icon
-                        name={inReview ? "check" : "schedule"}
-                        fontsize={15}
-                        class="shrink-0"
-                    />
-                    <span>{inReview ? (reviewLabel ?? "Retry tomorrow") : "Add to review"}</span>
-                </Button>
+                <div bind:this={scheduleContainer} class="relative">
+                    {#if inReview}
+                        <Button
+                            variant="soft"
+                            size="sm"
+                            class="h-9 md:h-8 gap-1 px-2.5 text-[13px]"
+                            aria-haspopup="menu"
+                            aria-expanded={scheduleMenuOpen}
+                            disabled={reviewSaving}
+                            onclick={() => (scheduleMenuOpen = !scheduleMenuOpen)}
+                        >
+                            <Icon name="check" fontsize={15} class="shrink-0" />
+                            <span>{reviewLabel ?? `Re-solve in ${DEFAULT_REQUEUE_DAYS}d`}</span>
+                            <Icon name="keyboard_arrow_down" fontsize={15} class="shrink-0 opacity-75" />
+                        </Button>
+                    {:else if suggestSlowRequeue}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="h-9 md:h-8 gap-1.5 border-unsure/45 bg-unsure-container/35 px-2.5 text-[13px] text-foreground hover:bg-unsure-container/60"
+                            disabled={reviewSaving}
+                            onclick={() => pickSchedule(DEFAULT_REQUEUE_DAYS)}
+                            title="Solved slower than target pace — click to queue a blind re-solve"
+                        >
+                            <Icon name="schedule" fontsize={15} class="shrink-0 text-unsure" />
+                            <span>Slow · Re-solve in {DEFAULT_REQUEUE_DAYS}d?</span>
+                        </Button>
+                    {:else}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="h-9 md:h-8 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
+                            disabled={reviewSaving}
+                            onclick={() => pickSchedule(DEFAULT_REQUEUE_DAYS)}
+                        >
+                            <Icon name="schedule" fontsize={15} class="shrink-0" />
+                            <span>Add to review</span>
+                        </Button>
+                    {/if}
+
+                    {#if scheduleMenuOpen}
+                        <div
+                            role="menu"
+                            aria-label="Blind re-solve cooldown"
+                            class="absolute right-0 bottom-full z-50 mb-1.5 flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-lowest p-1 shadow-lg"
+                        >
+                            <button
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={!inReview}
+                                onclick={() => pickSchedule(null)}
+                                class={cn(
+                                    "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                                    !inReview
+                                        ? "bg-primary-soft text-primary-soft-foreground"
+                                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                )}
+                            >
+                                Off
+                            </button>
+                            {#each REQUEUE_PRESET_DAYS as days (days)}
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={reviewDays === days}
+                                    onclick={() => pickSchedule(days)}
+                                    class={cn(
+                                        "rounded-md px-2 py-1 font-mono text-xs font-medium transition-colors",
+                                        reviewDays === days
+                                            ? "bg-primary-soft text-primary-soft-foreground"
+                                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                    )}
+                                >
+                                    {days}d
+                                </button>
+                            {/each}
+                        </div>
+                    {/if}
+                </div>
             {/if}
 
             {#if onToggleNote}

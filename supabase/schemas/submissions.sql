@@ -185,10 +185,10 @@ create or replace trigger a_canonicalize_problem_progress
   for each row
   execute function public.canonicalize_problem_progress_problem();
 
--- Maintain problem_progress from each inserted submission, applying SM-2 on
--- graded attempts. Runs as `security definer` so it can write problem_progress
--- even though `authenticated` has no direct write grant (same model as
--- handle_new_user writing profiles).
+-- Maintain problem_progress factual counters from each inserted submission.
+-- SM-2 spaced repetition is retired (review scheduling lives on problem_debriefs).
+-- Runs as `security definer` so it can write problem_progress even though
+-- `authenticated` has no direct write grant.
 create or replace function public.handle_new_submission()
 returns trigger
 language plpgsql
@@ -197,19 +197,12 @@ set search_path = ''
 as $$
 declare
   prog public.problem_progress;
-  q  integer;  -- SM-2 quality 0..5
-  ef real;
-  reps integer;
-  iv integer;
 begin
   select * into prog
   from public.problem_progress
   where user_id = new.user_id and problem_id = new.problem_id;
 
   if not found then
-    prog.ease_factor := 2.5;
-    prog.interval_days := 0;
-    prog.repetitions := 0;
     prog.times_seen := 0;
     prog.times_reviewed := 0;
     prog.times_correct := 0;
@@ -223,61 +216,26 @@ begin
   prog.last_submission_at := new.created_at;
 
   if new.skipped then
-    -- Skips do not advance the SM-2 schedule.
     prog.times_skipped := prog.times_skipped + 1;
   elsif new.is_correct is not null then
-    -- Ungraded non-skips count as seen, but do not become reviews or alter SM-2.
+    -- Ungraded non-skips count as seen, but do not become graded reviews.
     prog.times_reviewed := prog.times_reviewed + 1;
     prog.last_reviewed_at := new.created_at;
     prog.last_correct := new.is_correct;
 
     if new.is_correct then
       prog.times_correct := prog.times_correct + 1;
-      q := 5;
-    else
-      q := 2;
     end if;
-
-    ef := prog.ease_factor;
-    reps := prog.repetitions;
-    iv := prog.interval_days;
-
-    if q < 3 then
-      reps := 0;
-      iv := 1;
-    else
-      if reps = 0 then
-        iv := 1;
-      elsif reps = 1 then
-        iv := 6;
-      else
-        iv := round(iv * ef)::integer;
-      end if;
-      reps := reps + 1;
-    end if;
-
-    -- Update ease factor, clamped at 1.3.
-    ef := ef + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
-    if ef < 1.3 then
-      ef := 1.3;
-    end if;
-
-    prog.ease_factor := ef;
-    prog.repetitions := reps;
-    prog.interval_days := iv;
-    prog.next_review_at := new.created_at + (iv || ' days')::interval;
   end if;
 
   insert into public.problem_progress (
     user_id, problem_id, times_seen, times_reviewed, times_correct,
     times_skipped, total_time_ms, last_submission_at, last_reviewed_at,
-    last_correct, ease_factor, repetitions, interval_days, next_review_at,
-    created_at, updated_at
+    last_correct, created_at, updated_at
   ) values (
     new.user_id, new.problem_id, prog.times_seen, prog.times_reviewed,
     prog.times_correct, prog.times_skipped, prog.total_time_ms,
     prog.last_submission_at, prog.last_reviewed_at, prog.last_correct,
-    prog.ease_factor, prog.repetitions, prog.interval_days, prog.next_review_at,
     now(), now()
   )
   on conflict (user_id, problem_id) do update set
@@ -289,10 +247,6 @@ begin
     last_submission_at = excluded.last_submission_at,
     last_reviewed_at = excluded.last_reviewed_at,
     last_correct = excluded.last_correct,
-    ease_factor = excluded.ease_factor,
-    repetitions = excluded.repetitions,
-    interval_days = excluded.interval_days,
-    next_review_at = excluded.next_review_at,
     updated_at = now();
 
   -- Bump the session aggregate when this submission belongs to a session.
@@ -496,11 +450,6 @@ declare
   last_sub timestamptz;
   last_rev timestamptz;
   last_cor boolean;
-  ef       real    := 2.5;
-  reps     integer := 0;
-  iv       integer := 0;
-  nra      timestamptz;
-  q        integer;
 begin
   for s in
     select elapsed_ms, skipped, is_correct, created_at
@@ -512,44 +461,28 @@ begin
     ttime := ttime + coalesce(s.elapsed_ms, 0);
     last_sub := s.created_at;
     if s.skipped then
-      tk := tk + 1;                         -- skips don't advance SM-2
+      tk := tk + 1;
     elsif s.is_correct is not null then
-      -- Ungraded non-skips count as seen, but do not become reviews or alter SM-2.
       tr := tr + 1;
       last_rev := s.created_at;
       last_cor := s.is_correct;
       if s.is_correct then
-        tc := tc + 1; q := 5;
-      else
-        q := 2;
+        tc := tc + 1;
       end if;
-      if q < 3 then
-        reps := 0; iv := 1;
-      else
-        if reps = 0 then iv := 1;
-        elsif reps = 1 then iv := 6;
-        else iv := round(iv * ef)::integer;
-        end if;
-        reps := reps + 1;
-      end if;
-      ef := ef + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
-      if ef < 1.3 then ef := 1.3; end if;
-      nra := s.created_at + (iv || ' days')::interval;
     end if;
   end loop;
 
   if ts = 0 then
-    return;   -- no submissions for this pair; leave any intent-only row untouched
+    return;
   end if;
 
   insert into public.problem_progress (
     user_id, problem_id, times_seen, times_reviewed, times_correct,
     times_skipped, total_time_ms, last_submission_at, last_reviewed_at,
-    last_correct, ease_factor, repetitions, interval_days, next_review_at,
-    created_at, updated_at
+    last_correct, created_at, updated_at
   ) values (
     p_user_id, p_problem_id, ts, tr, tc, tk, ttime, last_sub, last_rev,
-    last_cor, ef, reps, iv, nra, now(), now()
+    last_cor, now(), now()
   )
   on conflict (user_id, problem_id) do update set
     times_seen = excluded.times_seen,
@@ -560,12 +493,7 @@ begin
     last_submission_at = excluded.last_submission_at,
     last_reviewed_at = excluded.last_reviewed_at,
     last_correct = excluded.last_correct,
-    ease_factor = excluded.ease_factor,
-    repetitions = excluded.repetitions,
-    interval_days = excluded.interval_days,
-    next_review_at = excluded.next_review_at,
     updated_at = now();
-  -- mastery/engagement omitted above => user-owned intent survives the rebuild.
 end;
 $$;
 

@@ -1,4 +1,5 @@
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
+import { deriveProblemStatus, type ProblemStatus } from "#lib/problem-status.js";
 import type { OfflinePlacementV1, OfflineProblemRatingV1, OfflineProblemV1 } from "#lib/offline/types.js";
 
 export type ProblemFilterValues = {
@@ -11,6 +12,7 @@ export type ProblemFilterValues = {
     quality?: [number, number];
     isComputational?: boolean | null;
     verified?: boolean | null;
+    reviewStatus?: ProblemStatus[];
     mastery?: (Mastery | "unassessed")[];
     engagement?: (Engagement | "none")[];
     /** Per-series vocabulary; only applied when `seriesId` is set and `testId` is not. */
@@ -160,6 +162,10 @@ export const PROBLEM_FILTERS = {
     verified: {
         remote: (query, value) => query.eq("verified", value),
         local: (candidate, value) => candidate.problem.verified === value,
+    },
+    reviewStatus: {
+        remote: (query, value) => query.in("review_status", value),
+        local: (candidate, value) => value.includes(deriveProblemStatus(candidate.progress, null)),
     },
     mastery: {
         remote: (query, value) => remoteNullable(query, "mastery", value, "unassessed"),

@@ -1,24 +1,23 @@
 <script lang="ts">
+    import type { SupabaseClient } from "@supabase/supabase-js";
+    import type { Database } from "#lib/types/database.types.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { ProblemOrganization } from "#lib/components/problem-organization/index.js";
     import { Select } from "#lib/components/select/index.js";
+    import { Switch } from "#lib/components/toggle/index.js";
     import {
-        ENGAGEMENT_LABELS,
-        MASTERY_LABELS,
-        reviewScheduleFor,
-        type Engagement,
-        type Mastery,
-        type PersonalProblemState,
-    } from "#lib/progress.js";
+        PROBLEM_STATUS_LABELS,
+        type ProblemDebrief,
+        type ProblemStatus,
+    } from "#lib/debrief.js";
     import {
-        applyPersonalProblemState,
+        applySeriesProblemDebrief,
         reviewIsDue,
         reviewRowLabel,
+        seriesProblemStatus,
         statusForReview,
         summarizeSeriesReview,
         type SeriesReviewProblem,
-        type SeriesReviewStatus,
         type SeriesReviewTest,
     } from "#lib/series-review.js";
     import { cn } from "#lib/utils.js";
@@ -32,63 +31,57 @@
     import SeriesReviewDetailCard from "./SeriesReviewDetailCard.svelte";
 
     let {
+        supabase,
+        userId,
         tests,
         openingProblemId = null,
         onOpenProblem,
-        onProblemStateChange,
+        onProblemDebriefChange,
     }: {
+        supabase: SupabaseClient<Database>;
+        userId?: string;
         tests: SeriesReviewTest[];
         openingProblemId?: number | null;
         onOpenProblem: (problemId: number) => void;
-        onProblemStateChange: (state: PersonalProblemState) => void;
+        onProblemDebriefChange: (saved: ProblemDebrief) => void;
     } = $props();
 
     type Selection = { test: SeriesReviewTest; problem: SeriesReviewProblem };
-    const activityMeta: Record<SeriesReviewStatus, { label: string; icon: string }> = {
-        unseen: { label: "Unseen", icon: "" },
-        skipped_only: { label: "Skipped only", icon: "remove" },
-        attempted: { label: "Attempted", icon: "close" },
-        solved: { label: "Solved", icon: "check" },
+
+    const statusMeta: Record<ProblemStatus, { label: string; class: string }> = {
+        unseen: {
+            label: PROBLEM_STATUS_LABELS.unseen,
+            class: "border-border bg-surface-container-lowest text-muted-foreground",
+        },
+        needs_work: {
+            label: PROBLEM_STATUS_LABELS.needs_work,
+            class: "border-destructive/25 bg-destructive/15 text-destructive",
+        },
+        in_review: {
+            label: PROBLEM_STATUS_LABELS.in_review,
+            class: "border-unsure/25 bg-unsure/15 text-unsure",
+        },
+        mastered: {
+            label: PROBLEM_STATUS_LABELS.mastered,
+            class: "border-correct/25 bg-correct/15 text-correct",
+        },
     };
-    const masteryMeta: Record<Mastery | "unassessed", { label: string; class: string }> = {
-        unassessed: { label: "Unassessed", class: "border-border bg-surface-container-lowest text-muted-foreground" },
-        needs_work: { label: "Needs work", class: "border-destructive/25 bg-destructive/15 text-destructive" },
-        learning: { label: "Learning", class: "border-unsure/25 bg-unsure/15 text-unsure" },
-        confident: { label: "Confident", class: "border-correct/25 bg-correct/15 text-correct" },
-    };
-    const activityOptions = [
-        { value: "any", label: "Any activity" },
-        ...Object.entries(activityMeta).map(([value, meta]) => ({ value, label: meta.label })),
-    ];
-    const masteryOptions = [
-        { value: "any", label: "Any mastery" },
-        ...Object.entries(masteryMeta).map(([value, meta]) => ({ value, label: meta.label })),
-    ];
-    const planOptions = [
-        { value: "any", label: "Any plan" },
-        { value: "none", label: "No plan" },
-        { value: "working", label: "Working on" },
-        { value: "revisit", label: "Revisit" },
-        { value: "later", label: "Later" },
-        { value: "ignored", label: "Ignored" },
-    ];
-    const dueOptions = [
-        { value: "any", label: "Any schedule" },
-        { value: "due", label: "Review due" },
-        { value: "not_due", label: "Not due" },
+
+    const statusOptions = [
+        { value: "any", label: "Any status" },
+        ...(Object.keys(statusMeta) as ProblemStatus[]).map((value) => ({
+            value,
+            label: statusMeta[value].label,
+        })),
     ];
 
     let selected = $state<Selection | null>(null);
     let cardPosition = $state({ x: 0, y: 0 });
-    let activityFilter = $state("any");
-    let masteryFilter = $state("any");
-    let planFilter = $state("any");
-    let dueFilter = $state("any");
+    let statusFilter = $state("any");
+    let dueOnly = $state(false);
+    let bookmarkedOnly = $state(false);
     let hasStateFilters = $derived(
-        activityFilter !== "any" ||
-            masteryFilter !== "any" ||
-            planFilter !== "any" ||
-            dueFilter !== "any",
+        statusFilter !== "any" || dueOnly || bookmarkedOnly,
     );
 
     let visibleTests = $derived.by(() =>
@@ -96,17 +89,11 @@
             .map((test) => ({
                 ...test,
                 problems: test.problems.filter((problem) => {
-                    const progress = problem.progress;
-                    const activity = statusForReview(progress);
-                    const mastery = progress?.mastery ?? "unassessed";
-                    const plan = progress?.engagement ?? "none";
-                    const due = reviewIsDue(progress);
-                    return (
-                        (activityFilter === "any" || activity === activityFilter) &&
-                        (masteryFilter === "any" || mastery === masteryFilter) &&
-                        (planFilter === "any" || plan === planFilter) &&
-                        (dueFilter === "any" || (dueFilter === "due" ? due : !due))
-                    );
+                    const status = seriesProblemStatus(problem);
+                    if (statusFilter !== "any" && status !== statusFilter) return false;
+                    if (dueOnly && !reviewIsDue(problem.debrief)) return false;
+                    if (bookmarkedOnly && !problem.debrief?.bookmarked) return false;
+                    return true;
                 }),
             }))
             .filter((test) => test.problems.length > 0),
@@ -127,11 +114,6 @@
     });
     let showTestColumn = $derived(yearGroups.some(([, rows]) => rows.length > 1));
 
-    /**
-     * Compute a consistent column width for all rows in this series based on the
-     * longest label across all tests in the series (e.g. compact for "A"/"B" or "I"/"II",
-     * moderate for "Fall A"/"Fall B", wider when labels like "Theory", "Sprint", or "Target" appear).
-     */
     let maxTestLabelLength = $derived(
         Math.max(0, ...tests.map((test) => reviewRowLabel(test).length)),
     );
@@ -227,44 +209,36 @@
         };
     }
 
-    function masteryKey(problem: SeriesReviewProblem): Mastery | "unassessed" {
-        return problem.progress?.mastery ?? "unassessed";
+    function cellIcon(problem: SeriesReviewProblem, status: ProblemStatus): string {
+        if (status === "mastered" || status === "in_review") return "check";
+        if (status === "needs_work") {
+            return statusForReview(problem.progress) === "skipped_only"
+                ? "remove"
+                : "close";
+        }
+        return "";
     }
-    function planIcon(value: Engagement | null | undefined) {
-        return value === "working"
-            ? "construction"
-            : value === "revisit"
-              ? "replay"
-              : value === "later"
-                ? "schedule"
-                : value === "ignored"
-                  ? "visibility_off"
-                  : "";
-    }
-    function detailDate(value: string | null | undefined) {
-        if (!value) return "—";
-        return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
-    }
+
     function cellLabel(test: SeriesReviewTest, problem: SeriesReviewProblem) {
-        const progress = problem.progress;
-        const activity = activityMeta[statusForReview(progress)].label;
-        const mastery = masteryMeta[masteryKey(problem)].label;
-        const plan = progress?.engagement ? ENGAGEMENT_LABELS[progress.engagement] : "No plan";
-        const schedule = reviewScheduleFor(progress) === "due" ? "Review due" : reviewScheduleFor(progress);
-        return `${test.name}, problem ${problem.n + 1}: ${activity}; ${mastery}; ${plan}; ${schedule}`;
+        const status = seriesProblemStatus(problem);
+        const parts = [`${test.name}, problem ${problem.n + 1}: ${statusMeta[status].label}`];
+        if (reviewIsDue(problem.debrief)) parts.push("Re-solve due");
+        if (problem.debrief?.bookmarked) parts.push("Bookmarked");
+        return parts.join("; ");
     }
+
     function clearStateFilters() {
-        activityFilter = "any";
-        masteryFilter = "any";
-        planFilter = "any";
-        dueFilter = "any";
+        statusFilter = "any";
+        dueOnly = false;
+        bookmarkedOnly = false;
     }
-    function updateSelectedProblemState(state: PersonalProblemState) {
-        onProblemStateChange(state);
-        if (selected?.problem.stateProblemId !== state.problem_id) return;
+
+    function updateSelectedProblemDebrief(saved: ProblemDebrief) {
+        onProblemDebriefChange(saved);
+        if (selected?.problem.stateProblemId !== saved.problem_id) return;
         selected = {
             ...selected,
-            problem: applyPersonalProblemState(selected.problem, state),
+            problem: applySeriesProblemDebrief(selected.problem, saved),
         };
     }
 </script>
@@ -276,7 +250,7 @@
     >
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h3 id="problem-filter-heading" class="text-sm font-semibold text-foreground">
-                Problem filters
+                Filter grid
             </h3>
             {#if hasStateFilters}
                 <Button variant="ghost" size="sm" onclick={clearStateFilters}>
@@ -285,22 +259,18 @@
             {/if}
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label class="flex min-w-0 flex-col gap-1.5">
-                <span class="type-caption text-muted-foreground">Activity</span>
-                <Select options={activityOptions} bind:value={activityFilter} />
+        <div class="flex flex-wrap items-end gap-4">
+            <label class="flex min-w-44 flex-1 flex-col gap-1.5 sm:max-w-60">
+                <span class="type-caption text-muted-foreground">Status</span>
+                <Select options={statusOptions} bind:value={statusFilter} />
             </label>
-            <label class="flex min-w-0 flex-col gap-1.5">
-                <span class="type-caption text-muted-foreground">Mastery</span>
-                <Select options={masteryOptions} bind:value={masteryFilter} />
+            <label class="flex min-h-9 cursor-pointer items-center gap-2">
+                <Switch bind:checked={dueOnly} size="sm" aria-label="Due for re-solve only" />
+                <span class="type-caption text-foreground">Due now</span>
             </label>
-            <label class="flex min-w-0 flex-col gap-1.5">
-                <span class="type-caption text-muted-foreground">Plan</span>
-                <Select options={planOptions} bind:value={planFilter} />
-            </label>
-            <label class="flex min-w-0 flex-col gap-1.5">
-                <span class="type-caption text-muted-foreground">Schedule</span>
-                <Select options={dueOptions} bind:value={dueFilter} />
+            <label class="flex min-h-9 cursor-pointer items-center gap-2">
+                <Switch bind:checked={bookmarkedOnly} size="sm" aria-label="Bookmarked only" />
+                <span class="type-caption text-foreground">Bookmarked</span>
             </label>
         </div>
 
@@ -312,11 +282,11 @@
                 </dd>
             </div>
             <div class="px-3 text-center sm:px-4">
-                <dt class="type-caption text-muted-foreground">Attempted</dt>
-                <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{summary.attempted}</dd>
+                <dt class="type-caption text-muted-foreground">Mastered</dt>
+                <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{summary.status.mastered}</dd>
             </div>
             <div class="px-3 text-center sm:px-4">
-                <dt class="type-caption text-muted-foreground">Review due</dt>
+                <dt class="type-caption text-muted-foreground">Re-solve due</dt>
                 <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{summary.due}</dd>
             </div>
         </dl>
@@ -331,11 +301,11 @@
                 <div>
                     <h3 id="matrix-heading" class="type-section-title text-foreground">Problem matrix</h3>
                     <p class="mt-0.5 type-caption text-muted-foreground">
-                        {visibleTests.length} test{visibleTests.length === 1 ? "" : "s"} · {summary.total} problem{summary.total === 1 ? "" : "s"}. Select a cell for details and review controls.
+                        {visibleTests.length} test{visibleTests.length === 1 ? "" : "s"} · {summary.total} problem{summary.total === 1 ? "" : "s"}. Select a cell to inspect or re-solve.
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-x-4 gap-y-2 type-caption text-muted-foreground" aria-label="Matrix legend">
-                    {#each Object.entries(masteryMeta) as [key, meta] (key)}
+                    {#each Object.entries(statusMeta) as [key, meta] (key)}
                         <span class="inline-flex items-center gap-1.5"><span class={cn("size-4 rounded-sm border", meta.class)}></span>{meta.label}</span>
                     {/each}
                     <span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-sm border border-border bg-surface-container-lowest ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest"></span>Due</span>
@@ -348,7 +318,7 @@
                 <Icon name="filter_alt_off" fontsize="1.5rem" class="text-muted-foreground" />
                 <div>
                     <p class="type-body text-foreground">No problems match these filters</p>
-                    <p class="mt-1 type-caption text-muted-foreground">Clear the problem filters to restore the full matrix.</p>
+                    <p class="mt-1 type-caption text-muted-foreground">Clear the filters to restore the full matrix.</p>
                 </div>
                 <Button variant="outline" size="sm" onclick={clearStateFilters}>Clear filters</Button>
             </div>
@@ -356,7 +326,7 @@
             <div class="overflow-x-auto px-3 py-4 sm:px-5">
             <table
                 class="w-max min-w-full border-separate border-spacing-1"
-                aria-label="Series problem review matrix"
+                aria-label="Series problem coverage matrix"
                 aria-rowcount={visibleTests.length + 1}
                 aria-colcount={matrixColumnCount}
             >
@@ -392,18 +362,18 @@
                                     {const problem = $derived(byNumber.get(column))}
                                     <td class="size-8 min-w-8 p-0 text-center align-middle">
                                         {#if problem}
-                                            {const progress = $derived(problem.progress)}
-                                            {const activity = $derived(activityMeta[statusForReview(progress)])}
-                                            {const mastery = $derived(masteryMeta[masteryKey(problem)])}
+                                            {const status = $derived(seriesProblemStatus(problem))}
+                                            {const meta = $derived(statusMeta[status])}
+                                            {const icon = $derived(cellIcon(problem, status))}
                                             <button
                                                 type="button"
-                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", mastery.class, reviewIsDue(progress) && "ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/60 ring-2 ring-foreground/50 ring-offset-1 ring-offset-surface-container-lowest")}
+                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", meta.class, reviewIsDue(problem.debrief) && "ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/60 ring-2 ring-foreground/50 ring-offset-1 ring-offset-surface-container-lowest")}
                                                 aria-label={cellLabel(test, problem)}
                                                 aria-pressed={selected?.problem.id === problem.id}
                                                 onclick={() => (selected = selected?.problem.id === problem.id ? null : { test, problem })}
                                             >
-                                                {#if activity.icon}<Icon name={activity.icon} fontsize="0.9rem" />{:else}<span class="size-1 rounded-full bg-current opacity-25"></span>{/if}
-                                                {#if progress?.engagement}<Icon name={planIcon(progress.engagement)} fontsize="0.6rem" class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest" />{/if}
+                                                {#if icon}<Icon name={icon} fontsize="0.9rem" />{:else}<span class="size-1 rounded-full bg-current opacity-25"></span>{/if}
+                                                {#if problem.debrief?.bookmarked}<Icon name="bookmark" fill fontsize="0.6rem" class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest text-primary-soft-foreground" />{/if}
                                             </button>
                                         {/if}
                                     </td>
@@ -431,10 +401,12 @@
 
     {#if selected}
         <SeriesReviewDetailCard
+            {supabase}
+            {userId}
             {selected}
             {openingProblemId}
             onOpenProblem={onOpenProblem}
-            onProblemStateChange={updateSelectedProblemState}
+            onProblemDebriefChange={updateSelectedProblemDebrief}
             onClose={() => (selected = null)}
             bind:position={cardPosition}
         />

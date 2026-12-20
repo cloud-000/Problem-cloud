@@ -5,7 +5,11 @@ import type {
     TrainerSubmissionResult,
 } from "#lib/trainer-data-source.js";
 import type { ResponseKind } from "#lib/problem-response.js";
-import { classifyAttempt, type RequeueReason } from "#lib/debrief.js";
+import {
+    DEFAULT_REQUEUE_DAYS,
+    classifyAttempt,
+    type RequeueReason,
+} from "#lib/debrief.js";
 import { answersMatch } from "#lib/utils/answer-matcher.js";
 import {
     hasTriedPracticeAnswer,
@@ -253,6 +257,7 @@ export async function executePracticeSubmit(
                 skipped: false,
                 elapsedMs: ctx.elapsedMs,
                 hintsUsed: submittedHintsUsed,
+                triesUsed: answerState.triesUsed,
                 targetMs: submittedTargetMs,
             },
             problem,
@@ -277,7 +282,7 @@ export async function executePracticeSubmit(
                     : wasAssisted
                       ? "hinted"
                       : "missed";
-            ctx.onScheduleRetry(submittedCanonicalId, reason, 1);
+            ctx.onScheduleRetry(submittedCanonicalId, reason, DEFAULT_REQUEUE_DAYS);
         }
     }
 }

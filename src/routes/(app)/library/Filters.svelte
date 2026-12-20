@@ -14,7 +14,7 @@
         type Filters,
     } from "#lib/library.js";
     import type { LibraryView, LibraryAction } from "#lib/library/view.js";
-    import type { Engagement, Mastery } from "#lib/progress.js";
+    import { PROBLEM_STATUS_LABELS, type ProblemStatus } from "#lib/debrief.js";
     import SeriesScopeFields from "./SeriesScopeFields.svelte";
 
     type Supabase = SupabaseClient<Database>;
@@ -42,18 +42,11 @@
         onaction({ type: "patch", filters });
     }
 
-    const masteryOptions = [
-        { value: "unassessed", label: "Unassessed" },
-        { value: "needs_work", label: "Needs work" },
-        { value: "learning", label: "Learning" },
-        { value: "confident", label: "Confident" },
-    ];
-    const engagementOptions = [
-        { value: "none", label: "No plan" },
-        { value: "working", label: "Working on" },
-        { value: "revisit", label: "Revisit" },
-        { value: "later", label: "Later" },
-        { value: "ignored", label: "Ignored" },
+    const statusOptions: { value: ProblemStatus; label: string }[] = [
+        { value: "unseen", label: PROBLEM_STATUS_LABELS.unseen },
+        { value: "needs_work", label: PROBLEM_STATUS_LABELS.needs_work },
+        { value: "in_review", label: PROBLEM_STATUS_LABELS.in_review },
+        { value: "mastered", label: PROBLEM_STATUS_LABELS.mastered },
     ];
 
     /** Human-readable current state of a tri-state filter (neutral = "Any"). */
@@ -204,25 +197,14 @@
             <h3 id="problem-progress-filters" class="type-secondary font-semibold text-foreground">
                 Progress
             </h3>
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div class="flex flex-col gap-1.5">
-                    {@render field("Mastery")}
-                    <Combobox
-                        bind:value={() => f.mastery ?? [], (value) => patch({ mastery: value as (Mastery | "unassessed")[] })}
-                        options={masteryOptions}
-                        strict
-                        placeholder="Any mastery…"
-                    />
-                </div>
-                <div class="flex flex-col gap-1.5">
-                    {@render field("Plan")}
-                    <Combobox
-                        bind:value={() => f.engagement ?? [], (value) => patch({ engagement: value as (Engagement | "none")[] })}
-                        options={engagementOptions}
-                        strict
-                        placeholder="Any plan…"
-                    />
-                </div>
+            <div class="flex flex-col gap-1.5">
+                {@render field("Status")}
+                <Combobox
+                    bind:value={() => f.reviewStatus ?? [], (value) => patch({ reviewStatus: value as ProblemStatus[] })}
+                    options={statusOptions}
+                    strict
+                    placeholder="Any status…"
+                />
             </div>
         </section>
 

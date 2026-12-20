@@ -9,7 +9,6 @@
         entry,
         showHeader = true,
         autoRevealSolution = false,
-        showOrganization = false,
         elapsedMs = null,
         class: className,
         actions,
@@ -23,8 +22,6 @@
          * default — solutions start collapsed everywhere unless a caller
          * explicitly opts in. */
         autoRevealSolution?: boolean;
-        /** Show the problem's mastery and future-plan controls. */
-        showOrganization?: boolean;
         /** Time spent on this problem, shown as a header chip. Null hides it. */
         elapsedMs?: number | null;
         class?: string;
@@ -66,8 +63,6 @@
     attemptStatus={showHeader ? attemptStatus : undefined}
     flagged={showHeader ? entry.flagged : false}
     elapsedMs={showHeader ? elapsedMs : null}
-    mastery={entry.progress?.mastery}
-    engagement={entry.progress?.engagement}
     bind:answer={draftAnswer}
     bind:selectedChoice={draftChoice}
     bind:eliminated={draftEliminated}
@@ -81,7 +76,6 @@
     solution={autoRevealSolution && entry.correct === false
         ? "open"
         : "collapsed"}
-    {showOrganization}
     class={className}
     {actions}
 />

@@ -80,9 +80,9 @@ export function formatDueLabel(requeueAfter: string | null | undefined): string 
     if (!requeueAfter) return "";
     const diffMs = Date.parse(requeueAfter) - Date.now();
     if (!Number.isFinite(diffMs)) return "";
-    if (diffMs <= 0) return "Retry due";
+    if (diffMs <= 0) return "Due now";
     const days = Math.max(1, Math.ceil(diffMs / 86_400_000));
-    return days === 1 ? "Retry tomorrow" : `Retry in ${days}d`;
+    return days === 1 ? "Re-solve tomorrow" : `Re-solve in ${days}d`;
 }
 
 export function isStageAssisted(

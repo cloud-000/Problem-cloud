@@ -49,6 +49,17 @@ select
   pp.mastery,
   pp.engagement,
   coalesce(pp.engagement = 'ignored', false) as is_ignored,
+  pd.requeue_after,
+  pd.requeue_reason,
+  pd.bottleneck,
+  pd.takeaway,
+  coalesce(pd.bookmarked, false) as bookmarked,
+  case
+    when coalesce(pp.times_seen, 0) = 0 then 'unseen'
+    when not coalesce(pp.solved, false) or pp.last_correct is false then 'needs_work'
+    when pd.requeue_after is not null then 'in_review'
+    else 'mastered'
+  end as review_status,
   -- The canonical this row shares state with (NULL when it is its own canonical).
   -- NOTE: pgdelta recreates this view (DROP+CREATE, never CREATE OR REPLACE) on any
   -- body change, which DROPS the grant below. The generated migration must re-add
@@ -62,6 +73,9 @@ left join public.tests t on t.id = p.test_id
 -- alias never accrues its own progress row anyway).
 left join public.problem_progress pp
   on pp.problem_id = coalesce(p.canonical_id, p.id) and pp.user_id = (select auth.uid())
+-- Review/debrief/bookmark state is keyed on the canonical too.
+left join public.problem_debriefs pd
+  on pd.problem_id = coalesce(p.canonical_id, p.id) and pd.user_id = (select auth.uid())
 -- Rating is keyed on the canonical too, so an alias placement reflects the shared
 -- problem's live Glicko difficulty. `problem_ratings` is world-readable.
 left join public.problem_ratings pr
@@ -99,13 +113,16 @@ as $$
     select
       coalesce(pp.times_seen, 0) as times_seen,
       coalesce(pp.times_reviewed, 0) as times_reviewed,
-      pp.next_review_at,
+      pd.requeue_after,
       pp.mastery,
       pp.engagement
     from public.problems p
     left join public.problem_progress pp
       on pp.problem_id = coalesce(p.canonical_id, p.id)
      and pp.user_id = (select auth.uid())
+    left join public.problem_debriefs pd
+      on pd.problem_id = coalesce(p.canonical_id, p.id)
+     and pd.user_id = (select auth.uid())
     where p_series_id is null
 
     union all
@@ -113,7 +130,7 @@ as $$
     select
       coalesce(pp.times_seen, 0) as times_seen,
       coalesce(pp.times_reviewed, 0) as times_reviewed,
-      pp.next_review_at,
+      pd.requeue_after,
       pp.mastery,
       pp.engagement
     from public.tests t
@@ -121,6 +138,9 @@ as $$
     left join public.problem_progress pp
       on pp.problem_id = coalesce(p.canonical_id, p.id)
      and pp.user_id = (select auth.uid())
+    left join public.problem_debriefs pd
+      on pd.problem_id = coalesce(p.canonical_id, p.id)
+     and pd.user_id = (select auth.uid())
     where p_series_id is not null
       and t.series_id = p_series_id
   )
@@ -130,7 +150,7 @@ as $$
     count(*) filter (where i.times_seen > 0),
     count(*) filter (where i.times_reviewed > 0),
     count(*) filter (where i.times_seen > 0 and i.times_reviewed = 0),
-    count(*) filter (where i.next_review_at <= now()),
+    count(*) filter (where i.requeue_after <= now()),
     count(*) filter (where i.mastery is null),
     count(*) filter (where i.mastery = 'needs_work'),
     count(*) filter (where i.mastery = 'learning'),

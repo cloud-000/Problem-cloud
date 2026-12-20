@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { ProblemRow } from "#lib/library.js";
 import {
+    DEFAULT_REQUEUE_DAYS,
     classifyAttempt,
+    deriveProblemStatus,
     deriveReviewQueues,
-    earnedMasteryFromAttempt,
     groupSubmissionsByProblem,
-    masteryFromBottleneck,
     requeueStateFor,
     type ProblemDebrief,
     type SubmissionWithPace,
@@ -52,47 +52,60 @@ function submission(
     } as SubmissionWithPace;
 }
 
-describe("attempt classification for debrief & graduation", () => {
+describe("attempt classification for unified review", () => {
     const p4 = aimeProblem(40, 4); // AIME #4 -> 600s (10m) target, 900s (15m) slow
 
-    test("fast cold solve needs no debrief and auto-graduates", () => {
+    test("fast cold solve needs no requeue and auto-graduates", () => {
         const c = classifyAttempt(
             { isCorrect: true, skipped: false, elapsedMs: 420_000, hintsUsed: 0 },
             p4,
         );
         expect(c.targetSeconds).toBe(600);
         expect(c.isSlow).toBe(false);
+        expect(c.shouldAutoQueue).toBe(false);
+        expect(c.shouldSuggestRequeue).toBe(false);
         expect(c.needsAttention).toBe(false);
         expect(c.suggestedBottleneck).toBeNull();
         expect(c.suggestedRequeueDays).toBeNull();
         expect(c.shouldAutoGraduate).toBe(true);
-        expect(earnedMasteryFromAttempt(c)).toBe("confident");
-        expect(earnedMasteryFromAttempt(c, 1)).toBe("learning");
     });
 
-    test("slow correct solve flags slow_approach, requests debrief, and does not graduate", () => {
+    test("slow correct cold solve suggests 5d requeue without auto-queuing", () => {
         const c = classifyAttempt(
             { isCorrect: true, skipped: false, elapsedMs: 1_200_000, hintsUsed: 0 },
             p4,
         );
         expect(c.isSlow).toBe(true);
+        expect(c.shouldAutoQueue).toBe(false);
+        expect(c.shouldSuggestRequeue).toBe(true);
         expect(c.needsAttention).toBe(true);
         expect(c.defaultReason).toBe("slow");
         expect(c.suggestedBottleneck).toBe("slow_approach");
-        expect(c.suggestedRequeueDays).toBe(7);
+        expect(c.suggestedRequeueDays).toBe(DEFAULT_REQUEUE_DAYS);
         expect(c.shouldAutoGraduate).toBe(false);
-        expect(earnedMasteryFromAttempt(c)).toBe("learning");
     });
 
-    test("hinted fast solve still requires debrief and blocks graduation", () => {
+    test("hinted fast solve auto-queues for 5d and blocks graduation", () => {
         const c = classifyAttempt(
             { isCorrect: true, skipped: false, elapsedMs: 240_000, hintsUsed: 2 },
             p4,
         );
         expect(c.isHinted).toBe(true);
-        expect(c.needsAttention).toBe(true);
+        expect(c.shouldAutoQueue).toBe(true);
+        expect(c.shouldSuggestRequeue).toBe(false);
         expect(c.defaultReason).toBe("hinted");
-        expect(c.suggestedRequeueDays).toBe(5);
+        expect(c.suggestedRequeueDays).toBe(DEFAULT_REQUEUE_DAYS);
+        expect(c.shouldAutoGraduate).toBe(false);
+    });
+
+    test("multi-try correct solve auto-queues for 5d and blocks graduation", () => {
+        const c = classifyAttempt(
+            { isCorrect: true, skipped: false, elapsedMs: 240_000, triesUsed: 1 },
+            p4,
+        );
+        expect(c.shouldAutoQueue).toBe(true);
+        expect(c.defaultReason).toBe("missed");
+        expect(c.suggestedRequeueDays).toBe(DEFAULT_REQUEUE_DAYS);
         expect(c.shouldAutoGraduate).toBe(false);
     });
 
@@ -103,6 +116,63 @@ describe("attempt classification for debrief & graduation", () => {
         );
         expect(c.targetSeconds).toBe(300);
         expect(c.isSlow).toBe(true);
+        expect(c.shouldSuggestRequeue).toBe(true);
+    });
+});
+
+describe("derived 4-state problem status", () => {
+    test("maps unseen, needs_work, in_review, and mastered consistently", () => {
+        expect(deriveProblemStatus(null, null)).toBe("unseen");
+        expect(
+            deriveProblemStatus(
+                { times_seen: 0, times_correct: 0, last_correct: null, solved: false },
+                null,
+            ),
+        ).toBe("unseen");
+
+        // Attempted or skipped without solving -> needs_work
+        expect(
+            deriveProblemStatus(
+                { times_seen: 1, times_correct: 0, last_correct: false, solved: false },
+                { requeue_after: "2026-12-24T00:00:00Z" },
+            ),
+        ).toBe("needs_work");
+        expect(
+            deriveProblemStatus(
+                { times_seen: 1, times_correct: 0, last_correct: null, solved: false },
+                null,
+            ),
+        ).toBe("needs_work");
+
+        // Previously solved, then missed later -> needs_work
+        expect(
+            deriveProblemStatus(
+                { times_seen: 2, times_correct: 1, last_correct: false, solved: true },
+                { requeue_after: "2026-12-24T00:00:00Z" },
+            ),
+        ).toBe("needs_work");
+
+        // Solved, still in review queue -> in_review
+        expect(
+            deriveProblemStatus(
+                { times_seen: 1, times_correct: 1, last_correct: true, solved: true },
+                { requeue_after: "2026-12-24T00:00:00Z" },
+            ),
+        ).toBe("in_review");
+
+        // Solved cleanly & not queued -> mastered
+        expect(
+            deriveProblemStatus(
+                { times_seen: 1, times_correct: 1, last_correct: true, solved: true },
+                { requeue_after: null },
+            ),
+        ).toBe("mastered");
+        expect(
+            deriveProblemStatus(
+                { times_seen: 1, times_correct: 1, last_correct: true, solved: true },
+                null,
+            ),
+        ).toBe("mastered");
     });
 });
 
@@ -112,7 +182,7 @@ describe("problem log grouping and review queues", () => {
     const p2 = aimeProblem(102, 7);
     const p3 = aimeProblem(103, 2);
 
-    test("groups multiple attempts chronologically and derives Needs Debrief vs Due vs Upcoming", () => {
+    test("groups multiple attempts chronologically and derives Due vs Upcoming", () => {
         const subs: SubmissionWithPace[] = [
             submission({ id: 1, problem: p1, is_correct: false, elapsed_ms: 1_500_000, created_at: "2026-11-20T10:00:00Z" }),
             submission({ id: 2, problem: p1, is_correct: true, elapsed_ms: 1_100_000, created_at: "2026-11-27T10:00:00Z" }),
@@ -128,7 +198,8 @@ describe("problem log grouping and review queues", () => {
                 takeaway: "Try symmetry",
                 requeue_after: "2026-12-02T10:00:00Z", // upcoming
                 requeue_reason: "missed",
-                last_debriefed_at: "2026-11-20T10:05:00Z", // BEFORE attempt #2 (slow!)
+                bookmarked: false,
+                last_debriefed_at: "2026-11-20T10:05:00Z",
                 created_at: "2026-11-20T10:05:00Z",
                 updated_at: "2026-11-20T10:05:00Z",
             },
@@ -139,7 +210,8 @@ describe("problem log grouping and review queues", () => {
                 takeaway: "Use LTE",
                 requeue_after: "2026-11-26T10:00:00Z", // due!
                 requeue_reason: "missed",
-                last_debriefed_at: "2026-11-21T10:10:00Z", // AFTER attempt #3
+                bookmarked: true,
+                last_debriefed_at: "2026-11-21T10:10:00Z",
                 created_at: "2026-11-21T10:10:00Z",
                 updated_at: "2026-11-21T10:10:00Z",
             },
@@ -150,18 +222,12 @@ describe("problem log grouping and review queues", () => {
 
         const item1 = items.find((i) => i.canonicalId === 101)!;
         expect(item1.attempts.map((a) => a.id)).toEqual([1, 2]);
-        expect(item1.needsDebrief).toBe(true); // attempt #2 was slow after old debrief
         expect(item1.requeueState).toBe("upcoming");
         expect(item1.bestCorrectTimeMs).toBe(1_100_000);
 
         const queues = deriveReviewQueues(items);
-        expect(queues.needsDebrief.map((i) => i.canonicalId)).toEqual([101]);
         expect(queues.dueResolve.map((i) => i.canonicalId)).toEqual([102]);
         expect(queues.upcomingResolve.map((i) => i.canonicalId)).toEqual([101]);
         expect(requeueStateFor(null, now)).toBe("none");
-        expect(masteryFromBottleneck("clean")).toBe("confident");
-        expect(masteryFromBottleneck("missed_insight")).toBe("needs_work");
-        expect(masteryFromBottleneck("slow_approach")).toBe("learning");
-        expect(masteryFromBottleneck(null)).toBeNull();
     });
 });

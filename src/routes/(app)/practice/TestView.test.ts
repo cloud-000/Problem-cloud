@@ -131,7 +131,6 @@ describe("TestView test submission ratings", () => {
                 trainerSource: {
                     kind: "online",
                     recordTestSubmissions: () => pending.promise,
-                    setMastery: async () => {},
                     finishSession: async () => {
                         if (outcome === "session-end-failed") {
                             throw new Error("session end unavailable");
@@ -140,6 +139,7 @@ describe("TestView test submission ratings", () => {
                 },
                 storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
                 graduateProblem: mock(async () => false),
+                scheduleRetries: mock(async () => []),
                 onErrorLog: () => {},
             }).catch(() => {});
 
@@ -157,4 +157,101 @@ describe("TestView test submission ratings", () => {
             ]);
         });
     }
+
+    test("auto-queues missed and skipped problems for 5d, graduates clean solves, and does not auto-queue slow solves", async () => {
+        const graduateProblem = mock(async () => true);
+        const scheduleRetries = mock(async () => []);
+        const history = [
+            // #1: fast clean solve (should graduate)
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 1,
+                    n: 0,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "10",
+                elapsedMs: 60_000,
+            }),
+            // #2: missed (should auto-queue 5d)
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 2,
+                    n: 1,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "11",
+                elapsedMs: 60_000,
+            }),
+            // #3: skipped (should auto-queue 5d)
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 3,
+                    n: 2,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "",
+                elapsedMs: 60_000,
+            }),
+            // #4: slow correct solve (should neither graduate nor auto-queue)
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 4,
+                    n: 3,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "10",
+                elapsedMs: 900_000,
+            }),
+        ];
+
+        await executeTestSubmission({
+            history,
+            user: { id: "user-1" },
+            sessionId: 9,
+            supabase: null as unknown as SupabaseClient<Database>,
+            targetPaceMode: "custom",
+            targetPaceSeconds: 300,
+            trainerSource: {
+                kind: "online",
+                recordTestSubmissions: async () => {},
+                finishSession: async () => {},
+            },
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            graduateProblem,
+            scheduleRetries,
+            onErrorLog: () => {},
+        });
+
+        expect(graduateProblem).toHaveBeenCalledTimes(1);
+        expect(graduateProblem.mock.calls[0]?.slice(1)).toEqual(["user-1", 1]);
+        expect(scheduleRetries).toHaveBeenCalledTimes(1);
+        expect(scheduleRetries.mock.calls[0]?.slice(1)).toEqual([
+            "user-1",
+            [
+                { problemId: 2, reason: "missed" },
+                { problemId: 3, reason: "skipped" },
+            ],
+            5,
+        ]);
+    });
 });

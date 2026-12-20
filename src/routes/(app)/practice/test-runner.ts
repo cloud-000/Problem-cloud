@@ -1,15 +1,16 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type { Mastery } from "#lib/progress.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
 import type { TargetPaceMode } from "#lib/pacing.js";
 import { resolveSessionTargetPace } from "#lib/pacing.js";
 import {
+    DEFAULT_REQUEUE_DAYS,
     canonicalProblemId,
     classifyAttempt,
-    earnedMasteryFromAttempt,
     graduateRequeuedProblem,
+    scheduleMultipleRetries,
+    type RequeueReason,
 } from "#lib/debrief.js";
 import { segmentCount, segmentRange } from "#lib/segment-timing.js";
 import {
@@ -145,8 +146,9 @@ export async function initializeTestSession(input: {
 
 /**
  * Grades every entry in a test, records submissions, invalidates cached ratings
- * only after persistence succeeds, graduates clean solves, assigns earned
- * mastery, clears the local draft, and finishes the session.
+ * only after persistence succeeds, graduates clean solves, auto-queues misses
+ * and skips for blind re-solve (5d default), clears the local draft, and
+ * finishes the session.
  */
 export async function executeTestSubmission(input: {
     history: PracticeHistoryEntry[];
@@ -157,10 +159,11 @@ export async function executeTestSubmission(input: {
     targetPaceSeconds: number | null;
     trainerSource: Pick<
         TrainerDataSource,
-        "kind" | "recordTestSubmissions" | "setMastery" | "finishSession"
+        "kind" | "recordTestSubmissions" | "finishSession"
     >;
     storage: DraftStorage | null;
     graduateProblem?: typeof graduateRequeuedProblem;
+    scheduleRetries?: typeof scheduleMultipleRetries;
     onErrorLog?: (label: string, err: unknown) => void;
 }): Promise<void> {
     const {
@@ -176,6 +179,7 @@ export async function executeTestSubmission(input: {
     if (!user || sessionId == null) return;
 
     const graduate = input.graduateProblem ?? graduateRequeuedProblem;
+    const scheduleBatch = input.scheduleRetries ?? scheduleMultipleRetries;
     const logError =
         input.onErrorLog ??
         ((label: string, err: unknown) => console.error(label, err));
@@ -201,30 +205,6 @@ export async function executeTestSubmission(input: {
         };
     });
 
-    if (trainerSource.kind === "online") {
-        for (const row of rows) {
-            const entry = history.find((e) => e.problem.id === row.problemId);
-            if (!entry) continue;
-            const cls = classifyAttempt(
-                {
-                    isCorrect: row.isCorrect,
-                    skipped: row.skipped,
-                    elapsedMs: row.elapsedMs,
-                    hintsUsed: 0,
-                    targetMs: row.targetMs,
-                },
-                entry.problem,
-            );
-            if (cls.shouldAutoGraduate) {
-                void graduate(
-                    supabase,
-                    user.id,
-                    canonicalProblemId(entry.problem),
-                ).catch(() => undefined);
-            }
-        }
-    }
-
     const gradedProblemIds = history
         .filter((entry) => !entry.skipped && entry.correct !== null)
         .map((entry) => entry.problem.canonical_id ?? entry.problem.id);
@@ -236,25 +216,39 @@ export async function executeTestSubmission(input: {
         trainerSource.kind,
     );
 
-    for (const row of rows) {
-        const e = history.find((item) => item.problem.id === row.problemId);
-        if (!e || e.skipped || e.correct === null || e.progress?.mastery) {
-            continue;
+    if (trainerSource.kind === "online") {
+        const toQueue: { problemId: number; reason: RequeueReason }[] = [];
+        for (const row of rows) {
+            const entry = history.find((e) => e.problem.id === row.problemId);
+            if (!entry) continue;
+            const cid = canonicalProblemId(entry.problem);
+            const cls = classifyAttempt(
+                {
+                    isCorrect: row.isCorrect,
+                    skipped: row.skipped,
+                    elapsedMs: row.elapsedMs,
+                    hintsUsed: 0,
+                    targetMs: row.targetMs,
+                },
+                entry.problem,
+            );
+            if (cls.shouldAutoGraduate) {
+                void graduate(supabase, user.id, cid).catch(() => undefined);
+            } else if (cls.shouldAutoQueue) {
+                toQueue.push({
+                    problemId: cid,
+                    reason: cls.isMissed ? "missed" : "skipped",
+                });
+            }
         }
-        const cls = classifyAttempt(
-            {
-                isCorrect: row.isCorrect,
-                skipped: row.skipped,
-                elapsedMs: row.elapsedMs,
-                hintsUsed: 0,
-                targetMs: row.targetMs,
-            },
-            e.problem,
-        );
-        const mastery: Mastery = earnedMasteryFromAttempt(cls);
-        trainerSource
-            .setMastery(e.problem.id, mastery)
-            .catch((err) => logError("Failed to auto-assign mastery:", err));
+        if (toQueue.length > 0) {
+            void scheduleBatch(
+                supabase,
+                user.id,
+                toQueue,
+                DEFAULT_REQUEUE_DAYS,
+            ).catch((err) => logError("Failed to auto-queue test misses:", err));
+        }
     }
 
     clearTestDraft(storage, sessionId);

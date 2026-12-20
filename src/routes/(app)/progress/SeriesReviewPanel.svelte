@@ -11,9 +11,9 @@
     import { Select } from "#lib/components/select/index.js";
     import { fetchAllSeries, fetchByIds, type ProblemRow } from "#lib/library.js";
     import { fetchProgressBreakdown } from "#lib/progress-analytics.js";
-    import type { PersonalProblemState } from "#lib/progress.js";
+    import type { ProblemDebrief } from "#lib/debrief.js";
     import {
-        applyPersonalProblemState,
+        applySeriesProblemDebrief,
         dimensionOptions,
         fetchSeriesReview,
         type SeriesReviewTest,
@@ -208,11 +208,11 @@
         acknowledgeTip(CONTEXTUAL_TIP.firstMatrix);
     }
 
-    function updateProblemState(state: PersonalProblemState) {
+    function updateProblemDebrief(saved: ProblemDebrief) {
         tests = tests.map((test) => ({
             ...test,
             problems: test.problems.map((problem) =>
-                applyPersonalProblemState(problem, state),
+                applySeriesProblemDebrief(problem, saved),
             ),
         }));
     }
@@ -317,10 +317,12 @@
             {/if}
             {#key matrixKey}
                 <SeriesReviewGrid
+                    {supabase}
+                    {userId}
                     tests={filteredTests}
                     openingProblemId={openingProblemId}
                     onOpenProblem={openProblem}
-                    onProblemStateChange={updateProblemState}
+                    onProblemDebriefChange={updateProblemDebrief}
                 />
             {/key}
         {/if}

@@ -45,7 +45,7 @@
     });
 
     function compactTiming(dueLabel: string): string {
-        const trimmed = dueLabel.replace(/^Retry\s+/i, "").trim();
+        const trimmed = dueLabel.replace(/^(?:Retry|Re-solve)\s+/i, "").trim();
         if (!trimmed) return dueLabel;
         return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
     }

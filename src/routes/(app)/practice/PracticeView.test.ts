@@ -162,7 +162,7 @@ function setup(
 }
 
 describe("PracticeView review scheduling", () => {
-    test("first-try clean solve graduates; retry, hinted, or assisted solve schedules review tomorrow", async () => {
+    test("first-try clean solve graduates; retry, hinted, or assisted solve schedules 5d review", async () => {
         const clean = setup();
         clean.answerState.answer = "10";
         await clean.submit();
@@ -177,19 +177,19 @@ describe("PracticeView review scheduling", () => {
         retried.answerState.answer = "10";
         await retried.submit();
         expect(retried.graduateRequeuedProblem).not.toHaveBeenCalled();
-        expect(retried.scheduleRetry).toHaveBeenCalledWith(7, "missed", 1);
+        expect(retried.scheduleRetry).toHaveBeenCalledWith(7, "missed", 5);
 
         const hinted = setup(false, { hints: 1 });
         hinted.answerState.answer = "10";
         await hinted.submit();
         expect(hinted.graduateRequeuedProblem).not.toHaveBeenCalled();
-        expect(hinted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 1);
+        expect(hinted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 5);
 
         const assisted = setup(false, { assisted: true });
         assisted.answerState.answer = "10";
         await assisted.submit();
         expect(assisted.graduateRequeuedProblem).not.toHaveBeenCalled();
-        expect(assisted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 1);
+        expect(assisted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 5);
     });
 });
 

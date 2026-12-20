@@ -201,7 +201,7 @@
         shouldShowTip(
             onboarding.acknowledgedTips,
             CONTEXTUAL_TIP.firstReview,
-            !loading && (pulse.needsDebriefCount > 0 || pulse.dueResolveCount > 0),
+            !loading && pulse.dueResolveCount > 0,
         ),
     );
 
@@ -459,30 +459,17 @@
             </div>
         {:else}
             <div class="space-y-8 animate-fade-in">
-                {#if pulse.needsDebriefCount > 0 || pulse.dueResolveCount > 0}
+                {#if pulse.dueResolveCount > 0}
                     <div class="flex flex-wrap items-center gap-2">
-                        {#if pulse.needsDebriefCount > 0}
-                            <a
-                                href={resolve("progress?view=review")}
-                                class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
-                            >
-                                <span>Needs debrief</span>
-                                <span class="rounded-sm bg-unsure-container px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-on-unsure-container tabular-nums">
-                                    {pulse.needsDebriefCount}
-                                </span>
-                            </a>
-                        {/if}
-                        {#if pulse.dueResolveCount > 0}
-                            <a
-                                href={resolve("progress?view=review")}
-                                class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
-                            >
-                                <span>Re-solve due</span>
-                                <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
-                                    {pulse.dueResolveCount}
-                                </span>
-                            </a>
-                        {/if}
+                        <a
+                            href={resolve("progress?view=review")}
+                            class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
+                        >
+                            <span>Re-solve due</span>
+                            <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
+                                {pulse.dueResolveCount}
+                            </span>
+                        </a>
                     </div>
                 {/if}
 

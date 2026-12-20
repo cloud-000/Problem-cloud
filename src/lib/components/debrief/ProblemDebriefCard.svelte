@@ -6,15 +6,15 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { formatPaceDuration } from "#lib/pacing.js";
-    import { setProblemMastery, type Mastery } from "#lib/progress.js";
     import { cn, formatElapsed } from "#lib/utils.js";
     import {
         BOTTLENECK_OPTIONS,
+        DEFAULT_REQUEUE_DAYS,
         REQUEUE_PRESET_DAYS,
         canonicalProblemId,
         classifyAttempt,
-        masteryFromBottleneck,
         requeueDateFromDays,
+        saveDebriefNotes,
         saveProblemDebrief,
         type Bottleneck,
         type DebriefAttempt,
@@ -29,9 +29,9 @@
         attempt = null,
         debrief = null,
         compact = false,
+        showSchedule = true,
         saveLabel = "Save",
         onsaved,
-        onmasterysync,
         class: className = "",
     }: {
         supabase: SupabaseClient<Database>;
@@ -40,9 +40,10 @@
         attempt?: DebriefAttempt | null;
         debrief?: ProblemDebrief | null;
         compact?: boolean;
+        /** Hide the schedule picker when an outer bar (e.g. PostAnswerBar) already owns it. */
+        showSchedule?: boolean;
         saveLabel?: string;
         onsaved?: (saved: ProblemDebrief) => void;
-        onmasterysync?: (mastery: Mastery) => void;
         class?: string;
     } = $props();
 
@@ -52,7 +53,6 @@
 
     function initialRequeueDays(
         existing: ProblemDebrief | null,
-        cls: ReturnType<typeof classifyAttempt> | null,
     ): number | null {
         if (existing?.requeue_after) {
             const diffDays = Math.ceil(
@@ -63,8 +63,7 @@
                 Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best,
             );
         }
-        if (existing?.last_debriefed_at && !cls?.needsAttention) return null;
-        return cls?.suggestedRequeueDays ?? null;
+        return null;
     }
 
     let selectedBottleneck = $state<Bottleneck | null>(null);
@@ -76,7 +75,7 @@
     let errorMsg = $state<string | null>(null);
 
     let seedKey = $derived(
-        `${canonicalProblemId(problem)}:${debrief?.updated_at ?? "none"}:${attempt?.elapsedMs ?? "na"}:${attempt?.isCorrect ?? "na"}:${attempt?.skipped ?? "na"}`,
+        `${canonicalProblemId(problem)}:${debrief?.updated_at ?? "none"}:${debrief?.requeue_after ?? "off"}:${attempt?.elapsedMs ?? "na"}:${attempt?.isCorrect ?? "na"}:${attempt?.skipped ?? "na"}`,
     );
     let lastSeedKey = "";
     $effect(() => {
@@ -85,7 +84,7 @@
         lastSeedKey = key;
         selectedBottleneck = debrief?.bottleneck ?? classification?.suggestedBottleneck ?? null;
         takeaway = debrief?.takeaway ?? "";
-        requeueDays = initialRequeueDays(debrief, classification);
+        requeueDays = initialRequeueDays(debrief);
         requeueTouched = false;
         savedFlash = false;
         errorMsg = null;
@@ -101,35 +100,31 @@
         saving = true;
         errorMsg = null;
         try {
-            const requeueAfter =
-                requeueDays == null
-                    ? null
-                    : !requeueTouched && debrief?.requeue_after
-                      ? debrief.requeue_after
-                      : requeueDays === 0 && debrief?.requeue_after
-                        ? debrief.requeue_after
-                        : requeueDateFromDays(requeueDays);
-            const requeueReason: RequeueReason | null = requeueAfter
-                ? (classification?.defaultReason ?? debrief?.requeue_reason ?? "manual")
-                : null;
-
             const cid = canonicalProblemId(problem);
-            const saved = await saveProblemDebrief(supabase, userId, {
-                problemId: cid,
-                bottleneck: selectedBottleneck,
-                takeaway,
-                requeueAfter,
-                requeueReason,
-                markDebriefed: true,
-            });
-            // Keep mastery aligned with the chosen bottleneck so the user is never
-            // asked both "How familiar?" and debrief on the same problem.
-            const syncedMastery = masteryFromBottleneck(selectedBottleneck);
-            if (syncedMastery) {
-                void setProblemMastery(supabase, cid, syncedMastery)
-                    .then(() => onmasterysync?.(syncedMastery))
-                    .catch(() => undefined);
-            }
+            const saved = !showSchedule
+                ? await saveDebriefNotes(supabase, userId, {
+                      problemId: cid,
+                      bottleneck: selectedBottleneck,
+                      takeaway,
+                  })
+                : await saveProblemDebrief(supabase, userId, {
+                      problemId: cid,
+                      bottleneck: selectedBottleneck,
+                      takeaway,
+                      requeueAfter:
+                          requeueDays == null
+                              ? null
+                              : !requeueTouched && debrief?.requeue_after
+                                ? debrief.requeue_after
+                                : requeueDays === 0 && debrief?.requeue_after
+                                  ? debrief.requeue_after
+                                  : requeueDateFromDays(requeueDays),
+                      requeueReason:
+                          requeueDays != null
+                              ? (classification?.defaultReason ?? debrief?.requeue_reason ?? "manual")
+                              : null,
+                      markDebriefed: true,
+                  });
             savedFlash = true;
             onsaved?.(saved);
         } catch (e) {
@@ -220,37 +215,50 @@
     />
 
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs text-muted-foreground">Re-solve</span>
-            <div class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5">
-                <button
-                    type="button"
-                    onclick={() => { requeueDays = null; requeueTouched = true; savedFlash = false; }}
-                    class={cn(
-                        "rounded-sm px-2 py-0.5 text-xs font-medium transition-colors",
-                        requeueDays === null
-                            ? "bg-primary-soft text-primary-soft-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                    )}
-                >
-                    Off
-                </button>
-                {#each REQUEUE_PRESET_DAYS as days (days)}
+        {#if showSchedule}
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs text-muted-foreground">Re-solve</span>
+                <div class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5">
                     <button
                         type="button"
-                        onclick={() => { requeueDays = days; requeueTouched = true; savedFlash = false; }}
+                        onclick={() => { requeueDays = null; requeueTouched = true; savedFlash = false; }}
                         class={cn(
-                            "rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors",
-                            requeueDays === days
+                            "rounded-sm px-2 py-0.5 text-xs font-medium transition-colors",
+                            requeueDays === null
                                 ? "bg-primary-soft text-primary-soft-foreground"
                                 : "text-muted-foreground hover:text-foreground",
                         )}
                     >
-                        {days}d
+                        Off
                     </button>
-                {/each}
+                    {#each REQUEUE_PRESET_DAYS as days (days)}
+                        <button
+                            type="button"
+                            onclick={() => { requeueDays = days; requeueTouched = true; savedFlash = false; }}
+                            class={cn(
+                                "rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors",
+                                requeueDays === days
+                                    ? "bg-primary-soft text-primary-soft-foreground"
+                                    : "text-muted-foreground hover:text-foreground",
+                            )}
+                        >
+                            {days}d
+                        </button>
+                    {/each}
+                </div>
+                {#if requeueDays === null && classification?.shouldSuggestRequeue}
+                    <button
+                        type="button"
+                        onclick={() => { requeueDays = DEFAULT_REQUEUE_DAYS; requeueTouched = true; savedFlash = false; }}
+                        class="text-xs font-medium text-unsure underline decoration-unsure/50 underline-offset-2 hover:text-foreground"
+                    >
+                        Slow — suggest {DEFAULT_REQUEUE_DAYS}d
+                    </button>
+                {/if}
             </div>
-        </div>
+        {:else}
+            <span></span>
+        {/if}
 
         <Button
             size="sm"

@@ -25,6 +25,7 @@ create table public.problem_debriefs (
                             'hinted',
                             'manual'
                           )),
+  bookmarked       boolean not null default false,
   last_debriefed_at timestamp with time zone,
   created_at       timestamp with time zone not null default now(),
   updated_at       timestamp with time zone not null default now(),
@@ -34,6 +35,10 @@ create table public.problem_debriefs (
 create index problem_debriefs_user_requeue_idx
   on public.problem_debriefs(user_id, requeue_after)
   where requeue_after is not null;
+
+create index problem_debriefs_user_bookmarked_idx
+  on public.problem_debriefs(user_id)
+  where bookmarked;
 
 -- Keep debrief rows anchored to the canonical problem when an alias id is sent.
 create or replace function public.canonicalize_problem_debrief_problem()

@@ -13,7 +13,7 @@
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
-    import { Switch, TriStateSwitch, type TriState } from "#lib/components/toggle/index.js";
+    import { TriStateSwitch, type TriState } from "#lib/components/toggle/index.js";
     import { fetchAllSeries, topicLabel } from "#lib/library.js";
     import { reviewEntryFromSubmission } from "#lib/progress.js";
     import { submissionOutcome } from "#lib/problem-response.js";
@@ -48,7 +48,7 @@
     let selectedOutcomes = $state<string[]>([]);
     let selectedFlags = $state<string[]>([]);
     let selectedBottlenecks = $state<string[]>([]);
-    let hasTakeawayOnly = $state(false);
+    let takeawayFilter = $state<TriState>("neutral");
     let timeRange = $state("all");
     let startDate = $state("");
     let endDate = $state("");
@@ -192,8 +192,8 @@
                     if (flag === "slow") return item.hasSlowAttempt;
                     if (flag === "missed") return item.hasMissedAttempt;
                     if (flag === "hinted") return item.hasHintedAttempt;
-                    if (flag === "needs_debrief") return item.needsDebrief;
                     if (flag === "queued") return item.requeueState !== "none";
+                    if (flag === "bookmarked") return Boolean(item.debrief?.bookmarked);
                     return false;
                 });
                 if (!hits) return false;
@@ -203,7 +203,10 @@
                     return false;
                 }
             }
-            if (hasTakeawayOnly && !item.debrief?.takeaway?.trim()) return false;
+            if (takeawayFilter !== "neutral") {
+                const hasNote = Boolean(item.debrief?.takeaway?.trim());
+                if (takeawayFilter === "on" ? !hasNote : hasNote) return false;
+            }
             return true;
         }),
     );
@@ -282,7 +285,7 @@
             selectedOutcomes.length > 0 ||
             selectedFlags.length > 0 ||
             selectedBottlenecks.length > 0 ||
-            hasTakeawayOnly ||
+            takeawayFilter !== "neutral" ||
             timeRange !== "all" ||
             startDate !== "" ||
             endDate !== "" ||
@@ -296,7 +299,7 @@
         selectedOutcomes = [];
         selectedFlags = [];
         selectedBottlenecks = [];
-        hasTakeawayOnly = false;
+        takeawayFilter = "neutral";
         timeRange = "all";
         startDate = "";
         endDate = "";
@@ -360,8 +363,8 @@
         { value: "slow", label: "Slow solve" },
         { value: "missed", label: "Ever missed" },
         { value: "hinted", label: "Used hints" },
-        { value: "needs_debrief", label: "Needs debrief" },
         { value: "queued", label: "In re-solve queue" },
+        { value: "bookmarked", label: "Bookmarked" },
     ];
 
     const bottleneckOptions = BOTTLENECK_OPTIONS.map((o) => ({
@@ -542,9 +545,13 @@
                     <div class="flex min-w-0 flex-col gap-1.5">
                         <span class="type-caption text-muted-foreground">Notes</span>
                         <div class="flex min-h-9 items-center gap-2">
-                            <Switch bind:checked={hasTakeawayOnly} size="sm" aria-label="Has takeaway only" />
+                            <TriStateSwitch bind:value={takeawayFilter} size="sm" />
                             <span class="type-caption text-muted-foreground">
-                                {hasTakeawayOnly ? "With note" : "Any"}
+                                {takeawayFilter === "on"
+                                    ? "With note"
+                                    : takeawayFilter === "off"
+                                      ? "No note"
+                                      : "Any"}
                             </span>
                         </div>
                     </div>
@@ -624,12 +631,12 @@
                                             </span>
                                         {/if}
                                         {#if item.requeueState === "due"}
-                                            <span class="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                                            <span class="rounded bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary-soft-foreground">
                                                 Re-solve due
                                             </span>
-                                        {:else if item.needsDebrief}
+                                        {:else if item.requeueState === "upcoming"}
                                             <span class="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                                                Needs debrief
+                                                In review
                                             </span>
                                         {/if}
                                     </div>
@@ -691,7 +698,6 @@
                                             entry={reviewEntryFromSubmission(latest, item.problem)}
                                             showHeader={false}
                                             autoRevealSolution={false}
-                                            showOrganization={false}
                                             class="border-0 bg-transparent p-0"
                                         />
                                     {/if}
@@ -786,7 +792,6 @@
                                                     entry={reviewEntryFromSubmission(sub, sub.problems)}
                                                     showHeader={false}
                                                     autoRevealSolution={false}
-                                                    showOrganization={false}
                                                     class="border-0 bg-transparent p-0"
                                                 />
                                             {:else}

@@ -641,30 +641,17 @@
                         >View progress <Icon name="arrow_forward" /></Button>
                     {/snippet}
 
-                    {#if trainingPulse.needsDebriefCount > 0 || trainingPulse.dueResolveCount > 0}
+                    {#if trainingPulse.dueResolveCount > 0}
                         <div class="mb-3 flex flex-wrap items-center gap-2">
-                            {#if trainingPulse.needsDebriefCount > 0}
-                                <a
-                                    href={resolve('progress?view=review')}
-                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
-                                >
-                                    <span>Debrief</span>
-                                    <span class="rounded-sm bg-unsure-container px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-on-unsure-container tabular-nums">
-                                        {trainingPulse.needsDebriefCount}
-                                    </span>
-                                </a>
-                            {/if}
-                            {#if trainingPulse.dueResolveCount > 0}
-                                <a
-                                    href={resolve('progress?view=review')}
-                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
-                                >
-                                    <span>Re-solve due</span>
-                                    <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
-                                        {trainingPulse.dueResolveCount}
-                                    </span>
-                                </a>
-                            {/if}
+                            <a
+                                href={resolve('progress?view=review')}
+                                class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
+                            >
+                                <span>Re-solve due</span>
+                                <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
+                                    {trainingPulse.dueResolveCount}
+                                </span>
+                            </a>
                         </div>
                     {/if}
 

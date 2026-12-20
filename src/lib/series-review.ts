@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
-import { LocalCatalogUnavailable } from "#lib/library.js";
+import { LocalCatalogUnavailable, isRemoteConnectivityError } from "#lib/library.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
 import {
     BROWSE_INTENT,
@@ -8,22 +8,31 @@ import {
     type OfflinePlacementV1,
 } from "#lib/offline/types.js";
 import {
-    reviewScheduleFor,
     statusFor,
     type ActivityStatus,
-    type Mastery,
-    type PersonalProblemState,
     type ProblemProgress,
 } from "#lib/progress.js";
+import {
+    deriveProblemStatus,
+    requeueStateFor,
+    type ProblemDebrief,
+    type ProblemStatus,
+} from "#lib/debrief.js";
 
 type Supabase = SupabaseClient<Database>;
 
 export type SeriesReviewProgress = ProblemProgress;
 
+export type SeriesReviewDebrief = Pick<
+    ProblemDebrief,
+    "requeue_after" | "requeue_reason" | "bottleneck" | "takeaway" | "bookmarked"
+>;
+
 export type SeriesReviewProblem = Pick<Tables<"problems">, "id" | "n"> & {
     /** Canonical/standalone id that owns this placement's shared user state. */
     stateProblemId: number;
     progress: SeriesReviewProgress | null;
+    debrief: SeriesReviewDebrief | null;
 };
 
 export type SeriesReviewTest = {
@@ -41,8 +50,10 @@ export type SeriesReviewStatus = ActivityStatus;
 
 type RawReviewProblem = Pick<Tables<"problems">, "id" | "n" | "canonical_id"> & {
     problem_progress?: SeriesReviewProgress[] | null;
+    problem_debriefs?: SeriesReviewDebrief[] | null;
     canonical?: {
         problem_progress?: SeriesReviewProgress[] | null;
+        problem_debriefs?: SeriesReviewDebrief[] | null;
     } | null;
 };
 
@@ -64,7 +75,15 @@ const PROGRESS_FIELDS = [
     "engagement",
 ].join(",");
 
-/** Load the compact all-time state needed by the series review matrix. */
+const DEBRIEF_FIELDS = [
+    "requeue_after",
+    "requeue_reason",
+    "bottleneck",
+    "takeaway",
+    "bookmarked",
+].join(",");
+
+/** Load the compact all-time state needed by the series coverage matrix. */
 export async function fetchSeriesReview(
     supabase: Supabase,
     seriesId: number,
@@ -73,13 +92,17 @@ export async function fetchSeriesReview(
     const { data, error } = await supabase
         .from("tests")
         .select(
-            `id,name,year,division,division_order,format,format_order,problems!inner(id,n,canonical_id,problem_progress(${PROGRESS_FIELDS}),canonical:canonical_id(problem_progress(${PROGRESS_FIELDS})))`,
+            `id,name,year,division,division_order,format,format_order,problems!inner(id,n,canonical_id,problem_progress(${PROGRESS_FIELDS}),problem_debriefs(${DEBRIEF_FIELDS}),canonical:canonical_id(problem_progress(${PROGRESS_FIELDS}),problem_debriefs(${DEBRIEF_FIELDS})))`,
         )
         .eq("series_id", seriesId);
     if (error) {
-        if (typeof window !== "undefined") catalogReadRuntime.noteRemoteFailure();
-        throw typeof window !== "undefined" ? new LocalCatalogUnavailable("not-downloaded") : error;
+        if (typeof window !== "undefined" && isRemoteConnectivityError(error)) {
+            catalogReadRuntime.noteRemoteFailure();
+            throw new LocalCatalogUnavailable("not-downloaded");
+        }
+        throw error;
     }
+    if (typeof window !== "undefined") catalogReadRuntime.noteRemoteSuccess();
 
     return ((data ?? []) as unknown as RawReviewTest[])
         .map((test) => ({
@@ -92,52 +115,44 @@ export async function fetchSeriesReview(
         .sort(compareReviewTests);
 }
 
-/** Resolve one test placement onto the progress owned by its canonical problem. */
+/** Resolve one test placement onto the progress & review state owned by its canonical problem. */
 export function normalizeReviewProblem({
     id,
     n,
     canonical_id,
     problem_progress,
+    problem_debriefs,
     canonical,
 }: RawReviewProblem): SeriesReviewProblem {
     const progressRows = canonical_id == null
         ? problem_progress
         : canonical?.problem_progress;
+    const debriefRows = canonical_id == null
+        ? problem_debriefs
+        : canonical?.problem_debriefs;
     return {
         id,
         n,
         stateProblemId: canonical_id ?? id,
         progress: progressRows?.[0] ?? null,
+        debrief: debriefRows?.[0] ?? null,
     };
 }
 
-const EMPTY_REVIEW_PROGRESS: SeriesReviewProgress = {
-    times_seen: 0,
-    times_correct: 0,
-    times_reviewed: 0,
-    times_skipped: 0,
-    last_correct: null,
-    last_reviewed_at: null,
-    last_submission_at: null,
-    next_review_at: null,
-    solved: false,
-    mastery: null,
-    engagement: null,
-};
-
-/** Apply an RPC organization result to every placement sharing its state owner. */
-export function applyPersonalProblemState(
+/** Apply an updated review/bookmark record to every placement sharing its state owner. */
+export function applySeriesProblemDebrief(
     problem: SeriesReviewProblem,
-    state: PersonalProblemState,
+    saved: ProblemDebrief,
 ): SeriesReviewProblem {
-    if (problem.stateProblemId !== state.problem_id) return problem;
+    if (problem.stateProblemId !== saved.problem_id) return problem;
     return {
         ...problem,
-        progress: {
-            ...EMPTY_REVIEW_PROGRESS,
-            ...problem.progress,
-            mastery: state.mastery,
-            engagement: state.engagement,
+        debrief: {
+            requeue_after: saved.requeue_after,
+            requeue_reason: saved.requeue_reason,
+            bottleneck: saved.bottleneck,
+            takeaway: saved.takeaway,
+            bookmarked: Boolean(saved.bookmarked),
         },
     };
 }
@@ -315,7 +330,7 @@ export async function fetchSeriesDimensions(
         if (typeof window !== "undefined") catalogReadRuntime.noteRemoteSuccess();
         return (data ?? []) as unknown as SeriesDimensionRow[];
     } catch (error) {
-        if (typeof window === "undefined") throw error;
+        if (typeof window === "undefined" || !isRemoteConnectivityError(error)) throw error;
         catalogReadRuntime.noteRemoteFailure();
         return fetchLocalSeriesDimensions(seriesId);
     }
@@ -366,7 +381,7 @@ export async function fetchSeriesNumberLine(
         const n = (data as { n?: number } | null)?.n;
         return typeof n === "number" ? n + 1 : 0;
     } catch (error) {
-        if (typeof window === "undefined") throw error;
+        if (typeof window === "undefined" || !isRemoteConnectivityError(error)) throw error;
         catalogReadRuntime.noteRemoteFailure();
         return fetchLocalSeriesNumberLine(seriesId, scope);
     }
@@ -426,7 +441,7 @@ export async function fetchSeriesYearSpan(
             (data ?? []).map((row) => (row as { year: number | null }).year),
         );
     } catch (error) {
-        if (typeof window === "undefined") throw error;
+        if (typeof window === "undefined" || !isRemoteConnectivityError(error)) throw error;
         catalogReadRuntime.noteRemoteFailure();
         return fetchLocalSeriesYearSpan(seriesId, scope);
     }
@@ -476,11 +491,17 @@ export function statusForReview(
     return statusFor(progress);
 }
 
+export function seriesProblemStatus(
+    problem: Pick<SeriesReviewProblem, "progress" | "debrief">,
+): ProblemStatus {
+    return deriveProblemStatus(problem.progress, problem.debrief);
+}
+
 export function reviewIsDue(
-    progress: SeriesReviewProgress | null,
+    debrief: Pick<SeriesReviewDebrief, "requeue_after"> | null | undefined,
     now = Date.now(),
 ): boolean {
-    return reviewScheduleFor(progress, now) === "due";
+    return requeueStateFor(debrief?.requeue_after, now) === "due";
 }
 
 export function compareReviewTests(a: SeriesReviewTest, b: SeriesReviewTest) {
@@ -532,30 +553,31 @@ export type SeriesReviewSummary = {
     total: number;
     attempted: number;
     due: number;
-    mastery: Record<Mastery | "unassessed", number>;
+    status: Record<ProblemStatus, number>;
 };
 
 export function summarizeSeriesReview(
     tests: SeriesReviewTest[],
+    now = Date.now(),
 ): SeriesReviewSummary {
     const problems = tests.flatMap((test) => test.problems);
+    const status: Record<ProblemStatus, number> = {
+        unseen: 0,
+        needs_work: 0,
+        in_review: 0,
+        mastered: 0,
+    };
+    let attempted = 0;
+    let due = 0;
+    for (const problem of problems) {
+        if ((problem.progress?.times_reviewed ?? 0) > 0) attempted += 1;
+        if (reviewIsDue(problem.debrief, now)) due += 1;
+        status[seriesProblemStatus(problem)] += 1;
+    }
     return {
         total: problems.length,
-        attempted: problems.filter(
-            (problem) => (problem.progress?.times_reviewed ?? 0) > 0,
-        ).length,
-        due: problems.filter((problem) => reviewIsDue(problem.progress)).length,
-        mastery: {
-            unassessed: problems.filter((problem) => !problem.progress?.mastery).length,
-            needs_work: problems.filter(
-                (problem) => problem.progress?.mastery === "needs_work",
-            ).length,
-            learning: problems.filter(
-                (problem) => problem.progress?.mastery === "learning",
-            ).length,
-            confident: problems.filter(
-                (problem) => problem.progress?.mastery === "confident",
-            ).length,
-        },
+        attempted,
+        due,
+        status,
     };
 }

@@ -646,7 +646,6 @@
                     <ProblemReview
                         {entry}
                         elapsedMs={entry.elapsedMs}
-                        showOrganization={false}
                     >
                         {#snippet actions()}
                             <Button
@@ -880,11 +879,6 @@
                                 };
                                 if (debriefOnly && reviewStepper.hasNext) {
                                     stepReview(1);
-                                }
-                            }}
-                            onmasterysync={(synced) => {
-                                if (focusedEntry.progress) {
-                                    focusedEntry.progress.mastery = synced;
                                 }
                             }}
                         />

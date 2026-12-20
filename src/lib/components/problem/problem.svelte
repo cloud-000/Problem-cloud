@@ -13,13 +13,6 @@
         type ProblemRating,
     } from "#lib/library.js";
     import { statusFor } from "#lib/progress.js";
-    import {
-        reviewScheduleFor,
-        type Engagement,
-        type Mastery,
-        type PersonalProblemState,
-    } from "#lib/progress.js";
-    import { ProblemOrganization } from "#lib/components/problem-organization/index.js";
     import { cn, formatElapsed, isMultipleChoice } from "#lib/utils.js";
     import {
         inputModeFor,
@@ -59,8 +52,6 @@
         answer?: string;
         selectedChoice?: number | null;
         eliminated?: number[];
-        mastery?: Mastery | null;
-        engagement?: Engagement | null;
         header?: ProblemHeader;
         solution?: ProblemSolutionState;
         /** Renders the tag/computational footer. Off by default. */
@@ -70,8 +61,6 @@
         showAnswerState?: boolean;
         disabled?: boolean;
         isInstantFeedback?: boolean;
-        /** Shows controls for the signed-in user's mastery and future plan. */
-        showOrganization?: boolean;
         /**
          * AoPS test/problem links in the header. Off for surfaces that must
          * not navigate away (the tour's Library mock).
@@ -98,7 +87,6 @@
             selectedChoice: number | null;
             answer: string;
         } | null;
-        onOrganizationChange?: (state: PersonalProblemState) => void;
         onAsk?: (invoker: HTMLElement) => void;
     };
 
@@ -107,8 +95,6 @@
         answer = $bindable(""),
         selectedChoice = $bindable<number | null>(null),
         eliminated = $bindable<number[]>([]),
-        mastery: masteryValue,
-        engagement: engagementValue,
         header = "full",
         solution = "hidden",
         showTags = false,
@@ -116,7 +102,6 @@
         showAnswerState = false,
         disabled = false,
         isInstantFeedback = false,
-        showOrganization = false,
         externalLinks = true,
         class: className,
         attemptStatus,
@@ -125,7 +110,6 @@
         actions,
         onEnter,
         gradedResponse = null,
-        onOrganizationChange,
         onAsk,
     }: Props = $props();
 
@@ -140,16 +124,6 @@
     let topicName = $derived(topicLabel(problem.topic));
     // The signed-in user's interaction state: "solved" | "attempted" | "unseen".
     let status = $derived(statusFor(problem.progress));
-    let mastery = $derived<Mastery | null>(
-        masteryValue === undefined
-            ? (problem.progress?.mastery ?? null)
-            : masteryValue,
-    );
-    let engagement = $derived<Engagement | null>(
-        engagementValue === undefined
-            ? (problem.progress?.engagement ?? null)
-            : engagementValue,
-    );
     let officialSolutionCount = $derived(
         problem.official_solutions?.length ?? 0,
     );
@@ -309,9 +283,6 @@
                                 {formatElapsed(elapsedMs)}
                             </span>
                         {/if}
-                        {#if reviewScheduleFor(problem.progress) === "due"}
-                            <StatusTag status="review" label="Review due" size="sm" />
-                        {/if}
                         {#if responseKind === "proof"}
                             {@render badge("Proof")}
                         {:else if responseMode === "unsupported"}
@@ -448,22 +419,6 @@
 
     <div class={appearance === "row" ? "py-2" : "px-3 py-4 sm:px-5 sm:py-5"}>
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
-            {#if showOrganization}
-                <ProblemOrganization
-                    problemId={problem.id}
-                    {mastery}
-                    {engagement}
-                    promptPresentation={appearance === "card"
-                        ? "persistent"
-                        : "transient"}
-                    onchange={(state) => {
-                        mastery = state.mastery;
-                        engagement = state.engagement;
-                        onOrganizationChange?.(state);
-                    }}
-                />
-            {/if}
-
             <section
                 class="min-w-0 overflow-x-auto overscroll-x-contain"
                 aria-label={`Problem ${problem.n + 1} statement`}

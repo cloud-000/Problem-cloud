@@ -10,10 +10,14 @@ import {
 } from "#lib/library.js";
 import {
     fetchRecentSubmissions,
-    type Mastery,
     type RecentSubmissionRow,
 } from "#lib/progress.js";
 import { isSlowSolve, resolveTargetPace, type PaceProblemInput } from "#lib/pacing.js";
+export {
+    PROBLEM_STATUS_LABELS,
+    deriveProblemStatus,
+    type ProblemStatus,
+} from "#lib/problem-status.js";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -61,31 +65,8 @@ export const REQUEUE_REASON_LABELS: Record<RequeueReason, string> = {
     manual: "Marked",
 };
 
-export const REQUEUE_PRESET_DAYS = [3, 5, 7, 14] as const;
-
-/** Derive earned mastery from an attempt's objective outcome, hints, and pace. */
-export function earnedMasteryFromAttempt(
-    classification: AttemptClassification,
-    triesUsed = 0,
-): Mastery {
-    if (classification.isMissed || classification.isSkipped) return "needs_work";
-    if (classification.isSlow || classification.isHinted || triesUsed > 0) {
-        return "learning";
-    }
-    return "confident";
-}
-
-/** Derive mastery from a debrief bottleneck so students aren't asked twice. */
-export function masteryFromBottleneck(
-    bottleneck: Bottleneck | null,
-): Mastery | null {
-    if (!bottleneck) return null;
-    if (bottleneck === "clean") return "confident";
-    if (bottleneck === "missed_insight" || bottleneck === "missing_technique") {
-        return "needs_work";
-    }
-    return "learning";
-}
+export const DEFAULT_REQUEUE_DAYS = 5;
+export const REQUEUE_PRESET_DAYS = [1, 3, 5, 7, 14] as const;
 
 export type ProblemDebrief = {
     user_id: string;
@@ -94,6 +75,7 @@ export type ProblemDebrief = {
     takeaway: string | null;
     requeue_after: string | null;
     requeue_reason: RequeueReason | null;
+    bookmarked?: boolean;
     last_debriefed_at: string | null;
     created_at: string;
     updated_at: string;
@@ -104,16 +86,22 @@ export type DebriefAttempt = {
     skipped: boolean;
     elapsedMs: number | null;
     hintsUsed?: number | null;
+    triesUsed?: number | null;
     targetMs?: number | null;
 };
 
 export type AttemptClassification = {
     targetSeconds: number;
     hintsUsed: number;
+    triesUsed: number;
     isMissed: boolean;
     isSkipped: boolean;
     isSlow: boolean;
     isHinted: boolean;
+    /** True when the attempt missed, skipped/revealed, used hints, or took multiple tries. */
+    shouldAutoQueue: boolean;
+    /** True when solved cold on the first try, but slower than target pace (>=1.5x). */
+    shouldSuggestRequeue: boolean;
     needsAttention: boolean;
     defaultReason: RequeueReason | null;
     suggestedBottleneck: Bottleneck | null;
@@ -128,9 +116,9 @@ export function canonicalProblemId(
 }
 
 /**
- * Classify one attempt against target pace, outcome, and hint usage.
- * Drives debrief defaults, Needs Debrief membership, and automatic graduation
- * out of the blind Re-solve Queue.
+ * Classify one attempt against target pace, outcome, tries, and hint usage.
+ * Drives unified auto-queue (5d), slow-solve requeue suggestions, debrief
+ * defaults, and automatic graduation out of the blind Re-solve Queue.
  */
 export function classifyAttempt(
     attempt: DebriefAttempt,
@@ -141,17 +129,23 @@ export function classifyAttempt(
             ? Math.round(attempt.targetMs / 1000)
             : resolveTargetPace(problem).seconds;
     const hintsUsed = Math.max(0, Math.round(attempt.hintsUsed ?? 0));
+    const triesUsed = Math.max(0, Math.round(attempt.triesUsed ?? 0));
     const isSkipped = Boolean(attempt.skipped);
     const isMissed = !isSkipped && attempt.isCorrect === false;
     const isHinted = hintsUsed > 0;
+    const isMultiTry = !isSkipped && attempt.isCorrect === true && triesUsed > 0;
     const isSlow =
         !isSkipped &&
         attempt.elapsedMs != null &&
         attempt.elapsedMs > 0 &&
         isSlowSolve(attempt.elapsedMs, targetSeconds);
 
-    const needsAttention = isMissed || isSkipped || isSlow || isHinted;
-    const defaultReason: RequeueReason | null = isMissed
+    const shouldAutoQueue = isMissed || isSkipped || isHinted || isMultiTry;
+    const shouldSuggestRequeue =
+        !shouldAutoQueue && attempt.isCorrect === true && isSlow;
+    const needsAttention = shouldAutoQueue || shouldSuggestRequeue;
+
+    const defaultReason: RequeueReason | null = isMissed || isMultiTry
         ? "missed"
         : isSkipped
           ? "skipped"
@@ -166,22 +160,27 @@ export function classifyAttempt(
             ? "slow_approach"
             : null;
 
-    const suggestedRequeueDays: number | null = isMissed || isSkipped || isHinted
-        ? 5
-        : isSlow
-          ? 7
-          : null;
+    const suggestedRequeueDays: number | null = needsAttention
+        ? DEFAULT_REQUEUE_DAYS
+        : null;
 
     const shouldAutoGraduate =
-        !isSkipped && attempt.isCorrect === true && !isHinted && !isSlow;
+        !isSkipped &&
+        attempt.isCorrect === true &&
+        !isHinted &&
+        triesUsed === 0 &&
+        !isSlow;
 
     return {
         targetSeconds,
         hintsUsed,
+        triesUsed,
         isMissed,
         isSkipped,
         isSlow,
         isHinted,
+        shouldAutoQueue,
+        shouldSuggestRequeue,
         needsAttention,
         defaultReason,
         suggestedBottleneck,
@@ -255,7 +254,6 @@ export type ProblemLogItem = {
     latestSubmission: SubmissionWithPace | null;
     latestClassification: AttemptClassification | null;
     debrief: ProblemDebrief | null;
-    needsDebrief: boolean;
     requeueState: RequeueState;
     bestCorrectTimeMs: number | null;
     hasSlowAttempt: boolean;
@@ -264,7 +262,6 @@ export type ProblemLogItem = {
 };
 
 export type ReviewQueues = {
-    needsDebrief: ProblemLogItem[];
     dueResolve: ProblemLogItem[];
     upcomingResolve: ProblemLogItem[];
 };
@@ -319,24 +316,13 @@ export function groupSubmissionsByProblem(
                       skipped: latestSubmission.skipped,
                       elapsedMs: latestSubmission.elapsed_ms,
                       hintsUsed: latestSubmission.hints_used ?? 0,
+                      triesUsed: latestSubmission.tries_used ?? 0,
                       targetMs: latestSubmission.target_ms ?? null,
                   },
                   entry.problem,
               )
             : null;
         const debrief = debriefByCanonical.get(canonicalId) ?? null;
-
-        const latestAt = latestSubmission
-            ? new Date(latestSubmission.created_at).getTime()
-            : 0;
-        const debriefedAt = debrief?.last_debriefed_at
-            ? new Date(debrief.last_debriefed_at).getTime()
-            : 0;
-        const needsDebrief = Boolean(
-            latestSubmission &&
-                latestClassification?.needsAttention &&
-                debriefedAt < latestAt,
-        );
 
         let bestCorrectTimeMs: number | null = null;
         let hasSlowAttempt = false;
@@ -349,6 +335,7 @@ export function groupSubmissionsByProblem(
                     skipped: attempt.skipped,
                     elapsedMs: attempt.elapsed_ms,
                     hintsUsed: attempt.hints_used ?? 0,
+                    triesUsed: attempt.tries_used ?? 0,
                     targetMs: attempt.target_ms ?? null,
                 },
                 entry.problem,
@@ -376,7 +363,6 @@ export function groupSubmissionsByProblem(
             latestSubmission,
             latestClassification,
             debrief,
-            needsDebrief,
             requeueState: requeueStateFor(debrief?.requeue_after, now),
             bestCorrectTimeMs,
             hasSlowAttempt,
@@ -402,14 +388,6 @@ export function groupSubmissionsByProblem(
 }
 
 export function deriveReviewQueues(items: ProblemLogItem[]): ReviewQueues {
-    const needsDebrief = items
-        .filter((item) => item.needsDebrief)
-        .sort((a, b) => {
-            const ta = a.latestSubmission ? new Date(a.latestSubmission.created_at).getTime() : 0;
-            const tb = b.latestSubmission ? new Date(b.latestSubmission.created_at).getTime() : 0;
-            return tb - ta;
-        });
-
     const dueResolve = items
         .filter((item) => item.requeueState === "due")
         .sort((a, b) => {
@@ -426,7 +404,7 @@ export function deriveReviewQueues(items: ProblemLogItem[]): ReviewQueues {
             return ta - tb;
         });
 
-    return { needsDebrief, dueResolve, upcomingResolve };
+    return { dueResolve, upcomingResolve };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -499,22 +477,122 @@ export async function saveProblemDebrief(
     return data as ProblemDebrief;
 }
 
+export type SaveDebriefNotesInput = {
+    problemId: number;
+    bottleneck: Bottleneck | null;
+    takeaway: string | null;
+};
+
+/**
+ * Save only reflection notes (`bottleneck` + `takeaway`) without touching the
+ * active review schedule (`requeue_after`) or `bookmarked` state.
+ */
+export async function saveDebriefNotes(
+    supabase: Supabase,
+    userId: string,
+    input: SaveDebriefNotesInput,
+): Promise<ProblemDebrief> {
+    const now = new Date().toISOString();
+    const trimmedTakeaway = input.takeaway?.trim() || null;
+    const payload = {
+        user_id: userId,
+        problem_id: input.problemId,
+        bottleneck: input.bottleneck,
+        takeaway: trimmedTakeaway,
+        last_debriefed_at: now,
+        updated_at: now,
+    };
+    const { data, error } = await debriefsTable(supabase)
+        .upsert(payload, { onConflict: "user_id,problem_id" })
+        .select("*")
+        .single();
+    if (error) throw error;
+    return data as ProblemDebrief;
+}
+
 /**
  * Schedule or clear a blind re-solve retry without altering existing debrief
- * reflection fields (`takeaway`, `bottleneck`, `last_debriefed_at`).
+ * reflection fields (`takeaway`, `bottleneck`, `last_debriefed_at`, `bookmarked`).
  */
 export async function schedulePracticeRetry(
     supabase: Supabase,
     userId: string,
     problemId: number,
     reason: RequeueReason | null,
-    days = 3,
+    days = DEFAULT_REQUEUE_DAYS,
 ): Promise<ProblemDebrief> {
     const payload = {
         user_id: userId,
         problem_id: problemId,
         requeue_after: reason ? requeueDateFromDays(days) : null,
         requeue_reason: reason,
+    };
+    const { data, error } = await debriefsTable(supabase)
+        .upsert(payload, { onConflict: "user_id,problem_id" })
+        .select("*")
+        .single();
+    if (error) throw error;
+    return data as ProblemDebrief;
+}
+
+/**
+ * Batch-schedule blind re-solve retries (e.g. missed/skipped problems on
+ * timed test submission) without altering reflection notes or bookmarks.
+ */
+export async function scheduleMultipleRetries(
+    supabase: Supabase,
+    userId: string,
+    entries: readonly { problemId: number; reason: RequeueReason }[],
+    days = DEFAULT_REQUEUE_DAYS,
+): Promise<ProblemDebrief[]> {
+    if (entries.length === 0) return [];
+    const deduped = new Map<number, RequeueReason>();
+    for (const entry of entries) {
+        if (!deduped.has(entry.problemId)) {
+            deduped.set(entry.problemId, entry.reason);
+        }
+    }
+    const requeueAfter = requeueDateFromDays(days);
+    const payload = [...deduped.entries()].map(([problem_id, requeue_reason]) => ({
+        user_id: userId,
+        problem_id,
+        requeue_after: requeueAfter,
+        requeue_reason,
+    }));
+    const { data, error } = await debriefsTable(supabase)
+        .upsert(payload, { onConflict: "user_id,problem_id" })
+        .select("*");
+    if (error) throw error;
+    return (data as ProblemDebrief[] | null) ?? [];
+}
+
+/** Fetch canonical problem ids bookmarked by the user. */
+export async function fetchBookmarkedProblemIds(
+    supabase: Supabase,
+    userId: string,
+): Promise<number[]> {
+    const { data, error } = await debriefsTable(supabase)
+        .select("problem_id")
+        .eq("user_id", userId)
+        .eq("bookmarked", true);
+    if (error) throw error;
+    return ((data as { problem_id?: number }[] | null) ?? [])
+        .map((row) => row.problem_id)
+        .filter((id): id is number => typeof id === "number");
+}
+
+/** Toggle a problem's unscheduled bookmark without affecting review state. */
+export async function setProblemBookmark(
+    supabase: Supabase,
+    userId: string,
+    problemId: number,
+    bookmarked: boolean,
+): Promise<ProblemDebrief> {
+    const payload = {
+        user_id: userId,
+        problem_id: problemId,
+        bookmarked,
+        updated_at: new Date().toISOString(),
     };
     const { data, error } = await debriefsTable(supabase)
         .upsert(payload, { onConflict: "user_id,problem_id" })

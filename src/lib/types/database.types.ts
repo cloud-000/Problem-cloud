@@ -1074,6 +1074,7 @@ export type Database = {
       }
       problem_debriefs: {
         Row: {
+          bookmarked: boolean
           bottleneck: string | null
           created_at: string
           last_debriefed_at: string | null
@@ -1085,6 +1086,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          bookmarked?: boolean
           bottleneck?: string | null
           created_at?: string
           last_debriefed_at?: string | null
@@ -1096,6 +1098,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          bookmarked?: boolean
           bottleneck?: string | null
           created_at?: string
           last_debriefed_at?: string | null
@@ -2102,6 +2105,8 @@ export type Database = {
         Row: {
           answer_index: number | null
           answer_status: string | null
+          bookmarked: boolean | null
+          bottleneck: string | null
           canonical_id: number | null
           difficulty: number | null
           division: string | null
@@ -2121,10 +2126,14 @@ export type Database = {
           problem_id: number | null
           quality: number | null
           rating: number | null
+          requeue_after: string | null
+          requeue_reason: string | null
           response_kind: string | null
+          review_status: string | null
           series_id: number | null
           solved: boolean | null
           tags: string[] | null
+          takeaway: string | null
           test_id: number | null
           times_correct: number | null
           times_reviewed: number | null

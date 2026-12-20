@@ -416,12 +416,15 @@
                                 canReview={ctrl.review.isOnlineAuth}
                                 inReview={ctrl.review.isInReview}
                                 reviewLabel={ctrl.review.currentReviewLabel}
+                                reviewDays={ctrl.review.currentReviewDays}
+                                suggestSlowRequeue={ctrl.suggestSlowRequeue}
                                 isPastAttempt={ctrl.isViewingPastAttempt}
                                 reviewSaving={ctrl.review.reviewSaving}
-                                onToggleReview={() =>
-                                    ctrl.review.toggleReviewForCurrent({
+                                onSelectReviewDays={(days) =>
+                                    ctrl.review.setReviewScheduleForCurrent(days, {
                                         gaveUp: ctrl.answerState.gaveUp,
                                         correct: ctrl.answerState.correct,
+                                        isSlow: ctrl.suggestSlowRequeue,
                                     })}
                                 hasSolutions={ctrl.hasSolutions}
                                 solutionOpen={ctrl.solutionOpen}
@@ -451,16 +454,13 @@
                                 <ProblemDebriefCard
                                     class="w-full max-w-[48rem]"
                                     compact
+                                    showSchedule={false}
                                     supabase={ctrl.supabase}
                                     userId={ctrl.user.id}
                                     {problem}
                                     attempt={ctrl.submittedDebriefAttempt}
                                     debrief={ctrl.review.currentDebrief}
                                     onsaved={(saved) => ctrl.review.upsertSavedDebrief(saved)}
-                                    onmasterysync={(synced) => {
-                                        ctrl.masteryTouched = true;
-                                        if (ctrl.currentProgress) ctrl.currentProgress.mastery = synced;
-                                    }}
                                 />
                             {/if}
 

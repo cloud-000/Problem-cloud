@@ -14,7 +14,6 @@
         type SeriesRow,
         type TestRow,
     } from "#lib/library.js";
-    import type { Engagement, Mastery, PersonalProblemState } from "#lib/progress.js";
     import type { LibraryView, LibraryAction } from "#lib/library/view.js";
     import type { Filters } from "#lib/library/filters.js";
     import { practiceLaunchHref } from "#lib/practice-launch.js";
@@ -30,13 +29,6 @@
         answer = $state("");
         selectedChoice = $state<number | null>(null);
         eliminated = $state<number[]>([]);
-        mastery: Mastery | null;
-        engagement: Engagement | null;
-
-        constructor(problem: ProblemRow) {
-            this.mastery = $state(problem.progress?.mastery ?? null);
-            this.engagement = $state(problem.progress?.engagement ?? null);
-        }
     }
 
     let {
@@ -161,17 +153,9 @@
     function problemDraft(problem: ProblemRow): ProblemDraft {
         const existing = problemDrafts.get(problem.id);
         if (existing) return existing;
-        const draft = new ProblemDraft(problem);
+        const draft = new ProblemDraft();
         problemDrafts.set(problem.id, draft);
         return draft;
-    }
-
-    function updateOrganization(
-        draft: ProblemDraft,
-        state: PersonalProblemState,
-    ) {
-        draft.mastery = state.mastery;
-        draft.engagement = state.engagement;
     }
 
     function estimateRowSize() {
@@ -332,9 +316,6 @@
             bind:answer={draft.answer}
             bind:selectedChoice={draft.selectedChoice}
             bind:eliminated={draft.eliminated}
-            mastery={draft.mastery}
-            engagement={draft.engagement}
-            onOrganizationChange={(state) => updateOrganization(draft, state)}
             onAsk={!contained && coach.enabled
                 ? (invoker) => askAboutProblem(problem, invoker)
                 : undefined}

@@ -15,7 +15,6 @@ import {
     type PracticeSettings,
     type ProblemProgress,
 } from "#lib/trainer.js";
-import type { Mastery } from "#lib/progress.js";
 import type {
     TrainerDataSource,
     TrainerSubmissionResult,
@@ -23,9 +22,9 @@ import type {
 import { countdownRemainingMs, rebaseCountdownBaseline } from "#lib/countdown.js";
 import { paceStatus, resolveSessionTargetPace } from "#lib/pacing.js";
 import {
+    DEFAULT_REQUEUE_DAYS,
     canonicalProblemId,
     classifyAttempt,
-    earnedMasteryFromAttempt,
 } from "#lib/debrief.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import {
@@ -184,7 +183,6 @@ export class PracticeController {
     error = $state<string | null>(null);
     answerState = $state<PracticeAnswerState>(createPracticeAnswerState());
     solutionOpen = $state(false);
-    masteryTouched = $state(false);
     attempts = $state<PracticeAttempt[]>([]);
     answerFeedback = $state<ProblemAnswer | null>(null);
 
@@ -374,18 +372,24 @@ export class PracticeController {
                   skipped: this.answerState.gaveUp,
                   elapsedMs: this.answerState.elapsedMs,
                   hintsUsed: this.coachCtrl.hintLevel,
+                  triesUsed: this.answerState.triesUsed,
                   targetMs: this.activeTargetPace ? this.activeTargetPace.seconds * 1000 : null,
               }
             : null;
     }
-    get suggestedMastery(): Mastery {
-        const cls = this.problem && this.submittedDebriefAttempt
-            ? classifyAttempt(this.submittedDebriefAttempt, this.problem)
-            : null;
-        if (cls) return earnedMasteryFromAttempt(cls, this.answerState.triesUsed);
-        return this.answerState.correct
-            ? this.answerState.triesUsed > 0 ? "learning" : "confident"
-            : "needs_work";
+    get suggestSlowRequeue(): boolean {
+        if (
+            !this.problem ||
+            !this.submittedDebriefAttempt ||
+            this.answerState.gaveUp ||
+            this.isViewingPastAttempt ||
+            this.review.isInReview ||
+            this.isAssisted ||
+            this.settingsForm.targetPaceMode === "off"
+        ) {
+            return false;
+        }
+        return classifyAttempt(this.submittedDebriefAttempt, this.problem).shouldSuggestRequeue;
     }
     get activePaceState() {
         return this.activeTargetPace && !this.answerState.submitted
@@ -668,21 +672,7 @@ export class PracticeController {
         return result?.operationId ? [result.operationId] : undefined;
     }
 
-    maybeAutoAssignMastery(): void {
-        if (!this.user && this.trainerSource.kind === "online") return;
-        if (!this.problem || !this.answerState.submitted || this.answerState.correct === null) return;
-        if (this.masteryTouched || this.currentProgress?.mastery) return;
-        this.masteryTouched = true;
-        const mastery = this.suggestedMastery;
-        if (this.currentProgress) this.currentProgress.mastery = mastery;
-        const id = this.problem.id;
-        void this.submissionDependencies(id)
-            .then((dependsOn) => this.trainerSource.setMastery(id, mastery, dependsOn))
-            .catch((e) => console.error("Failed to auto-assign mastery:", e));
-    }
-
     flushCurrentEntrySync(persistNow = false): void {
-        this.maybeAutoAssignMastery();
         if (persistNow && this.#draftSaveTimer) {
             clearTimeout(this.#draftSaveTimer);
             this.#draftSaveTimer = null;
@@ -735,7 +725,6 @@ export class PracticeController {
         this.currentSource = state.source;
         this.error = null;
         this.sourcePeekedForId = null;
-        this.masteryTouched = false;
         this.debriefExpandedForId = null;
         this.coachCtrl.resetForProblem(state.hintsUsed);
 
@@ -1258,7 +1247,9 @@ export class PracticeController {
             elapsedMs: elapsed,
             hintsUsed: this.coachCtrl.hintLevel,
         });
-        if (this.review.isOnlineAuth) void this.review.scheduleRetry(cid, "skipped", 1);
+        if (this.review.isOnlineAuth) {
+            void this.review.scheduleRetry(cid, "skipped", DEFAULT_REQUEUE_DAYS);
+        }
     }
 
     handleTimeExpired(): void {
@@ -1273,7 +1264,7 @@ export class PracticeController {
         const confirmed = await modal.confirm({
             title: "See the solution?",
             message: this.review.isOnlineAuth
-                ? "This ends your attempt as unsolved and schedules a fresh try tomorrow. Your work stays saved in Problems."
+                ? `This ends your attempt as unsolved and queues a blind re-solve in ${DEFAULT_REQUEUE_DAYS} days. Your work stays saved in Problems.`
                 : "This ends your attempt as unsolved. Your work stays saved in Problems.",
             confirmLabel: "See solution",
             cancelLabel: "Keep trying",
