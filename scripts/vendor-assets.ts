@@ -218,7 +218,7 @@ function missingReferences(cssPath: string, pattern: RegExp, resolve: (name: str
  * every stylesheet, every font it names, and SVG artwork covering `src/` are
  * all present — the condition `--if-missing` skips the download on.
  */
-export function missingAssets(): string[] {
+export function missingAssets({ includeIcons = true }: { includeIcons?: boolean } = {}): string[] {
     const missing: string[] = [];
 
     for (const file of ["vendor/katex/katex.min.js", "vendor/katex/auto-render.min.js"]) {
@@ -246,7 +246,7 @@ export function missingAssets(): string[] {
             }
         }
     }
-    missing.push(...missingIconAssets());
+    if (includeIcons) missing.push(...missingIconAssets());
 
     return missing;
 }

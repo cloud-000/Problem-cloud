@@ -67,11 +67,11 @@ describe("Google Fonts stylesheet parsing", () => {
 });
 
 describe("the vendored output", () => {
-    test("is complete — every stylesheet, every font it names, every glyph", () => {
+    test("is complete — every stylesheet and font it names is present", () => {
         // The output is gitignored and produced by `prepare` / `build`, so this
-        // asserts the build step actually ran. A half-populated `static/` looks
-        // fine until one formula or one icon renders blank.
-        expect(missingAssets()).toEqual([]);
+        // asserts the build step actually ran. SVG icon completeness is verified
+        // separately in `scripts/icon-subset.test.ts` to avoid parsing `src/` twice.
+        expect(missingAssets({ includeIcons: false })).toEqual([]);
     });
 
     test("finds a deleted font rather than trusting the directory exists", () => {
