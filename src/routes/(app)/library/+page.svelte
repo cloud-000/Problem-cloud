@@ -401,10 +401,7 @@
 </svelte:head>
 
 <Page.Root bind:ref={pageRoot} width="unbounded" class="gap-0">
-    <Page.Header
-        title="Library"
-        class="mb-8"
-    />
+    <h1 class="sr-only">Library</h1>
 
     {#if offlineMode.lastLocalRead || offlineMode.effective === "local"}
         <div class="mb-4 rounded-lg border border-border bg-surface-container-low px-4 py-3 type-secondary" role="status">

@@ -125,8 +125,11 @@
         }
     }
 
-    let primaryTabs = $derived(
-        aiCoachEnabled ? [...BASE_PRIMARY_TABS, COACH_TAB] : [...BASE_PRIMARY_TABS],
+    let primaryTabs = $derived([...BASE_PRIMARY_TABS]);
+    let secondaryTabs = $derived(
+        aiCoachEnabled
+            ? [SECONDARY_TABS[0], COACH_TAB, ...SECONDARY_TABS.slice(1)]
+            : [...SECONDARY_TABS],
     );
 
     let expanded = $state(browser ? loadSidebarExpanded(localStorage) : true);
@@ -178,7 +181,7 @@
     };
 
     let secondaryOptions = $derived.by<DropdownOption[]>(() =>
-        SECONDARY_TABS.map((tab) => ({
+        secondaryTabs.map((tab) => ({
             label: tab.label,
             icon: tab.icon,
             onclick: () => navigateTo(tab.href),
@@ -217,7 +220,7 @@
     ]);
 
     let isMoreActive = $derived(
-        SECONDARY_TABS.some((tab) => routeMatches(page.url.pathname, tab.href)),
+        secondaryTabs.some((tab) => routeMatches(page.url.pathname, tab.href)),
     );
     let isProfileActive = $derived(isProfileRoute(page.url.pathname));
     let isGuestMenuActive = $derived(
@@ -231,7 +234,7 @@
         })),
     );
     let navSheetSecondaryTabs = $derived(
-        SECONDARY_TABS.map((tab) => ({
+        secondaryTabs.map((tab) => ({
             ...tab,
             active: routeMatches(page.url.pathname, tab.href),
         })),

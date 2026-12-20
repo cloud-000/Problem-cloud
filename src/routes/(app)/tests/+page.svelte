@@ -62,7 +62,6 @@
         writeSessionDraft,
         type SessionDraft,
     } from "#lib/practice-launch.js";
-    import { readCachedActiveSessionName } from "#lib/practice/session-store.js";
     import { cn, formatElapsed } from "#lib/utils.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { onDestroy, onMount, untrack } from "svelte";
@@ -79,7 +78,6 @@
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let busy = $state(false);
-    let savedPracticeSessionName = $state<string>("AIME 10+");
 
     function isTestFormatSession(s: PracticeSessionRow): boolean {
         const settings = s.settings;
@@ -513,7 +511,6 @@
     }
 
     onMount(() => {
-        savedPracticeSessionName = readCachedActiveSessionName(user?.id ?? null);
         void loadTests();
         void loadSeries();
     });
@@ -647,17 +644,7 @@
 </svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header
-        title="Tests"
-        description={user ? `Practice saved at ${savedPracticeSessionName}` : undefined}
-    >
-        {#snippet actions()}
-            <Button href={resolve("practice")} variant="outline" size="sm">
-                <Icon name="arrow_back" fontsize={16} />
-                Practice
-            </Button>
-        {/snippet}
-    </Page.Header>
+    <h1 class="sr-only">Tests</h1>
 
     {#if !user}
         <div class="flex flex-col gap-4 rounded-xl border border-border bg-surface-container-lowest p-6 shadow-xs">

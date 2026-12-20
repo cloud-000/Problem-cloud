@@ -12,9 +12,9 @@ export type NavTab = {
 export const BASE_PRIMARY_TABS: readonly NavTab[] = [
     { href: "", icon: "home", label: "Home" },
     { href: "practice", icon: "sprint", label: "Practice" },
+    { href: "tests", icon: "timer", label: "Tests" },
     { href: "library", icon: "book_5", label: "Library" },
     { href: "progress", icon: "insights", label: "Progress" },
-    { href: "goals", icon: "flag", label: "Goals" },
 ];
 
 export const COACH_TAB: NavTab = {
@@ -24,7 +24,7 @@ export const COACH_TAB: NavTab = {
 };
 
 export const SECONDARY_TABS: readonly NavTab[] = [
-    { href: "tests", icon: "timer", label: "Tests" },
+    { href: "goals", icon: "flag", label: "Goals" },
     { href: "whiteboard", icon: "draw", label: "Whiteboard" },
     { href: "leaderboard", icon: "leaderboard", label: "Leaderboard" },
     { href: "roadmap", icon: "map", label: "Product roadmap" },

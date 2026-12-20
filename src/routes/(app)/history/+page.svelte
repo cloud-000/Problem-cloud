@@ -376,24 +376,7 @@
 <svelte:head><title>Problem Log · ProblemCloud</title></svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header title="Problem Log">
-        {#snippet actions()}
-            <div class="flex flex-wrap items-center gap-2">
-                {#if user && viewMode === "problems" && filteredProblemItems.length > 0}
-                    <Button
-                        variant="outline"
-                        disabled={startingResolve}
-                        onclick={() => void resolveProblemsBlind(filteredProblemItems)}
-                    >
-                        {startingResolve
-                            ? "Starting…"
-                            : `Re-solve filtered (${Math.min(25, filteredProblemItems.length)})`}
-                    </Button>
-                {/if}
-                <Button href="/practice" size="lg">Start targeted practice</Button>
-            </div>
-        {/snippet}
-    </Page.Header>
+    <h1 class="sr-only">Problem Log</h1>
 
     <ProgressNav active="history" />
 
@@ -444,6 +427,19 @@
                         All attempts ({filteredSubmissions.length})
                     </button>
                 </div>
+
+                {#if viewMode === "problems" && filteredProblemItems.length > 0}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={startingResolve}
+                        onclick={() => void resolveProblemsBlind(filteredProblemItems)}
+                    >
+                        {startingResolve
+                            ? "Starting…"
+                            : `Re-solve filtered (${Math.min(25, filteredProblemItems.length)})`}
+                    </Button>
+                {/if}
             </div>
 
             <div class="grid grid-cols-2 border-y border-border md:grid-cols-4">

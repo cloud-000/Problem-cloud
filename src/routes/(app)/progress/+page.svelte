@@ -385,11 +385,7 @@
 <svelte:head><title>Progress · ProblemCloud</title></svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header title="Progress">
-        {#snippet actions()}
-            <Button href="/practice" size="lg">Practice</Button>
-        {/snippet}
-    </Page.Header>
+    <h1 class="sr-only">Progress</h1>
 
     <ProgressNav active={activeView} />
 
