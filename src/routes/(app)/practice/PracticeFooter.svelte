@@ -239,7 +239,7 @@
                 variant="primary"
                 disabled={cannotSubmit || drawingNext}
                 onclick={onSubmitAnswer}
-                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-md px-3 md:px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
+                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-md px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
             >
                 Submit
             </Button>
