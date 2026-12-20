@@ -241,7 +241,7 @@ describe("PenTool", () => {
 
     test("solid freehand commits a compact smooth centerline path", () => {
         const tool = createTool("pen");
-        let s: Scene = emptyScene();
+        const s: Scene = emptyScene();
         tool.onPointerDown(s, [0, 0], ctx);
         for (const x of [1, 2, 3, 4]) tool.onPointerMove(s, [x, 0.01], ctx);
         const up = tool.onPointerUp(s, [5, 0], ctx);

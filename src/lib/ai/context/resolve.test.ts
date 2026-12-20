@@ -45,7 +45,9 @@ function stubSupabase(
                     if (id !== undefined) requestedIds.push(id);
                     const row = rows.find((entry) => (entry as { id?: number }).id === id);
                     const data = row
-                        ? Object.fromEntries(Object.entries(row).filter(([key]) => columns.includes(key)))
+                        ? Object.fromEntries(
+                              Object.entries(row).filter(([key]) => columns.includes(key)),
+                          )
                         : null;
                     return Promise.resolve({ data });
                 },
@@ -101,12 +103,32 @@ function occurrences(values: string[], needle: string): number {
 describe("context frame compiler", () => {
     test("uses the recorded response kind and key status in the provider request", async () => {
         const rows = [
-            { ...problem(1, "Proof statement", ["legacy value", "stale option"], 0), response_kind: "proof", answer_status: "known" },
-            { ...problem(2, "MCQ statement", ["First option", "Second option"], 1), response_kind: "mcq", answer_status: "source_missing" },
-            { ...problem(3, "Estimation statement", ["estimate key"], 0), response_kind: "estimation", answer_status: "known" },
-            { ...problem(4, "Short-answer statement", ["ambiguous key", "leftover option"], 0), response_kind: "short_answer", answer_status: "known" },
+            {
+                ...problem(1, "Proof statement", ["legacy value", "stale option"], 0),
+                response_kind: "proof",
+                answer_status: "known",
+            },
+            {
+                ...problem(2, "MCQ statement", ["First option", "Second option"], 1),
+                response_kind: "mcq",
+                answer_status: "source_missing",
+            },
+            {
+                ...problem(3, "Estimation statement", ["estimate key"], 0),
+                response_kind: "estimation",
+                answer_status: "known",
+            },
+            {
+                ...problem(4, "Short-answer statement", ["ambiguous key", "leftover option"], 0),
+                response_kind: "short_answer",
+                answer_status: "known",
+            },
             problem(5, "Legacy short answer", ["legacy key"], 0),
-            { ...problem(6, "Malformed key", ["fractional index"], 0.5), response_kind: "short_answer", answer_status: "known" },
+            {
+                ...problem(6, "Malformed key", ["fractional index"], 0.5),
+                response_kind: "short_answer",
+                answer_status: "known",
+            },
         ];
         const historical = rows
             .filter(({ id }) => id !== 3)
@@ -178,7 +200,7 @@ describe("context frame compiler", () => {
                 return chain;
             },
         } as unknown as SupabaseClient<Database>;
-        expect(resolveFacts(failing, [{ kind: "problem", id: 42 }])).rejects.toBeInstanceOf(
+        await expect(resolveFacts(failing, [{ kind: "problem", id: 42 }])).rejects.toBeInstanceOf(
             AIContextResolutionError,
         );
     });

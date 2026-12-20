@@ -1,51 +1,51 @@
 {
-	"name": "problem-cloud",
-	"private": true,
-	"version": "0.0.1",
-	"type": "module",
-	"scripts": {
-		"dev": "vite dev",
-		"dev:prod": "vite dev --mode production",
-		"build": "bun scripts/vendor-assets.ts --if-missing && vite build",
-		"deploy": "bun run build && wrangler pages deploy .svelte-kit/cloudflare --project-name problem-cloud --branch main",
-		"preview": "vite preview",
-		"prepare": "svelte-kit sync || echo ''; bun scripts/vendor-assets.ts --if-missing || echo 'vendor-assets skipped; run `bun run vendor:assets` before building'",
-		"test": "bun test",
-		"test:e2e": "playwright test",
-		"vendor:assets": "bun scripts/vendor-assets.ts",
-		"vendor:check": "bun scripts/vendor-assets.ts --if-missing",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"db:types": "bun scripts/generate-db-types.ts",
-		"perf:measure": "bun scripts/perf/measure.ts"
-	},
-	"devDependencies": {
-		"@playwright/test": "^1.66.1",
-		"@sveltejs/adapter-auto": "^8.0.1",
-		"@sveltejs/adapter-cloudflare": "^8.0.4",
-		"@sveltejs/kit": "^3.5.3",
-		"@sveltejs/vite-plugin-svelte": "^7.3.3",
-		"@tailwindcss/forms": "^0.5.11",
-		"@tailwindcss/vite": "^4.3.5",
-		"@types/node": "^26.6.12",
-		"svelte": "^5.62.0",
-		"svelte-check": "^4.8.1",
-		"tailwindcss": "^4.3.5",
-		"typescript": "^6.0.3",
-		"vite": "^8.4.4",
-		"wrangler": "^4.176.0"
-	},
-	"dependencies": {
-		"@any-model/core": "^0.1.5",
-		"@any-model/openai-compat": "0.1.3",
-		"@supabase/ssr": "^0.12.7",
-		"@supabase/supabase-js": "^2.120.1",
-		"@tanstack/svelte-virtual": "^3.14.4",
-		"tailwind-merge": "^3.7.3",
-		"tailwind-variants": "^4.1.0"
-	},
-	"imports": {
-		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*"
-	}
+    "name": "problem-cloud",
+    "private": true,
+    "version": "0.0.1",
+    "type": "module",
+    "scripts": {
+        "dev": "vite dev",
+        "dev:prod": "vite dev --mode production",
+        "build": "bun scripts/vendor-assets.ts --if-missing && vite build",
+        "deploy": "bun run build && wrangler pages deploy .svelte-kit/cloudflare --project-name problem-cloud --branch main",
+        "preview": "vite preview",
+        "prepare": "svelte-kit sync || echo ''; bun scripts/vendor-assets.ts --if-missing || echo 'vendor-assets skipped; run `bun run vendor:assets` before building'",
+        "test": "bun test",
+        "test:e2e": "playwright test",
+        "vendor:assets": "bun scripts/vendor-assets.ts",
+        "vendor:check": "bun scripts/vendor-assets.ts --if-missing",
+        "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --incremental",
+        "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+        "db:types": "bun scripts/generate-db-types.ts",
+        "perf:measure": "bun scripts/perf/measure.ts"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.66.1",
+        "@sveltejs/adapter-cloudflare": "^8.0.4",
+        "@sveltejs/kit": "^3.5.3",
+        "@sveltejs/ts-content-mapper": "^0.2.1",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "@tailwindcss/forms": "^0.5.11",
+        "@tailwindcss/vite": "^4.3.5",
+        "@types/node": "^26.6.12",
+        "svelte": "^5.62.0",
+        "svelte-check": "^4.8.1",
+        "tailwindcss": "^4.3.5",
+        "typescript": "^7.1.2",
+        "vite": "^8.4.4",
+        "wrangler": "^4.176.0"
+    },
+    "dependencies": {
+        "@any-model/core": "^0.1.5",
+        "@any-model/openai-compat": "0.1.3",
+        "@supabase/ssr": "^0.12.7",
+        "@supabase/supabase-js": "^2.120.1",
+        "@tanstack/svelte-virtual": "^3.14.4",
+        "tailwind-merge": "^3.7.3",
+        "tailwind-variants": "^4.1.0"
+    },
+    "imports": {
+        "#lib": "./src/lib/index.js",
+        "#lib/*": "./src/lib/*"
+    }
 }

@@ -662,11 +662,11 @@ export function createSupabasePracticeSessionStore(input: {
                 ? String(userStateRes.data.active_session_id)
                 : null;
 
-        let dbRows = ((sessionsRes.data ?? []) as PracticeSessionDbRow[]).filter(
+        const dbRows = ((sessionsRes.data ?? []) as PracticeSessionDbRow[]).filter(
             (row) => !isTestSessionSettings(row.settings),
         );
 
-        let countsMap = await fetchEntryCountsBySession(dbRows.map((r) => r.id));
+        const countsMap = await fetchEntryCountsBySession(dbRows.map((r) => r.id));
         let models = dbRows.map((row) => mapDbSession(row, countsMap.get(row.id)));
 
         // Migrate legacy v1 browser storage once if present.
@@ -770,7 +770,7 @@ export function createSupabasePracticeSessionStore(input: {
         }
 
         // Resolve active session from pointer or most recently active session.
-        let activeModel =
+        const activeModel =
             (activeSessionId
                 ? models.find((m) => m.id === activeSessionId)
                 : null) ?? models[0]!;

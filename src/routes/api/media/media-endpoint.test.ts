@@ -22,22 +22,43 @@ function createMockEvent(urlStr: string, mockFetcher: typeof fetch = fetch) {
 describe("GET /api/media proxy endpoint", () => {
     test("rejects missing url parameter with 400", async () => {
         const event = createMockEvent("http://localhost:5173/api/media");
-        expect(GET(event)).rejects.toMatchObject({ status: 400 });
+        await expect(GET(event)).rejects.toMatchObject({ status: 400 });
     });
 
     test("rejects untrusted domains with 403", async () => {
-        const event = createMockEvent("http://localhost:5173/api/media?url=https://evil.com/pic.png");
-        expect(GET(event)).rejects.toMatchObject({ status: 403 });
+        const event = createMockEvent(
+            "http://localhost:5173/api/media?url=https://evil.com/pic.png",
+        );
+        await expect(GET(event)).rejects.toMatchObject({ status: 403 });
     });
 
     test("proxies allowlisted media and passes headers", async () => {
         const target = "https://latex.artofproblemsolving.com/test.png";
         const mockPngBuffer = new Uint8Array([
-            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, // PNG sig
-            0x00, 0x00, 0x00, 0x0d, // IHDR length
-            0x49, 0x48, 0x44, 0x52, // "IHDR"
-            0x00, 0x00, 0x01, 0x00, // width 256
-            0x00, 0x00, 0x00, 0x80, // height 128
+            0x89,
+            0x50,
+            0x4e,
+            0x47,
+            0x0d,
+            0x0a,
+            0x1a,
+            0x0a, // PNG sig
+            0x00,
+            0x00,
+            0x00,
+            0x0d, // IHDR length
+            0x49,
+            0x48,
+            0x44,
+            0x52, // "IHDR"
+            0x00,
+            0x00,
+            0x01,
+            0x00, // width 256
+            0x00,
+            0x00,
+            0x00,
+            0x80, // height 128
         ]);
 
         const mockFetcher = (async () => {

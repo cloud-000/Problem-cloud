@@ -1,7 +1,7 @@
 import { browser } from "$app/env";
 import { Theme } from "#lib/utils/Theme.svelte.js";
 
-export let deviceDetails = $state({
+export const deviceDetails = $state({
     isMobile: false,
     isKindle: false,
 });

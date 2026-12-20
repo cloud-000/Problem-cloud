@@ -86,7 +86,7 @@ function makeFakeSupabaseBackend() {
                 return stateQ;
             }
             if (table === "practice_sessions") {
-                let filters: Array<(row: Record<string, unknown>) => boolean> = [];
+                const filters: Array<(row: Record<string, unknown>) => boolean> = [];
                 let pendingInsert: Record<string, unknown> | null = null;
                 let pendingUpdate: Record<string, unknown> | null = null;
                 const applyFilters = () => sessions.filter((r) => filters.every((fn) => fn(r)));
@@ -147,7 +147,7 @@ function makeFakeSupabaseBackend() {
                 return sQ;
             }
             if (table === "practice_session_entries") {
-                let filters: Array<(row: Record<string, unknown>) => boolean> = [];
+                const filters: Array<(row: Record<string, unknown>) => boolean> = [];
                 let pendingUpdate: Record<string, unknown> | null = null;
                 let pendingInsertRows: Array<Record<string, unknown>> | null = null;
                 let orderCol = "position";

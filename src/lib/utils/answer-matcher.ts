@@ -44,7 +44,7 @@ function escapeRegExp(s: string): string {
 
 /** Strip a single surrounding math wrapper: `$…$`, `$$…$$`, `\(…\)`, `\[…\]`. */
 function stripMathWrappers(input: string): string {
-    let s = input.trim();
+    const s = input.trim();
     const wrappers: [string, string][] = [
         ["$$", "$$"],
         ["$", "$"],

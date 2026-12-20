@@ -1,0 +1,15 @@
+[lint]
+ignorePatterns = ["supabase/**"]
+
+[fmt]
+tabWidth = 4
+printWidth = 120
+ignorePatterns = [
+    "docs/**",
+    "supabase/**",
+    "src/lib/types/database.types.ts",
+]
+
+[[fmt.overrides]]
+files = ["*.yml", "*.yaml"]
+options = { tabWidth = 2 }

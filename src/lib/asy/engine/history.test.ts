@@ -27,7 +27,7 @@ describe("History", () => {
     test("a new push clears the redo stack", () => {
         const h = new History<string>();
         h.push("A");
-        let current = h.undo("B")!; // current now "A", redo has "B"
+        const current = h.undo("B")!; // current now "A", redo has "B"
         expect(h.canRedo).toBe(true);
         h.push(current); // new edit
         expect(h.canRedo).toBe(false);
