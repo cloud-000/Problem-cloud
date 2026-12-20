@@ -1,73 +1,215 @@
 /**
- * The short first-run tour. Interactive product mocks, no live-control
- * spotlights.
+ * The short first-run setup: pick a starting focus, see how the core loop
+ * fits together, then jump straight into Practice or Home.
  */
 
-export const TOUR_STEP_COUNT = 5;
+import type { PracticeHandoffInput } from "#lib/practice/handoff.js";
+import {
+    buildPresetSettings,
+    type SeriesOption,
+} from "#lib/practice/presets.js";
+import { defaultPracticeSettings } from "#lib/trainer.js";
 
-export type TourStepId = "hello" | "trainer" | "library" | "progress" | "goals";
+export const TOUR_STEP_COUNT = 2;
 
-/** Compact nav ids, in the same order as the real primary sidebar. */
-export type TourNavId = "home" | "practice" | "library" | "progress" | "goals";
-
-export type TourNavItem = {
-    id: TourNavId;
-    icon: string;
-    label: string;
-};
+export type TourStepId = "focus" | "how_it_works";
 
 export type TourStep = {
     id: TourStepId;
     title: string;
     body: string;
-    nav: TourNavId;
 };
 
-export const TOUR_NAV_ITEMS: TourNavItem[] = [
-    { id: "home", icon: "home", label: "Home" },
-    { id: "practice", icon: "sprint", label: "Practice" },
-    { id: "library", icon: "book_5", label: "Library" },
-    { id: "progress", icon: "insights", label: "Progress" },
-    { id: "goals", icon: "flag", label: "Goals" },
+export type TourFocusId =
+    | "mathcounts"
+    | "amc8"
+    | "amc10"
+    | "amc12"
+    | "aime"
+    | "college_comps"
+    | "all_contests";
+
+export type TourFocusOption = {
+    id: TourFocusId;
+    label: string;
+    badge: string;
+    description: string;
+    seriesLabel?: string;
+};
+
+export type TourWorkflowItem = {
+    id: "practice" | "tests" | "progress";
+    icon: string;
+    title: string;
+    description: string;
+};
+
+const COLLEGE_COMP_PATTERN =
+    /^(hmmt|pumac|smt|bmt|cmimc|chmmc|dmm|jhmt|mmt|putnam)\b|\b(hmmt|pumac|stanford|berkeley|carnegie mellon|caltech|harvard|princeton|duke|putnam)\b/i;
+
+const MATHCOUNTS_PATTERN = /\bmathcounts\b/i;
+
+export const TOUR_STEPS: readonly TourStep[] = [
+    {
+        id: "focus",
+        title: "Welcome to ProblemCloud",
+        body: "Pick a starting track for your first session. Switch anytime.",
+    },
+    {
+        id: "how_it_works",
+        title: "How it fits together",
+        body: "Three areas that feed into each other.",
+    },
 ];
 
-export const TOUR_STEPS: TourStep[] = [
+export const TOUR_FOCUS_OPTIONS: readonly TourFocusOption[] = [
     {
-        id: "hello",
-        title: "Hi.",
-        body: "Includes practice, library, progress, and goals.",
-        nav: "home",
+        id: "mathcounts",
+        label: "MATHCOUNTS",
+        badge: "Grades 6–8",
+        description: "Sprint, Target, and Countdown.",
+        seriesLabel: "MATHCOUNTS",
     },
     {
-        id: "trainer",
-        title: "Practice",
-        body: "Coach sits where the answer box does — switch with Answer / Coach. Whiteboard and settings live in the top bar.",
-        nav: "practice",
+        id: "amc8",
+        label: "AMC 8",
+        badge: "Grades 6–8",
+        description: "Middle-school fundamentals.",
+        seriesLabel: "AMC 8",
     },
     {
-        id: "library",
-        title: "Library",
-        body: "Find problems by topic, test, or series — and open Coverage for the series matrix.",
-        nav: "library",
+        id: "amc10",
+        label: "AMC 10",
+        badge: "Grades 9–10",
+        description: "Early high-school AMC.",
+        seriesLabel: "AMC 10",
     },
     {
-        id: "progress",
-        title: "Progress",
-        body: "Your rating chart, review queue, and problem log in one place.",
-        nav: "progress",
+        id: "amc12",
+        label: "AMC 12",
+        badge: "Grades 11–12",
+        description: "Full AMC syllabus.",
+        seriesLabel: "AMC 12",
     },
     {
-        id: "goals",
-        title: "Goals",
-        body: "Home follows one lead goal.",
-        nav: "goals",
+        id: "aime",
+        label: "AIME",
+        badge: "Short answer",
+        description: "AIME 10+ mix.",
+        seriesLabel: "AIME",
+    },
+    {
+        id: "college_comps",
+        label: "College Comps",
+        badge: "Invitational",
+        description: "HMMT, PUMaC, SMT, BMT, and more.",
+    },
+    {
+        id: "all_contests",
+        label: "Explore all contests",
+        badge: "Mixed",
+        description: "Mix across the full catalog.",
     },
 ];
+
+export function tourWorkflowItems(aiCoachEnabled: boolean): TourWorkflowItem[] {
+    return [
+        {
+            id: "practice",
+            icon: "sprint",
+            title: aiCoachEnabled ? "Practice & Coach" : "Practice",
+            description: aiCoachEnabled
+                ? "Scratchpad, hints, and Coach beside every problem."
+                : "Scratchpad, hints, and saved unfinished work.",
+        },
+        {
+            id: "tests",
+            icon: "timer",
+            title: "Timed Tests",
+            description: "Full timed mocks or custom problem sets.",
+        },
+        {
+            id: "progress",
+            icon: "insights",
+            title: "Review & Progress",
+            description: "Auto blind re-solve queue, pacing, and coverage.",
+        },
+    ];
+}
 
 export function tourHeading(step: TourStep, username: string | null): string {
-    if (step.id !== "hello") return step.title;
+    if (step.id !== "focus") return step.title;
     const name = username?.trim();
-    return name ? `Hi, ${name}.` : "Hi.";
+    return name ? `Welcome, ${name}` : step.title;
+}
+
+export function getTourFocusOption(id: TourFocusId): TourFocusOption {
+    return TOUR_FOCUS_OPTIONS.find((option) => option.id === id)!;
+}
+
+function buildSeriesScopedHandoff(
+    name: string,
+    seriesIds: string[],
+): PracticeHandoffInput | null {
+    if (seriesIds.length === 0) return null;
+    return {
+        kind: "custom",
+        name,
+        settings: {
+            ...defaultPracticeSettings(),
+            targetPaceMode: "off",
+            adaptive: false,
+            timesSeen: [0, 0],
+            solutionAvailability: "with",
+            answerAvailability: "with",
+            seriesIds,
+            seriesScopes: {},
+        },
+    };
+}
+
+/**
+ * Convert a chosen starting focus into a Practice v2 handoff.
+ * Returns `null` when the catalog series list is unavailable or does not
+ * contain the chosen contest, so callers can safely fall back to default Practice.
+ */
+export function buildFocusPracticeHandoff(
+    focusId: TourFocusId,
+    series: readonly SeriesOption[],
+    year = new Date().getFullYear(),
+): PracticeHandoffInput | null {
+    if (focusId === "aime") {
+        const settings = buildPresetSettings("aime_10_plus", series, { year });
+        return settings
+            ? { kind: "custom", name: "AIME 10+", settings }
+            : null;
+    }
+    if (focusId === "all_contests") {
+        const settings = buildPresetSettings("other_contests", series, { year });
+        return settings
+            ? { kind: "custom", name: "Explore", settings }
+            : null;
+    }
+    if (focusId === "college_comps") {
+        const ids = series
+            .filter((entry) => COLLEGE_COMP_PATTERN.test(entry.label.trim()))
+            .map((entry) => entry.value);
+        return buildSeriesScopedHandoff("College Comps", ids);
+    }
+    if (focusId === "mathcounts") {
+        const ids = series
+            .filter((entry) => MATHCOUNTS_PATTERN.test(entry.label.trim()))
+            .map((entry) => entry.value);
+        return buildSeriesScopedHandoff("MATHCOUNTS", ids);
+    }
+
+    const option = getTourFocusOption(focusId);
+    const targetLabel = option.seriesLabel?.trim().toUpperCase();
+    if (!targetLabel) return null;
+    const match = series.find(
+        (entry) => entry.label.trim().toUpperCase() === targetLabel,
+    );
+    return match ? buildSeriesScopedHandoff(option.label, [match.value]) : null;
 }
 
 /**

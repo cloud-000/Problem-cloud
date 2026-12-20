@@ -1,12 +1,14 @@
 <script lang="ts">
-    import { afterNavigate } from "$app/navigation";
+    import { afterNavigate, goto } from "$app/navigation";
     import { onMount, tick } from "svelte";
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { Modal } from "#lib/components/modal/index.js";
     import * as Page from "#lib/components/page/index.js";
+    import { fetchAllSeries } from "#lib/library.js";
     import {
+        buildFocusPracticeHandoff,
         completeTourStep,
         completeWelcome,
         emptyOnboarding,
@@ -17,7 +19,9 @@
         startTour,
         tourWritesWelcomeState,
         type OnboardingState,
+        type TourFocusId,
     } from "#lib/onboarding/index.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { fetchProblemStateSummary } from "#lib/progress.js";
     import type { PageData } from "./$types";
     import TourView from "../TourView.svelte";
@@ -29,6 +33,7 @@
     let onboarding = $state<OnboardingState>(emptyOnboarding());
     let replayOpen = $state(false);
     let hasHistory = $state(false);
+    let startingTourPractice = $state(false);
 
     const areas = [
         {
@@ -170,6 +175,29 @@
         }
         replayOpen = false;
     }
+
+    async function startPracticeFromReplay(focusId: TourFocusId | null) {
+        if (startingTourPractice) return;
+        startingTourPractice = true;
+        try {
+            const persistTask = writesWelcome()
+                ? persist(completeWelcome(onboarding, nowIso()))
+                : Promise.resolve();
+            if (focusId) {
+                const rows = await fetchAllSeries(supabase).catch(() => []);
+                const handoff = buildFocusPracticeHandoff(
+                    focusId,
+                    rows.map((row) => ({ value: String(row.id), label: row.name })),
+                );
+                if (handoff) writePracticeHandoff(handoff);
+            }
+            await persistTask;
+            replayOpen = false;
+            await goto(resolve("practice"));
+        } finally {
+            startingTourPractice = false;
+        }
+    }
 </script>
 
 <svelte:window onhashchange={() => scrollToHash(window.location.hash)}></svelte:window>
@@ -185,7 +213,7 @@
         {#snippet actions()}
             <Button variant="outline" onclick={openReplay}>
                 <Icon name="play_arrow" fontsize={18} />
-                Replay tour
+                Quick setup
             </Button>
             <Button href={resolve("practice")}>
                 Practice
@@ -246,17 +274,20 @@
 
 <Modal
     bind:open={replayOpen}
-    title="Introduction"
-    size="xl"
+    title="Get started"
+    size="lg"
     onClose={closeReplay}
 >
     {#if replayOpen}
         <TourView
             layout="dialog"
             username={data.profile?.username ?? null}
+            {aiCoachEnabled}
+            busy={startingTourPractice}
             onskip={skipReplay}
             onadvance={advanceReplay}
             onfinish={finishReplay}
+            onstartpractice={startPracticeFromReplay}
         />
     {/if}
 </Modal>

@@ -47,6 +47,7 @@
     import { decideNextUp, homeProgressMetrics, type NextUpAction } from "#lib/home-next.js";
 
     import {
+        buildFocusPracticeHandoff,
         completeTourStep,
         completeWelcome,
         decideHomePresentation,
@@ -67,6 +68,7 @@
         contextualTipCopy,
         type ContextualTipId,
         type OnboardingState,
+        type TourFocusId,
     } from "#lib/onboarding/index.js";
     import { restoreDocument } from "#lib/whiteboard/persistence.js";
     import { cn } from "#lib/utils.js";
@@ -100,6 +102,7 @@
     } | null>(null);
     let goalsLoaded = $state(false);
     let startingGoal = $state(false);
+    let startingTourPractice = $state(false);
     // One "now" for every goal in a render pass.
     let goalsNow = $state(new Date());
 
@@ -315,6 +318,29 @@
         void persistOnboarding(completeWelcome(onboarding, nowIso()));
     }
 
+    async function startPracticeFromTour(focusId: TourFocusId | null) {
+        if (startingTourPractice) return;
+        startingTourPractice = true;
+        try {
+            const persistTask = persistOnboarding(
+                completeWelcome(onboarding, nowIso()),
+            );
+            if (focusId) {
+                const rows = await fetchAllSeries(supabase).catch(() => []);
+                const handoff = buildFocusPracticeHandoff(
+                    focusId,
+                    rows.map((row) => ({ value: String(row.id), label: row.name })),
+                );
+                if (handoff) writePracticeHandoff(handoff);
+            }
+            await persistTask;
+            await goto(resolve("practice"));
+        } catch (e) {
+            toasts.error((e as Error).message || "Failed to start practice.");
+            startingTourPractice = false;
+        }
+    }
+
     async function loadHome() {
         if (!user) {
             loading = false;
@@ -459,9 +485,12 @@
     <TourView
         initialStep={resumeTourStep(onboarding.lastCompletedTourStep)}
         username={profile?.username ?? null}
+        aiCoachEnabled={Boolean(data.aiCoachEnabled)}
+        busy={startingTourPractice}
         onskip={skipOnboarding}
         onadvance={advanceTour}
         onfinish={finishTour}
+        onstartpractice={startPracticeFromTour}
     />
 {:else}
     <!-- The header is deliberately outside the loading gate: it needs only

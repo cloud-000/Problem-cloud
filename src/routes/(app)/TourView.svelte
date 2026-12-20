@@ -2,33 +2,42 @@
     import { onMount, tick, untrack } from "svelte";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { TOUR_STEPS, tourHeading } from "#lib/onboarding/index.js";
+    import {
+        getTourFocusOption,
+        TOUR_FOCUS_OPTIONS,
+        TOUR_STEPS,
+        tourHeading,
+        tourWorkflowItems,
+        type TourFocusId,
+    } from "#lib/onboarding/index.js";
     import { cn } from "#lib/utils.js";
-    import GoalsMock from "./tour/GoalsMock.svelte";
-    import LibraryMock from "./tour/LibraryMock.svelte";
-    import ProgressMock from "./tour/ProgressMock.svelte";
-    import TrainerMock from "./tour/TrainerMock.svelte";
-    import TourNav from "./tour/TourNav.svelte";
 
     let {
         initialStep = 0,
         layout = "page",
         username = null,
+        aiCoachEnabled = false,
+        busy = false,
         onskip,
         onadvance,
         onfinish,
+        onstartpractice,
     }: {
         initialStep?: number;
         layout?: "page" | "dialog";
         username?: string | null;
+        aiCoachEnabled?: boolean;
+        busy?: boolean;
         onskip: () => void;
         onadvance: (completedIndex: number) => void;
         onfinish: () => void;
+        onstartpractice?: (focusId: TourFocusId | null) => void;
     } = $props();
 
     let step = $state(
         untrack(() => Math.max(0, Math.min(initialStep, TOUR_STEPS.length - 1))),
     );
+    let selectedFocus = $state<TourFocusId | null>(null);
     let headingEl = $state<HTMLHeadingElement | null>(null);
 
     let current = $derived(TOUR_STEPS[step] ?? TOUR_STEPS[0]);
@@ -36,7 +45,15 @@
     let isLast = $derived(step === TOUR_STEPS.length - 1);
     let stepLabel = $derived(`Step ${step + 1} of ${TOUR_STEPS.length}`);
     let heading = $derived(tourHeading(current, username));
-    let nextLabel = $derived(isLast ? "Get started" : "Next");
+    let workflowItems = $derived(tourWorkflowItems(aiCoachEnabled));
+    let selectedOption = $derived(
+        selectedFocus ? getTourFocusOption(selectedFocus) : null,
+    );
+    let startPracticeLabel = $derived(
+        selectedOption && selectedOption.id !== "all_contests"
+            ? `Start ${selectedOption.label} practice`
+            : "Start practicing",
+    );
 
     async function focusHeading() {
         await tick();
@@ -62,109 +79,203 @@
         step -= 1;
         await focusHeading();
     }
+
+    function finishToHome() {
+        onadvance(step);
+        onfinish();
+    }
+
+    function startPracticing() {
+        onadvance(step);
+        if (onstartpractice) {
+            onstartpractice(selectedFocus);
+        } else {
+            onfinish();
+        }
+    }
 </script>
 
-{#snippet mock()}
-    {#if current.id === "library"}
-        <LibraryMock />
-    {:else if current.id === "goals"}
-        <GoalsMock />
-    {:else if current.id === "progress"}
-        <ProgressMock />
-    {:else if current.id === "trainer"}
-        <TrainerMock />
-    {/if}
-{/snippet}
-
 {#snippet tourBody()}
-    <div class="flex h-full min-h-0 flex-col gap-4">
-        <p class="type-caption text-muted-foreground" aria-live="polite">
-            {stepLabel}
-        </p>
+    <div class="flex flex-col gap-6">
+        <div class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-3">
+                <p
+                    class="type-caption font-medium text-muted-foreground"
+                    aria-live="polite"
+                >
+                    {stepLabel}
+                </p>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    class="-mr-2 h-8 text-muted-foreground hover:text-foreground"
+                    disabled={busy}
+                    onclick={onskip}
+                    aria-label="Skip setup"
+                >
+                    Skip
+                </Button>
+            </div>
 
-        <div class="flex gap-1.5" role="group" aria-label="Tour progress">
-            {#each TOUR_STEPS as item, index (item.id)}
-                <span
-                    class={cn(
-                        "h-1.5 flex-1 rounded-full bg-border",
-                        index === step && "bg-foreground",
-                        index < step && "bg-foreground/40",
-                    )}
-                    aria-current={index === step ? "step" : undefined}
-                ></span>
-            {/each}
+            <div class="flex gap-1.5" role="group" aria-label="Setup progress">
+                {#each TOUR_STEPS as item, index (item.id)}
+                    <span
+                        class={cn(
+                            "h-1 flex-1 rounded-full bg-border transition-colors",
+                            index === step && "bg-primary",
+                            index < step && "bg-primary/45",
+                        )}
+                        aria-current={index === step ? "step" : undefined}
+                    ></span>
+                {/each}
+            </div>
         </div>
 
-        {#if current.id !== "hello"}
-            <div>
-                <h2
-                    bind:this={headingEl}
-                    id="tour-step-title"
-                    tabindex="-1"
-                    class="type-page-title text-foreground outline-none"
-                >
-                    {heading}
-                </h2>
-                <p class="mt-2 type-secondary text-muted-foreground">
-                    {current.body}
+        <div>
+            <h2
+                bind:this={headingEl}
+                id="tour-step-title"
+                tabindex="-1"
+                class="type-page-title text-foreground outline-none"
+            >
+                {heading}
+            </h2>
+            <p class="mt-1.5 max-w-prose type-secondary text-muted-foreground">
+                {current.body}
+            </p>
+        </div>
+
+        {#if current.id === "focus"}
+            <div
+                role="radiogroup"
+                aria-label="Starting focus"
+                class="grid gap-2.5 sm:grid-cols-2"
+            >
+                {#each TOUR_FOCUS_OPTIONS as option (option.id)}
+                    {const selected = $derived(selectedFocus === option.id)}
+                    <button
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onclick={() => (selectedFocus = option.id)}
+                        class={cn(
+                            "group flex flex-col gap-1 rounded-xl border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            option.id === "all_contests" && "sm:col-span-2",
+                            selected
+                                ? "border-primary bg-primary-soft/35 ring-1 ring-primary/25"
+                                : "border-border/80 bg-surface-container-lowest hover:border-border hover:bg-surface-container-low/60",
+                        )}
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex min-w-0 items-center gap-2">
+                                <span class="text-sm font-semibold text-foreground">
+                                    {option.label}
+                                </span>
+                                <span
+                                    class={cn(
+                                        "rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                                        selected
+                                            ? "bg-primary-soft text-primary-soft-foreground"
+                                            : "bg-surface-container text-muted-foreground",
+                                    )}
+                                >
+                                    {option.badge}
+                                </span>
+                            </div>
+                            <Icon
+                                name={selected ? "check_circle" : "circle"}
+                                fill={selected}
+                                fontsize={18}
+                                class={cn(
+                                    "shrink-0 transition-colors",
+                                    selected
+                                        ? "text-primary"
+                                        : "text-muted-foreground/40 group-hover:text-muted-foreground/70",
+                                )}
+                            />
+                        </div>
+                        <p class="type-secondary text-muted-foreground">
+                            {option.description}
+                        </p>
+                    </button>
+                {/each}
+            </div>
+        {:else}
+            <div class="flex flex-col gap-3">
+                <ul class="flex flex-col gap-2.5">
+                    {#each workflowItems as item (item.id)}
+                        <li
+                            class="flex items-start gap-3.5 rounded-xl border border-border/70 bg-surface-container-lowest p-4"
+                        >
+                            <span
+                                class="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-container text-primary-soft-foreground"
+                            >
+                                <Icon name={item.icon} fontsize={20} />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="text-sm font-semibold text-foreground">
+                                    {item.title}
+                                </h3>
+                                <p class="mt-0.5 type-secondary text-muted-foreground">
+                                    {item.description}
+                                </p>
+                            </div>
+                        </li>
+                    {/each}
+                </ul>
+
+                <p class="type-caption text-muted-foreground">
+                    {#if selectedOption}
+                        Starting focus: <span class="font-medium text-foreground">{selectedOption.label}</span>.
+                        Browse any contest in Library or pin a target in Goals anytime.
+                    {:else}
+                        Browse any contest in Library or pin a target in Goals anytime.
+                    {/if}
                 </p>
             </div>
         {/if}
 
         <div
-            class="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border"
+            class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4"
         >
-            <TourNav active={current.nav} />
-            <div
-                class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-container-lowest"
-            >
-                {#if current.id === "hello"}
-                    <div class="flex flex-1 flex-col justify-center px-6 py-5">
-                        <h2
-                            bind:this={headingEl}
-                            id="tour-step-title"
-                            tabindex="-1"
-                            class="type-display text-foreground outline-none"
-                        >
-                            {heading}
-                        </h2>
-                        <p class="mt-2 type-secondary text-muted-foreground">
-                            {current.body}
-                        </p>
-                    </div>
-                {:else}
-                    {#key current.id}
-                        {@render mock()}
-                    {/key}
+            <div>
+                {#if !isFirst}
+                    <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onclick={goBack}
+                        aria-label="Back to previous step"
+                    >
+                        <Icon name="arrow_back" fontsize={18} />
+                        Back
+                    </Button>
                 {/if}
             </div>
-        </div>
 
-        <div class={["flex flex-col gap-2", layout === "page" && "mt-auto"]}>
-            <div class="flex items-center gap-2">
-                <Button
-                    variant="outline"
-                    size="icon"
-                    onclick={goBack}
-                    disabled={isFirst}
-                    aria-label="Back to previous step"
-                >
-                    <Icon name="arrow_back" />
-                </Button>
-                <Button class="min-w-0 flex-1" onclick={goNext}>
-                    {nextLabel}
-                    <Icon name="arrow_forward" />
-                </Button>
-            </div>
-            <div class="flex justify-end">
-                <Button
-                    variant="ghost"
-                    class="text-muted-foreground"
-                    onclick={onskip}
-                    aria-label="Skip tour"
-                >
-                    Skip
-                </Button>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                {#if !isLast}
+                    <Button disabled={busy} onclick={goNext}>
+                        Continue
+                        <Icon name="arrow_forward" fontsize={18} />
+                    </Button>
+                {:else if onstartpractice}
+                    <Button
+                        variant="outline"
+                        disabled={busy}
+                        onclick={finishToHome}
+                    >
+                        {layout === "dialog" ? "Done" : "Go to Home"}
+                    </Button>
+                    <Button disabled={busy} onclick={startPracticing}>
+                        {startPracticeLabel}
+                        <Icon name="arrow_forward" fontsize={18} />
+                    </Button>
+                {:else}
+                    <Button disabled={busy} onclick={finishToHome}>
+                        Get started
+                        <Icon name="arrow_forward" fontsize={18} />
+                    </Button>
+                {/if}
             </div>
         </div>
     </div>
@@ -172,22 +283,17 @@
 
 <svelte:head>
     {#if layout === "page"}
-        <title>Introduction · ProblemCloud</title>
+        <title>Get started · ProblemCloud</title>
     {/if}
 </svelte:head>
 
 {#if layout === "dialog"}
-    <div class="flex h-[28rem] min-h-0 flex-col md:h-[32rem]">
+    <div class="max-h-[75vh] overflow-y-auto pr-0.5">
         {@render tourBody()}
     </div>
 {:else}
-    <div
-        class="flex h-full min-h-0 flex-col overflow-hidden px-4 py-6 md:px-6 md:py-8"
-    >
-        <section
-            class="mx-auto flex h-full min-h-0 w-full max-w-[880px] flex-1 flex-col overflow-hidden"
-            aria-labelledby="tour-step-title"
-        >
+    <div class="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center px-4 py-8 md:px-6">
+        <section aria-labelledby="tour-step-title">
             {@render tourBody()}
         </section>
     </div>
