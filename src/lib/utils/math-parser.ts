@@ -822,7 +822,7 @@ function parseWithHtml(text: string): ASTNode[] {
 // swapping the environment name. We only touch text *inside* math delimiters so
 // a literal `\begin{tabular}` appearing as prose is left untouched.
 export const MATH_REGION_REGEX =
-    /\$\$[\s\S]*?\$\$|\$[\s\S]*?\$|\\\([\s\S]*?\\\)|\\[[\s\S]*?\\]|\\begin\{(align\*?|alignat\*?|gather\*?|equation\*?|multline\*?|CD)\}[\s\S]*?\\end\{\1\}/g;
+    /\$\$[\s\S]*?\$\$|\$[\s\S]*?\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\\begin\{(align\*?|alignat\*?|gather\*?|equation\*?|multline\*?|CD)\}[\s\S]*?\\end\{\1\}/g;
 
 export function preprocessTabular(text: string): string {
     if (!text.includes("tabular")) return text;

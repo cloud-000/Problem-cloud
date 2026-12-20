@@ -364,6 +364,12 @@ Therefore, $T_1$ and $T_2$ do not commute.
             expect(html).toContain("\\end{align*}");
         });
 
+        test("MATH_REGION_REGEX matches \\[...\\] without swallowing unrelated backslashes", () => {
+            const text = "Here is \\[x^2 + 1\\] and \\frac{1}{2} and [a, b] and \\]";
+            const matches = text.match(MATH_REGION_REGEX);
+            expect(matches).toEqual(["\\[x^2 + 1\\]"]);
+        });
+
         test("renders intact align* block for KaTeX auto-render in Solution 17 fixture", () => {
             const source = [
                 "From the answer choices, we have",

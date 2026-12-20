@@ -8,9 +8,10 @@
  * works with zero network.
  */
 
+import type { KaTeXRenderer } from "#lib/utils/katex-render.js";
+
 const KATEX_CSS_HREF = "/vendor/katex/katex.min.css";
 const KATEX_JS_SRC = "/vendor/katex/katex.min.js";
-const KATEX_AUTORENDER_SRC = "/vendor/katex/auto-render.min.js";
 
 let loadPromise: Promise<void> | null = null;
 
@@ -62,11 +63,14 @@ function loadScript(src: string): Promise<void> {
     });
 }
 
+export function getKaTeX(): KaTeXRenderer | null {
+    if (typeof window === "undefined") return null;
+    const candidate = (window as unknown as { katex?: KaTeXRenderer }).katex;
+    return typeof candidate?.renderToString === "function" ? candidate : null;
+}
+
 export function isKaTeXReady(): boolean {
-    return (
-        typeof window !== "undefined" &&
-        typeof (window as unknown as { renderMathInElement?: unknown }).renderMathInElement === "function"
-    );
+    return getKaTeX() !== null;
 }
 
 export function ensureKaTeX(): Promise<void> {
@@ -76,11 +80,8 @@ export function ensureKaTeX(): Promise<void> {
     if (loadPromise) return loadPromise;
 
     loadPromise = (async () => {
-        if (typeof (window as unknown as { katex?: unknown }).katex === "undefined") {
-            await loadScript(KATEX_JS_SRC);
-        }
         if (!isKaTeXReady()) {
-            await loadScript(KATEX_AUTORENDER_SRC);
+            await loadScript(KATEX_JS_SRC);
         }
     })().catch((err) => {
         loadPromise = null;
