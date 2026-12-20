@@ -623,7 +623,7 @@
                     <Page.Section title="Weekly volume & median time">
                         <div class="grid grid-cols-6 gap-2 rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
                             {#each weeklyTrend as wk (wk.weekStartIso)}
-                                {@const barPct = Math.round((wk.graded / maxWeeklyGraded) * 100)}
+                                {const barPct = $derived(Math.round((wk.graded / maxWeeklyGraded) * 100))}
                                 <div class="flex flex-col items-center gap-1.5">
                                     <span class="font-mono text-[11px] font-semibold text-foreground tabular-nums">
                                         {wk.graded}

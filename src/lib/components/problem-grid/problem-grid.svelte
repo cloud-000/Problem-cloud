@@ -59,8 +59,8 @@
         }
     }
 
-    function autoScrollCell(node: HTMLElement, isCurrent: boolean | undefined) {
-        $effect(() => {
+    function autoScrollCell(isCurrent: boolean | undefined) {
+        return (node: HTMLElement) => {
             if (isCurrent && variant === "strip") {
                 const parent = node.parentElement;
                 if (!parent) return;
@@ -77,7 +77,7 @@
                     });
                 }
             }
-        });
+        };
     }
 
     function handleWheel(e: WheelEvent) {
@@ -99,10 +99,10 @@
     onwheel={handleWheel}
 >
     {#each cells as cell, index (index)}
-        {@const interactive = !!onSelect && !cell.disabled}
+        {const interactive = $derived(!!onSelect && !cell.disabled)}
         <svelte:element
             this={interactive ? "button" : "div"}
-            use:autoScrollCell={cell.current}
+            {@attach autoScrollCell(cell.current)}
             role={interactive ? "button" : undefined}
             type={interactive ? "button" : undefined}
             tabindex={interactive ? 0 : undefined}

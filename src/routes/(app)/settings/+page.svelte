@@ -3,6 +3,7 @@
     import { enhance } from "$app/forms";
     import { resolve } from "$app/paths";
     import { onMount, tick } from "svelte";
+    import { fromAction } from "svelte/attachments";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import * as Page from "#lib/components/page/index.js";
@@ -146,7 +147,7 @@
             class="flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden border-b border-border sm:gap-6"
         >
             {#each sectionItems as item (item.id)}
-                {@const isActive = activeSection === item.id}
+                {const isActive = $derived(activeSection === item.id)}
                 <a
                     href="#{item.id}"
                     aria-current={isActive ? "true" : undefined}
@@ -350,7 +351,7 @@
                     class="flex items-center justify-between gap-6 px-5 py-4"
                 >
                     <p class="type-body font-medium text-foreground">Session</p>
-                    <form action="/auth/logout" method="POST" use:enhance class="shrink-0">
+                    <form action="/auth/logout" method="POST" {@attach fromAction(enhance)} class="shrink-0">
                         <Button
                             type="submit"
                             variant="ghost"

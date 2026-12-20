@@ -188,7 +188,7 @@
 
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Bottleneck">
         {#each BOTTLENECK_OPTIONS as opt (opt.value)}
-            {@const active = selectedBottleneck === opt.value}
+            {const active = $derived(selectedBottleneck === opt.value)}
             <button
                 type="button"
                 title={opt.hint}

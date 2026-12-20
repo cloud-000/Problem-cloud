@@ -293,12 +293,12 @@
         )}
     >
         {#each normalizedChoices as choice, i (i)}
-            {@const selected = selectedChoice === i}
-            {@const correct = correctAnswerVisible && answerIndex === i}
-            {@const incorrect =
-                hasOutcome && displayChoice === i && answerIndex !== i}
-            {@const feedbackActive = feedback?.target === i}
-            {@const struck = eliminated.includes(i)}
+            {const selected = $derived(selectedChoice === i)}
+            {const correct = $derived(correctAnswerVisible && answerIndex === i)}
+            {const incorrect =
+                $derived(hasOutcome && displayChoice === i && answerIndex !== i)}
+            {const feedbackActive = $derived(feedback?.target === i)}
+            {const struck = $derived(eliminated.includes(i))}
             <div class="group/choice relative">
                 <button
                     type="button"

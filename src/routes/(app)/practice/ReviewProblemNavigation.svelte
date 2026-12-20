@@ -65,9 +65,9 @@
         }
     }
 
-    function autoScrollCell(node: HTMLElement, isCurrent: () => boolean | undefined) {
-        $effect(() => {
-            if (isCurrent() && variant === "strip") {
+    function autoScrollCell(isCurrent: boolean | undefined) {
+        return (node: HTMLElement) => {
+            if (isCurrent && variant === "strip") {
                 const parent = node.parentElement;
                 if (!parent) return;
                 const nodeLeft = node.offsetLeft;
@@ -83,7 +83,7 @@
                     });
                 }
             }
-        });
+        };
     }
 
     function handleWheel(e: WheelEvent) {
@@ -107,10 +107,10 @@
     onwheel={handleWheel}
 >
     {#each cells as cell, index (index)}
-        {@const selected = selection !== null && index >= Math.min(selection.start, selection.end) && index <= Math.max(selection.start, selection.end)}
-        {@const endpoint = selection !== null && (index === selection.start || index === selection.end)}
+        {const selected = $derived(selection !== null && index >= Math.min(selection.start, selection.end) && index <= Math.max(selection.start, selection.end))}
+        {const endpoint = $derived(selection !== null && (index === selection.start || index === selection.end))}
         <button
-            use:autoScrollCell={() => cell.current}
+            {@attach autoScrollCell(cell.current)}
             type="button"
             disabled={cell.disabled}
             aria-label={`Problem ${cell.label}, ${cell.state}${selected ? ", in time range" : ""}${endpoint ? ", range endpoint" : ""}`}

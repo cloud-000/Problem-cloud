@@ -71,7 +71,7 @@
 
     <Sidebar.Group class="gap-1 px-2 py-2.5">
         {#each primaryTabs as tab (tab.href)}
-            {@const isActive = isPrimaryActive(tab.href)}
+            {const isActive = $derived(isPrimaryActive(tab.href))}
             <Sidebar.Item active={isActive} activeClass="" label={tab.label}>
                 {#snippet child({ props })}
                     <a

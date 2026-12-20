@@ -277,8 +277,8 @@
                 <div class="mt-3 flex flex-wrap justify-center gap-2">
                     <Button variant="outline" size="sm" disabled={retrying} onclick={retryImage}>
                         <span class="grid">
-                            <span class="col-start-1 row-start-1" class:invisible={retrying} aria-hidden={retrying}>Retry</span>
-                            <span class="col-start-1 row-start-1" class:invisible={!retrying} aria-hidden={!retrying}>Retrying…</span>
+                            <span class={["col-start-1 row-start-1", { invisible: retrying }]} aria-hidden={retrying}>Retry</span>
+                            <span class={["col-start-1 row-start-1", { invisible: !retrying }]} aria-hidden={!retrying}>Retrying…</span>
                         </span>
                     </Button>
                     {#if externalImage}
@@ -317,7 +317,7 @@
                     />
                 {/key}
                 {#if wb && board && board.scene.elements.length > 0}
-                    {@const Whiteboard = wb.Whiteboard}
+                    {const Whiteboard = $derived(wb.Whiteboard)}
                     <span class="pointer-events-none absolute inset-0" inert>
                         <Whiteboard
                             store={board}
@@ -401,8 +401,8 @@
         </div>
 
         {#if wb && board}
-            {@const Whiteboard = wb.Whiteboard}
-            {@const CompactControls = wb.WhiteboardCompactControls}
+            {const Whiteboard = $derived(wb.Whiteboard)}
+            {const CompactControls = $derived(wb.WhiteboardCompactControls)}
             <Whiteboard
                 store={board}
                 showGrid={false}

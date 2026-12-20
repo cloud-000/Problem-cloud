@@ -95,7 +95,9 @@
         set scale(value: number) {
             scale = value;
         },
-        baseScale,
+        get baseScale() {
+            return baseScale;
+        },
         get panX() {
             return panX;
         },

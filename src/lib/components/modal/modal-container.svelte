@@ -4,8 +4,8 @@
 </script>
 
 {#if modal.activeModal}
-    {@const active = modal.activeModal}
-    {@const Component = active?.component}
+    {const active = $derived(modal.activeModal)}
+    {const Component = $derived(active?.component)}
     <Modal
         open={true}
         title={active?.options?.title}

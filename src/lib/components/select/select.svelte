@@ -435,8 +435,7 @@
                                 })}
                             {:else}
                                 <span
-                                    class="truncate"
-                                    class:font-semibold={value === option.value}
+                                    class={["truncate", { "font-semibold": value === option.value }]}
                                     >{option.label}</span
                                 >
                                 {#if value === option.value}

@@ -275,7 +275,7 @@
                 {:else}
                     <div class="max-h-52 overflow-y-auto divide-y divide-border/60 rounded-md border border-border bg-surface">
                         {#each filteredProfiles.slice(0, 50) as user (user.id)}
-                            {@const isSelected = selectedUserIds.includes(user.id)}
+                            {const isSelected = $derived(selectedUserIds.includes(user.id))}
                             <button
                                 type="button"
                                 onclick={() => toggleUserSelection(user.id)}

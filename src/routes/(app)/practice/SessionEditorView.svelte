@@ -284,7 +284,7 @@
                 aria-label="Problem history filter"
             >
                 {#each HISTORY_PRESETS as preset (preset.id)}
-                    {@const isPresetActive = currentHistoryPreset === preset.id}
+                    {const isPresetActive = $derived(currentHistoryPreset === preset.id)}
                     <button
                         type="button"
                         aria-pressed={isPresetActive}

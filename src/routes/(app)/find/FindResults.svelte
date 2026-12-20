@@ -39,7 +39,7 @@
 
     {#if level === "series"}
         {#each results as row (row.id)}
-            {@const s = row as SeriesRow}
+            {const s = $derived(row as SeriesRow)}
             <div
                 class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-container-low p-3"
             >
@@ -52,7 +52,7 @@
         {/each}
     {:else if level === "tests"}
         {#each results as row (row.id)}
-            {@const t = row as TestRow}
+            {const t = $derived(row as TestRow)}
             <div
                 class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-container-low p-3"
             >
@@ -72,7 +72,7 @@
         {/each}
     {:else}
         {#each results as row (row.id)}
-            {@const p = row as ProblemRow}
+            {const p = $derived(row as ProblemRow)}
             <Problem problem={p} solution="collapsed" isInstantFeedback={true} />
         {/each}
     {/if}

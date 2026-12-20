@@ -493,7 +493,7 @@
                 class="contents"
             >
                 {#each selectedOptions as option, i (option.value)}
-                    {@const remove = () => removeAt(i)}
+                    {const remove = $derived(() => removeAt(i))}
                     {#if pill}
                         {@render pill(option, remove)}
                     {:else}
@@ -595,8 +595,7 @@
                             {@render optionItem(row.option, activeIndex === i)}
                         {:else}
                             <span
-                                class="truncate"
-                                class:opacity-50={row.option.disabled}
+                                class={["truncate", { "opacity-50": row.option.disabled }]}
                                 >{row.option.label}</span
                             >
                         {/if}

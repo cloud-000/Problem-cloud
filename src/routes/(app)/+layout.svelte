@@ -5,6 +5,7 @@
     import { resolve } from "$app/paths";
     import { browser } from "$app/env";
     import { onMount } from "svelte";
+    import { fromAction } from "svelte/attachments";
     import { MediaQuery } from "svelte/reactivity";
     import { Button } from "#lib/components/button/index.js";
     import { ToastContainer } from "#lib/components/toast/index.js";
@@ -329,7 +330,7 @@
             bind:this={logoutForm}
             action="/auth/logout"
             method="POST"
-            use:enhance
+            {@attach fromAction(enhance)}
             class="hidden"
         ></form>
     {/if}

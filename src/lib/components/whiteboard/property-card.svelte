@@ -236,7 +236,7 @@
                                 }}
                             />
                         {:else}
-                            {@const quickValues = presets(property.id)}
+                            {const quickValues = $derived(presets(property.id))}
                             {#if quickValues.length > 0}
                                 <div class="grid grid-cols-3 gap-1">
                                     {#each quickValues as value (value)}

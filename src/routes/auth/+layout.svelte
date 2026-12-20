@@ -1,5 +1,6 @@
 <script lang="ts">
     import { enhance } from "$app/forms";
+    import { fromAction } from "svelte/attachments";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { Icon } from "#lib/components/icon/index.js";
@@ -50,7 +51,7 @@
             method="POST"
             action={action}
             aria-busy={authForm.submitting}
-            use:enhance={({ cancel }) => {
+            {@attach fromAction(enhance, () => ({ cancel }) => {
                 if (authForm.submitting) {
                     cancel();
                     return;
@@ -63,7 +64,7 @@
                         authForm.submitting = false;
                     }
                 };
-            }}
+            })}
             class="w-full max-w-[560px] space-y-6"
         >
             {@render children()}

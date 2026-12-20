@@ -195,8 +195,8 @@
 
 {#snippet resultRow(row: ResultRow)}
     {#if level === "series"}
-        {@const series = row as SeriesRow}
-        {@const seriesHref = aopsCommunityUrl(series.aops_id)}
+        {const series = $derived(row as SeriesRow)}
+        {const seriesHref = $derived(aopsCommunityUrl(series.aops_id))}
         <div
             class="group/row flex items-center gap-3 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:px-3"
         >
@@ -241,14 +241,14 @@
             </div>
         </div>
     {:else if level === "tests"}
-        {@const test = row as TestRow}
-        {@const testHref = aopsCommunityUrl(test.aops_category_id)}
-        {@const metaParts = [
+        {const test = $derived(row as TestRow)}
+        {const testHref = $derived(aopsCommunityUrl(test.aops_category_id))}
+        {const metaParts = $derived([
             test.series?.name,
             test.year ? String(test.year) : null,
             test.type,
             test.is_computational ? "Computational" : null,
-        ].filter((part): part is string => Boolean(part))}
+        ].filter((part): part is string => Boolean(part)))}
         <div
             class="group/row flex flex-col gap-2.5 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:flex-row sm:items-center sm:gap-3 sm:px-3"
         >
@@ -320,8 +320,8 @@
             </div>
         </div>
     {:else}
-        {@const problem = row as ProblemRow}
-        {@const draft = problemDraft(problem)}
+        {const problem = $derived(row as ProblemRow)}
+        {const draft = $derived(problemDraft(problem))}
         <Problem
             problem={problem}
             header={problemHeader}

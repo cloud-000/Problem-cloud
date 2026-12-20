@@ -88,7 +88,7 @@
                 aria-label="Tries per problem"
             >
                 {#each TRIES_CHOICES as n (n)}
-                    {@const active = preferences.triesPerProblem === n}
+                    {const active = $derived(preferences.triesPerProblem === n)}
                     <Button
                         variant={active ? "primary" : "outline"}
                         size="sm"

@@ -256,7 +256,7 @@
             </div>
         {/if}
         {#if showYear && yearSpan}
-            {@const span = yearSpan}
+            {const span = $derived(yearSpan)}
             <div class="flex flex-col gap-1.5">
                 {@render field(yearCaption(span))}
                 <RangeSlider

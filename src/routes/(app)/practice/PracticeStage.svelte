@@ -32,8 +32,7 @@
 <div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
     {#if ctrl.transientOverlay?.kind === "retry" || !ctrl.focusModeActive}
         <div
-            class="flex shrink-0 justify-center px-4 pt-3 pb-1 sm:px-6"
-            class:invisible={ctrl.paused}
+            class={["flex shrink-0 justify-center px-4 pt-3 pb-1 sm:px-6", { invisible: ctrl.paused }]}
         >
             <div class="flex w-full max-w-[48rem] flex-col gap-1">
                 {#if ctrl.transientOverlay?.kind === "retry"}

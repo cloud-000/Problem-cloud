@@ -67,7 +67,7 @@
 </script>
 
 {#snippet meter(row: { label: string; hint: string; used: number; limit: number })}
-    {@const pct = usedPct(row.used, row.limit)}
+    {const pct = $derived(usedPct(row.used, row.limit))}
     <div class="flex flex-col gap-3 py-4">
         <div class="flex items-start justify-between gap-6">
             <div class="min-w-0">

@@ -44,8 +44,8 @@
 
     <ul class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-1">
         {#each goals as goal (goal.id)}
-            {@const fill = Math.round((goal.current / goal.target) * 100)}
-            {@const isLead = goal.id === leadId}
+            {const fill = $derived(Math.round((goal.current / goal.target) * 100))}
+            {const isLead = $derived(goal.id === leadId)}
             <li>
                 <button
                     type="button"

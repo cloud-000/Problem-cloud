@@ -504,15 +504,17 @@
                     <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center min-w-0">
                         {#if activeEntry}
                             <span class="font-semibold text-foreground mr-1.5 shrink-0 truncate max-w-[14rem]">{activeEntry.displayLabel}</span>
-                            <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0" 
-                                  class:bg-correct-container={activeEntry.state === 'correct'}
-                                  class:text-on-correct-container={activeEntry.state === 'correct'}
-                                  class:bg-error-container={activeEntry.state === 'incorrect'}
-                                  class:text-on-error-container={activeEntry.state === 'incorrect'}
-                                  class:bg-unsure-container={activeEntry.state === 'skipped'}
-                                  class:text-on-unsure-container={activeEntry.state === 'skipped'}
-                                  class:bg-surface-container={activeEntry.state === 'ungraded'}
-                                  class:text-muted-foreground={activeEntry.state === 'ungraded'}>
+                            <span
+                                class={[
+                                    "inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0",
+                                    {
+                                        "bg-correct-container text-on-correct-container": activeEntry.state === "correct",
+                                        "bg-error-container text-on-error-container": activeEntry.state === "incorrect",
+                                        "bg-unsure-container text-on-unsure-container": activeEntry.state === "skipped",
+                                        "bg-surface-container text-muted-foreground": activeEntry.state === "ungraded",
+                                    },
+                                ]}
+                            >
                                 {activeEntry.state}
                             </span>
                             {#if activeEntry.slow}
@@ -555,20 +557,20 @@
                     >
                         {#snippet children(geo)}
                             {#each processedHistory as item, i (item.entry.problem.id)}
-                                {@const rangeEndpoint = timeSelection !== null && (i === timeSelection.start || i === timeSelection.end)}
-                                {@const colWidth = geo.n === 1 ? geo.plotW : geo.plotW / (geo.n - 1)}
-                                {@const barWidth = Math.min(28, Math.max(6, colWidth * 0.55))}
-                                {@const cx = geo.x(i)}
-                                {@const x = cx - barWidth / 2}
-                                {@const y = geo.y(item.seconds)}
-                                {@const h = geo.y(0) - y}
-                                {@const color = item.state === "correct"
+                                {const rangeEndpoint = $derived(timeSelection !== null && (i === timeSelection.start || i === timeSelection.end))}
+                                {const colWidth = $derived(geo.n === 1 ? geo.plotW : geo.plotW / (geo.n - 1))}
+                                {const barWidth = $derived(Math.min(28, Math.max(6, colWidth * 0.55)))}
+                                {const cx = $derived(geo.x(i))}
+                                {const x = $derived(cx - barWidth / 2)}
+                                {const y = $derived(geo.y(item.seconds))}
+                                {const h = $derived(geo.y(0) - y)}
+                                {const color = $derived(item.state === "correct"
                                     ? "var(--color-correct)"
                                     : item.state === "incorrect"
                                       ? "var(--color-destructive)"
                                       : item.state === "ungraded"
                                         ? "var(--color-muted-foreground)"
-                                        : "var(--color-unsure)"}
+                                        : "var(--color-unsure)")}
                                 
                                 {#if timeRange && i >= timeRange.from && i <= timeRange.to}
                                     <rect
@@ -639,7 +641,7 @@
 
         <div class="flex flex-col gap-3">
             {#each history as entry, index (entry.problem.id)}
-                {@const savedDebrief = debriefsByProblem[canonicalProblemId(entry.problem)]}
+                {const savedDebrief = $derived(debriefsByProblem[canonicalProblemId(entry.problem)])}
                 <div id={`test-review-${index}`} class="scroll-mt-4 flex flex-col gap-1.5">
                     <ProblemReview
                         {entry}

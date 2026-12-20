@@ -327,7 +327,7 @@
     >
         <div class="flex items-center gap-2 min-w-0 flex-1">
             <Icon fontsize={18} class="text-muted-foreground shrink-0" name="calendar_month" />
-            <span class="truncate" class:text-muted-foreground={!value}>
+            <span class={["truncate", { "text-muted-foreground": !value }]}>
                 {value ? displayValue : placeholder}
             </span>
         </div>

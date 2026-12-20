@@ -128,10 +128,8 @@
 
     function measureElement(node: HTMLElement) {
         get(virtualizer).measureElement(node);
-        return {
-            destroy() {
-                get(virtualizer).measureElement(null);
-            },
+        return () => {
+            get(virtualizer).measureElement(null);
         };
     }
 
@@ -157,12 +155,12 @@
     onfocusout={handleFocusOut}
 >
     {#each virtualItems as virtualItem (virtualItem.key)}
-        {@const currentItem = items[virtualItem.index]}
+        {const currentItem = $derived(items[virtualItem.index])}
         {#if currentItem !== undefined}
             <div
                 data-virtual-row
                 data-index={virtualItem.index}
-                use:measureElement
+                {@attach measureElement}
                 role="listitem"
                 aria-posinset={virtualItem.index + 1}
                 aria-setsize={items.length}

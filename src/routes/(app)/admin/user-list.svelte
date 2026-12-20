@@ -198,7 +198,7 @@
     {:else}
         <div class="border-t border-border">
             {#each profiles as p (p.id)}
-                {@const isSelected = selectedUserIds.includes(p.id)}
+                {const isSelected = $derived(selectedUserIds.includes(p.id))}
                 <div
                     class={cn(
                         "flex items-center gap-3 sm:gap-4 border-b border-border py-4 transition-colors",

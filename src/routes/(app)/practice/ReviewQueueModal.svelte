@@ -61,7 +61,7 @@
             { id: "due" as const, label: "Due", count: dueItems.length },
             { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length },
         ] as tab (tab.id)}
-            {@const selected = activeTab === tab.id}
+            {const selected = $derived(activeTab === tab.id)}
             <button
                 type="button"
                 role="tab"

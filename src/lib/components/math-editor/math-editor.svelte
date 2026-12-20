@@ -407,25 +407,15 @@
         }
     }
 
-    // Action to handle focus and cursor position inside text segments
-    function focusControl(node: HTMLElement, params: { segmentId: string; focusId: string | null; cursorPos: number | null }) {
-        if (params.focusId === params.segmentId) {
-            if (params.cursorPos !== null) {
-                setCaretPosition(node, params.cursorPos);
-                activeCursorPos = null;
-            } else {
-                node.focus();
-            }
-        }
-        return {
-            update(newParams: { segmentId: string; focusId: string | null; cursorPos: number | null }) {
-                if (newParams.focusId === newParams.segmentId) {
-                    if (newParams.cursorPos !== null) {
-                        setCaretPosition(node, newParams.cursorPos);
-                        activeCursorPos = null;
-                    } else {
-                        node.focus();
-                    }
+    // Attachment to handle focus and cursor position inside text segments
+    function focusControl(params: { segmentId: string; focusId: string | null; cursorPos: number | null }) {
+        return (node: HTMLElement) => {
+            if (params.focusId === params.segmentId) {
+                if (params.cursorPos !== null) {
+                    setCaretPosition(node, params.cursorPos);
+                    activeCursorPos = null;
+                } else {
+                    node.focus();
                 }
             }
         };
@@ -445,7 +435,7 @@
         {#if segment.type === "text"}
             <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
             <span
-                use:focusControl={{ segmentId: segment.id, focusId: activeFocusId, cursorPos: activeCursorPos }}
+                {@attach focusControl({ segmentId: segment.id, focusId: activeFocusId, cursorPos: activeCursorPos })}
                 contenteditable="true"
                 role="textbox"
                 tabindex="0"

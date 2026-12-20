@@ -593,9 +593,9 @@
             {:else}
                 <div class="border-t border-border animate-fade-in">
                     {#each filteredProblemItems as item (item.canonicalId)}
-                        {@const isExpanded = expandedIds.has(item.canonicalId)}
-                        {@const latest = item.latestSubmission}
-                        {@const targetSec = item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds}
+                        {const isExpanded = $derived(expandedIds.has(item.canonicalId))}
+                        {const latest = $derived(item.latestSubmission)}
+                        {const targetSec = $derived(item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds)}
                         <div class="border-b border-border">
                             <button
                                 type="button"
@@ -746,7 +746,7 @@
                         </h2>
                         <div class="mt-3 border-t border-border">
                             {#each group.items as sub (sub.id)}
-                                {@const isExpanded = expandedIds.has(sub.id)}
+                                {const isExpanded = $derived(expandedIds.has(sub.id))}
                                 <div class="border-b border-border">
                                     <button
                                         type="button"

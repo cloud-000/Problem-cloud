@@ -63,7 +63,7 @@
         class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60"
     >
         {#each aiCredentials.connections as connection (connection.id)}
-            {@const lastTest = testResults[connection.id]}
+            {const lastTest = $derived(testResults[connection.id])}
             <div
                 class="flex flex-col gap-3.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
             >

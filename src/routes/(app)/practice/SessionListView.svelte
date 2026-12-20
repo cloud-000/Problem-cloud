@@ -140,8 +140,8 @@
             Presets
         </h3>
         {#each availablePresets as preset (preset.id)}
-            {@const existing = findSessionForPreset(storeState.sessions, preset.id)}
-            {@const isActive = Boolean(existing && storeState.activeSessionId === existing.id)}
+            {const existing = $derived(findSessionForPreset(storeState.sessions, preset.id))}
+            {const isActive = $derived(Boolean(existing && storeState.activeSessionId === existing.id))}
             {@render sessionRow({
                 title: preset.label,
                 subtitle: presetSubtitle(preset.id, preset.description),
@@ -165,7 +165,7 @@
             </p>
         {:else}
             {#each customSessions as session (session.id)}
-                {@const isActive = storeState.activeSessionId === session.id}
+                {const isActive = $derived(storeState.activeSessionId === session.id)}
                 {@render sessionRow({
                     title: session.name,
                     subtitle: customSessionSubtitle(session),

@@ -168,12 +168,11 @@
 
 <div class="hero relative isolate overflow-hidden">
     {#if catalog.series.length}
-        <div class="hero-contests ticker" class:paused={motion === 0} aria-hidden="true">
+        <div class={["hero-contests ticker", { paused: motion === 0 }]} aria-hidden="true">
             {#each rows as row, i (i)}
                 <div
-                    class="ticker-track"
+                    class={["ticker-track", { reverse: i % 2 === 1 }]}
                     role="presentation"
-                    class:reverse={i % 2 === 1}
                     onpointerenter={(event) => setTickerSpeed(event, 0.2)}
                     onpointerleave={(event) => setTickerSpeed(event, 1)}
                     style:--ticker-duration="{80 + i * 8}s"
@@ -182,13 +181,15 @@
                         <ul class="flex shrink-0 gap-3">
                             {#each row as series, j (`${i}-${copy}-${j}-${series.id}`)}
                                 <li
-                                    class={cn(
-                                        "contest-chip shrink-0 rounded-lg border px-5 py-3 text-base whitespace-nowrap sm:text-lg",
-                                        isFeaturedContest(series.name)
-                                            ? "border-primary/40 bg-primary-soft text-primary-soft-foreground font-semibold"
-                                            : "border-border/70 bg-surface-container-lowest text-muted-foreground",
-                                    )}
-                                    class:featured={isFeaturedContest(series.name)}
+                                    class={[
+                                        cn(
+                                            "contest-chip shrink-0 rounded-lg border px-5 py-3 text-base whitespace-nowrap sm:text-lg",
+                                            isFeaturedContest(series.name)
+                                                ? "border-primary/40 bg-primary-soft text-primary-soft-foreground font-semibold"
+                                                : "border-border/70 bg-surface-container-lowest text-muted-foreground",
+                                        ),
+                                        { featured: isFeaturedContest(series.name) },
+                                    ]}
                                 >
                                     {series.name}
                                 </li>

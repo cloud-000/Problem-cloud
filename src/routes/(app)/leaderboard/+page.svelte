@@ -82,9 +82,9 @@
         {:else}
             <ol class="border-y border-border/60 divide-y divide-border/60 animate-fade-in">
                 {#each entries as entry, index (entry.user_id)}
-                    {@const rank = index + 1}
-                    {@const provisional = playerRatingIsProvisional(entry)}
-                    {@const isMe = entry.user_id === user?.id}
+                    {const rank = $derived(index + 1)}
+                    {const provisional = $derived(playerRatingIsProvisional(entry))}
+                    {const isMe = $derived(entry.user_id === user?.id)}
                     <li
                         class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-4 sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:gap-x-4 {isMe
                             ? 'bg-primary/5'

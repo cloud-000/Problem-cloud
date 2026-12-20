@@ -26,7 +26,7 @@
     class="scrollbar-none flex h-[var(--mobile-nav-height)] w-full shrink-0 items-center justify-around gap-1 border-t border-border bg-surface-container-low px-2 pb-[calc(var(--safe-area-bottom)+var(--mobile-nav-bottom-space))]"
 >
     {#each primaryTabs as tab (tab.href)}
-        {@const isActive = isPrimaryActive(tab.href)}
+        {const isActive = $derived(isPrimaryActive(tab.href))}
         <a
             href={resolve(tab.href as "")}
             aria-label={tab.label}

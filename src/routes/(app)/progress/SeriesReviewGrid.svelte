@@ -222,10 +222,8 @@
 
     function measureYearGroup(node: HTMLElement) {
         get(yearGroupVirtualizer).measureElement(node);
-        return {
-            destroy() {
-                get(yearGroupVirtualizer).measureElement(null);
-            },
+        return () => {
+            get(yearGroupVirtualizer).measureElement(null);
         };
     }
 
@@ -380,23 +378,23 @@
                     </tbody>
                 {/if}
                 {#each virtualYearGroups as virtualGroup (virtualGroup.key)}
-                    {@const [year, yearTests] = yearGroups[virtualGroup.index]}
+                    {const [year, yearTests] = $derived(yearGroups[virtualGroup.index])}
                     <tbody
                         data-index={virtualGroup.index}
-                        use:measureYearGroup
+                        {@attach measureYearGroup}
                     >
                         {#each yearTests as test, rowIndex (test.id)}
-                            {@const byNumber = new Map(test.problems.map((problem) => [problem.n, problem]))}
+                            {const byNumber = $derived(new Map(test.problems.map((problem) => [problem.n, problem])))}
                             <tr aria-rowindex={yearGroupRowStarts[virtualGroup.index] + rowIndex}>
                                 {#if rowIndex === 0}<th scope="rowgroup" rowspan={yearTests.length} class="sticky left-0 z-20 w-16 bg-surface-container-lowest px-2 text-left align-top type-caption text-foreground">{year ?? "Other"}</th>{/if}
                                 {#if showTestColumn}<th scope="row" class={cn("sticky left-16 z-10 bg-surface-container-lowest px-2 type-caption text-foreground", testColumnClass.cell)} title={test.name}><span class={cn("block truncate", testColumnClass.inner)}>{reviewRowLabel(test)}</span></th>{/if}
                                 {#each columns as column (column)}
-                                    {@const problem = byNumber.get(column)}
+                                    {const problem = $derived(byNumber.get(column))}
                                     <td class="size-8 min-w-8 p-0 text-center align-middle">
                                         {#if problem}
-                                            {@const progress = problem.progress}
-                                            {@const activity = activityMeta[statusForReview(progress)]}
-                                            {@const mastery = masteryMeta[masteryKey(problem)]}
+                                            {const progress = $derived(problem.progress)}
+                                            {const activity = $derived(activityMeta[statusForReview(progress)])}
+                                            {const mastery = $derived(masteryMeta[masteryKey(problem)])}
                                             <button
                                                 type="button"
                                                 class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", mastery.class, reviewIsDue(progress) && "ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/60 ring-2 ring-foreground/50 ring-offset-1 ring-offset-surface-container-lowest")}

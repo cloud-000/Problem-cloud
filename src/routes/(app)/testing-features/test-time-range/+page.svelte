@@ -87,7 +87,7 @@
         <h2 class="text-lg font-semibold">Per-problem time</h2>
         <div class="mt-4 space-y-2">
             {#each problems as problem, index (problem.n)}
-                {@const inRange = range !== null && index >= range.from && index <= range.to}
+                {const inRange = $derived(range !== null && index >= range.from && index <= range.to)}
                 <div class={`grid grid-cols-[3rem_1fr_4.5rem] items-center gap-3 rounded-md px-2 py-1.5 ${inRange ? "bg-primary/12 ring-1 ring-inset ring-primary/60" : ""}`}>
                     <span class="text-xs text-muted-foreground">#{problem.n}</span>
                     <div class="h-2 overflow-hidden rounded-full bg-surface-container-high">

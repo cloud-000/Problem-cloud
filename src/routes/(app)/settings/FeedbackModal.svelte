@@ -82,7 +82,7 @@
         </legend>
         <div class="grid grid-cols-3 gap-2">
             {#each categories as option (option.value)}
-                {@const isActive = category === option.value}
+                {const isActive = $derived(category === option.value)}
                 <button
                     type="button"
                     aria-pressed={isActive}

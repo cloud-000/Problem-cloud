@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import LaTeX from "#lib/components/LaTeX.svelte";
     import { cn } from "#lib/utils.js";
 
@@ -27,22 +28,21 @@
     // Mode is derived directly from whether this block's id is the activeFocusId
     let mode = $derived(activeFocusId === id ? "edit" : "view");
 
-    // Svelte action to handle focus and caret placement when input is rendered/mounted
-    function focusInput(node: HTMLTextAreaElement, cursorPos: number | null) {
-        node.focus();
-        if (cursorPos !== null) {
-            const pos = Math.max(0, Math.min(value.length, cursorPos));
-            node.setSelectionRange(pos, pos);
-            activeCursorPos = null;
-        }
-        return {
-            update(newPos: number | null) {
-                if (newPos !== null) {
-                    node.focus();
-                    const pos = Math.max(0, Math.min(value.length, newPos));
-                    node.setSelectionRange(pos, pos);
+    // Attachment to handle focus and caret placement when input is rendered/mounted
+    function focusInput(cursorPos: number | null) {
+        let initial = true;
+        return (node: HTMLTextAreaElement) => {
+            if (initial) {
+                initial = false;
+                node.focus();
+            }
+            if (cursorPos !== null) {
+                node.focus();
+                const pos = Math.max(0, Math.min(untrack(() => value.length), cursorPos));
+                node.setSelectionRange(pos, pos);
+                untrack(() => {
                     activeCursorPos = null;
-                }
+                });
             }
         };
     }
@@ -165,7 +165,7 @@
                     {(value || "") + "\u200b"}
                 </span>
                 <textarea
-                    use:focusInput={activeCursorPos}
+                    {@attach focusInput(activeCursorPos)}
                     bind:value
                     cols="1"
                     rows="1"
@@ -195,7 +195,7 @@
                     {(value || "") + "\u200b"}
                 </span>
                 <textarea
-                    use:focusInput={activeCursorPos}
+                    {@attach focusInput(activeCursorPos)}
                     bind:value
                     cols="1"
                     rows="1"

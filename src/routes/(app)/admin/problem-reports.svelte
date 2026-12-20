@@ -170,9 +170,9 @@
 
                     <div class="border-t border-border/60 divide-y divide-border/60">
                         {#each group.items as row (row.id)}
-                            {@const choice =
-                                row.answer_index != null &&
-                                group.problem?.choices?.[row.answer_index]}
+                            {const choice =
+                                $derived(row.answer_index != null &&
+                                group.problem?.choices?.[row.answer_index])}
                             <div class="flex flex-col gap-3 py-4">
                                 <div
                                     class="flex items-start justify-between gap-3"

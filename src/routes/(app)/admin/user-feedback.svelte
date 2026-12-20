@@ -166,10 +166,10 @@
     {:else}
         <div class="border-t border-border">
             {#each feedback as row (row.id)}
-                {@const meta = typeMeta[row.type] ?? {
+                {const meta = $derived(typeMeta[row.type] ?? {
                     icon: "chat",
                     label: row.type,
-                }}
+                })}
                 <div
                     class="flex flex-col gap-3 border-b border-border py-4"
                 >

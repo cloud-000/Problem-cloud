@@ -186,7 +186,7 @@
 {/snippet}
 
 {#snippet ratingBadge(r: ProblemRating)}
-    {@const provisional = ratingIsProvisional(r)}
+    {const provisional = $derived(ratingIsProvisional(r))}
     <span
         title={provisional
             ? "Provisional rating — few attempts / high uncertainty"

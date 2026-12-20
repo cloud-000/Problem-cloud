@@ -97,22 +97,22 @@
             {#snippet children(geo)}
                 <!-- Filled confidence band: upper edge (rating+rd) then lower edge reversed -->
                 {#if points.length >= 2}
-                    {@const up = points
+                    {const up = $derived(points
                         .map((p, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(p.rating + p.rd)}`)
-                        .join(" ")}
-                    {@const down = points
+                        .join(" "))}
+                    {const down = $derived(points
                         .slice()
                         .reverse()
                         .map((p, i) => `L${geo.x(points.length - 1 - i)} ${geo.y(p.rating - p.rd)}`)
-                        .join(" ")}
-                    {@const bandD = `${up} ${down} Z`}
+                        .join(" "))}
+                    {const bandD = $derived(`${up} ${down} Z`)}
                     <path d={bandD} fill={bandColor} opacity={bandOpacity} />
                 {/if}
 
                 <!-- Rating line -->
-                {@const lineD = points
+                {const lineD = $derived(points
                     .map((p, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(p.rating)}`)
-                    .join(" ")}
+                    .join(" "))}
                 <path
                     d={lineD}
                     fill="none"

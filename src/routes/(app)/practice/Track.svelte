@@ -415,9 +415,9 @@
         <div class="flex flex-col gap-1.5">
             {#each seriesScopeConfigs as cfg (cfg.id)}
                 {#if seriesHasMeta(cfg) && value.seriesScopes[cfg.id]}
-                    {@const open = scopeOpen(cfg)}
-                    {@const length = seriesLength(cfg.id)}
-                    {@const span = seriesYearSpan(cfg.id)}
+                    {const open = $derived(scopeOpen(cfg))}
+                    {const length = $derived(seriesLength(cfg.id))}
+                    {const span = $derived(seriesYearSpan(cfg.id))}
                     <div
                         class="rounded-lg border border-border/50 bg-surface-container-low/40"
                     >

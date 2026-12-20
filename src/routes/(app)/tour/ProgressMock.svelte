@@ -159,9 +159,9 @@
                                     {test.name}
                                 </th>
                                 {#each test.cells as mastery, index (index)}
-                                    {@const n = index + 1}
-                                    {@const active =
-                                        selected?.test === test.name && selected.n === n}
+                                    {const n = $derived(index + 1)}
+                                    {const active =
+                                        $derived(selected?.test === test.name && selected.n === n)}
                                     <td class="size-7 min-w-7 p-0 text-center">
                                         <button
                                             type="button"

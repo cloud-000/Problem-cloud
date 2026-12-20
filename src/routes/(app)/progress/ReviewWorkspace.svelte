@@ -295,8 +295,8 @@
                 </div>
             </div>
         {:else}
-            {@const latest = activeCard.latestSubmission}
-            {@const cls = activeCard.latestClassification}
+            {const latest = $derived(activeCard.latestSubmission)}
+            {const cls = $derived(activeCard.latestClassification)}
             <div class="flex flex-col gap-4 animate-fade-in">
                 <!-- Deck navigation header -->
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-surface-container-lowest px-4 py-3">
@@ -462,9 +462,9 @@
                 {:else}
                     <div class="divide-y divide-border border-y border-border">
                         {#each queues.dueResolve as item (item.canonicalId)}
-                            {@const reason = item.debrief?.requeue_reason}
-                            {@const latest = item.latestSubmission}
-                            {@const targetSec = item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds}
+                            {const reason = $derived(item.debrief?.requeue_reason)}
+                            {const latest = $derived(item.latestSubmission)}
+                            {const targetSec = $derived(item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds)}
                             <div class="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
                                 <div class="min-w-0 space-y-1">
                                     <div class="flex flex-wrap items-center gap-2">
@@ -545,7 +545,7 @@
                     </div>
                     <div class="divide-y divide-border border-y border-border">
                         {#each queues.upcomingResolve as item (item.canonicalId)}
-                            {@const reason = item.debrief?.requeue_reason}
+                            {const reason = $derived(item.debrief?.requeue_reason)}
                             <div class="grid gap-3 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-2">

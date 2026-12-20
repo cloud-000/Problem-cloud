@@ -256,7 +256,7 @@
 </script>
 
 {#snippet thumb(i: 0 | 1)}
-    {@const pct = i === 0 ? lowPct : highPct}
+    {const pct = $derived(i === 0 ? lowPct : highPct)}
     <button
         type="button"
         role="slider"

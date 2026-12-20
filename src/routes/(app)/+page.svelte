@@ -604,7 +604,7 @@
             {/if}
 
             {#if homeTip}
-                {@const tipId = homeTip}
+                {const tipId = $derived(homeTip)}
                 <ContextualTip
                     body={contextualTipCopy(tipId).body}
                     ondismiss={() => dismissTip(tipId)}

@@ -212,18 +212,18 @@
                     >
                         {#snippet children(geo)}
                             <!-- Area fill -->
-                            {@const areaD = [
+                            {const areaD = $derived([
                                 `M${geo.x(0)} ${geo.y(700)}`,
                                 ...sinePoints.map((v, i) => `L${geo.x(i)} ${geo.y(v)}`),
                                 `L${geo.x(sinePoints.length - 1)} ${geo.y(700)}`,
                                 "Z"
-                            ].join(" ")}
+                            ].join(" "))}
                             <path d={areaD} fill="var(--color-primary)" opacity="0.06" />
 
                             <!-- Main spline path -->
-                            {@const pathD = sinePoints
+                            {const pathD = $derived(sinePoints
                                 .map((v, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(v)}`)
-                                .join(" ")}
+                                .join(" "))}
                             <path
                                 d={pathD}
                                 fill="none"
@@ -285,9 +285,9 @@
                     >
                         {#snippet children(geo)}
                             <!-- Draw the stock line -->
-                            {@const linePath = stockPoints
+                            {const linePath = $derived(stockPoints
                                 .map((v, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(v)}`)
-                                .join(" ")}
+                                .join(" "))}
                             
                             <!-- Positive green and negative red coloring depending on price relative to baseline -->
                             <path
@@ -300,12 +300,12 @@
                             />
 
                             <!-- Area fill underneath stock line -->
-                            {@const areaPath = [
+                            {const areaPath = $derived([
                                 `M${geo.x(0)} ${geo.y(80)}`,
                                 ...stockPoints.map((v, i) => `L${geo.x(i)} ${geo.y(v)}`),
                                 `L${geo.x(stockPoints.length - 1)} ${geo.y(80)}`,
                                 "Z"
-                            ].join(" ")}
+                            ].join(" "))}
                             <path 
                                 d={areaPath} 
                                 fill={stockPoints[stockPoints.length - 1] >= baselineValue ? "var(--color-correct)" : "var(--color-destructive)"} 

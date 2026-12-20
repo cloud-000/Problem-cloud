@@ -133,7 +133,7 @@
 
     <div class={cn("flex items-center justify-center empty:hidden", !coachAvailable && "min-w-0 flex-1")}>
         {#if coachAvailable}
-            {@const returnLabel = submitted ? "Problem" : "Answer"}
+            {const returnLabel = $derived(submitted ? "Problem" : "Answer")}
             <Button
                 variant="ghost"
                 disabled={paused}
@@ -161,8 +161,10 @@
             >
                 <span
                     aria-hidden="true"
-                    class="pointer-events-none col-start-1 row-start-1 -z-10 rounded-md bg-surface-container-lowest shadow-xs transition-transform duration-160 ease-out motion-reduce:transition-none"
-                    class:translate-x-full={coachMode}
+                    class={[
+                        "pointer-events-none col-start-1 row-start-1 -z-10 rounded-md bg-surface-container-lowest shadow-xs transition-transform duration-160 ease-out motion-reduce:transition-none",
+                        { "translate-x-full": coachMode },
+                    ]}
                 ></span>
                 <button
                     type="button"

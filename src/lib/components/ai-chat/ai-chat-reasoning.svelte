@@ -41,7 +41,7 @@
         onclick={() => (overridden = !open)}
     >
         <Icon name="neurology" fontsize={16} class="shrink-0" />
-        <span class:animate-pulse={!trace.endedAt}>{label}</span>
+        <span class={{ "animate-pulse": !trace.endedAt }}>{label}</span>
         <Icon
             name="expand_more"
             fontsize={18}

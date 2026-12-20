@@ -298,7 +298,7 @@
                 </span>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {#each severityOptions as option (option.value)}
-                        {@const isActive = severity === option.value}
+                        {const isActive = $derived(severity === option.value)}
                         <button
                             type="button"
                             onclick={() => severity = option.value as any}
@@ -391,7 +391,7 @@
         {:else}
             <div class="flex max-h-[600px] flex-col overflow-y-auto border-t border-border">
                 {#each notificationsList as item (item.id)}
-                    {@const opt = severityOptions.find(o => o.value === (item.payload?.type || "info")) || severityOptions[0]}
+                    {const opt = $derived(severityOptions.find(o => o.value === (item.payload?.type || "info")) || severityOptions[0])}
                     <div
                         class="relative flex gap-4 border-b border-border py-4"
                     >

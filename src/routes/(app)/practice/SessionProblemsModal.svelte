@@ -212,7 +212,7 @@
                     count: bookmarkItems.length,
                 },
             ] as tab (tab.id)}
-                {@const selected = activeTab === tab.id}
+                {const selected = $derived(activeTab === tab.id)}
                 <button
                     type="button"
                     role="tab"
@@ -291,8 +291,8 @@
         {:else}
             <div class="flex flex-col gap-0.5">
                 {#each unfinishedEntries as entry (entry.id)}
-                    {@const isHere = session?.currentPosition === entry.position}
-                    {@const pos = ordinalByEntryId.get(entry.id) ?? entry.position}
+                    {const isHere = $derived(session?.currentPosition === entry.position)}
+                    {const pos = $derived(ordinalByEntryId.get(entry.id) ?? entry.position)}
                     {@render entryRow(entry, pos, isHere, true)}
                 {/each}
             </div>
@@ -305,7 +305,7 @@
         {:else}
             <div class="flex flex-col gap-0.5">
                 {#each allEntries as entry, idx (entry.id)}
-                    {@const isHere = session?.currentPosition === entry.position}
+                    {const isHere = $derived(session?.currentPosition === entry.position)}
                     {@render entryRow(entry, idx + 1, isHere, false)}
                 {/each}
             </div>
@@ -332,7 +332,7 @@
                             {item.sourceLabel}
                         </span>
                         {#if item.statusCategory}
-                            {@const visual = STATUS_VISUAL[item.statusCategory]}
+                            {const visual = $derived(STATUS_VISUAL[item.statusCategory])}
                             <Icon
                                 name={visual.icon}
                                 fill={visual.fill}
@@ -349,10 +349,10 @@
 </PracticeSheet>
 
 {#snippet entryRow(entry: SessionEntry, pos: number, isHere: boolean, dismissible: boolean)}
-    {@const category = entryStatusCategory(entry)}
-    {@const visual = STATUS_VISUAL[category]}
-    {@const isBookmarked = bookmarkedCanonicalIds.has(entry.canonicalId)}
-    {@const tooltip = entryTooltip(entry)}
+    {const category = $derived(entryStatusCategory(entry))}
+    {const visual = $derived(STATUS_VISUAL[category])}
+    {const isBookmarked = $derived(bookmarkedCanonicalIds.has(entry.canonicalId))}
+    {const tooltip = $derived(entryTooltip(entry))}
     <div
         class={cn(
             "group flex items-center rounded-lg transition-colors",
