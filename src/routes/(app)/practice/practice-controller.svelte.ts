@@ -1017,7 +1017,17 @@ export class PracticeController {
     }
 
     async handleSkip(): Promise<void> {
-        if (this.loading || this.drawingNext) return;
+        if (this.loading || this.drawingNext || this.paused || !this.problem || this.answerState.submitted) return;
+        const isTransient = this.transientOverlay != null;
+        const confirmed = await modal.confirm({
+            title: "Skip this problem?",
+            message: isTransient
+                ? "This closes the current problem and returns you to your session."
+                : "Your progress, draft, and time stay saved in Unfinished so you can come back to it later.",
+            confirmLabel: "Skip problem",
+            cancelLabel: "Keep trying",
+        });
+        if (!confirmed || this.loading || this.drawingNext || this.paused || !this.problem || this.answerState.submitted) return;
         this.flushCurrentEntrySync(true);
         if (await this.#advanceTransientOverlay()) return;
         if (!this.activeSession || !this.currentEntry) return;
