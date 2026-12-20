@@ -10,7 +10,7 @@
     import { modal } from "#lib/state/modal.svelte.js";
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
-    import { Select, type SelectOption } from "#lib/components/select/index.js";
+    import { Select } from "#lib/components/select/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import {
@@ -19,6 +19,11 @@
         fetchTestsForSeries,
         type TestSummary,
     } from "#lib/library.js";
+    import {
+        fetchSeriesReview,
+        summarizeSeriesTestCoverage,
+        type TestCoverageSummary,
+    } from "#lib/series-review.js";
     import {
         fetchSessions,
         startSession,
@@ -98,6 +103,9 @@
     let dialogFormat = $state<"set" | "test">("test");
     let series = $state<SeriesOption[]>([]);
     let tests = $state<TestSummary[]>([]);
+    let testCoverageById = $state<Map<number, TestCoverageSummary>>(new Map());
+    let mockTestSearch = $state("");
+    let cleanMocksOnly = $state(false);
     let testsLoading = $state(false);
     let selectedSeriesId = $state<string>("");
     let selectedTestId = $state<string>("");
@@ -168,14 +176,26 @@
             ? []
             : tests.filter((t) => String(t.series_id) === selectedSeriesId),
     );
-    let testOptions = $derived<SelectOption[]>(
-        seriesTests.map((t) => ({
-            value: String(t.id),
-            label: t.year ? `${t.name} (${t.year})` : t.name,
-        })),
+    let hasCoverageData = $derived(testCoverageById.size > 0);
+    let cleanMockCount = $derived(
+        seriesTests.filter((t) => testCoverageById.get(t.id)?.isClean).length,
     );
+    let visibleMockTests = $derived.by(() => {
+        const q = mockTestSearch.trim().toLowerCase();
+        return seriesTests.filter((t) => {
+            if (cleanMocksOnly && hasCoverageData && !testCoverageById.get(t.id)?.isClean) {
+                return false;
+            }
+            if (!q) return true;
+            const label = t.year ? `${t.name} ${t.year}` : t.name;
+            return label.toLowerCase().includes(q);
+        });
+    });
     let selectedTest = $derived(
         seriesTests.find((t) => String(t.id) === selectedTestId) ?? null,
+    );
+    let selectedTestCoverage = $derived(
+        selectedTest ? (testCoverageById.get(selectedTest.id) ?? null) : null,
     );
     let selectedSeriesName = $derived(
         series.find((s) => String(s.id) === selectedSeriesId)?.name ?? null,
@@ -218,6 +238,9 @@
         selectedSeriesId = "";
         selectedTestId = "";
         tests = [];
+        testCoverageById = new Map();
+        mockTestSearch = "";
+        cleanMocksOnly = false;
         testsLoading = false;
         unitValue = 0;
         mockTimeManual = false;
@@ -292,13 +315,25 @@
         selectedTestId = "";
         invalidMockTime = null;
         tests = [];
+        testCoverageById = new Map();
+        mockTestSearch = "";
+        cleanMocksOnly = false;
         testsLoading = false;
         dialogError = null;
         if (!value) return;
         testsLoading = true;
         try {
-            const result = await fetchTestsForSeries(supabase, value);
-            if (request === testRequest) tests = result;
+            const numericId = Number(value);
+            const [result, reviewTests] = await Promise.all([
+                fetchTestsForSeries(supabase, value),
+                user && Number.isFinite(numericId) && numericId > 0
+                    ? fetchSeriesReview(supabase, numericId).catch(() => [])
+                    : Promise.resolve([]),
+            ]);
+            if (request === testRequest) {
+                tests = result;
+                testCoverageById = summarizeSeriesTestCoverage(reviewTests);
+            }
         } catch (e) {
             if (request === testRequest) {
                 dialogError = (e as Error).message || "Failed to load tests";
@@ -979,19 +1014,151 @@
                     />
                 </div>
 
-                <div class="flex flex-col gap-1.5">
-                    <span class="text-xs font-medium text-muted-foreground">Test</span>
-                    <Select
-                        options={testOptions}
-                        value={selectedTestId}
-                        placeholder={selectedSeriesId === ""
-                            ? "Select a series first"
-                            : "Choose a test"}
-                        disabled={selectedSeriesName == null}
-                        searchable="inline"
-                        aria-label="Test"
-                        onchange={onTestChange}
-                    />
+                <div class="flex flex-col gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Paper{#if selectedSeriesId && seriesTests.length > 0} ({visibleMockTests.length}){/if}
+                        </span>
+                        {#if selectedSeriesId && hasCoverageData}
+                            <button
+                                type="button"
+                                aria-pressed={cleanMocksOnly}
+                                onclick={() => (cleanMocksOnly = !cleanMocksOnly)}
+                                class={cn(
+                                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                                    cleanMocksOnly
+                                        ? "border-correct/40 bg-correct/15 text-correct"
+                                        : "border-border bg-surface-container-low text-muted-foreground hover:text-foreground",
+                                )}
+                            >
+                                <span>Clean only</span>
+                                <span class="font-mono tabular-nums">{cleanMockCount}</span>
+                            </button>
+                        {/if}
+                    </div>
+
+                    {#if selectedSeriesId === ""}
+                        <p class="rounded-lg border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted-foreground">
+                            Select a series to see clean & attempted papers.
+                        </p>
+                    {:else}
+                        {#if seriesTests.length > 6}
+                            <Input
+                                bind:value={mockTestSearch}
+                                placeholder="Filter papers (e.g. 2024, II)…"
+                                aria-label="Filter papers"
+                                class="h-8 text-xs"
+                            />
+                        {/if}
+
+                        {#if visibleMockTests.length === 0}
+                            <div class="flex flex-col items-center gap-1.5 rounded-lg border border-border/70 px-3 py-5 text-center text-xs text-muted-foreground">
+                                <span>
+                                    {cleanMocksOnly
+                                        ? "No completely untouched papers left in this series."
+                                        : "No matching papers."}
+                                </span>
+                                {#if cleanMocksOnly || mockTestSearch}
+                                    <button
+                                        type="button"
+                                        class="font-medium text-foreground underline underline-offset-2"
+                                        onclick={() => {
+                                            cleanMocksOnly = false;
+                                            mockTestSearch = "";
+                                        }}
+                                    >
+                                        Show all papers
+                                    </button>
+                                {/if}
+                            </div>
+                        {:else}
+                            <div
+                                role="listbox"
+                                aria-label="Test"
+                                class="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70 bg-surface-container-lowest"
+                            >
+                                {#each visibleMockTests as t (t.id)}
+                                    {const isPicked = $derived(selectedTestId === String(t.id))}
+                                    {const cov = $derived(testCoverageById.get(t.id) ?? null)}
+                                    <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isPicked}
+                                        onclick={() => onTestChange(String(t.id))}
+                                        class={cn(
+                                            "flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+                                            isPicked
+                                                ? "bg-primary-soft/75 text-foreground"
+                                                : "hover:bg-muted/50 text-foreground",
+                                        )}
+                                    >
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="min-w-0 truncate text-xs font-medium">
+                                                {t.year && !t.name.includes(String(t.year))
+                                                    ? `${t.name} (${t.year})`
+                                                    : t.name}
+                                            </span>
+                                            {#if cov}
+                                                {#if cov.isClean}
+                                                    <span class="shrink-0 rounded-full bg-correct/15 px-2 py-0.5 text-[10px] font-semibold text-correct">
+                                                        Clean · 0/{cov.total}
+                                                    </span>
+                                                {:else if cov.seen === cov.total}
+                                                    <span class="shrink-0 rounded-full bg-surface-container px-2 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                                                        {cov.mastered}/{cov.total} mastered
+                                                    </span>
+                                                {:else}
+                                                    <span class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                        {cov.seen}/{cov.total} seen
+                                                    </span>
+                                                {/if}
+                                            {:else}
+                                                <span class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                    {t.problemCount} Qs
+                                                </span>
+                                            {/if}
+                                        </div>
+
+                                        {#if cov && cov.cells.length > 0}
+                                            <div class="flex h-1.5 w-full gap-0.5" aria-hidden="true">
+                                                {#each cov.cells as cell (cell.problemId)}
+                                                    <span
+                                                        class={cn(
+                                                            "flex-1 rounded-[1px]",
+                                                            cell.status === "mastered"
+                                                                ? "bg-correct"
+                                                                : cell.status === "in_review"
+                                                                  ? "bg-unsure"
+                                                                  : cell.status === "needs_work"
+                                                                    ? "bg-destructive/80"
+                                                                    : "bg-border/60",
+                                                        )}
+                                                    ></span>
+                                                {/each}
+                                            </div>
+                                        {/if}
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
+
+                        {#if selectedTestCoverage && selectedTestCoverage.seen > 0}
+                            <p class="flex items-center justify-between gap-2 rounded-md border border-unsure/35 bg-unsure-container/25 px-2.5 py-1.5 text-[11px] text-foreground">
+                                <span>
+                                    You've already seen {selectedTestCoverage.seen} of {selectedTestCoverage.total} problems on this paper.
+                                </span>
+                                {#if cleanMockCount > 0 && !cleanMocksOnly}
+                                    <button
+                                        type="button"
+                                        class="shrink-0 font-medium underline underline-offset-2 hover:text-primary-soft-foreground"
+                                        onclick={() => (cleanMocksOnly = true)}
+                                    >
+                                        Show clean
+                                    </button>
+                                {/if}
+                            </p>
+                        {/if}
+                    {/if}
                 </div>
             {/if}
 

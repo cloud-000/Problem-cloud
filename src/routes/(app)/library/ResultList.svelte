@@ -200,6 +200,18 @@
             </button>
 
             <div class="flex shrink-0 items-center gap-1">
+                {#if !contained && page.data.user && offlineMode.effective !== "local"}
+                    <Button
+                        href={resolve(`progress?view=coverage&series=${series.id}`)}
+                        variant="ghost"
+                        size="icon-sm"
+                        class="size-8 text-muted-foreground/70 hover:text-foreground"
+                        aria-label={`View ${series.name} coverage grid`}
+                        title="View coverage grid"
+                    >
+                        <Icon name="apps" fontsize={16} />
+                    </Button>
+                {/if}
                 {#if !contained && seriesHref}
                     <Button
                         href={seriesHref}

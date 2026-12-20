@@ -32,4 +32,5 @@
 - **Progress → Review (`/progress?view=review`):** One queue (**Due now** + **Cooling down**) launching blind re-solve practice or timed sets.
 - **Home & Progress Overview:** Single **`Re-solve due (N)`** signal (no `"Debrief N"` inbox, no SM-2 count).
 - **Problem Log (`/history`):** Searchable mistake notebook (filter by bottleneck, has/no note, slow solves, in review) with one-click blind re-solve.
-- **Coverage Grid (`/library?tab=coverage`):** Decoupled secondary series map using the 4 derived states + Due ring + Bookmarked, with inline takeaway preview and direct Re-solve action.
+- **Coverage Grid (`/progress?view=coverage`):** Drill-down series map (no top-level tab in Library or Progress; reachable from Progress's series overview and Library → Series) using the 4 derived states + Due ring + Bookmarked, with takeaway preview and direct Re-solve action.
+- **Mock Exam Picker (`/tests`):** Shows per-paper coverage strips and a **Clean only** filter so students can pick untouched past papers for full mocks.

@@ -556,6 +556,72 @@ export type SeriesReviewSummary = {
     status: Record<ProblemStatus, number>;
 };
 
+export type TestCoverageCell = {
+    problemId: number;
+    n: number;
+    status: ProblemStatus;
+    isDue: boolean;
+};
+
+export type TestCoverageSummary = {
+    testId: number;
+    total: number;
+    unseen: number;
+    seen: number;
+    mastered: number;
+    inReview: number;
+    needsWork: number;
+    due: number;
+    isClean: boolean;
+    cells: TestCoverageCell[];
+};
+
+export function summarizeTestCoverage(
+    test: SeriesReviewTest,
+    now = Date.now(),
+): TestCoverageSummary {
+    let unseen = 0;
+    let mastered = 0;
+    let inReview = 0;
+    let needsWork = 0;
+    let due = 0;
+    const cells: TestCoverageCell[] = test.problems.map((problem) => {
+        const status = seriesProblemStatus(problem);
+        const isDue = reviewIsDue(problem.debrief, now);
+        if (status === "unseen") unseen += 1;
+        else if (status === "mastered") mastered += 1;
+        else if (status === "in_review") inReview += 1;
+        else needsWork += 1;
+        if (isDue) due += 1;
+        return { problemId: problem.id, n: problem.n, status, isDue };
+    });
+    const total = cells.length;
+    const seen = total - unseen;
+    return {
+        testId: test.id,
+        total,
+        unseen,
+        seen,
+        mastered,
+        inReview,
+        needsWork,
+        due,
+        isClean: total > 0 && seen === 0,
+        cells,
+    };
+}
+
+export function summarizeSeriesTestCoverage(
+    tests: SeriesReviewTest[],
+    now = Date.now(),
+): Map<number, TestCoverageSummary> {
+    const map = new Map<number, TestCoverageSummary>();
+    for (const test of tests) {
+        map.set(test.id, summarizeTestCoverage(test, now));
+    }
+    return map;
+}
+
 export function summarizeSeriesReview(
     tests: SeriesReviewTest[],
     now = Date.now(),

@@ -2,6 +2,7 @@
     import type { PageData } from "./$types";
     import { onDestroy } from "svelte";
     import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
     import { page as pageStore } from "$app/state";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
@@ -31,7 +32,6 @@
     import { libraryViewKey, toQueryFilters, type LibraryAction, type LibraryView } from "#lib/library/view.js";
     import Filters from "./Filters.svelte";
     import ResultList from "./ResultList.svelte";
-    import SeriesReviewPanel from "../progress/SeriesReviewPanel.svelte";
     import { ProblemSkeleton, ListRowSkeleton } from "#lib/components/skeleton/index.js";
     import { offlineMode } from "#lib/state/offline-mode.svelte.js";
 
@@ -40,7 +40,6 @@
 
     // SvelteKit 3 keeps the loaded route URL separate from shallow navigation.
     const currentUrl = $derived(pageStore.shallow?.url ?? pageStore.url);
-    const isCoverage = $derived(currentUrl.searchParams.get("tab") === "coverage");
     const view = $derived(parseLibraryUrl(currentUrl.searchParams));
     const filters: FilterValues = $derived(view.filters);
     const viewKey = $derived(libraryViewKey(view));
@@ -50,36 +49,28 @@
         navigate: (url, replace) => goto(url, { shallow: true, replace, state: pageStore.state }),
     });
     onDestroy(() => navigation.dispose());
+
+    // Preserve legacy `/library?tab=coverage` links by forwarding to Progress's series grid drill-down.
+    $effect(() => {
+        if (currentUrl.searchParams.get("tab") !== "coverage") return;
+        const series = currentUrl.searchParams.get("series");
+        const target = series
+            ? (`progress?view=coverage&series=${series}` as `progress?${string}`)
+            : ("progress?view=coverage" as `progress?${string}`);
+        void goto(resolve(target), { replaceState: true });
+    });
+
     function dispatch(action: LibraryAction) {
         void navigation.dispatch(action).catch((error) => {
             errorMsg = (error as Error).message;
         });
     }
-    const tabs: { value: Level | "coverage"; label: string }[] = [
+    const tabs: { value: Level; label: string }[] = [
         { value: "problems", label: "Problems" },
         { value: "tests", label: "Tests" },
         { value: "series", label: "Series" },
-        { value: "coverage", label: "Coverage" },
     ];
     function selectTab(value: string) {
-        if (value === "coverage") {
-            const url = new URL(currentUrl.href);
-            url.search = "";
-            url.searchParams.set("tab", "coverage");
-            if (filters.seriesId != null) {
-                url.searchParams.set("series", String(filters.seriesId));
-            }
-            filtersOpen = false;
-            void goto(url, { shallow: true, replaceState: false, state: pageStore.state });
-            return;
-        }
-        if (isCoverage) {
-            const url = new URL(currentUrl.href);
-            url.search = "";
-            if (value !== "problems") url.searchParams.set("tab", value);
-            void goto(url, { shallow: true, replaceState: false, state: pageStore.state });
-            return;
-        }
         dispatch({ type: "tab", tab: value as Level });
     }
 
@@ -422,70 +413,68 @@
         </div>
     {/if}
 
-    {#if !isCoverage}
-        <Page.Toolbar
-            sticky
-            class="-mx-4 items-stretch px-4 sm:-mx-6 sm:flex-nowrap sm:px-6 lg:-mx-8 lg:px-8"
-        >
-            <label class="relative min-w-0 flex-1">
-                <span class="sr-only">Search Library</span>
-                <Icon
-                    name="search"
-                    class="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                    value={searchValue}
-                    oninput={updateSearch}
-                    placeholder={searchPlaceholder}
-                    class="h-11 md:h-[var(--density-control-lg-h,2.5rem)] pl-10 type-body"
-                />
-            </label>
-            <div bind:this={filterAnchor} class="relative flex shrink-0">
-                <Button
-                    variant="outline"
-                    size="lg"
-                    class="h-11 md:h-[var(--density-control-lg-h,2.5rem)]"
-                    aria-haspopup={dockFilters ? undefined : "dialog"}
-                    aria-expanded={filtersOpen}
-                    aria-controls="library-filters"
-                    onclick={() => (filtersOpen = !filtersOpen)}
+    <Page.Toolbar
+        sticky
+        class="-mx-4 items-stretch px-4 sm:-mx-6 sm:flex-nowrap sm:px-6 lg:-mx-8 lg:px-8"
+    >
+        <label class="relative min-w-0 flex-1">
+            <span class="sr-only">Search Library</span>
+            <Icon
+                name="search"
+                class="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+                value={searchValue}
+                oninput={updateSearch}
+                placeholder={searchPlaceholder}
+                class="h-11 md:h-[var(--density-control-lg-h,2.5rem)] pl-10 type-body"
+            />
+        </label>
+        <div bind:this={filterAnchor} class="relative flex shrink-0">
+            <Button
+                variant="outline"
+                size="lg"
+                class="h-11 md:h-[var(--density-control-lg-h,2.5rem)]"
+                aria-haspopup={dockFilters ? undefined : "dialog"}
+                aria-expanded={filtersOpen}
+                aria-controls="library-filters"
+                onclick={() => (filtersOpen = !filtersOpen)}
+            >
+                <Icon name="tune" />
+                Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}
+            </Button>
+
+            {#if filtersOpen && !dockFilters}
+                <button
+                    type="button"
+                    class="fixed inset-0 z-70 bg-black/35 backdrop-blur-[2px] sm:hidden"
+                    aria-label="Close filters"
+                    onclick={closeFilters}
+                ></button>
+                <div
+                    bind:this={filterPanel}
+                    id="library-filters"
+                    role="dialog"
+                    aria-labelledby="library-filters-title"
+                    tabindex="-1"
+                    class="fixed right-0 bottom-[calc(3.5rem+var(--safe-area-bottom))] left-0 z-70 flex max-h-[min(78vh,46rem)] flex-col rounded-t-xl border border-border bg-surface-container-lowest shadow-xl outline-none sm:absolute sm:top-[calc(100%+0.5rem)] sm:right-0 sm:bottom-auto sm:left-auto sm:w-[min(26rem,calc(100vw-3rem))] sm:rounded-xl"
                 >
-                    <Icon name="tune" />
-                    Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}
-                </Button>
+                    {@render filterContents(true)}
+                </div>
+            {/if}
+        </div>
+    </Page.Toolbar>
 
-                {#if filtersOpen && !dockFilters}
-                    <button
-                        type="button"
-                        class="fixed inset-0 z-70 bg-black/35 backdrop-blur-[2px] sm:hidden"
-                        aria-label="Close filters"
-                        onclick={closeFilters}
-                    ></button>
-                    <div
-                        bind:this={filterPanel}
-                        id="library-filters"
-                        role="dialog"
-                        aria-labelledby="library-filters-title"
-                        tabindex="-1"
-                        class="fixed right-0 bottom-[calc(3.5rem+var(--safe-area-bottom))] left-0 z-70 flex max-h-[min(78vh,46rem)] flex-col rounded-t-xl border border-border bg-surface-container-lowest shadow-xl outline-none sm:absolute sm:top-[calc(100%+0.5rem)] sm:right-0 sm:bottom-auto sm:left-auto sm:w-[min(26rem,calc(100vw-3rem))] sm:rounded-xl"
-                    >
-                        {@render filterContents(true)}
-                    </div>
-                {/if}
-            </div>
-        </Page.Toolbar>
-
-        {#if searchHint}
-            <p class="mt-2 type-caption text-muted-foreground">
-                {searchHint}
-            </p>
-        {/if}
+    {#if searchHint}
+        <p class="mt-2 type-caption text-muted-foreground">
+            {searchHint}
+        </p>
     {/if}
 
     <Subtabs.Root
-        value={isCoverage ? "coverage" : view.tab}
+        value={view.tab}
         onchange={(value) => selectTab(value as string)}
-        class={isCoverage ? "gap-0" : "mt-8 gap-0"}
+        class="mt-8 gap-0"
     >
         <div class="flex min-w-0 items-end border-b border-border">
             <Subtabs.List
@@ -496,31 +485,16 @@
                 {/each}
             </Subtabs.List>
 
-            {#if !isCoverage}
-                <div class="flex shrink-0 items-center gap-1 pb-1.5 pl-2">
-                    <span class="min-w-16 text-right type-caption text-muted-foreground" aria-live="polite">
-                        {#if loading}
-                            Searching…
-                        {:else}
-                            {results.length}{hasMore ? "+" : ""} result{results.length === 1 && !hasMore ? "" : "s"}
-                        {/if}
-                    </span>
-                </div>
-            {/if}
-        </div>
-
-        {#if isCoverage}
-            <div class="pt-6">
-                {#if !user}
-                    <div class="flex flex-col items-center gap-4 py-16 text-center">
-                        <h2 class="type-section-title text-foreground">Sign in to view coverage</h2>
-                        <Button href="/auth/login">Log in</Button>
-                    </div>
-                {:else}
-                    <SeriesReviewPanel {supabase} routeBase="library" />
-                {/if}
+            <div class="flex shrink-0 items-center gap-1 pb-1.5 pl-2">
+                <span class="min-w-16 text-right type-caption text-muted-foreground" aria-live="polite">
+                    {#if loading}
+                        Searching…
+                    {:else}
+                        {results.length}{hasMore ? "+" : ""} result{results.length === 1 && !hasMore ? "" : "s"}
+                    {/if}
+                </span>
             </div>
-        {:else}
+        </div>
 
         {#if filters.seriesId != null || filters.testId != null || activeFilterChips.length}
             <div class="flex flex-wrap items-center gap-1.5 border-b border-border py-3">
@@ -618,6 +592,5 @@
                 </aside>
             {/if}
         </div>
-        {/if}
     </Subtabs.Root>
 </Page.Root>

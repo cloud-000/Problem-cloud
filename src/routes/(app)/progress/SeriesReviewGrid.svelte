@@ -51,19 +51,19 @@
     const statusMeta: Record<ProblemStatus, { label: string; class: string }> = {
         unseen: {
             label: PROBLEM_STATUS_LABELS.unseen,
-            class: "border-border bg-surface-container-lowest text-muted-foreground",
+            class: "border-border/75 bg-surface-container-low/70 text-muted-foreground/60",
         },
         needs_work: {
             label: PROBLEM_STATUS_LABELS.needs_work,
-            class: "border-destructive/25 bg-destructive/15 text-destructive",
+            class: "border-destructive/50 bg-error-container text-on-error-container",
         },
         in_review: {
             label: PROBLEM_STATUS_LABELS.in_review,
-            class: "border-unsure/25 bg-unsure/15 text-unsure",
+            class: "border-unsure/55 bg-unsure-container text-on-unsure-container",
         },
         mastered: {
             label: PROBLEM_STATUS_LABELS.mastered,
-            class: "border-correct/25 bg-correct/15 text-correct",
+            class: "border-correct/50 bg-correct-container text-on-correct-container",
         },
     };
 
@@ -308,7 +308,7 @@
                     {#each Object.entries(statusMeta) as [key, meta] (key)}
                         <span class="inline-flex items-center gap-1.5"><span class={cn("size-4 rounded-sm border", meta.class)}></span>{meta.label}</span>
                     {/each}
-                    <span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-sm border border-border bg-surface-container-lowest ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest"></span>Due</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-sm border border-border/75 bg-surface-container-low/70 ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest"></span>Due</span>
                 </div>
             </div>
         </div>
@@ -367,12 +367,12 @@
                                             {const icon = $derived(cellIcon(problem, status))}
                                             <button
                                                 type="button"
-                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", meta.class, reviewIsDue(problem.debrief) && "ring-2 ring-primary/60 ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/60 ring-2 ring-foreground/50 ring-offset-1 ring-offset-surface-container-lowest")}
+                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", meta.class, reviewIsDue(problem.debrief) && "ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/70 ring-2 ring-foreground/60 ring-offset-1 ring-offset-surface-container-lowest")}
                                                 aria-label={cellLabel(test, problem)}
                                                 aria-pressed={selected?.problem.id === problem.id}
                                                 onclick={() => (selected = selected?.problem.id === problem.id ? null : { test, problem })}
                                             >
-                                                {#if icon}<Icon name={icon} fontsize="0.9rem" />{:else}<span class="size-1 rounded-full bg-current opacity-25"></span>{/if}
+                                                {#if icon}<Icon name={icon} fontsize="0.95rem" />{:else}<span class="size-1 rounded-full bg-current opacity-45"></span>{/if}
                                                 {#if problem.debrief?.bookmarked}<Icon name="bookmark" fill fontsize="0.6rem" class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest text-primary-soft-foreground" />{/if}
                                             </button>
                                         {/if}

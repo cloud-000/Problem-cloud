@@ -37,7 +37,7 @@
 
     let {
         supabase,
-        routeBase = "library",
+        routeBase = "progress",
     }: {
         supabase: SupabaseClient<Database>;
         routeBase?: "library" | "progress";
@@ -145,6 +145,8 @@
         url.searchParams.set("series", seriesId);
         if (routeBase === "library") {
             url.searchParams.set("tab", "coverage");
+        } else {
+            url.searchParams.set("view", "coverage");
         }
         const route = `${routeBase}${url.search}` as `${"library" | "progress"}?${string}`;
         untrack(() => goto(resolve(route), { shallow: true, replace: true, state: page.state }));

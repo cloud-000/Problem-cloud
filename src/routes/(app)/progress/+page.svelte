@@ -61,6 +61,7 @@
     import ContextualTip from "../ContextualTip.svelte";
     import ProgressNav, { type ProgressView } from "./ProgressNav.svelte";
     import ReviewWorkspace from "./ReviewWorkspace.svelte";
+    import SeriesReviewPanel from "./SeriesReviewPanel.svelte";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
@@ -78,17 +79,18 @@
     let launchingKey = $state<string | null>(null);
 
     let rawView = $derived(page.url.searchParams.get("view"));
+    let isCoverageView = $derived(rawView === "coverage");
     let activeView = $derived<ProgressView>(
         rawView === "review" ? "review" : "overview",
     );
 
-    // Preserve legacy `/progress?view=matrix` links by forwarding to Library -> Coverage.
+    // Preserve legacy `/progress?view=matrix` links by forwarding to `/progress?view=coverage`.
     $effect(() => {
         if (rawView !== "matrix") return;
         const series = page.url.searchParams.get("series");
         const target = series
-            ? (`library?tab=coverage&series=${series}` as `library?${string}`)
-            : ("library?tab=coverage" as `library?${string}`);
+            ? (`progress?view=coverage&series=${series}` as `progress?${string}`)
+            : ("progress?view=coverage" as `progress?${string}`);
         void goto(resolve(target), { replaceState: true });
     });
 
@@ -396,6 +398,16 @@
             <h2 class="type-section-title text-foreground">Sign in to view your progress</h2>
             <Button href="/auth/login">Log in</Button>
         </div>
+    {:else if isCoverageView}
+        <div class="space-y-4">
+            <div>
+                <Button href={resolve("progress")} variant="ghost" size="sm" class="-ml-2 gap-1.5 text-muted-foreground hover:text-foreground">
+                    <Icon name="arrow_back" fontsize={16} />
+                    Back to overview
+                </Button>
+            </div>
+            <SeriesReviewPanel {supabase} routeBase="progress" />
+        </div>
     {:else if activeView === "review"}
         <Page.Section title="Review">
             {#if showReviewTip}
@@ -409,7 +421,7 @@
         </Page.Section>
     {:else}
         <Page.Toolbar>
-            <div class="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-end">
+            <div class="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Series</span>
                     <Select
@@ -422,6 +434,18 @@
                     <span class="type-caption text-muted-foreground">Range</span>
                     <Select options={rangeOptions} bind:value={range} />
                 </label>
+                <Button
+                    variant="outline"
+                    href={resolve(
+                        selectedSeries
+                            ? (`progress?view=coverage&series=${selectedSeries.id}` as `progress?${string}`)
+                            : ("progress?view=coverage" as `progress?${string}`),
+                    )}
+                    class="h-10 md:h-9 gap-1.5 whitespace-nowrap"
+                >
+                    <Icon name="apps" fontsize={16} />
+                    <span>Coverage grid</span>
+                </Button>
             </div>
         </Page.Toolbar>
 
@@ -498,10 +522,10 @@
                     <Page.Section title={`${selectedSeries.name} by number`}>
                         {#snippet actions()}
                             <a
-                                href={resolve(`library?tab=coverage&series=${selectedSeries.id}`)}
+                                href={resolve(`progress?view=coverage&series=${selectedSeries.id}`)}
                                 class="type-caption text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
                             >
-                                Coverage
+                                View full grid
                             </a>
                         {/snippet}
 

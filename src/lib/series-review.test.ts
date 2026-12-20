@@ -4,6 +4,7 @@ import {
     normalizeReviewProblem,
     reviewRowLabel,
     seriesProblemStatus,
+    summarizeSeriesTestCoverage,
     type SeriesReviewProblem,
     type SeriesReviewTest,
 } from "./series-review";
@@ -204,5 +205,82 @@ describe("series review canonical progress", () => {
             problems: [],
         };
         expect(reviewRowLabel(omoFall)).toBe("OMO Fall");
+    });
+
+    test("summarizeSeriesTestCoverage identifies clean vs partially seen mock papers", () => {
+        const now = Date.parse("2026-08-07T00:00:00Z");
+        const cleanTest: SeriesReviewTest = {
+            id: 10,
+            name: "2024 AIME II",
+            year: 2024,
+            division: null,
+            division_order: null,
+            format: "II",
+            format_order: 2,
+            problems: [
+                { id: 1001, n: 0, stateProblemId: 1001, progress: null, debrief: null },
+                { id: 1002, n: 1, stateProblemId: 1002, progress: null, debrief: null },
+            ],
+        };
+        const partialTest: SeriesReviewTest = {
+            id: 11,
+            name: "2024 AIME I",
+            year: 2024,
+            division: null,
+            division_order: null,
+            format: "I",
+            format_order: 1,
+            problems: [
+                {
+                    id: 1101,
+                    n: 0,
+                    stateProblemId: 1101,
+                    progress: canonicalProgress,
+                    debrief: null,
+                },
+                {
+                    id: 1102,
+                    n: 1,
+                    stateProblemId: 1102,
+                    progress: canonicalProgress,
+                    debrief: {
+                        requeue_after: "2026-08-06T00:00:00Z",
+                        requeue_reason: "slow",
+                        bottleneck: "slow_approach",
+                        takeaway: null,
+                        bookmarked: false,
+                    },
+                },
+                {
+                    id: 1103,
+                    n: 2,
+                    stateProblemId: 1103,
+                    progress: { ...canonicalProgress, times_correct: 0, solved: false, last_correct: false },
+                    debrief: null,
+                },
+                { id: 1104, n: 3, stateProblemId: 1104, progress: null, debrief: null },
+            ],
+        };
+
+        const map = summarizeSeriesTestCoverage([cleanTest, partialTest], now);
+        const cleanCov = map.get(10)!;
+        expect(cleanCov.isClean).toBe(true);
+        expect(cleanCov.seen).toBe(0);
+        expect(cleanCov.unseen).toBe(2);
+
+        const partialCov = map.get(11)!;
+        expect(partialCov.isClean).toBe(false);
+        expect(partialCov.seen).toBe(3);
+        expect(partialCov.unseen).toBe(1);
+        expect(partialCov.mastered).toBe(1);
+        expect(partialCov.inReview).toBe(1);
+        expect(partialCov.needsWork).toBe(1);
+        expect(partialCov.due).toBe(1);
+        expect(partialCov.cells.map((c) => c.status)).toEqual([
+            "mastered",
+            "in_review",
+            "needs_work",
+            "unseen",
+        ]);
     });
 });
