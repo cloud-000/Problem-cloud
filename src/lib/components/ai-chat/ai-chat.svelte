@@ -63,6 +63,19 @@
     // Published to descendants as --ai-chat-composer-h so the transcript can
     // reserve exactly as much bottom clearance as the floating composer needs.
     let composerHeight = $state(0);
+
+    function handleQuickAction(action: AIChatQuickAction) {
+        if (action.mode === "prefill") {
+            controller.draft = action.prompt;
+            queueMicrotask(() => {
+                if (!composerRef) return;
+                composerRef.focus();
+                composerRef.setSelectionRange(composerRef.value.length, composerRef.value.length);
+            });
+            return;
+        }
+        void controller.send(action.prompt);
+    }
 </script>
 
 <div
@@ -79,6 +92,7 @@
             description={emptyDescription}
             icon={emptyIcon}
             {quickActions}
+            onselect={handleQuickAction}
         />
     {:else}
         <AIChatMessageList

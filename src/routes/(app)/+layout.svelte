@@ -74,7 +74,6 @@
     let hydrated = $state(false);
     let syncStatus = $state<OfflineSyncStatus>({ state: "idle", pending: 0 });
     let CoachPanelComponent = $state<Component | null>(null);
-    let CoachQuickAskComponent = $state<Component | null>(null);
     setAppScrollViewport({ getElement: () => appScrollViewport });
 
     $effect(() => {
@@ -83,15 +82,6 @@
         }
         void import("#lib/components/coach/coach-panel.svelte").then((mod) => {
             CoachPanelComponent = mod.default;
-        });
-    });
-
-    $effect(() => {
-        if (!aiCoachEnabled || !coachShell.quickAskOpen || CoachQuickAskComponent) {
-            return;
-        }
-        void import("#lib/components/coach/coach-quick-ask.svelte").then((mod) => {
-            CoachQuickAskComponent = mod.default;
         });
     });
 
@@ -303,7 +293,7 @@
         }
         if (!shell.coachAvailable) return;
         event.preventDefault();
-        coachShell.toggleQuickAsk(document.activeElement as HTMLElement | null);
+        coachShell.toggleCoach(document.activeElement as HTMLElement | null);
     }
 
     let toastedOwnerMismatch = false;
@@ -462,9 +452,6 @@
                 <CoachPanelComponent />
             {/if}
         </UtilityPanelRegister>
-        {#if CoachQuickAskComponent}
-            <CoachQuickAskComponent />
-        {/if}
         <CoachLauncher />
     {/if}
     <UtilityPanel />

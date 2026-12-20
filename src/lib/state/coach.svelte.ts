@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import { catalogFor, mergeModelCatalog, type AIModelCatalog } from "#lib/ai/catalog.js";
 import * as api from "#lib/ai/client.js";
-import { boundCoachHistory, boundEphemeralHistory, flushableTranscript } from "#lib/ai/conversations.js";
+import { boundCoachHistory, boundEphemeralHistory } from "#lib/ai/conversations.js";
 import {
     activeContextDescriptors,
     activeContextSnapshot,
@@ -10,7 +10,7 @@ import {
     removeContextLayer,
     upsertContextLayer,
 } from "#lib/ai/context/registry.js";
-import { compileContextFrames, hasContextRefs, scopeKey } from "#lib/ai/context/resolve.js";
+import { compileContextFrames, hasContextRefs } from "#lib/ai/context/resolve.js";
 import { clientProviderById, clientProviderRegistry } from "#lib/ai/providers/client-registry.js";
 import { reconstructProviderRequest } from "#lib/ai/request-snapshot.js";
 import { resolveModel } from "#lib/ai/router.js";
@@ -34,18 +34,18 @@ import type {
     AIModelReference,
     AIRequestSnapshot,
     AIThreadIdentity,
+    CoachContextDescriptor,
     CoachContextLayer,
     CoachResumeOffer,
     ContextSnapshot,
     ConversationSummary,
     NormalizedAIEvent,
     NormalizedAIMessage,
-    ScopeRef,
 } from "#lib/ai/types.js";
 import { acknowledgeCoachSend } from "#lib/onboarding/acknowledge.js";
 import { randomUUID } from "#lib/uuid.js";
 import { aiCredentials } from "./ai-credentials.svelte";
-import { CoachHistoryState } from "./coach-history.svelte";
+import { CoachHistoryState, type ConversationFeedState } from "./coach-history.svelte";
 import { coachShell } from "./coach-shell.svelte";
 import { settings } from "./settings.svelte";
 import { utilityPanel } from "./utility-panel.svelte";
@@ -54,17 +54,17 @@ interface InlineCoachTarget {
     isActive: () => boolean;
     open: () => void;
     focusComposer: () => void;
-    /** Defaults to the trainer's `inline`; `/coach` passes `page` so escalation stays `assist`. */
+    /** Defaults to the trainer's `inline`; `/coach` passes `page` so it stays `assist`. */
     presentation?: CoachPresentation;
 }
 
 /**
  * Global Coach UI and session orchestrator.
  *
- * Transport, event reduction, history pagination, context compilation, and
- * lifecycle rules live in dedicated modules (`#lib/ai/client`, `stream-events`,
- * `coach-history.svelte`, `context/resolve`, `session/*`); this store coordinates
- * reactive surface state, generation guards, and turn orchestration.
+ * Three non-overlapping surfaces share this store:
+ *  - Inline (`CoachInline`) in Practice & Test Review (`work` tier, problem-scoped)
+ *  - Side panel (`CoachPanel`) everywhere else (`assist` tier, or `work` when opened from Library)
+ *  - Full-screen `/coach` page (`assist` tier, docked history rail)
  */
 class CoachStore {
     get enabled(): boolean {
@@ -85,7 +85,7 @@ class CoachStore {
     // Active thread state
     messages = $state<NormalizedAIMessage[]>([]);
     conversationId = $state<string | undefined>(undefined);
-    tier = $state<CoachTier>("one-shot");
+    tier = $state<CoachTier>("assist");
     workAnchor = $state<WorkAnchor | null>(null);
     resumePrompt = $state<CoachResumeOffer | null>(null);
     draft = $state("");
@@ -96,12 +96,6 @@ class CoachStore {
     // Surface & context state
     contextLayers = $state<CoachContextLayer[]>([]);
     detachedContextIds = $state<string[]>([]);
-    get quickAskOpen(): boolean {
-        return coachShell.quickAskOpen;
-    }
-    set quickAskOpen(value: boolean) {
-        coachShell.quickAskOpen = value;
-    }
     loadingConversationId = $state<string | undefined>(undefined);
 
     // Debug inspector state (runtime-only, never persisted)
@@ -109,10 +103,9 @@ class CoachStore {
     lastRequestSnapshotSource = $state<"captured" | "reconstructed" | null>(null);
 
     #selectedModel = $state<AIModelReference>("auto");
-    #threadScope = $state.raw<ScopeRef[]>([]);
+    #reopenedProblem = $state<{ id: number; label: string } | null>(null);
     #history = new CoachHistoryState();
 
-    #quickAskInvoker: HTMLElement | null = null;
     #inlineTarget: InlineCoachTarget | null = null;
     #abortController: AbortController | null = null;
     #initializing: Promise<void> | null = null;
@@ -120,7 +113,6 @@ class CoachStore {
     #lastPrompt = "";
     #contextClient: SupabaseClient<Database> | null = null;
     #reconstructingRequest: { generation: number; promise: Promise<void> } | null = null;
-    #pendingFlush = false;
     #generation = 0;
 
     // ── Delegated history state ───────────────────────────────────────────────
@@ -167,14 +159,53 @@ class CoachStore {
         this.#history.viewOpen = value;
     }
 
+    historyFeed(problemId?: number | null): ConversationFeedState {
+        return this.#history.feed(problemId);
+    }
+
     // ── Derived state ─────────────────────────────────────────────────────────
 
-    get activeContexts() {
-        return activeContextDescriptors(this.contextLayers, new Set(this.detachedContextIds));
+    #effectiveContextLayers(): CoachContextLayer[] {
+        const reopened = this.#reopenedProblem;
+        if (!reopened) return this.contextLayers;
+        const descriptorId = `problem:${reopened.id}`;
+        const alreadyCovered = this.contextLayers.some((layer) =>
+            layer.descriptors.some((descriptor) => descriptor.id === descriptorId),
+        );
+        if (alreadyCovered) return this.contextLayers;
+        return [
+            ...this.contextLayers,
+            {
+                ownerId: "reopened:work-problem",
+                source: "route",
+                priority: 0,
+                policy: "coaching",
+                descriptors: [
+                    {
+                        id: descriptorId,
+                        label: reopened.label,
+                        ref: { kind: "problem", id: reopened.id },
+                    },
+                ],
+                quickActions: [],
+            },
+        ];
+    }
+
+    get activeContexts(): CoachContextDescriptor[] {
+        return activeContextDescriptors(this.#effectiveContextLayers(), new Set(this.detachedContextIds));
+    }
+
+    get detachedContexts(): CoachContextDescriptor[] {
+        if (this.detachedContextIds.length === 0) return [];
+        const detached = new Set(this.detachedContextIds);
+        return activeContextDescriptors(this.#effectiveContextLayers()).filter((descriptor) =>
+            detached.has(descriptor.id),
+        );
     }
 
     get activeContextSnapshot(): ContextSnapshot {
-        return activeContextSnapshot(this.contextLayers, new Set(this.detachedContextIds));
+        return activeContextSnapshot(this.#effectiveContextLayers(), new Set(this.detachedContextIds));
     }
 
     get quickActions() {
@@ -214,19 +245,8 @@ class CoachStore {
         return this.historyEnabled && tierPersists(this.tier);
     }
 
-    /** At most one transcript surface is visible; the panel hides the quick-ask. */
-    get quickAskVisible(): boolean {
-        return this.quickAskOpen && utilityPanel.activeView === null;
-    }
-
     get inlineTargetAvailable(): boolean {
         return this.#inlineTarget !== null;
-    }
-
-    /** Whether an in-memory one-shot belongs to a scope the student has since left. */
-    get oneShotStale(): boolean {
-        if (tierPersists(this.tier) || this.messages.length === 0) return false;
-        return scopeKey(this.activeContextSnapshot.scope) !== scopeKey(this.#threadScope);
     }
 
     // ── Configuration & bootstrap ─────────────────────────────────────────────
@@ -285,7 +305,13 @@ class CoachStore {
                 models: merged.models,
             };
             // Direct field write avoids echoing the server's saved preference back.
-            this.#selectedModel = server.defaultModel;
+            // Fall back to "auto" if the saved default (e.g. a BYOK model from another
+            // device) is not available in this browser's merged catalog.
+            const savedDefault = server.defaultModel;
+            const defaultAvailable =
+                savedDefault === "auto" ||
+                merged.models.some((model) => model.reference === savedDefault && model.available);
+            this.#selectedModel = defaultAvailable ? savedDefault : "auto";
             this.initialized = true;
         } catch (error) {
             this.error = api.normalizeCoachError(error, "bootstrap_unavailable");
@@ -296,38 +322,34 @@ class CoachStore {
 
     // ── Surface & presentation controls ───────────────────────────────────────
 
-    openQuickAsk(invoker?: HTMLElement | null): void {
-        if (!this.enabled) return;
-        this.#quickAskInvoker =
-            invoker ?? (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
-        this.quickAskOpen = true;
-        void this.initialize();
-    }
-
-    closeQuickAsk(restoreFocus = true): void {
-        if (!this.quickAskOpen) return;
-        this.quickAskOpen = false;
-        const target = this.#quickAskInvoker;
-        this.#quickAskInvoker = null;
-        if (restoreFocus && target) queueMicrotask(() => target.focus());
-    }
-
-    toggleQuickAsk(invoker?: HTMLElement | null): void {
-        if (this.#inlineTarget?.isActive()) {
-            this.closeQuickAsk(false);
-            queueMicrotask(() => this.#inlineTarget?.focusComposer());
-            return;
+    openPanel(invoker?: HTMLElement | null): boolean {
+        if (!this.enabled) return false;
+        if (utilityPanel.activeView && utilityPanel.activeView !== "coach") {
+            utilityPanel.close(false);
         }
-        if (this.quickAskOpen) {
-            this.closeQuickAsk();
+        const opened = utilityPanel.open("coach", invoker);
+        if (opened) {
+            this.present("panel");
+            void this.initialize();
+        }
+        return opened;
+    }
+
+    toggleCoach(invoker?: HTMLElement | null): void {
+        if (!this.enabled) return;
+        if (this.#inlineTarget) {
+            if (!this.#inlineTarget.isActive()) {
+                if (utilityPanel.activeView === "coach") utilityPanel.close(false);
+                this.#inlineTarget.open();
+            }
+            queueMicrotask(() => this.#inlineTarget?.focusComposer());
             return;
         }
         if (utilityPanel.activeView === "coach") {
             utilityPanel.close();
             return;
         }
-        if (utilityPanel.activeView) utilityPanel.close(false);
-        this.openQuickAsk(invoker);
+        this.openPanel(invoker);
     }
 
     registerInlineTarget(target: InlineCoachTarget): () => void {
@@ -337,34 +359,8 @@ class CoachStore {
         };
     }
 
-    continueInInline(): boolean {
-        const target = this.#inlineTarget;
-        if (!target) return false;
-        this.closeQuickAsk(false);
-        if (utilityPanel.activeView === "coach") utilityPanel.close(false);
-        target.open();
-        this.present(target.presentation ?? "inline");
-        queueMicrotask(() => target.focusComposer());
-        return true;
-    }
-
-    escalateToPanel(): boolean {
-        const opened = utilityPanel.open("coach", this.#quickAskInvoker);
-        if (opened) {
-            this.quickAskOpen = false;
-            this.#quickAskInvoker = null;
-            this.present("panel");
-        }
-        return opened;
-    }
-
-    async escalateToHistory(): Promise<void> {
-        if (!this.escalateToPanel()) return;
-        await this.openConversationList();
-    }
-
     present(presentation: CoachPresentation): void {
-        this.#promote(tierForPresentation(presentation));
+        this.tier = promoteTier(this.tier, tierForPresentation(presentation));
     }
 
     registerContext(layer: CoachContextLayer): () => void {
@@ -380,9 +376,15 @@ class CoachStore {
         }
     }
 
+    attachContext(id: string): void {
+        if (this.detachedContextIds.includes(id)) {
+            this.detachedContextIds = this.detachedContextIds.filter((item) => item !== id);
+        }
+    }
+
     // ── Messaging & streaming ─────────────────────────────────────────────────
 
-    async send(prompt = this.draft): Promise<void> {
+    async send(prompt = this.draft, options?: { userMessageId?: string }): Promise<void> {
         const message = prompt.trim();
         if (!message || this.streaming) return;
         if (!this.initialized) await this.initialize();
@@ -398,7 +400,6 @@ class CoachStore {
         }
 
         const contextSnapshot = this.activeContextSnapshot;
-        this.#bindTurnScope(contextSnapshot);
 
         this.#lastPrompt = message;
         this.draft = "";
@@ -408,7 +409,7 @@ class CoachStore {
         acknowledgeCoachSend();
 
         const ephemeralHistory = this.#ephemeralHistory();
-        const userMessageId = randomUUID();
+        const userMessageId = options?.userMessageId ?? randomUUID();
         this.messages.push({
             id: userMessageId,
             role: "user",
@@ -423,6 +424,9 @@ class CoachStore {
         const generation = this.#generation;
         const conversationId = this.#ensureConversationId();
         const thread = this.#threadIdentity();
+        const preferredTitle =
+            thread?.kind === "work" ? this.activeContexts.find((ctx) => ctx.ref.kind === "problem")?.label : undefined;
+        const threadProblemId = thread?.kind === "work" ? thread.anchor?.problemId : undefined;
         const controller = new AbortController();
         this.#abortController = controller;
 
@@ -457,7 +461,14 @@ class CoachStore {
                 await this.#consumeEventStream(stream, generation);
             }
             if (generation === this.#generation) {
-                this.#history.upsertSummary(this.conversationId, message, this.messages, this.historyEnabled);
+                this.#history.upsertSummary(
+                    this.conversationId,
+                    message,
+                    this.messages,
+                    this.historyEnabled,
+                    preferredTitle,
+                    threadProblemId,
+                );
             }
         } catch (error) {
             if (generation !== this.#generation) return;
@@ -477,12 +488,6 @@ class CoachStore {
         } finally {
             if (generation === this.#generation) {
                 this.streaming = false;
-                if (this.#pendingFlush) {
-                    this.#pendingFlush = false;
-                    if (this.conversationId) {
-                        void this.#flushTranscript(this.conversationId, generation);
-                    }
-                }
             }
             if (this.#abortController === controller) this.#abortController = null;
         }
@@ -493,10 +498,29 @@ class CoachStore {
     }
 
     async retry(): Promise<void> {
-        if (this.#lastPrompt) await this.send(this.#lastPrompt);
+        if (this.streaming || !this.#lastPrompt) return;
+        const prompt = this.#lastPrompt;
+        const last = this.messages.at(-1);
+        if (last?.role === "assistant" && last.status === "failed") {
+            this.messages.pop();
+        }
+        let reusedUserMessageId: string | undefined;
+        const lastUser = this.messages.at(-1);
+        if (lastUser?.role === "user") {
+            const lastUserText = lastUser.parts
+                .filter((part) => part.type === "text")
+                .map((part) => part.text)
+                .join("")
+                .trim();
+            if (lastUserText === prompt) {
+                reusedUserMessageId = lastUser.id;
+                this.messages.pop();
+            }
+        }
+        await this.send(prompt, { userMessageId: reusedUserMessageId });
     }
 
-    newConversation(): void {
+    newConversation(options?: { preserveAnchor?: boolean }): void {
         this.#invalidateActiveRequest();
         this.conversationId = undefined;
         this.messages = [];
@@ -504,10 +528,19 @@ class CoachStore {
         this.lastRequestSnapshotSource = null;
         this.error = null;
         this.detachedContextIds = [];
+        this.#reopenedProblem = null;
         this.#history.close();
         this.resumePrompt = null;
-        this.#pendingFlush = false;
-        this.#threadScope = [];
+
+        const anchoredOnSurface =
+            this.workAnchor !== null &&
+            this.contextLayers.some((layer) =>
+                layer.descriptors.some((descriptor) => descriptor.id === `problem:${this.workAnchor!.problemId}`),
+            );
+        if (!(options?.preserveAnchor ?? anchoredOnSurface)) {
+            this.workAnchor = null;
+            this.tier = "assist";
+        }
     }
 
     async #sendDirect(turn: {
@@ -635,23 +668,12 @@ class CoachStore {
         const rejoining = sameAnchor(this.workAnchor, anchor);
         this.workAnchor = anchor;
         this.resumePrompt = null;
+        if (rejoining) return;
 
-        // Discard an unrelated one-shot so it is neither filed into this sitting
-        // nor allowed to suppress the resume lookup below.
-        if (
-            !tierPersists(this.tier) &&
-            this.messages.length > 0 &&
-            !this.streaming &&
-            !this.#threadCovers(anchor.problemId)
-        ) {
-            this.newConversation();
+        // Leave behind any other thread on screen before looking up this sitting.
+        if ((this.conversationId || this.messages.length > 0) && !this.streaming) {
+            this.newConversation({ preserveAnchor: true });
         }
-
-        const flushed = this.#promote("work");
-        if (rejoining || flushed) return;
-
-        // Leave behind any other persisted thread on screen before looking up this sitting.
-        if (this.conversationId && !this.streaming) this.newConversation();
         if (this.messages.length === 0 && !this.conversationId) this.tier = "work";
 
         const generation = this.#generation;
@@ -692,7 +714,7 @@ class CoachStore {
     async startNewWorkThread(): Promise<void> {
         const offered = this.resumePrompt;
         this.resumePrompt = null;
-        this.newConversation();
+        this.newConversation({ preserveAnchor: true });
         if (offered) await this.#retireThread(offered.id);
     }
 
@@ -702,8 +724,7 @@ class CoachStore {
         const retirable = workRetirable({ ...state, leftAnchor: true, idleMs: 0 });
         this.workAnchor = null;
         this.resumePrompt = null;
-        this.newConversation();
-        this.tier = utilityPanel.activeView === "coach" ? "assist" : "one-shot";
+        this.newConversation({ preserveAnchor: false });
         if (retirable && conversationId && this.historyEnabled) {
             await this.#retireThread(conversationId);
         }
@@ -724,24 +745,24 @@ class CoachStore {
 
     // ── History & preferences ─────────────────────────────────────────────────
 
-    async ensureConversations(): Promise<void> {
-        await this.#history.ensure(this.historyEnabled);
+    async ensureConversations(problemId?: number | null): Promise<void> {
+        await this.#history.ensure(this.historyEnabled, problemId);
     }
 
-    async openConversationList(): Promise<void> {
-        await this.#history.open(this.historyEnabled);
+    async openConversationList(problemId?: number | null): Promise<void> {
+        await this.#history.open(this.historyEnabled, problemId);
     }
 
     closeConversationList(): void {
         this.#history.close();
     }
 
-    async loadMoreConversations(): Promise<void> {
-        await this.#history.loadMore();
+    async loadMoreConversations(problemId?: number | null): Promise<void> {
+        await this.#history.loadMore(problemId);
     }
 
-    async retryConversationList(): Promise<void> {
-        await this.#history.retry();
+    async retryConversationList(problemId?: number | null): Promise<void> {
+        await this.#history.retry(problemId);
     }
 
     async selectConversation(id: string): Promise<void> {
@@ -752,6 +773,7 @@ class CoachStore {
         }
         this.loadingConversationId = id;
         this.#history.error = null;
+        this.#history.problemError = null;
         const generation = this.#invalidateActiveRequest();
         try {
             const conversation = await api.fetchConversation(id);
@@ -765,12 +787,17 @@ class CoachStore {
             this.#history.close();
             this.tier = conversation.kind;
             this.workAnchor = conversation.anchor ?? null;
+            this.#reopenedProblem =
+                conversation.kind === "work" && conversation.anchor
+                    ? { id: conversation.anchor.problemId, label: conversation.title }
+                    : null;
             this.resumePrompt = null;
-            this.#pendingFlush = false;
             await this.reconstructLatestRequest();
         } catch (error) {
             if (generation !== this.#generation) return;
-            this.#history.error = api.normalizeCoachError(error, "conversation_not_found");
+            const normalized = api.normalizeCoachError(error, "conversation_not_found");
+            if (this.#history.scopedProblemId != null) this.#history.problemError = normalized;
+            else this.#history.error = normalized;
         } finally {
             if (this.loadingConversationId === id) this.loadingConversationId = undefined;
         }
@@ -824,18 +851,6 @@ class CoachStore {
 
     // ── Private helpers ───────────────────────────────────────────────────────
 
-    #bindTurnScope(snapshot: ContextSnapshot): void {
-        const changed = scopeKey(snapshot.scope) !== scopeKey(this.#threadScope);
-        if (!tierPersists(this.tier) && changed && this.messages.length > 0) {
-            this.newConversation();
-        }
-        this.#threadScope = snapshot.scope;
-    }
-
-    #threadCovers(problemId: number): boolean {
-        return this.#threadScope.some((ref) => ref.kind === "problem" && ref.id === problemId);
-    }
-
     #credentialForSelection(): AIConnectionCredential | undefined {
         const credentials = aiCredentials.wireConnections;
         if (credentials.length === 0) return undefined;
@@ -852,25 +867,9 @@ class CoachStore {
         return this.conversationId;
     }
 
-    #threadIdentity(): AIThreadIdentity | undefined {
+    #threadIdentity(): AIThreadIdentity {
         const kind = threadKindFor(this.tier);
-        if (!kind) return undefined;
         return kind === "work" && this.workAnchor ? { kind, anchor: this.workAnchor } : { kind };
-    }
-
-    #promote(target: CoachTier): boolean {
-        const wasEphemeral = !tierPersists(this.tier);
-        if (wasEphemeral && !this.streaming && this.oneShotStale) this.newConversation();
-        this.tier = promoteTier(this.tier, target);
-        if (!wasEphemeral || !this.persisted || this.messages.length === 0) return false;
-        const conversationId = this.#ensureConversationId();
-        if (!conversationId) return false;
-        if (this.streaming) {
-            this.#pendingFlush = true;
-            return true;
-        }
-        void this.#flushTranscript(conversationId, this.#generation);
-        return true;
     }
 
     #adoptWinner(winnerId: string, generation: number): boolean {
@@ -884,19 +883,6 @@ class CoachStore {
             await api.retireConversation(conversationId);
         } catch {
             // Best-effort: a thread left live is offered once more and retired then.
-        }
-    }
-
-    async #flushTranscript(conversationId: string, generation: number): Promise<void> {
-        if (generation !== this.#generation) return;
-        const messages = flushableTranscript(this.messages);
-        if (messages.length === 0) return;
-        try {
-            await api.flushTranscript({ conversationId, thread: this.#threadIdentity(), messages }, (winner) =>
-                this.#adoptWinner(winner, generation),
-            );
-        } catch {
-            // History is best-effort; a failed flush must never surface to the user.
         }
     }
 

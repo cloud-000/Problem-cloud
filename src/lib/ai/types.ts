@@ -157,6 +157,8 @@ export interface CoachQuickAction {
     id: string;
     label: string;
     prompt: string;
+    /** Whether selecting the action sends immediately (`"send"`, default) or prefills the composer (`"prefill"`). */
+    mode?: "send" | "prefill";
     /** Material Symbols name, shown by the quick-ask's stacked action pills. */
     icon?: string;
 }
@@ -372,6 +374,8 @@ export interface ConversationSummary {
     title: string;
     preview: string;
     messageCount: number;
+    /** Canonical problem id for `work` threads, absent for unanchored `assist` chats. */
+    problemId?: number;
     createdAt: string;
     updatedAt: string;
 }

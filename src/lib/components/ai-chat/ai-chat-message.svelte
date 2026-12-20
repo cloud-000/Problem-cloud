@@ -12,14 +12,19 @@
         continues?: boolean;
         /** Hide the assistant speaker header when the surrounding sheet already names it. */
         showAssistantByline?: boolean;
+        /** Retry handler for the latest retryable inline error part. */
+        onretry?: () => void;
     }
 </script>
 
 <script lang="ts">
+    import { onDestroy } from "svelte";
     import { Icon } from "#lib/components/icon/index.js";
     import { MathStatement } from "#lib/components/math-statement/index.js";
     import { cn } from "#lib/utils.js";
     import { completionNotice } from "#lib/ai/completion.js";
+    import { displayPromptFor } from "#lib/ai/quick-actions.js";
+    import { MATH_REGION_REGEX } from "#lib/utils/math-parser.js";
     import AIChatReasoning from "./ai-chat-reasoning.svelte";
 
     let {
@@ -27,18 +32,55 @@
         assistantLabel = "Coach",
         continues = false,
         showAssistantByline = true,
+        onretry,
     }: AIChatMessageProps = $props();
 
+    let copied = $state(false);
+    let copyTimer: ReturnType<typeof setTimeout> | null = null;
+    onDestroy(() => {
+        if (copyTimer) clearTimeout(copyTimer);
+    });
+
+    let assistantText = $derived(
+        message.role === "assistant"
+            ? message.parts
+                  .filter((part) => part.type === "text")
+                  .map((part) => part.text)
+                  .join("\n")
+                  .trim()
+            : "",
+    );
     let answered = $derived(message.parts.some((part) => part.type === "text" && part.text.trim().length > 0));
     // Before the first delta there is nothing to render but the byline, which reads
     // as a turn that arrived empty. The thinking row stands in for the answer until
     // one exists, and is replaced by it rather than pushed along by it.
     let awaitingFirstToken = $derived(message.status === "streaming" && !answered && !message.reasoning);
+
+    const MATH_TEST = new RegExp(MATH_REGION_REGEX.source);
+
+    function hasMath(text: string): boolean {
+        return MATH_TEST.test(text);
+    }
+
+    async function copyAssistantText() {
+        if (!assistantText) return;
+        try {
+            await navigator.clipboard.writeText(assistantText);
+            copied = true;
+            if (copyTimer) clearTimeout(copyTimer);
+            copyTimer = setTimeout(() => {
+                copied = false;
+                copyTimer = null;
+            }, 1800);
+        } catch {
+            // Clipboard access may be blocked in insecure contexts.
+        }
+    }
 </script>
 
 <article
     class={cn(
-        "ai-chat-message flex min-w-0 flex-col text-base md:text-[var(--density-text-chat,0.9375rem)]",
+        "ai-chat-message group/message flex min-w-0 flex-col text-base md:text-[var(--density-text-chat,0.9375rem)]",
         message.role === "user"
             ? "ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md border border-border/60 bg-surface-container-low px-4 py-2.5 text-foreground"
             : "max-w-full py-1 text-foreground",
@@ -73,9 +115,18 @@
             {#if message.role === "assistant"}
                 <MathStatement text={part.text} format="markdown" class="leading-[1.65] text-foreground" />
             {:else}
-                <p class="whitespace-pre-wrap leading-relaxed text-foreground break-words [overflow-wrap:anywhere]">
-                    {part.text.trim()}
-                </p>
+                {const displayed = $derived(displayPromptFor(part.text))}
+                {#if hasMath(displayed)}
+                    <MathStatement
+                        text={displayed}
+                        format="markdown"
+                        class="leading-relaxed text-foreground break-words [overflow-wrap:anywhere]"
+                    />
+                {:else}
+                    <p class="whitespace-pre-wrap leading-relaxed text-foreground break-words [overflow-wrap:anywhere]">
+                        {displayed}
+                    </p>
+                {/if}
             {/if}
         {:else if part.type === "completion"}
             {#if completionNotice(part.reason)}
@@ -89,9 +140,16 @@
         {:else if part.type === "status"}
             <p class="mt-1.5 text-[13px] md:text-xs text-muted-foreground">{part.label}</p>
         {:else if part.type === "error"}
-            <p class="mt-1.5 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] md:text-xs text-destructive">
-                {part.message}
-            </p>
+            <div
+                class="mt-1.5 flex items-start justify-between gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] md:text-xs text-destructive"
+            >
+                <span>{part.message}</span>
+                {#if part.retryable && onretry}
+                    <button type="button" class="shrink-0 font-medium hover:underline" onclick={onretry}>
+                        Retry
+                    </button>
+                {/if}
+            </div>
         {:else if part.type === "tool"}
             <div
                 class="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-surface-container px-3.5 py-2 text-[13px] md:text-xs text-muted-foreground"
@@ -102,12 +160,37 @@
         {/if}
     {/each}
     {#if message.status === "streaming" && answered}
-        <!-- A caret rather than a dot on its own line: the answer is still being
-             written, and the mark belongs at the end of the writing. -->
-        <span
-            class="ai-chat-caret mt-0.5 inline-block h-4 w-[2px] rounded-full bg-primary align-text-bottom"
-            aria-hidden="true"
-        ></span>
+        <div class="mt-1 flex items-center gap-1 py-0.5" aria-hidden="true">
+            {#each [0, 1, 2] as dot (dot)}
+                <span class="size-1 animate-pulse rounded-full bg-primary/70" style="animation-delay: {dot * 160}ms"
+                ></span>
+            {/each}
+        </div>
+    {:else if message.role === "assistant" && (message.status === "cancelled" || assistantText.length > 0)}
+        <div class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+            {#if message.status === "cancelled"}
+                <span class="inline-flex items-center gap-1 rounded-full bg-surface-container px-2 py-0.5 text-[11px]">
+                    Response stopped
+                </span>
+            {/if}
+            {#if assistantText.length > 0}
+                <button
+                    type="button"
+                    class={cn(
+                        "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-opacity hover:bg-surface-container hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                        copied
+                            ? "opacity-100 text-correct hover:text-correct"
+                            : "opacity-100 md:opacity-0 [@media(hover:none)]:opacity-100 group-hover/message:opacity-100",
+                    )}
+                    onclick={copyAssistantText}
+                    aria-label={copied ? "Copied response" : "Copy response"}
+                    title={copied ? "Copied" : "Copy response"}
+                >
+                    <Icon name={copied ? "check" : "content_copy"} fontsize={13} />
+                    <span>{copied ? "Copied" : "Copy"}</span>
+                </button>
+            {/if}
+        </div>
     {/if}
 </article>
 
@@ -127,19 +210,8 @@
         }
     }
 
-    .ai-chat-caret {
-        animation: ai-chat-caret-blink 1s steps(2, start) infinite;
-    }
-
-    @keyframes ai-chat-caret-blink {
-        to {
-            opacity: 0;
-        }
-    }
-
     @media (prefers-reduced-motion: reduce) {
-        .ai-chat-message,
-        .ai-chat-caret {
+        .ai-chat-message {
             animation: none;
         }
     }

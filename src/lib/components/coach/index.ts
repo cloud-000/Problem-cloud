@@ -1,6 +1,5 @@
 import Launcher from "./coach-launcher.svelte";
 import Panel from "./coach-panel.svelte";
-import QuickAsk from "./coach-quick-ask.svelte";
 import ContextRegister from "./coach-context-register.svelte";
 import ContextChips from "./coach-context-chips.svelte";
 import RequestInspector from "./coach-request-inspector.svelte";
@@ -11,6 +10,7 @@ import Inline from "./coach-inline.svelte";
 import ResumePrompt from "./coach-resume-prompt.svelte";
 import ContextTray from "./coach-context-tray.svelte";
 import ConnectionGate from "./coach-connection-gate.svelte";
+import MoreMenu from "./coach-more-menu.svelte";
 
 export {
     ContextTray,
@@ -19,7 +19,6 @@ export {
     ConnectionGate as CoachConnectionGate,
     Launcher,
     Panel,
-    QuickAsk,
     ContextRegister,
     ContextChips,
     RequestInspector,
@@ -28,9 +27,9 @@ export {
     ConversationRow,
     Inline,
     ResumePrompt,
+    MoreMenu,
     Launcher as CoachLauncher,
     Panel as CoachPanel,
-    QuickAsk as CoachQuickAsk,
     ContextRegister as CoachContextRegister,
     ContextChips as CoachContextChips,
     RequestInspector as CoachRequestInspector,
@@ -39,9 +38,9 @@ export {
     ConversationRow as CoachConversationRow,
     Inline as CoachInline,
     ResumePrompt as CoachResumePrompt,
+    MoreMenu as CoachMoreMenu,
 };
 export type { CoachLauncherProps } from "./coach-launcher.svelte";
-export type { CoachQuickAskProps } from "./coach-quick-ask.svelte";
 export type { CoachContextRegisterProps } from "./coach-context-register.svelte";
 export type { CoachRequestInspectorProps } from "./coach-request-inspector.svelte";
 export type { CoachInlineProps } from "./coach-inline.svelte";

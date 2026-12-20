@@ -8,7 +8,13 @@ import {
     hintRungFromActionId,
     nextHintRung,
 } from "./hints";
-import { PROBLEM_QUICK_ACTIONS, PROBLEM_SUPPORT_ACTIONS } from "./quick-actions";
+import {
+    COACH_FALLBACK_QUICK_ACTIONS,
+    PROBLEM_QUICK_ACTIONS,
+    PROBLEM_REVIEW_ACTIONS,
+    PROBLEM_SUPPORT_ACTIONS,
+    displayPromptFor,
+} from "./quick-actions";
 
 describe("hint ladder", () => {
     test("rungs are distinct and ordered shallowest first", () => {
@@ -119,5 +125,33 @@ describe("shared quick actions", () => {
     test("support actions carry no hint of their own", () => {
         expect(PROBLEM_SUPPORT_ACTIONS.some((action) => action.id === "hint")).toBe(false);
         expect(PROBLEM_QUICK_ACTIONS).toHaveLength(PROBLEM_SUPPORT_ACTIONS.length + 1);
+    });
+
+    test("Check my approach prefills the composer instead of sending an empty approach", () => {
+        const approach = PROBLEM_SUPPORT_ACTIONS.find((action) => action.id === "approach");
+        expect(approach?.mode).toBe("prefill");
+    });
+
+    test("review actions replace pre-solve hints after submission", () => {
+        expect(PROBLEM_REVIEW_ACTIONS.some((action) => action.id === "hint")).toBe(false);
+        expect(PROBLEM_REVIEW_ACTIONS.find((action) => action.id === "debug-attempt")?.mode).toBe("prefill");
+        expect(PROBLEM_REVIEW_ACTIONS.length).toBeGreaterThanOrEqual(3);
+    });
+
+    test("displayPromptFor maps canned rubric prompts to short labels and leaves custom prose intact", () => {
+        for (const rung of HINT_LADDER) {
+            expect(displayPromptFor(rung.prompt)).toBe(rung.displayLabel);
+        }
+        const explain = PROBLEM_SUPPORT_ACTIONS.find((action) => action.id === "explain")!;
+        expect(displayPromptFor(explain.prompt)).toBe("Explain what this problem is asking");
+        expect(displayPromptFor("How does Vieta jumping work?")).toBe("How does Vieta jumping work?");
+    });
+
+    test("fallback quick actions stay within Coach capabilities", () => {
+        expect(COACH_FALLBACK_QUICK_ACTIONS.length).toBeGreaterThan(0);
+        for (const action of COACH_FALLBACK_QUICK_ACTIONS) {
+            expect(action.label.toLowerCase()).not.toContain("progress");
+            expect(action.label.toLowerCase()).not.toContain("find problems");
+        }
     });
 });

@@ -2,15 +2,22 @@
     export interface CoachConversationListProps {
         /**
          * The "back to conversation" control. Present when the list *replaces* the
-         * transcript (the panel, and the `/coach` page below its rail breakpoint);
+         * transcript (the panel, inline Practice, and `/coach` below its rail breakpoint);
          * absent when it is docked beside a transcript that never went away.
          */
         showBack?: boolean;
+        /**
+         * When set, scopes the history feed to conversations anchored to this canonical
+         * problem so inline Practice / Test Review never loads an unrelated problem's
+         * thread underneath the problem on screen.
+         */
+        problemId?: number | null;
         class?: string;
     }
 </script>
 
 <script lang="ts">
+    import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { groupConversations } from "#lib/ai/conversations.js";
@@ -18,19 +25,16 @@
     import { cn } from "#lib/utils.js";
     import CoachConversationRow from "./coach-conversation-row.svelte";
 
-    let { showBack = true, class: className }: CoachConversationListProps = $props();
+    let { showBack = true, problemId = null, class: className }: CoachConversationListProps = $props();
 
     const STREAMING_HINT = "Stop the response before switching conversations.";
 
-    const groups = $derived(groupConversations(coach.conversations));
+    const scoped = $derived(problemId != null);
+    const feed = $derived(coach.historyFeed(problemId));
+    const groups = $derived(groupConversations(feed.conversations));
 
-    const showEmpty = $derived(
-        coach.conversationsLoaded &&
-            coach.conversations.length === 0 &&
-            !coach.conversationListLoading &&
-            !coach.conversationListError,
-    );
-    const showInitialLoading = $derived(coach.conversationListLoading && !coach.conversationsLoaded);
+    const showEmpty = $derived(feed.loaded && feed.conversations.length === 0 && !feed.loading && !feed.error);
+    const showInitialLoading = $derived(feed.loading && !feed.loaded);
 </script>
 
 <div class={cn("flex min-h-0 flex-1 flex-col", className)}>
@@ -51,8 +55,17 @@
                 !showBack && "px-1.5",
             )}
         >
-            History
+            {scoped ? "Problem history" : "History"}
         </h3>
+        {#if scoped}
+            <a
+                href={resolve("coach")}
+                class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-container hover:text-foreground"
+            >
+                All history
+                <Icon name="arrow_forward" fontsize={14} />
+            </a>
+        {/if}
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 md:px-2 py-2.5 md:py-2">
@@ -74,18 +87,20 @@
             <p class="px-3 py-6 text-center text-sm md:text-xs text-muted-foreground" aria-live="polite">
                 Loading conversations…
             </p>
-        {:else if coach.conversationListError && coach.conversations.length === 0}
+        {:else if feed.error && feed.conversations.length === 0}
             <div class="px-3 py-6 text-center">
                 <p class="text-sm md:text-xs leading-6 md:leading-5 text-muted-foreground">
-                    {coach.conversationListError.message}
+                    {feed.error.message}
                 </p>
-                <Button size="sm" variant="outline" class="mt-3" onclick={() => coach.retryConversationList()}>
+                <Button size="sm" variant="outline" class="mt-3" onclick={() => coach.retryConversationList(problemId)}>
                     Try again
                 </Button>
             </div>
         {:else if showEmpty}
             <p class="px-3 py-6 text-center text-sm md:text-xs leading-6 md:leading-5 text-muted-foreground">
-                No saved conversations yet. Your chats will appear here once you send a message.
+                {scoped
+                    ? "No saved chats for this problem yet."
+                    : "No saved conversations yet. Your chats will appear here once you send a message."}
             </p>
         {:else}
             {#if coach.streaming}
@@ -118,21 +133,21 @@
                 </section>
             {/each}
 
-            {#if coach.conversationListError}
+            {#if feed.error}
                 <p class="px-2.5 py-2 text-center text-xs leading-4 text-muted-foreground" role="status">
-                    {coach.conversationListError.message}
+                    {feed.error.message}
                 </p>
             {/if}
 
-            {#if coach.conversationsCursor}
+            {#if feed.cursor}
                 <Button
                     variant="ghost"
                     size="sm"
                     class="w-full text-xs"
-                    disabled={coach.conversationListLoading}
-                    onclick={() => coach.loadMoreConversations()}
+                    disabled={feed.loading}
+                    onclick={() => coach.loadMoreConversations(problemId)}
                 >
-                    {coach.conversationListLoading ? "Loading…" : "Load more"}
+                    {feed.loading ? "Loading…" : "Load more"}
                 </Button>
             {/if}
         {/if}

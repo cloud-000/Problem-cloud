@@ -2,7 +2,7 @@ import { MediaQuery } from "svelte/reactivity";
 import type { ProblemRow } from "#lib/library.js";
 import type { AIChatQuickAction } from "#lib/components/ai-chat/index.js";
 import { anchorFor } from "#lib/ai/session/anchor.js";
-import { PROBLEM_SUPPORT_ACTIONS } from "#lib/ai/quick-actions.js";
+import { PROBLEM_REVIEW_ACTIONS, PROBLEM_SUPPORT_ACTIONS } from "#lib/ai/quick-actions.js";
 import {
     HINT_LADDER,
     HINT_LADDER_LENGTH,
@@ -101,6 +101,9 @@ export class PracticeCoachController {
     }
 
     get quickActions(): AIChatQuickAction[] {
+        if (this.#deps.getSubmitted()) {
+            return [...PROBLEM_REVIEW_ACTIONS];
+        }
         const nextHint = hintQuickAction(this.hintLevel);
         return [...(nextHint ? [nextHint] : []), ...PROBLEM_SUPPORT_ACTIONS];
     }
@@ -224,7 +227,6 @@ export class PracticeCoachController {
         }
         this.coachModeProblemId = enabled ? problem.id : null;
         if (!enabled) return Promise.resolve();
-        coach.closeQuickAsk(false);
         if (utilityPanel.activeView === "coach") utilityPanel.close(false);
         this.coachAnchor = openTrainerAnchor(this.coachAnchor, problem.id, this.#deps.getSubmitted());
         const opening = coach.openWorkThread(
@@ -244,8 +246,21 @@ export class PracticeCoachController {
 
     selectQuickAction(action: AIChatQuickAction): void {
         const rung = hintRungFromActionId(action.id);
-        if (rung) void this.takeHint(rung);
-        else void coach.send(action.prompt);
+        if (rung) {
+            void this.takeHint(rung);
+            return;
+        }
+        if (action.mode === "prefill") {
+            coach.draft = action.prompt;
+            queueMicrotask(() => {
+                const input = this.coachComposer;
+                if (!input) return;
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+            });
+            return;
+        }
+        void coach.send(action.prompt);
     }
 
     async takeHint(rung?: HintRung): Promise<void> {

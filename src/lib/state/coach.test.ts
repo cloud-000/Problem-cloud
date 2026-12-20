@@ -114,11 +114,14 @@ let bootstrapCalls = 0;
 let bootstrapPayload: unknown = BOOTSTRAP;
 let recorded: RecordedRequest[] = [];
 let persistStatus = 200;
+let chatFailOnce = false;
+let chatStreamNdjson = false;
 /** What the anchor lookup answers with; null is "this sitting has no thread yet". */
 let workThread: Record<string, unknown> | null = null;
 let workThreadCalls: string[] = [];
 /** How many times the history list has been paged in. */
 let conversationListCalls = 0;
+let conversationListUrls: string[] = [];
 /**
  * Arms one work-anchor 409: the next write that could create a row is told another
  * surface already owns this sitting, and which conversation won.
@@ -145,6 +148,7 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
     }
     if (url.includes("/api/ai/conversations?")) {
         conversationListCalls += 1;
+        conversationListUrls.push(url);
         return json({ conversations: [] });
     }
     if (url.includes("/api/ai/work-thread")) {
@@ -164,6 +168,31 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
             },
             409,
         );
+    }
+    if (url.includes("/api/ai/chat") && chatFailOnce) {
+        chatFailOnce = false;
+        return json({ error: { code: "chat_unavailable", message: "Temporary failure" } }, 503);
+    }
+    if (url.includes("/api/ai/chat") && chatStreamNdjson) {
+        const ndjson = [
+            JSON.stringify({
+                type: "message.start",
+                messageId: "assistant-chat-1",
+                conversationId: "server-conv",
+                model: "byok:model-a",
+            }),
+            JSON.stringify({ type: "message.delta", messageId: "assistant-chat-1", delta: "Try factoring." }),
+            JSON.stringify({
+                type: "message.done",
+                messageId: "assistant-chat-1",
+                status: "complete",
+                finishReason: "stop",
+            }),
+        ].join("\n");
+        return new Response(ndjson, {
+            status: 200,
+            headers: { "content-type": "application/x-ndjson" },
+        });
     }
     if (url.includes("/api/ai/messages")) {
         return new Response(JSON.stringify({ conversationId: "server-invented-id" }), {
@@ -212,74 +241,39 @@ utilityPanel.register({
 
 beforeEach(() => {
     coach.configure(true);
-    coach.closeQuickAsk(false);
     utilityPanel.close(false);
     coach.draft = "";
     coach.messages = [];
     coach.lastRequestSnapshot = null;
     coach.lastRequestSnapshotSource = null;
     coach.conversationId = undefined;
-    coach.tier = "one-shot";
+    coach.workAnchor = null;
+    coach.tier = "assist";
     coach.contextLayers = [];
+    coach.detachedContextIds = [];
     settings.debugMode = false;
     streamReasoning = [];
     streamFinishReason = "stop";
 });
 
-describe("coach quick-ask presentation", () => {
-    test("summoning bootstraps lazily and shows the surface", () => {
-        coach.openQuickAsk(null);
-        expect(coach.quickAskOpen).toBe(true);
-        expect(coach.quickAskVisible).toBe(true);
+describe("coach panel presentation", () => {
+    test("opening the panel bootstraps lazily and shows the drawer", () => {
+        expect(coach.openPanel(null)).toBe(true);
+        expect(utilityPanel.activeView).toBe("coach");
+        expect(coach.tier).toBe("assist");
     });
 
-    test("a disabled Coach cannot be summoned", () => {
+    test("a disabled Coach cannot open the panel", () => {
         coach.configure(false);
-        coach.openQuickAsk(null);
-        expect(coach.quickAskOpen).toBe(false);
+        expect(coach.openPanel(null)).toBe(false);
+        expect(utilityPanel.activeView).toBe(null);
         coach.configure(true);
     });
 
-    test("the quick-ask hides whenever a utility view is open", () => {
-        // Both bind the same `messages`, so two visible at once renders a
-        // streaming reply twice. The panel is a flex sibling at ≥1280px, so
-        // nothing hides the quick-ask implicitly — this rule has to be explicit.
-        coach.openQuickAsk(null);
-        utilityPanel.open("coach");
-        expect(coach.quickAskOpen).toBe(true);
-        expect(coach.quickAskVisible).toBe(false);
-    });
-});
-
-describe("coach escalation", () => {
-    test("overlay → panel preserves the conversation, transcript, and draft", () => {
-        coach.conversationId = "conversation-1";
-        coach.messages = [
-            {
-                id: "m1",
-                role: "user",
-                parts: [{ type: "text", text: "how do I start?" }],
-                status: "complete",
-                createdAt: "2026-08-04T00:00:00.000Z",
-            },
-        ];
-        coach.openQuickAsk(null);
-        coach.draft = "and what about part b";
-
-        expect(coach.escalateToPanel()).toBe(true);
-        expect(utilityPanel.activeView).toBe("coach");
-        expect(coach.quickAskOpen).toBe(false);
-        expect(coach.conversationId).toBe("conversation-1");
-        expect(coach.messages).toHaveLength(1);
-        // Nothing migrates — it is one store behind three presentations.
-        expect(coach.draft).toBe("and what about part b");
-    });
-
-    test("escalation with no panel registered leaves the quick-ask up", () => {
+    test("opening with no panel registered returns false cleanly", () => {
         utilityPanel.unregister("coach", "test:coach");
-        coach.openQuickAsk(null);
-        expect(coach.escalateToPanel()).toBe(false);
-        expect(coach.quickAskOpen).toBe(true);
+        expect(coach.openPanel(null)).toBe(false);
+        expect(utilityPanel.activeView).toBe(null);
         utilityPanel.register({
             view: "coach",
             ownerId: "test:coach",
@@ -287,32 +281,17 @@ describe("coach escalation", () => {
             content: (() => {}) as never,
         });
     });
-
-    test("history escalation opens the panel on the conversation list", async () => {
-        coach.openQuickAsk(null);
-        await coach.escalateToHistory();
-        expect(utilityPanel.activeView).toBe("coach");
-        expect(coach.historyViewOpen).toBe(true);
-        coach.closeConversationList();
-    });
 });
 
 describe("coach chord", () => {
-    test("toggles the quick-ask", () => {
-        coach.toggleQuickAsk(null);
-        expect(coach.quickAskOpen).toBe(true);
-        coach.toggleQuickAsk(null);
-        expect(coach.quickAskOpen).toBe(false);
-    });
-
-    test("closes the panel instead of summoning behind it", () => {
-        utilityPanel.open("coach");
-        coach.toggleQuickAsk(null);
+    test("toggles the side panel directly", () => {
+        coach.toggleCoach(null);
+        expect(utilityPanel.activeView).toBe("coach");
+        coach.toggleCoach(null);
         expect(utilityPanel.activeView).toBe(null);
-        expect(coach.quickAskOpen).toBe(false);
     });
 
-    test("displaces another utility view rather than opening invisibly", () => {
+    test("displaces another utility view with Coach", () => {
         utilityPanel.register({
             view: "whiteboard",
             ownerId: "test:whiteboard",
@@ -320,56 +299,53 @@ describe("coach chord", () => {
             content: (() => {}) as never,
         });
         utilityPanel.open("whiteboard");
-        coach.toggleQuickAsk(null);
-        expect(utilityPanel.activeView).toBe(null);
-        expect(coach.quickAskVisible).toBe(true);
+        coach.toggleCoach(null);
+        expect(utilityPanel.activeView).toBe("coach");
         utilityPanel.unregister("whiteboard", "test:whiteboard");
     });
 
-    test("focuses the active inline composer instead of summoning", async () => {
-        let focusCalls = 0;
-        const unregister = coach.registerInlineTarget({
-            isActive: () => true,
-            open: () => {},
-            focusComposer: () => {
-                focusCalls += 1;
-            },
-        });
-
-        coach.toggleQuickAsk(null);
-        await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
-
-        expect(coach.quickAskOpen).toBe(false);
-        expect(focusCalls).toBe(1);
-        unregister();
-    });
-});
-
-describe("trainer inline escalation", () => {
-    test("continues a quick ask in Coach mode without opening the panel", async () => {
+    test("opens and focuses the inline target instead of opening the side panel", async () => {
         let opened = false;
-        let focused = false;
+        let focusCalls = 0;
         const unregister = coach.registerInlineTarget({
             isActive: () => opened,
             open: () => {
                 opened = true;
             },
             focusComposer: () => {
-                focused = true;
+                focusCalls += 1;
             },
         });
-        coach.openQuickAsk(null);
 
-        expect(coach.inlineTargetAvailable).toBe(true);
-        expect(coach.continueInInline()).toBe(true);
+        coach.toggleCoach(null);
         await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
 
         expect(opened).toBe(true);
-        expect(focused).toBe(true);
-        expect(coach.quickAskOpen).toBe(false);
+        expect(focusCalls).toBe(1);
         expect(utilityPanel.activeView).toBe(null);
         unregister();
-        expect(coach.inlineTargetAvailable).toBe(false);
+    });
+
+    test("focuses an already-active inline composer without re-opening", async () => {
+        let openCalls = 0;
+        let focusCalls = 0;
+        const unregister = coach.registerInlineTarget({
+            isActive: () => true,
+            open: () => {
+                openCalls += 1;
+            },
+            focusComposer: () => {
+                focusCalls += 1;
+            },
+        });
+
+        coach.toggleCoach(null);
+        await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
+
+        expect(openCalls).toBe(0);
+        expect(focusCalls).toBe(1);
+        expect(utilityPanel.activeView).toBe(null);
+        unregister();
     });
 });
 
@@ -381,24 +357,14 @@ describe("coach page presentation", () => {
         coach.conversations = [];
         coach.conversationsLoaded = false;
         conversationListCalls = 0;
+        conversationListUrls = [];
     });
 
-    test("a quick-ask continued on /coach becomes an assist thread, never work", () => {
-        // The page is anchored to nothing. Resolving to `work` here would file an
-        // unanchored thread into the sessionless anchor slot.
-        const unregister = coach.registerInlineTarget({
-            isActive: () => true,
-            open: () => {},
-            focusComposer: () => {},
-            presentation: "page",
-        });
-        coach.openQuickAsk(null);
-
-        expect(coach.continueInInline()).toBe(true);
+    test("presenting /coach keeps assist tier and no work anchor", () => {
+        coach.present("page");
         expect(coach.tier).toBe("assist");
         expect(coach.workAnchor).toBe(null);
         expect(utilityPanel.activeView).toBe(null);
-        unregister();
     });
 
     test("the docked history rail loads the list without replacing the transcript", async () => {
@@ -415,11 +381,47 @@ describe("coach page presentation", () => {
         expect(coach.historyViewOpen).toBe(true);
         coach.closeConversationList();
     });
+
+    test("problem-scoped history fetches with problemId and stays isolated from global history", async () => {
+        await coach.ensureConversations();
+        expect(conversationListUrls.at(-1)).not.toContain("problemId=");
+
+        await coach.openConversationList(42);
+        expect(conversationListUrls.at(-1)).toContain("problemId=42");
+        expect(coach.historyViewOpen).toBe(true);
+        expect(coach.historyFeed(42).loaded).toBe(true);
+        coach.closeConversationList();
+    });
+
+    test("reopening a work thread on /coach re-attaches its problem context and supports detach/re-attach", async () => {
+        await coach.selectConversation("22222222-2222-4222-8222-222222222222");
+
+        expect(coach.workAnchor).toEqual({ problemId: 42, practiceSessionId: 7 });
+        expect(coach.activeContexts).toEqual([
+            { id: "problem:42", label: "Earlier chat", ref: { kind: "problem", id: 42 } },
+        ]);
+
+        coach.detachContext("problem:42");
+        expect(coach.activeContexts).toHaveLength(0);
+        expect(coach.detachedContexts).toEqual([
+            { id: "problem:42", label: "Earlier chat", ref: { kind: "problem", id: 42 } },
+        ]);
+
+        coach.attachContext("problem:42");
+        expect(coach.activeContexts).toHaveLength(1);
+        expect(coach.detachedContexts).toHaveLength(0);
+
+        // Starting a new chat on /coach (no problem registered on screen) drops the reopened anchor.
+        coach.newConversation();
+        expect(coach.workAnchor).toBeNull();
+        expect(coach.tier).toBe("assist");
+        expect(coach.activeContexts).toHaveLength(0);
+    });
 });
 
 describe("coach bootstrap ownership", () => {
     test("initialize() runs once no matter how many entry points call it", async () => {
-        // Every `openQuickAsk` above already called it, concurrently and
+        // Every `openPanel` / `toggleCoach` above already called it, concurrently and
         // unawaited. Overlapping calls are held off by the in-flight guard and
         // later ones by `initialized`, so the whole file pays for one probe.
         await Promise.all([coach.initialize(), coach.initialize(), coach.initialize()]);
@@ -708,36 +710,10 @@ describe("coach tiers", () => {
         wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
-        coach.tier = "one-shot";
+        coach.tier = "assist";
         recorded = [];
         persistStatus = 200;
         streamGate = null;
-    });
-
-    test("a quick-ask that is never escalated leaves nothing behind", () => {
-        // Saving is *on*: the tier is what decides no row exists, not the preference.
-        expect(coach.historyEnabled).toBe(true);
-        coach.openQuickAsk(null);
-        expect(coach.tier).toBe("one-shot");
-        expect(coach.persisted).toBe(false);
-    });
-
-    test("a one-shot turn mints no conversation and saves nothing", async () => {
-        coach.openQuickAsk(null);
-        await coach.send("just a quick one");
-        expect(coach.conversationId).toBeUndefined();
-        expect(persistCalls()).toHaveLength(0);
-        expect(flushCalls()).toHaveLength(0);
-        expect(coach.messages).toHaveLength(2);
-    });
-
-    test("the proxied path is told not to record a one-shot", async () => {
-        // No credential of the user's own, so this turn goes through /api/ai/chat —
-        // which would otherwise mint a conversation of its own for an unidentified turn.
-        wireConnections = [];
-        await coach.send("just a quick one");
-        expect(chatCalls()[0]?.body.persist).toBe(false);
-        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
     });
 
     test("the proxied path requests a runtime snapshot only while debug mode is on", async () => {
@@ -754,75 +730,18 @@ describe("coach tiers", () => {
         wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
     });
 
-    test("escalating flushes the turns the thread already has", async () => {
-        coach.openQuickAsk(null);
-        await coach.send("quick question");
-        expect(flushCalls()).toHaveLength(0);
-
-        expect(coach.escalateToPanel()).toBe(true);
-        expect(coach.tier).toBe("assist");
-        await tick();
-
-        const [flush] = flushCalls();
-        const flushed = flush.body.messages as { role: string; status: string }[];
-        expect(flush.body.conversationId).toBe(coach.conversationId);
-        expect(flushed.map((message) => message.role)).toEqual(["user", "assistant"]);
-
-        // And the thread keeps writing into the conversation the flush created.
-        await coach.send("follow-up");
-        expect(persistCalls()[0].body.conversationId).toBe(coach.conversationId);
-    });
-
-    test("escalating mid-stream flushes the whole answer, not half of it", async () => {
-        // The in-flight turn captured no conversation id, so this flush is the only
-        // thing that will ever save it — flushing early would store a half-written reply.
-        streamGate = Promise.withResolvers<void>();
-        const sending = coach.send("hello");
-        await tick();
-
-        coach.escalateToPanel();
-        expect(coach.conversationId).toBeDefined();
-        expect(flushCalls()).toHaveLength(0);
-
-        streamGate.resolve();
-        await sending;
-        await tick();
-
-        const [flush] = flushCalls();
-        const flushed = flush.body.messages as { status: string }[];
-        expect(flushed).toHaveLength(2);
-        expect(flushed[1].status).toBe("complete");
-    });
-
-    test("continuing inline opens a work thread", () => {
-        const unregister = coach.registerInlineTarget({
-            isActive: () => false,
-            open: () => {},
-            focusComposer: () => {},
-        });
-        coach.openQuickAsk(null);
-        expect(coach.continueInInline()).toBe(true);
-        expect(coach.tier).toBe("work");
-        unregister();
-    });
-
-    test("a persisted thread is never demoted back into memory", async () => {
+    test("a persisted thread keeps its tier across presentation changes", () => {
         coach.present("panel");
-        // A new chat started from the panel is another assist thread, not a one-shot.
         coach.newConversation();
         expect(coach.tier).toBe("assist");
-        coach.openQuickAsk(null);
-        expect(coach.tier).toBe("assist");
-        // No assist → work promotion either.
+        // No assist → work promotion.
         coach.present("inline");
         expect(coach.tier).toBe("assist");
     });
 
-    test("saving turned off keeps an escalated thread in memory too", async () => {
+    test("saving turned off keeps threads in memory without persisting", async () => {
         coach.bootstrap = { ...structuredClone(CONNECTED_BYOK), historyEnabled: false } as never;
         await coach.send("first");
-        coach.escalateToPanel();
-        await tick();
         await coach.send("second");
 
         expect(coach.tier).toBe("assist");
@@ -836,96 +755,9 @@ describe("coach tiers", () => {
         expect(coach.conversationId).toBeUndefined();
         expect(coach.messages).toHaveLength(0);
     });
-});
 
-/**
- * A one-shot has no row and no surface that owns it, so the scope it was asked
- * under is the only thing that can end it. Everything here goes through the proxied
- * path, where the transcript the store hands forward is visible in the request body.
- */
-describe("one-shot scope", () => {
-    beforeEach(async () => {
-        await coach.initialize();
+    test("navigating does not end a persisted assist thread", async () => {
         wireConnections = [];
-        coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
-        coach.newConversation();
-        coach.tier = "one-shot";
-        coach.contextLayers = [];
-        recorded = [];
-    });
-
-    test("asking about a different problem starts a fresh one-shot", async () => {
-        coach.registerContext(askedProblemLayer(18));
-        await coach.send("how do I start?");
-
-        coach.registerContext(askedProblemLayer(12));
-        await coach.send("and this one?");
-
-        // The earlier problem's turn used to ride along, which put both statements and
-        // the old answer in one request — and, on escalation, in one saved conversation.
-        expect(chatCalls()[1].body.ephemeralHistory).toBeUndefined();
-        expect(coach.messages).toHaveLength(1);
-    });
-
-    test("asking again about the same problem continues the one-shot", async () => {
-        coach.registerContext(askedProblemLayer(18));
-        await coach.send("how do I start?");
-        await coach.send("why that step?");
-
-        expect(chatCalls()[1].body.ephemeralHistory).toHaveLength(1);
-        expect(coach.messages).toHaveLength(2);
-    });
-
-    test("leaving a problem behind ends the one-shot too", async () => {
-        coach.registerContext(askedProblemLayer(18));
-        await coach.send("how do I start?");
-
-        // An unscoped summons — the chord from a page with nothing selected — is a
-        // different context, not a continuation of the problem chat.
-        coach.contextLayers = [];
-        await coach.send("what should I review?");
-
-        expect(chatCalls()[1].body.ephemeralHistory).toBeUndefined();
-    });
-
-    test("a one-shot the student has left reads as stale before it is discarded", async () => {
-        // The discard waits for the next send, so between summons the transcript is
-        // still in memory — but it is no longer this summons's conversation, and the
-        // quick-ask must not go on presenting it. Clearing only on send is invisible.
-        coach.registerContext(askedProblemLayer(18));
-        await coach.send("how do I start?");
-        expect(coach.oneShotStale).toBe(false);
-
-        coach.registerContext(askedProblemLayer(12));
-        expect(coach.oneShotStale).toBe(true);
-
-        // An unscoped summons has left it behind just as surely as another problem has.
-        coach.contextLayers = [];
-        expect(coach.oneShotStale).toBe(true);
-
-        coach.registerContext(askedProblemLayer(18));
-        expect(coach.oneShotStale).toBe(false);
-    });
-
-    test("escalating does not carry a one-shot the student already left", async () => {
-        coach.registerContext(askedProblemLayer(18));
-        await coach.send("how do I start?");
-        recorded = [];
-
-        coach.registerContext(askedProblemLayer(12));
-        expect(coach.escalateToPanel()).toBe(true);
-        await tick();
-
-        // Escalating used to flush whatever was in memory, so a thread about the problem
-        // they walked away from became the first turns of the assist thread.
-        expect(flushCalls()).toHaveLength(0);
-        expect(coach.messages).toHaveLength(0);
-        expect(coach.tier).toBe("assist");
-    });
-
-    test("navigating does not end a persisted thread", async () => {
-        // Ambient drift is not a subject change: an assist conversation has to survive
-        // the student walking from the library to progress in the middle of it.
         coach.present("panel");
         coach.registerContext(askedProblemLayer(18));
         await coach.send("how do I start?");
@@ -939,8 +771,7 @@ describe("one-shot scope", () => {
     });
 
     test("a persisted thread keeps its transcript when the context changes", async () => {
-        // Scope binding is a one-shot's affair: an assist thread has a row, a surface,
-        // and a "New chat" button, so changing what is on screen must not clear it.
+        wireConnections = [];
         coach.present("panel");
         coach.registerContext(askedProblemLayer(18));
         await coach.send("how do I start?");
@@ -967,7 +798,7 @@ describe("coach work threads", () => {
         wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
-        coach.tier = "one-shot";
+        coach.tier = "assist";
         coach.workAnchor = null;
         coach.resumePrompt = null;
         workThread = null;
@@ -1159,9 +990,8 @@ describe("coach work threads", () => {
         expect(archiveCalls()).toHaveLength(0);
         expect(coach.workAnchor).toBeNull();
         expect(coach.messages).toHaveLength(0);
-        // The work presentation is over, so an unanchored quick-ask cannot write a
-        // work row afterwards.
-        expect(coach.tier).toBe("one-shot");
+        // The work presentation is over, so later chats return to unanchored assist.
+        expect(coach.tier).toBe("assist");
     });
 
     test("leaving an unconcluded anchor keeps the thread for a return visit", async () => {
@@ -1194,40 +1024,6 @@ describe("coach work threads", () => {
         // And the thread they started is genuinely theirs: the old row lets go of the
         // anchor instead of winning the unique index and swallowing the turn.
         expect(retireCalls()).toHaveLength(1);
-    });
-
-    test("a quick-ask about another problem is not dragged into this sitting", async () => {
-        workThread = offeredThread(60_000);
-        wireConnections = [];
-        coach.registerContext(askedProblemLayer(7));
-        await coach.send("about something else entirely");
-        recorded = [];
-
-        await coach.openWorkThread(ANCHOR, OPEN);
-
-        // Promoting it used to file those turns into a new thread for *this* problem and,
-        // by reporting a flush, skip the lookup — so the trainer silently stopped
-        // offering back the thread the student had just been in.
-        expect(flushCalls()).toHaveLength(0);
-        expect(coach.messages).toHaveLength(0);
-        expect(workThreadCalls).toHaveLength(1);
-        expect(coach.resumePrompt?.id).toBe(workThread.id as string);
-    });
-
-    test("a quick-ask about this problem still escalates into the sitting", async () => {
-        // The "Continue in Coach mode" seam: the question being escalated is the one
-        // about the problem on screen, so it belongs to this thread.
-        workThread = offeredThread(60_000);
-        wireConnections = [];
-        coach.registerContext(askedProblemLayer(ANCHOR.problemId));
-        await coach.send("what is this asking?");
-        recorded = [];
-
-        await coach.openWorkThread(ANCHOR, OPEN);
-
-        expect(flushCalls()).toHaveLength(1);
-        expect(workThreadCalls).toHaveLength(0);
-        expect(coach.tier).toBe("work");
     });
 
     /**
@@ -1378,5 +1174,67 @@ describe("coach reasoning traces", () => {
         const saved = recorded.filter((request) => request.url.includes("/api/ai/messages"));
         expect(saved.length).toBeGreaterThan(0);
         expect(JSON.stringify(saved)).not.toContain("private working");
+    });
+});
+
+describe("coach quick-win fixes", () => {
+    beforeEach(async () => {
+        wireConnections = [];
+        chatFailOnce = false;
+        chatStreamNdjson = true;
+        bootstrapPayload = structuredClone(CONNECTED_BYOK);
+        await coach.initialize(true);
+        coach.newConversation();
+        coach.present("panel");
+        recorded = [];
+        streamGate = null;
+    });
+
+    test("retry replaces the failed turn without duplicating the user message", async () => {
+        chatFailOnce = true;
+        await coach.send("How do I factor this?");
+        expect(coach.error?.message).toBe("Temporary failure");
+        expect(coach.messages.filter((message) => message.role === "user")).toHaveLength(1);
+        const firstUserId = coach.messages[0].id;
+
+        await coach.retry();
+        const userMessages = coach.messages.filter((message) => message.role === "user");
+        expect(userMessages).toHaveLength(1);
+        expect(userMessages[0].id).toBe(firstUserId);
+        expect(coach.error).toBeNull();
+        expect(coach.messages.at(-1)?.role).toBe("assistant");
+    });
+
+    test("stale saved defaultModel falls back to auto when missing from catalog", async () => {
+        bootstrapPayload = {
+            ...structuredClone(CONNECTED_BYOK),
+            defaultModel: "missing-device-byok:gpt-4o",
+        };
+        await coach.initialize(true);
+        expect(coach.selectedModel).toBe("auto");
+    });
+
+    test("work thread optimistic history summary uses the problem label", async () => {
+        await coach.ensureConversations();
+        const unregister = coach.registerContext(
+            problemContextLayer({
+                ownerId: "trainer:problem",
+                source: "trainer",
+                problem: { id: 42, n: 11, tests: { name: "2024 AMC 10A" } },
+                policy: "coaching",
+            }),
+        );
+        try {
+            await coach.openWorkThread({ problemId: 42, practiceSessionId: 7 }, { submitted: false, skipped: false });
+            await coach.send(
+                "Point me at the one thing in this problem I should be noticing — a structure, a constraint, a quantity worth naming. Do not tell me what to do with it, and do not name a technique yet.",
+            );
+            const summary = coach.conversations.find((item) => item.id === coach.conversationId);
+            expect(summary?.title).toBe("2024 AMC 10A #12");
+        } finally {
+            unregister();
+            await coach.releaseWorkAnchor({ submitted: false, skipped: false });
+            chatStreamNdjson = false;
+        }
     });
 });

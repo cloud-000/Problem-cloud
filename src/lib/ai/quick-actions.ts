@@ -12,7 +12,8 @@ export const PROBLEM_SUPPORT_ACTIONS: readonly CoachQuickAction[] = [
     {
         id: "approach",
         label: "Check my approach",
-        prompt: "Here is my approach so far — tell me whether it can work, without solving it for me.",
+        prompt: "Here is my approach so far — tell me whether it can work, without solving it for me:\n\n",
+        mode: "prefill",
         icon: "checklist",
     },
     {
@@ -20,6 +21,32 @@ export const PROBLEM_SUPPORT_ACTIONS: readonly CoachQuickAction[] = [
         label: "Explain this",
         prompt: "Explain what this problem is asking and which ideas may be relevant, without giving away the solution.",
         icon: "help",
+    },
+];
+
+/**
+ * Post-submission / test-review actions when the student has already answered or revealed
+ * the solution and wants to understand it rather than receive pre-solve nudges.
+ */
+export const PROBLEM_REVIEW_ACTIONS: readonly CoachQuickAction[] = [
+    {
+        id: "explain-solution",
+        label: "Explain the solution",
+        prompt: "Walk me through a clear solution step by step and explain the key insight that makes it work.",
+        icon: "book_5",
+    },
+    {
+        id: "debug-attempt",
+        label: "Where did I go wrong?",
+        prompt: "Here is what I tried — help me see where my reasoning went wrong:\n\n",
+        mode: "prefill",
+        icon: "checklist",
+    },
+    {
+        id: "takeaway",
+        label: "Key takeaway",
+        prompt: "What is the main technique or pattern to remember from this problem so I recognize it next time?",
+        icon: "lightbulb",
     },
 ];
 
@@ -48,26 +75,58 @@ export const PROBLEM_QUICK_ACTIONS: readonly CoachQuickAction[] = [
 /**
  * What an unanchored Coach offers when the surface it is shown on registered no
  * quick actions of its own — the panel and the `/coach` page, both of which open
- * onto nothing in particular. A surface with something in front of it (the trainer,
- * the library) publishes its own through the context registry, and those win.
- *
- * Shared rather than restated per surface: two copies of the same three prompts
- * drift, and the drift is invisible until someone reads them side by side.
+ * onto nothing in particular. Kept honest about what Coach actually has access to:
+ * general math tutoring without pretending to read progress or search the catalog.
  */
 export const COACH_FALLBACK_QUICK_ACTIONS: readonly AIChatQuickAction[] = [
     {
-        id: "find",
-        label: "Find problems for me",
-        prompt: "Help me find problems to practice.",
+        id: "concept",
+        label: "Explain a concept or theorem",
+        prompt: "Explain this competition math concept with an example:\n\n",
+        mode: "prefill",
+        icon: "book_5",
     },
     {
-        id: "progress",
-        label: "Summarize my progress",
-        prompt: "Help me think about my recent progress.",
+        id: "technique",
+        label: "Walk through a technique",
+        prompt: "Walk me through a common competition math problem-solving technique and when to recognize it.",
+        icon: "route",
     },
     {
-        id: "plan",
-        label: "Plan a study session",
-        prompt: "Help me plan a focused study session.",
+        id: "check-proof",
+        label: "Check my proof or solution",
+        prompt: "Check my solution for gaps or mistakes:\n\n",
+        mode: "prefill",
+        icon: "checklist",
     },
 ];
+
+const CANNED_PROMPT_DISPLAY = new Map<string, string>([
+    ...HINT_LADDER.map((rung) => [rung.prompt.trim(), rung.displayLabel] as const),
+    [
+        "Explain what this problem is asking and which ideas may be relevant, without giving away the solution.",
+        "Explain what this problem is asking",
+    ],
+    [
+        "Walk me through a clear solution step by step and explain the key insight that makes it work.",
+        "Explain the solution",
+    ],
+    [
+        "What is the main technique or pattern to remember from this problem so I recognize it next time?",
+        "What is the key takeaway from this problem?",
+    ],
+    [
+        "Walk me through a common competition math problem-solving technique and when to recognize it.",
+        "Walk through a competition math technique",
+    ],
+]);
+
+/**
+ * Maps canned quick-action / hint-ladder rubric prompts back to concise, natural
+ * labels for chat bubbles and conversation titles while leaving the full instruction
+ * intact on the wire to the model.
+ */
+export function displayPromptFor(text: string): string {
+    const trimmed = text.trim();
+    return CANNED_PROMPT_DISPLAY.get(trimmed) ?? trimmed;
+}

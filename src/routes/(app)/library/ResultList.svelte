@@ -92,11 +92,10 @@
             void coach.initialize();
             return;
         }
-        if (utilityPanel.activeView) utilityPanel.close(false);
-        coach.openQuickAsk(invoker);
+        coach.openPanel(invoker);
     }
 
-    let coachShowing = $derived(coach.quickAskVisible || utilityPanel.activeView === "coach");
+    let coachShowing = $derived(utilityPanel.activeView === "coach");
 
     /**
      * Closing the Coach ends the library's sitting.

@@ -14,13 +14,12 @@ export interface CoachRuntimeHandle {
     readonly connectionBlocked: boolean;
     configure(enabled: boolean): void;
     configureContextResolver(client: SupabaseClient<Database>): void;
-    toggleQuickAsk(invoker?: HTMLElement | null): void;
+    toggleCoach(invoker?: HTMLElement | null): void;
 }
 
 class CoachShellState {
     enabled = $state(false);
     initialized = $state(false);
-    quickAskOpen = $state(false);
     #runtime = $state.raw<CoachRuntimeHandle | null>(null);
     #supabaseClient: SupabaseClient<Database> | null = null;
     #loadingRuntime: Promise<CoachRuntimeHandle> | null = null;
@@ -58,14 +57,14 @@ class CoachShellState {
         return this.#loadingRuntime;
     }
 
-    toggleQuickAsk(invoker?: HTMLElement | null): void {
+    toggleCoach(invoker?: HTMLElement | null): void {
         if (this.#runtime) {
-            this.#runtime.toggleQuickAsk(invoker);
+            this.#runtime.toggleCoach(invoker);
             return;
         }
         if (!this.enabled) return;
         void this.ensureRuntime().then((runtime) => {
-            runtime.toggleQuickAsk(invoker);
+            runtime.toggleCoach(invoker);
         });
     }
 }

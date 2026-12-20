@@ -53,7 +53,7 @@
     let {
         quickActions = [],
         compact = false,
-        onQuickAction = (action) => void coach.send(action.prompt),
+        onQuickAction,
         composerRef = $bindable(null),
         chromeHeight = $bindable(0),
         class: className,
@@ -63,6 +63,23 @@
         onClose,
         closeLabel = "Answer",
     }: CoachInlineProps = $props();
+
+    function handleQuickAction(action: AIChatQuickAction) {
+        if (onQuickAction) {
+            onQuickAction(action);
+            return;
+        }
+        if (action.mode === "prefill") {
+            coach.draft = action.prompt;
+            queueMicrotask(() => {
+                if (!composerRef) return;
+                composerRef.focus();
+                composerRef.setSelectionRange(composerRef.value.length, composerRef.value.length);
+            });
+            return;
+        }
+        void coach.send(action.prompt);
+    }
 
     // Mirrors AIChat: the composer floats over the transcript, and its measured
     // height becomes the transcript's bottom clearance. In compact mode nothing
@@ -183,9 +200,11 @@
         </div>
 
         {#if !compact && coach.historyViewOpen}
-            <!-- Replaces transcript and composer in trainer inline view when history is open -->
+            <!-- Replaces transcript and composer in trainer inline view when history is open.
+                 Scoped strictly to the anchored problem so another problem's thread can never
+                 be loaded underneath the problem on screen. -->
             <div class={cn("min-h-0 flex-1 overflow-hidden", rail)}>
-                <CoachConversationList class="h-full min-h-0" />
+                <CoachConversationList problemId={coach.workAnchor?.problemId ?? null} class="h-full min-h-0" />
             </div>
         {:else if !compact && coach.messages.length === 0}
             <AIChatEmptyState
@@ -219,15 +238,13 @@
                     (!compact || !onClose) && mobileQuery.current && "pb-[calc(0.25rem+var(--safe-area-bottom))]",
                 )}
             >
-                {#if !mobileQuery.current || coach.messages.length === 0}
-                    <AIChatQuickActions
-                        actions={quickActions}
-                        layout="row"
-                        disabled={coach.streaming}
-                        class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-1" : "pb-1 pt-2")}
-                        onselect={(action) => onQuickAction(action)}
-                    />
-                {/if}
+                <AIChatQuickActions
+                    actions={quickActions}
+                    layout="row"
+                    disabled={coach.streaming}
+                    class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-1" : "pb-1 pt-2")}
+                    onselect={handleQuickAction}
+                />
                 <AIChatComposer
                     controller={coach}
                     assistantLabel="Coach"
@@ -350,14 +367,17 @@
         <Button
             variant="ghost"
             size="icon-sm"
-            onclick={() => (coach.historyViewOpen ? coach.closeConversationList() : coach.openConversationList())}
-            aria-label="Conversation history"
+            onclick={() =>
+                coach.historyViewOpen
+                    ? coach.closeConversationList()
+                    : coach.openConversationList(coach.workAnchor?.problemId ?? null)}
+            aria-label="Problem conversation history"
             aria-expanded={coach.historyViewOpen}
             class={cn(
                 "text-muted-foreground hover:text-foreground",
                 coach.historyViewOpen && "bg-surface-container text-foreground",
             )}
-            title="Conversation history"
+            title="Problem history"
         >
             <Icon name="history" fontsize={19} />
         </Button>

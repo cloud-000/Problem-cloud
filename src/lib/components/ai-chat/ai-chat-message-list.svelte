@@ -111,6 +111,7 @@
                     {assistantLabel}
                     continues={controller.messages[index - 1]?.role === message.role}
                     {showAssistantByline}
+                    onretry={index === controller.messages.length - 1 ? () => controller.retry() : undefined}
                 />
             {/each}
         </div>

@@ -25,13 +25,12 @@
             "coach-fab fixed bottom-4 right-4 z-50 size-12 rounded-full shadow-xl transition-transform active:scale-95",
             className,
         )}
-        onclick={(event: MouseEvent) => coachShell.toggleQuickAsk(event.currentTarget as HTMLElement)}
+        onclick={(event: MouseEvent) => coachShell.toggleCoach(event.currentTarget as HTMLElement)}
         onpointerdown={(event: PointerEvent) => event.stopPropagation()}
-        aria-label="Ask Coach"
-        aria-expanded={coachShell.quickAskOpen}
-        title="Ask Coach · Ctrl/Cmd+J"
+        aria-label="Open Coach"
+        title="Open Coach · Ctrl/Cmd+J"
     >
-        <Icon name="auto_awesome" fontsize={20} fill={coachShell.quickAskOpen} />
+        <Icon name="auto_awesome" fontsize={20} fill />
         {#if blocked}
             <span
                 class="absolute right-1 top-1 size-2.5 rounded-full border-2 border-background bg-destructive"

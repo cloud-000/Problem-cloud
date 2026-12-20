@@ -17,6 +17,8 @@ import type { CoachThreadKind } from "#lib/ai/session/tier.js";
 import type { Database, Json } from "#lib/types/database.types.js";
 import { messageText, partsText, PREVIEW_MAX_CHARS } from "#lib/ai/conversations.js";
 import { compileContextFrames } from "#lib/ai/context/resolve.js";
+import { displayPromptFor } from "#lib/ai/quick-actions.js";
+import { problemLabel } from "#lib/utils.js";
 import { encodeCursor, type ConversationCursor, CONVERSATION_PAGE_DEFAULT } from "./conversation-cursor";
 
 /**
@@ -164,15 +166,20 @@ export async function listConversations(
     userId: string,
     cursor: ConversationCursor | undefined,
     limit = CONVERSATION_PAGE_DEFAULT,
+    problemId?: number,
 ): Promise<{ conversations: ConversationSummary[]; nextCursor?: string }> {
     let query = admin()
         .from("ai_conversations")
-        .select("id, title, created_at, updated_at")
+        .select("id, title, problem_id, created_at, updated_at")
         .eq("user_id", userId)
         .is("archived_at", null)
         .order("updated_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(limit + 1);
+
+    if (problemId !== undefined) {
+        query = query.eq("problem_id", problemId);
+    }
 
     if (cursor) {
         // Keyset on the full (updated_at, id) sort key so ties page deterministically.
@@ -197,6 +204,7 @@ export async function listConversations(
             title: row.title,
             preview: previews.get(row.id)?.preview ?? "",
             messageCount: previews.get(row.id)?.messageCount ?? 0,
+            ...(row.problem_id !== null ? { problemId: row.problem_id } : {}),
             createdAt: row.created_at,
             updatedAt: row.updated_at,
         })),
@@ -221,7 +229,7 @@ async function previewsFor(conversationIds: string[]): Promise<Map<string, { pre
         entry.messageCount += 1;
         if (!entry.preview) {
             const text = partsText(normalizedParts(row.content_parts));
-            if (text) entry.preview = text.slice(0, PREVIEW_MAX_CHARS);
+            if (text) entry.preview = displayPromptFor(text).slice(0, PREVIEW_MAX_CHARS);
         }
         result.set(row.conversation_id, entry);
     }
@@ -343,6 +351,17 @@ export async function archiveConversation(userId: string, conversationId: string
  * inserts nothing and fails the ownership check, so a guessed id can never reach
  * someone else's conversation.
  */
+async function problemTitleFor(problemId: number): Promise<string | null> {
+    try {
+        const { data } = await admin().from("problems").select("n, tests(name)").eq("id", problemId).maybeSingle();
+        if (!data || typeof data.n !== "number") return null;
+        const tests = Array.isArray(data.tests) ? data.tests[0] : data.tests;
+        return problemLabel({ n: data.n, tests: tests ?? null });
+    } catch {
+        return null;
+    }
+}
+
 export async function ensureConversation(input: {
     userId: string;
     conversationId?: string;
@@ -352,8 +371,20 @@ export async function ensureConversation(input: {
 }): Promise<string> {
     const { userId, thread } = input;
     const id = input.conversationId ?? crypto.randomUUID();
-    const title = input.titleSource?.trim().slice(0, 80) || "New conversation";
+    if (input.conversationId) {
+        const { data: existing, error: lookupError } = await admin()
+            .from("ai_conversations")
+            .select("id")
+            .eq("id", id)
+            .eq("user_id", userId)
+            .maybeSingle();
+        if (lookupError) throw lookupError;
+        if (existing) return id;
+    }
     const anchor = thread?.kind === "work" ? thread.anchor : undefined;
+    const cleanedSource = input.titleSource ? displayPromptFor(input.titleSource).trim() : "";
+    const anchorTitle = anchor ? await problemTitleFor(anchor.problemId) : null;
+    const title = (anchorTitle ?? cleanedSource).slice(0, 80) || "New conversation";
     const { error } = await admin()
         .from("ai_conversations")
         .upsert(

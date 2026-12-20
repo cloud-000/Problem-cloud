@@ -17,6 +17,8 @@ export interface AIChatQuickAction {
     id: string;
     label: string;
     prompt: string;
+    /** Whether selecting the action sends immediately (`"send"`, default) or prefills the composer (`"prefill"`). */
+    mode?: "send" | "prefill";
     /** Material Symbols name, shown by the `stack` layout. Must be in app.html's subset. */
     icon?: string;
 }

@@ -17,11 +17,13 @@ export interface HintRung {
      * button (the Coach's chip row), where the student sees one action rather than four.
      */
     readonly escalatingLabel: string;
+    /** Short, natural user-facing text shown in the student's chat bubble instead of the raw rubric prompt. */
+    readonly displayLabel: string;
     /** One line explaining what this rung gives, for the rail's tooltip. */
     readonly description: string;
     /** What is actually sent to the model. */
     readonly prompt: string;
-    /** Material Symbols name — must be in `app.html`'s `icon_names=` subset. */
+    /** Material Symbols name — must be in `static/vendor/material-symbols/`. */
     readonly icon: string;
 }
 
@@ -40,6 +42,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         id: "nudge",
         label: "Nudge",
         escalatingLabel: "Give me a hint",
+        displayLabel: "Give me a nudge",
         description: "Point out what to notice, nothing more.",
         prompt: "Point me at the one thing in this problem I should be noticing — a structure, a constraint, a quantity worth naming. Do not tell me what to do with it, and do not name a technique yet.",
         icon: "search",
@@ -48,6 +51,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         id: "strategy",
         label: "Strategy",
         escalatingLabel: "Still stuck — more",
+        displayLabel: "Give me a strategy hint",
         description: "Name the technique and why it fits.",
         prompt: "Name the technique or idea this problem is built around and say in one or two sentences why it fits here. Do not apply it or set anything up — I want to try that part myself.",
         icon: "route",
@@ -56,6 +60,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         id: "first-step",
         label: "First step",
         escalatingLabel: "Show me the first step",
+        displayLabel: "Show me the first step",
         description: "One concrete step, worked out, then stop.",
         prompt: "Work out just the first concrete step for me — set it up and carry it out — then stop and tell me what I should be doing next without doing it. Do not continue past that step.",
         icon: "step",
@@ -64,6 +69,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         id: "walkthrough",
         label: "Walk through",
         escalatingLabel: "Walk me through it",
+        displayLabel: "Walk me through it",
         description: "The full path, step by step.",
         prompt: "Walk me through this problem step by step. Explain the reasoning behind each step rather than just the algebra, and pause at the points where I could have found the next step myself.",
         icon: "checklist",

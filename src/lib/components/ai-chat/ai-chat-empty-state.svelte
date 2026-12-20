@@ -7,6 +7,7 @@
         description?: string;
         icon?: string;
         quickActions?: readonly AIChatQuickAction[];
+        onselect?: (action: AIChatQuickAction) => void;
     }
 </script>
 
@@ -20,7 +21,20 @@
         description = "Start a conversation or choose one of the suggestions below.",
         icon = "auto_awesome",
         quickActions = [],
+        onselect,
     }: AIChatEmptyStateProps = $props();
+
+    function handleSelect(action: AIChatQuickAction) {
+        if (onselect) {
+            onselect(action);
+            return;
+        }
+        if (action.mode === "prefill") {
+            controller.draft = action.prompt;
+            return;
+        }
+        void controller.send(action.prompt);
+    }
 </script>
 
 <div
@@ -35,11 +49,6 @@
         <p class="mt-1.5 max-w-sm text-sm md:text-xs leading-6 md:leading-5 text-muted-foreground">
             {description}
         </p>
-        <AIChatQuickActions
-            actions={quickActions}
-            layout="stack"
-            class="mt-5 w-full"
-            onselect={(action) => controller.send(action.prompt)}
-        />
+        <AIChatQuickActions actions={quickActions} layout="stack" class="mt-5 w-full" onselect={handleSelect} />
     </div>
 </div>

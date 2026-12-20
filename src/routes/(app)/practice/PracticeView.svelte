@@ -7,6 +7,7 @@
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import { CoachContextRegister } from "#lib/components/coach/index.js";
     import { problemContextLayer } from "#lib/ai/context/surfaces.js";
+    import { PROBLEM_REVIEW_ACTIONS } from "#lib/ai/quick-actions.js";
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
@@ -133,6 +134,7 @@
                 source: "trainer",
                 problem: ctrl.problem,
                 policy: "coaching",
+                quickActions: ctrl.answerState.submitted ? PROBLEM_REVIEW_ACTIONS : undefined,
             })}
         />
     {/key}

@@ -92,9 +92,14 @@ export async function patchPreferences(patch: {
     if (!response.ok) throw await readResponseError(response);
 }
 
-export async function fetchConversations(limit: number, cursor?: string): Promise<ConversationListResponse> {
+export async function fetchConversations(
+    limit: number,
+    cursor?: string,
+    problemId?: number,
+): Promise<ConversationListResponse> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor) params.set("cursor", cursor);
+    if (problemId !== undefined) params.set("problemId", String(problemId));
     const response = await fetch(`/api/ai/conversations?${params}`, {
         headers: { accept: "application/json" },
     });

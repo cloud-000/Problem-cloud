@@ -12,6 +12,7 @@
         CoachConnectionGate,
         CoachContextTray,
         CoachConversationList,
+        CoachMoreMenu,
         CoachRequestInspector,
     } from "#lib/components/coach/index.js";
     import { coach } from "#lib/state/coach.svelte.js";
@@ -50,11 +51,10 @@
 
     let actions = $derived(coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS);
     onMount(() => {
-        // One transcript on screen: this page *is* the Coach, so the panel and
-        // the quick-ask stand down: the FAB has nothing to add, and the global chord
-        // resolves to the composer below instead of summoning a second transcript.
+        // One transcript on screen: this page *is* the Coach, so the panel stands down,
+        // the FAB has nothing to add, and the global chord resolves to the composer below
+        // instead of summoning a second transcript.
         if (utilityPanel.activeView === "coach") utilityPanel.close(false);
-        coach.closeQuickAsk(false);
         // The view is global state a previous panel session may have left open; the
         // page opens on its transcript, with history docked beside it.
         coach.closeConversationList();
@@ -162,6 +162,8 @@
                     </Button>
                 {/if}
             </div>
+
+            <CoachMoreMenu />
         </header>
 
         {#if !coach.enabled}

@@ -433,11 +433,16 @@ export function parsePersistTurnRequest(value: unknown): AIPersistTurnRequest {
 
 export function parseConversationSummary(value: unknown): ConversationSummary {
     const input = record(value, "conversation summary");
+    const problemId =
+        input.problemId === undefined || input.problemId === null
+            ? undefined
+            : rowId(input.problemId, "conversation problem id");
     return {
         id: string(input.id, "conversation id", 80),
         title: string(input.title, "conversation title", 200),
         preview: typeof input.preview === "string" ? input.preview : "",
         messageCount: number(input.messageCount, "message count"),
+        ...(problemId === undefined ? {} : { problemId }),
         createdAt: string(input.createdAt, "created at", 80),
         updatedAt: string(input.updatedAt, "updated at", 80),
     };

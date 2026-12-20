@@ -37,6 +37,18 @@
         class: className,
     }: AIChatComposerProps = $props();
 
+    // When a mid-stream failure already rendered an inline error inside the last
+    // assistant bubble (which carries its own Retry action), omit the duplicate banner.
+    let errorShownInTranscript = $derived.by(() => {
+        const error = controller.error;
+        if (!error) return false;
+        const last = controller.messages.at(-1);
+        return Boolean(
+            last?.role === "assistant" &&
+            last.parts.some((part) => part.type === "error" && part.message === error.message),
+        );
+    });
+
     function fitToContent(node: HTMLTextAreaElement) {
         // At zero content width even the placeholder wraps to about one
         // character per line, so scrollHeight overshoots and pins the box at
@@ -86,7 +98,7 @@
      transcript never eats scroll gestures around its edges; the card and the
      error banner opt back in. -->
 <div class={cn("pointer-events-none shrink-0 bg-transparent px-4", compact ? "pb-3 pt-1.5" : "pb-3.5 pt-2", className)}>
-    {#if controller.error}
+    {#if controller.error && !errorShownInTranscript}
         <div
             class="pointer-events-auto mb-2 flex items-start justify-between gap-2 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] md:text-xs text-destructive"
         >
@@ -129,7 +141,9 @@
             </div>
         {:else}
             <div class="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
-                <AIChatModelPicker {controller} />
+                <div class="flex min-w-0 items-center">
+                    <AIChatModelPicker {controller} />
+                </div>
                 {@render sendButton()}
             </div>
         {/if}

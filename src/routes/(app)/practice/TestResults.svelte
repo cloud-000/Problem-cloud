@@ -25,7 +25,7 @@
     import { shell } from "#lib/state/shell.svelte.js";
     import { anchorFor } from "#lib/ai/session/anchor.js";
     import { problemContextLayer } from "#lib/ai/context/surfaces.js";
-    import { PROBLEM_QUICK_ACTIONS } from "#lib/ai/quick-actions.js";
+    import { PROBLEM_REVIEW_ACTIONS } from "#lib/ai/quick-actions.js";
     import type { PracticeHistoryEntry } from "./practice-state";
     import type { TestResultSummary } from "./test-state";
     import { submissionOutcome } from "#lib/problem-response.js";
@@ -124,7 +124,8 @@
     });
 
     let coachComposer = $state<HTMLTextAreaElement | null>(null);
-    let coachExpanded = $derived(coach.enabled && coach.messages.length > 0);
+    let coachStatementCollapsed = $state(false);
+    let coachExpanded = $derived(coach.enabled && (coach.messages.length > 0 || coach.historyViewOpen));
 
     let draftAnswer = $state("");
     let draftChoice = $state<number | null>(null);
@@ -211,6 +212,7 @@
     function showProblem(index: number) {
         if (index < 0 || index >= history.length) return;
         focusedIndex = index;
+        coachStatementCollapsed = false;
         const entry = history[index];
         if (entry && coach.enabled) {
             void coach.openWorkThread(anchorFor(entry.problem, sessionId), {
@@ -789,6 +791,7 @@
                 source: "route",
                 problem: focusedEntry.problem,
                 policy: "coaching",
+                quickActions: PROBLEM_REVIEW_ACTIONS,
             })}
         />
 
@@ -796,79 +799,97 @@
             <!-- Problem Statement & Solutions Shelf (Unboxed, Dynamic Height) -->
             <div
                 class={cn(
-                    "flex w-full flex-col overflow-y-auto px-4 sm:px-6 transition-all duration-300 ease-out",
-                    coachExpanded ? "flex-1 min-h-[30%] border-b border-border/60" : "flex-1 min-h-0",
+                    "relative flex w-full flex-col transition-all duration-300 ease-out",
+                    coachExpanded && coachStatementCollapsed
+                        ? "h-11 shrink-0 overflow-hidden border-b border-border/60"
+                        : coachExpanded
+                          ? "flex-1 min-h-[30%] overflow-y-auto px-4 sm:px-6 border-b border-border/60"
+                          : "flex-1 min-h-0 overflow-y-auto px-4 sm:px-6",
                 )}
             >
-                <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 py-6">
-                    <!-- Problem Statement -->
-                    <MathStatement
-                        text={formatProblemText(
-                            focusedEntry.problem.statement ?? "",
-                            isMultipleChoice(focusedEntry.problem.choices),
-                        )}
-                        class="type-problem w-full text-left font-serif text-foreground leading-relaxed"
-                    />
-
-                    <!-- Graded Response / Choices -->
-                    <div class="flex flex-col gap-2.5 border-t border-border/60 pt-4" aria-label="Your response">
-                        <ProblemAnswer
-                            choices={focusedEntry.problem.choices}
-                            answerIndex={focusedEntry.problem.answer_index}
-                            responseKind={focusedEntry.problem.response_kind}
-                            answerStatus={focusedEntry.problem.answer_status}
-                            bind:answer={draftAnswer}
-                            bind:selectedChoice={draftChoice}
-                            bind:eliminated={draftEliminated}
-                            showAnswerState={true}
-                            disabled={false}
-                            isInstantFeedback={true}
-                            gradedResponse={{
-                                selectedChoice: focusedEntry.selectedChoice,
-                                answer: focusedEntry.answer ?? "",
-                            }}
+                {#if coachExpanded && coachStatementCollapsed}
+                    <button
+                        type="button"
+                        onclick={() => (coachStatementCollapsed = false)}
+                        class="flex h-full w-full items-center justify-center px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-container-low/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 sm:px-6"
+                        aria-label="Show problem statement"
+                    >
+                        <span class="flex w-full max-w-[48rem] items-center justify-between gap-2">
+                            <span class="truncate">Show problem</span>
+                            <Icon name="expand_more" fontsize={20} class="shrink-0" />
+                        </span>
+                    </button>
+                {:else}
+                    <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 py-6">
+                        <!-- Problem Statement -->
+                        <MathStatement
+                            text={formatProblemText(
+                                focusedEntry.problem.statement ?? "",
+                                isMultipleChoice(focusedEntry.problem.choices),
+                            )}
+                            class="type-problem w-full text-left font-serif text-foreground leading-relaxed"
                         />
-                    </div>
 
-                    {#if supabase && userId}
-                        <ProblemDebriefCard
-                            {supabase}
-                            {userId}
-                            problem={focusedEntry.problem}
-                            attempt={{
-                                isCorrect: focusedEntry.correct,
-                                skipped: Boolean(focusedItem?.skipped),
-                                elapsedMs: recordedTime(focusedEntry.elapsedMs),
-                                hintsUsed: 0,
-                                targetMs: focusedItem?.targetPace ? focusedItem.targetPace.seconds * 1000 : null,
-                            }}
-                            debrief={focusedDebrief}
-                            saveLabel={debriefOnly && reviewStepper.hasNext ? "Save & next" : "Save"}
-                            onsaved={(saved) => {
-                                debriefsByProblem = {
-                                    ...debriefsByProblem,
-                                    [saved.problem_id]: saved,
-                                };
-                                if (debriefOnly && reviewStepper.hasNext) {
-                                    stepReview(1);
-                                }
-                            }}
-                        />
-                    {/if}
-
-                    <!-- Worked Solutions -->
-                    {#if focusedEntry.problem.official_solutions && focusedEntry.problem.official_solutions.length > 0}
-                        <div class="border-t border-border/60 pt-4">
-                            {#key focusedEntry.problem.id}
-                                <ProblemSolution
-                                    problemId={focusedEntry.problem.id}
-                                    solutions={focusedEntry.problem.official_solutions}
-                                    defaultOpen={focusedEntry.correct === false}
-                                />
-                            {/key}
+                        <!-- Graded Response / Choices -->
+                        <div class="flex flex-col gap-2.5 border-t border-border/60 pt-4" aria-label="Your response">
+                            <ProblemAnswer
+                                choices={focusedEntry.problem.choices}
+                                answerIndex={focusedEntry.problem.answer_index}
+                                responseKind={focusedEntry.problem.response_kind}
+                                answerStatus={focusedEntry.problem.answer_status}
+                                bind:answer={draftAnswer}
+                                bind:selectedChoice={draftChoice}
+                                bind:eliminated={draftEliminated}
+                                showAnswerState={true}
+                                disabled={false}
+                                isInstantFeedback={true}
+                                gradedResponse={{
+                                    selectedChoice: focusedEntry.selectedChoice,
+                                    answer: focusedEntry.answer ?? "",
+                                }}
+                            />
                         </div>
-                    {/if}
-                </div>
+
+                        {#if supabase && userId}
+                            <ProblemDebriefCard
+                                {supabase}
+                                {userId}
+                                problem={focusedEntry.problem}
+                                attempt={{
+                                    isCorrect: focusedEntry.correct,
+                                    skipped: Boolean(focusedItem?.skipped),
+                                    elapsedMs: recordedTime(focusedEntry.elapsedMs),
+                                    hintsUsed: 0,
+                                    targetMs: focusedItem?.targetPace ? focusedItem.targetPace.seconds * 1000 : null,
+                                }}
+                                debrief={focusedDebrief}
+                                saveLabel={debriefOnly && reviewStepper.hasNext ? "Save & next" : "Save"}
+                                onsaved={(saved) => {
+                                    debriefsByProblem = {
+                                        ...debriefsByProblem,
+                                        [saved.problem_id]: saved,
+                                    };
+                                    if (debriefOnly && reviewStepper.hasNext) {
+                                        stepReview(1);
+                                    }
+                                }}
+                            />
+                        {/if}
+
+                        <!-- Worked Solutions -->
+                        {#if focusedEntry.problem.official_solutions && focusedEntry.problem.official_solutions.length > 0}
+                            <div class="border-t border-border/60 pt-4">
+                                {#key focusedEntry.problem.id}
+                                    <ProblemSolution
+                                        problemId={focusedEntry.problem.id}
+                                        solutions={focusedEntry.problem.official_solutions}
+                                        defaultOpen={focusedEntry.correct === false}
+                                    />
+                                {/key}
+                            </div>
+                        {/if}
+                    </div>
+                {/if}
             </div>
 
             <!-- Integrated CoachInline -->
@@ -881,7 +902,10 @@
                 >
                     <CoachInline
                         compact={!coachExpanded}
-                        quickActions={PROBLEM_QUICK_ACTIONS}
+                        quickActions={PROBLEM_REVIEW_ACTIONS}
+                        statementCollapsed={coachStatementCollapsed}
+                        onToggleStatement={() => (coachStatementCollapsed = !coachStatementCollapsed)}
+                        onSetStatementCollapsed={(collapsed) => (coachStatementCollapsed = collapsed)}
                         bind:composerRef={coachComposer}
                     />
                 </div>

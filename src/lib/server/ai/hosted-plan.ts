@@ -15,7 +15,7 @@ export const HOSTED_PLAN = {
     label: "ProblemCloud",
     offer: {
         id: "auto",
-        label: "problem-cloud",
+        label: "ProblemCloud",
         description: "Picks a model and falls back if one is unavailable.",
     },
     route: [
