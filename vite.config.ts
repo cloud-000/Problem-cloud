@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
         tailwindcss(),
         sveltekit({
+            inlineStyleThreshold: 10240,
             compilerOptions: {
                 // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
                 runes: ({ filename }) =>

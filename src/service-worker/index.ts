@@ -34,18 +34,23 @@ import { shouldPrecacheRenderAsset, workerAssetPath } from "../lib/offline/rende
 import { immutable, assets, prerendered } from "$app/manifest";
 import { offlineNavigationAllowed } from "#lib/offline/presentations.js";
 
-const CACHE = `pc-assets-${version}`;
+const ASSET_CACHE_PREFIX = "pc-assets-";
+const CACHE = `${ASSET_CACHE_PREFIX}${version}`;
 /** Media caches are owned by the repository; this worker only reads them. */
 const MEDIA_CACHE_PREFIX = "offline-media-";
 
 /** The credential-free document a generic failed navigation falls back to. */
 const OFFLINE_DOCUMENT = "/offline-shell";
 
+const IMMUTABLE_PATHS = new Set(
+    immutable.map((entry) => workerAssetPath(entry.path, self.location.href)),
+);
+
 // Include per-icon SVGs and shared text fonts, excluding obsolete weight copies
 // even if an older generated file survives in a developer's static directory.
 
 const PRECACHE: string[] = [
-    ...immutable.map((entry) => workerAssetPath(entry.path, self.location.href)),
+    ...IMMUTABLE_PATHS,
     ...assets
         .map((entry) => workerAssetPath(entry.path, self.location.href))
         .filter(shouldPrecacheRenderAsset),
@@ -54,11 +59,60 @@ const PRECACHE: string[] = [
         .filter((path) => path === OFFLINE_DOCUMENT),
 ];
 
+const PRECACHE_SET = new Set(PRECACHE);
+const PRECACHE_CONCURRENCY = 8;
+
+async function precacheAssets(cache: Cache): Promise<void> {
+    const previousAssetCaches: Cache[] = [];
+    for (const key of await caches.keys()) {
+        if (key !== CACHE && key.startsWith(ASSET_CACHE_PREFIX)) {
+            previousAssetCaches.push(await caches.open(key));
+        }
+    }
+
+    const toFetch: string[] = [];
+
+    // Carry forward content-hashed immutable assets from previous build caches
+    // so deployments only download chunks whose hash actually changed.
+    for (const path of PRECACHE) {
+        if (IMMUTABLE_PATHS.has(path) && previousAssetCaches.length > 0) {
+            let reused: Response | undefined;
+            for (const prev of previousAssetCaches) {
+                reused = await prev.match(path);
+                if (reused) break;
+            }
+            if (reused) {
+                await cache.put(path, reused);
+                continue;
+            }
+        }
+        toFetch.push(path);
+    }
+
+    // Fetch remaining entries in bounded concurrent batches instead of opening
+    // 400+ simultaneous streams that compete with the active page load.
+    let cursor = 0;
+    const workers = Array.from(
+        { length: Math.min(PRECACHE_CONCURRENCY, toFetch.length) },
+        async () => {
+            while (cursor < toFetch.length) {
+                const path = toFetch[cursor++];
+                const response = await fetch(path);
+                if (!response.ok) {
+                    throw new Error(`Failed to precache ${path}: ${response.status}`);
+                }
+                await cache.put(path, response);
+            }
+        },
+    );
+    await Promise.all(workers);
+}
+
 self.addEventListener("install", (event) => {
     event.waitUntil(
         (async () => {
             const cache = await caches.open(CACHE);
-            await cache.addAll(PRECACHE);
+            await precacheAssets(cache);
             // A new build's assets are ready the moment they are cached; there
             // is no half-updated state to protect, because the cache is
             // versioned and the old one is still serving until activate.
@@ -75,6 +129,11 @@ self.addEventListener("activate", (event) => {
                 // deployment must not delete a downloaded package's images.
                 if (key.startsWith(MEDIA_CACHE_PREFIX)) continue;
                 if (key !== CACHE) await caches.delete(key);
+            }
+            // Start navigation fetches in parallel with cold service-worker boot
+            // so reopening an installed web app does not wait for SW startup.
+            if ("navigationPreload" in self.registration) {
+                await self.registration.navigationPreload.enable().catch(() => undefined);
             }
             await self.clients.claim();
         })(),
@@ -151,15 +210,15 @@ self.addEventListener("fetch", (event) => {
         event.respondWith(matchMedia(url));
         return;
     }
-    const isPrecached =
-        isSameOrigin && PRECACHE.includes(url.pathname);
+    const isPrecached = isSameOrigin && PRECACHE_SET.has(url.pathname);
 
     if (isPrecached) {
         // Versioned build output: the cached copy is definitionally the right
         // one for this deployment.
         event.respondWith(
             (async () => {
-                const cached = await caches.match(url.pathname);
+                const cache = await caches.open(CACHE);
+                const cached = await cache.match(url.pathname);
                 return cached ?? fetch(request);
             })(),
         );
@@ -170,6 +229,8 @@ self.addEventListener("fetch", (event) => {
         event.respondWith(
             (async () => {
                 try {
+                    const preloaded = await event.preloadResponse;
+                    if (preloaded) return preloaded;
                     return await fetch(request);
                 } catch {
                     // The shell owns presentation selection. The worker only

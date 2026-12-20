@@ -1,5 +1,6 @@
 <script lang="ts">
     import { settings } from "#lib/state/settings.svelte.js";
+    import { ensureKaTeX, isKaTeXReady } from "#lib/utils/katex-loader.js";
     import { onMount, type Snippet } from "svelte";
 
     let {
@@ -70,7 +71,19 @@
     }
 
     onMount(() => {
+        let active = true;
         syncAndRender();
+
+        if (!isKaTeXReady()) {
+            void ensureKaTeX().then(
+                () => {
+                    if (active) syncAndRender();
+                },
+                (err) => {
+                    console.error("Failed to load KaTeX", err);
+                },
+            );
+        }
 
         // Observe the source only. It is never KaTeX-mutated, so there is no
         // feedback loop, and any reactive change to `children` triggers a
@@ -84,7 +97,10 @@
             });
         }
 
-        return () => observer?.disconnect();
+        return () => {
+            active = false;
+            observer?.disconnect();
+        };
     });
 </script>
 

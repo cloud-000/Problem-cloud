@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { PageData } from "./$types";
-    import { onMount } from "svelte";
+    import { onMount, type Component } from "svelte";
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Checklist } from "#lib/components/checklist/index.js";
@@ -70,12 +70,12 @@
         type OnboardingState,
         type TourFocusId,
     } from "#lib/onboarding/index.js";
-    import { restoreDocument } from "#lib/whiteboard/persistence.js";
     import { cn } from "#lib/utils.js";
     import HomeGoalRow from "./HomeGoalRow.svelte";
     import { Skeleton } from "#lib/components/skeleton/index.js";
-    import TourView from "./TourView.svelte";
     import ContextualTip from "./ContextualTip.svelte";
+    import type { ComponentProps } from "svelte";
+    import type TourViewType from "./TourView.svelte";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user, profile } = $derived(data);
@@ -91,6 +91,7 @@
     let hasAnyGoal = $state(false);
     let hasCoachConversation = $state(false);
     let whiteboardHasContent = $state(false);
+    let TourViewComponent = $state<Component<ComponentProps<typeof TourViewType>> | null>(null);
 
     // Goals are loaded on their own, not inside `loadHome`: they are the one
     // section that can fail without costing the student anything else on the
@@ -388,11 +389,22 @@
                     );
                 }) ?? null;
             hasCoachConversation = coachExists;
-            const scratch = restoreDocument("whiteboard:scratch");
-            const pageBoard = restoreDocument("whiteboard:page");
-            whiteboardHasContent =
-                (scratch?.items.length ?? 0) > 0 ||
-                (pageBoard?.items.length ?? 0) > 0;
+            const hasStoredWhiteboard =
+                typeof localStorage !== "undefined" &&
+                Boolean(
+                    localStorage.getItem("whiteboard:scratch") ||
+                        localStorage.getItem("whiteboard:page"),
+                );
+            if (hasStoredWhiteboard) {
+                const { restoreDocument } = await import("#lib/whiteboard/persistence.js");
+                const scratch = restoreDocument("whiteboard:scratch");
+                const pageBoard = restoreDocument("whiteboard:page");
+                whiteboardHasContent =
+                    (scratch?.items.length ?? 0) > 0 ||
+                    (pageBoard?.items.length ?? 0) > 0;
+            } else {
+                whiteboardHasContent = false;
+            }
             if (!onboardingFailed) {
                 onboarding = nextOnboarding;
                 if (nextOnboarding.welcomeStatus === "unseen") {
@@ -414,6 +426,13 @@
             loading = false;
         }
     }
+
+    $effect(() => {
+        if (presentation !== "introduction" || TourViewComponent) return;
+        void import("./TourView.svelte").then((mod) => {
+            TourViewComponent = mod.default;
+        });
+    });
 
     onMount(() => {
         void loadHome();
@@ -482,16 +501,18 @@
         </section>
     </Page.Root>
 {:else if presentation === "introduction"}
-    <TourView
-        initialStep={resumeTourStep(onboarding.lastCompletedTourStep)}
-        username={profile?.username ?? null}
-        aiCoachEnabled={Boolean(data.aiCoachEnabled)}
-        busy={startingTourPractice}
-        onskip={skipOnboarding}
-        onadvance={advanceTour}
-        onfinish={finishTour}
-        onstartpractice={startPracticeFromTour}
-    />
+    {#if TourViewComponent}
+        <TourViewComponent
+            initialStep={resumeTourStep(onboarding.lastCompletedTourStep)}
+            username={profile?.username ?? null}
+            aiCoachEnabled={Boolean(data.aiCoachEnabled)}
+            busy={startingTourPractice}
+            onskip={skipOnboarding}
+            onadvance={advanceTour}
+            onfinish={finishTour}
+            onstartpractice={startPracticeFromTour}
+        />
+    {/if}
 {:else}
     <!-- The header is deliberately outside the loading gate: it needs only
         `profile`, which the (app) layout already loads and SSRs. Gating it

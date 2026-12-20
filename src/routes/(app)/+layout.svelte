@@ -12,11 +12,8 @@
     import { ModalContainer } from "#lib/components/modal/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
-    import {
-        CoachLauncher,
-        CoachPanel,
-        CoachQuickAsk,
-    } from "#lib/components/coach/index.js";
+    import CoachLauncher from "#lib/components/coach/coach-launcher.svelte";
+    import type { Component } from "svelte";
     import {
         UtilityPanel,
         UtilityPanelRegister,
@@ -42,12 +39,8 @@
         loadSidebarExpanded,
         saveSidebarExpanded,
     } from "#lib/sidebar-persistence.js";
-    import {
-        offlineSyncStatus,
-        startForegroundOfflineSync,
-    } from "#lib/offline/sync.js";
+    import type { OfflineSyncStatus } from "#lib/offline/sync.js";
     import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
-    import FeedbackModal from "./settings/FeedbackModal.svelte";
     import MobileNavSheet from "./MobileNavSheet.svelte";
     import AppSidebar from "./AppSidebar.svelte";
     import MobileBottomNav from "./MobileBottomNav.svelte";
@@ -91,8 +84,28 @@
             utilityPanel.activeView === null,
     );
     let appScrollViewport = $state<HTMLElement | null>(null);
-    const syncStatus = offlineSyncStatus();
+    let syncStatus = $state<OfflineSyncStatus>({ state: "idle", pending: 0 });
+    let CoachPanelComponent = $state<Component | null>(null);
+    let CoachQuickAskComponent = $state<Component | null>(null);
     setAppScrollViewport({ getElement: () => appScrollViewport });
+
+    $effect(() => {
+        if (!aiCoachEnabled || utilityPanel.activeView !== "coach" || CoachPanelComponent) {
+            return;
+        }
+        void import("#lib/components/coach/coach-panel.svelte").then((mod) => {
+            CoachPanelComponent = mod.default;
+        });
+    });
+
+    $effect(() => {
+        if (!aiCoachEnabled || !coach.quickAskOpen || CoachQuickAskComponent) {
+            return;
+        }
+        void import("#lib/components/coach/coach-quick-ask.svelte").then((mod) => {
+            CoachQuickAskComponent = mod.default;
+        });
+    });
 
     $effect(() => {
         coach.configure(aiCoachEnabled);
@@ -149,11 +162,31 @@
                     () => undefined,
                 );
         }
-        return startForegroundOfflineSync({
-            userId: user.id,
-            label: profile?.username ?? session?.user?.email ?? null,
-            supabase,
+
+        let disposed = false;
+        let stopSync: (() => void) | null = null;
+        let unsubscribeStatus: (() => void) | null = null;
+        const userId = user.id;
+        const label = profile?.username ?? session?.user?.email ?? null;
+        const client = supabase;
+
+        void import("#lib/offline/sync.js").then(({ offlineSyncStatus, startForegroundOfflineSync }) => {
+            if (disposed) return;
+            unsubscribeStatus = offlineSyncStatus().subscribe((value) => {
+                syncStatus = value;
+            });
+            stopSync = startForegroundOfflineSync({
+                userId,
+                label,
+                supabase: client,
+            });
         });
+
+        return () => {
+            disposed = true;
+            stopSync?.();
+            unsubscribeStatus?.();
+        };
     });
 
     function setSidebarExpanded(value: boolean) {
@@ -169,11 +202,15 @@
 
     function openFeedback() {
         if (!user) return;
-        modal.show(
-            FeedbackModal,
-            { supabase, user },
-            { title: "Send feedback", size: "md" },
-        );
+        const currentUser = user;
+        const client = supabase;
+        void import("./settings/FeedbackModal.svelte").then(({ default: FeedbackModal }) => {
+            modal.show(
+                FeedbackModal,
+                { supabase: client, user: currentUser },
+                { title: "Send feedback", size: "md" },
+            );
+        });
     }
 
     const navigateTo = (href: string) => {
@@ -263,7 +300,7 @@
 
     let toastedOwnerMismatch = false;
     $effect(() => {
-        if ($syncStatus.state === "owner-mismatch") {
+        if (syncStatus.state === "owner-mismatch") {
             if (toastedOwnerMismatch) return;
             toastedOwnerMismatch = true;
             toasts.warning(
@@ -277,17 +314,17 @@
 
 <svelte:window onkeydown={handleCoachShortcut} />
 
-{#if $syncStatus.state === "auth-required" || $syncStatus.state === "overlap" || $syncStatus.state === "failed"}
+{#if syncStatus.state === "auth-required" || syncStatus.state === "overlap" || syncStatus.state === "failed"}
     <div
         class="pointer-events-none fixed inset-x-4 bottom-4 z-[70] mx-auto max-w-xl rounded-lg bg-surface-container-high px-4 py-2 text-center text-xs shadow-sm"
         role="status"
     >
-        {#if $syncStatus.state === "auth-required"}
-            {$syncStatus.pending} offline change{$syncStatus.pending === 1 ? "" : "s"} remain on this device. Sign in again to sync.
-        {:else if $syncStatus.state === "overlap"}
-            Offline work synced. {$syncStatus.overlaps.length} item{$syncStatus.overlaps.length === 1 ? "" : "s"} also changed online; the server applied offline answers in receipt order.
+        {#if syncStatus.state === "auth-required"}
+            {syncStatus.pending} offline change{syncStatus.pending === 1 ? "" : "s"} remain on this device. Sign in again to sync.
+        {:else if syncStatus.state === "overlap"}
+            Offline work synced. {syncStatus.overlaps.length} item{syncStatus.overlaps.length === 1 ? "" : "s"} also changed online; the server applied offline answers in receipt order.
         {:else}
-            Offline changes are still on this device, but need attention before later work can sync: {$syncStatus.message}
+            Offline changes are still on this device, but need attention before later work can sync: {syncStatus.message}
         {/if}
     </div>
 {/if}
@@ -413,9 +450,13 @@
                 },
             }}
         >
-            <CoachPanel />
+            {#if CoachPanelComponent}
+                <CoachPanelComponent />
+            {/if}
         </UtilityPanelRegister>
-        <CoachQuickAsk />
+        {#if CoachQuickAskComponent}
+            <CoachQuickAskComponent />
+        {/if}
         <CoachLauncher />
     {/if}
     <UtilityPanel />

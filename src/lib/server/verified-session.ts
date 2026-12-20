@@ -1,15 +1,155 @@
-import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
+import type { JWK, Session, SupabaseClient, User } from "@supabase/supabase-js";
 
 type SessionAuth = Pick<SupabaseClient["auth"], "getClaims" | "getSession">;
 
+type JwksPayload = { keys: JWK[] };
+
+interface CachedJwks {
+    jwks: JwksPayload;
+    expiresAt: number;
+}
+
+const JWKS_TTL_MS = 10 * 60 * 1000;
+const jwksMemoryCache = new Map<string, CachedJwks>();
+const jwksInFlight = new Map<string, Promise<JwksPayload | null>>();
+
+export interface VerifiedSessionOptions {
+    /**
+     * Base Supabase URL (e.g. `PUBLIC_SUPABASE_URL`). When provided, JWKS keys
+     * are cached across requests in module memory (and Cloudflare's edge cache
+     * when running on Workers) so `auth.getClaims()` verifies asymmetric JWTs
+     * locally via WebCrypto instead of making a network round trip on every
+     * per-request `createServerClient()` instance.
+     */
+    supabaseUrl?: string;
+    /** Skip prefetching JWKS when the incoming request carries no auth cookie. */
+    hasAuthCookie?: boolean;
+    fetchFn?: typeof fetch;
+    now?: () => number;
+}
+
+/** Visible for tests to clear cross-request JWKS cache state. */
+export function clearJwksCache(): void {
+    jwksMemoryCache.clear();
+    jwksInFlight.clear();
+}
+
+function jwksUrlFor(supabaseUrl: string): string {
+    return `${supabaseUrl.replace(/\/+$/, "")}/auth/v1/.well-known/jwks.json`;
+}
+
+function getEdgeCache(): Cache | null {
+    const cachesApi = (globalThis as { caches?: { default?: Cache } }).caches;
+    return cachesApi?.default ?? null;
+}
+
+function isValidJwks(value: unknown): value is JwksPayload {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        Array.isArray((value as { keys?: unknown }).keys) &&
+        (value as { keys: unknown[] }).keys.length > 0
+    );
+}
+
+async function loadCachedJwks(
+    supabaseUrl: string,
+    fetchFn: typeof fetch,
+    now: () => number,
+): Promise<JwksPayload | null> {
+    const url = jwksUrlFor(supabaseUrl);
+    const currentTime = now();
+    const cached = jwksMemoryCache.get(url);
+    if (cached && cached.expiresAt > currentTime) {
+        return cached.jwks;
+    }
+
+    const existing = jwksInFlight.get(url);
+    if (existing) return existing;
+
+    const task = (async (): Promise<JwksPayload | null> => {
+        try {
+            const edgeCache = getEdgeCache();
+            if (edgeCache) {
+                const edgeHit = await edgeCache.match(url);
+                if (edgeHit) {
+                    const parsed = await edgeHit.json();
+                    if (isValidJwks(parsed)) {
+                        jwksMemoryCache.set(url, {
+                            jwks: parsed,
+                            expiresAt: now() + JWKS_TTL_MS,
+                        });
+                        return parsed;
+                    }
+                }
+            }
+
+            const response = await fetchFn(url, {
+                headers: { accept: "application/json" },
+            });
+            if (!response.ok) return null;
+            const parsed = await response.json();
+            if (!isValidJwks(parsed)) return null;
+
+            jwksMemoryCache.set(url, {
+                jwks: parsed,
+                expiresAt: now() + JWKS_TTL_MS,
+            });
+
+            if (edgeCache) {
+                const cacheable = new Response(JSON.stringify(parsed), {
+                    headers: {
+                        "content-type": "application/json",
+                        "cache-control": `public, max-age=${Math.floor(JWKS_TTL_MS / 1000)}`,
+                    },
+                });
+                await edgeCache.put(url, cacheable).catch(() => undefined);
+            }
+
+            return parsed;
+        } catch {
+            return null;
+        } finally {
+            jwksInFlight.delete(url);
+        }
+    })();
+
+    jwksInFlight.set(url, task);
+    return task;
+}
+
 export async function readVerifiedSession(
     auth: SessionAuth,
+    options?: VerifiedSessionOptions,
 ): Promise<{ session: Session | null; user: User | null }> {
-    const { data: claimsData, error } =
-        await auth.getClaims();
+    let cachedJwks: JwksPayload | null = null;
+    if (options?.supabaseUrl && options.hasAuthCookie !== false) {
+        cachedJwks = await loadCachedJwks(
+            options.supabaseUrl,
+            options.fetchFn ?? fetch,
+            options.now ?? Date.now,
+        );
+    }
+
+    const { data: claimsData, error } = cachedJwks
+        ? await auth.getClaims(undefined, { jwks: cachedJwks })
+        : await auth.getClaims();
     if (error || !claimsData?.claims) {
         return { session: null, user: null };
     }
+
+    // If Supabase rotated signing keys and GoTrueClient fetched a newer kid
+    // internally, drop the stale cached keyset so subsequent requests refresh.
+    const verifiedKid = claimsData.header?.kid;
+    if (
+        options?.supabaseUrl &&
+        cachedJwks &&
+        verifiedKid &&
+        !cachedJwks.keys.some((key) => key.kid === verifiedKid)
+    ) {
+        jwksMemoryCache.delete(jwksUrlFor(options.supabaseUrl));
+    }
+
     const {
         data: { session: rawSession },
     } = await auth.getSession();

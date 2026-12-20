@@ -1,9 +1,16 @@
 import { redirect } from "@sveltejs/kit";
 import { createServerClient } from "@supabase/ssr";
 import { readVerifiedSession } from "#lib/server/verified-session.js";
+import { prioritizeHeadStylesheets } from "#lib/server/head-priority.js";
 import { sequence, type Handle } from "@sveltejs/kit/hooks";
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY } from "$app/env/public";
 import type { Database } from "#lib/types/database.types.js";
+
+function hasSupabaseAuthCookie(cookies: Array<{ name: string }>): boolean {
+    return cookies.some(
+        ({ name }) => name.startsWith("sb-") && name.includes("auth-token"),
+    );
+}
 
 const supabase: Handle = async ({ event, resolve }) => {
     event.locals.supabase = createServerClient<Database>(
@@ -24,16 +31,30 @@ const supabase: Handle = async ({ event, resolve }) => {
         },
     );
 
-    event.locals.safeGetSession = () => readVerifiedSession(event.locals.supabase.auth);
+    event.locals.safeGetSession = () =>
+        readVerifiedSession(event.locals.supabase.auth, {
+            supabaseUrl: PUBLIC_SUPABASE_URL,
+            hasAuthCookie: hasSupabaseAuthCookie(event.cookies.getAll()),
+        });
 
     return resolve(event, {
         filterSerializedResponseHeaders(name) {
             return name === "content-range" || name === "x-supabase-api-version";
-        }
+        },
+        transformPageChunk({ html }) {
+            return prioritizeHeadStylesheets(html);
+        },
     });
 };
 
 const authGuard: Handle = async ({ event, resolve }) => {
+    // Public media proxy never reads auth state; skip session verification.
+    if (event.url.pathname === "/api/media") {
+        event.locals.session = null;
+        event.locals.user = null;
+        return resolve(event);
+    }
+
     const { session, user } = await event.locals.safeGetSession();
     event.locals.session = session;
     event.locals.user = user;
