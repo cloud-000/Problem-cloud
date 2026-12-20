@@ -41,6 +41,11 @@ const supabase: Handle = async ({ event, resolve }) => {
         filterSerializedResponseHeaders(name) {
             return name === "content-range" || name === "x-supabase-api-version";
         },
+        preload({ type, path }) {
+            if (path.endsWith(".css")) return true;
+            if (type === "js") return path.includes("/entry/");
+            return false;
+        },
         transformPageChunk({ html }) {
             return prioritizeHeadStylesheets(html);
         },

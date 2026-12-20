@@ -31,10 +31,11 @@
     import { topbar } from "#lib/state/topbar.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
     import { settings } from "#lib/state/settings.svelte.js";
-    import { coach } from "#lib/state/coach.svelte.js";
+    import { coachShell } from "#lib/state/coach-shell.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import { configureOnboardingAck } from "#lib/onboarding/index.js";
+    import { clearHomeSnapshot } from "#lib/home-snapshot.js";
     import {
         loadSidebarExpanded,
         saveSidebarExpanded,
@@ -79,11 +80,12 @@
     let aiCoachEnabled = $derived(Boolean(data.aiCoachEnabled));
     let coachFabVisible = $derived(
         aiCoachEnabled &&
-            coach.enabled &&
+            coachShell.enabled &&
             shell.coachLauncherVisible &&
             utilityPanel.activeView === null,
     );
     let appScrollViewport = $state<HTMLElement | null>(null);
+    let hydrated = $state(false);
     let syncStatus = $state<OfflineSyncStatus>({ state: "idle", pending: 0 });
     let CoachPanelComponent = $state<Component | null>(null);
     let CoachQuickAskComponent = $state<Component | null>(null);
@@ -99,7 +101,7 @@
     });
 
     $effect(() => {
-        if (!aiCoachEnabled || !coach.quickAskOpen || CoachQuickAskComponent) {
+        if (!aiCoachEnabled || !coachShell.quickAskOpen || CoachQuickAskComponent) {
             return;
         }
         void import("#lib/components/coach/coach-quick-ask.svelte").then((mod) => {
@@ -108,27 +110,55 @@
     });
 
     $effect(() => {
-        coach.configure(aiCoachEnabled);
-        coach.configureContextResolver(supabase);
+        coachShell.configure(aiCoachEnabled, supabase);
         configureOnboardingAck(supabase, user?.id ?? null);
     });
 
     $effect(() => {
-        if (!user) return;
+        if (!user) {
+            if (browser) clearHomeSnapshot();
+            return;
+        }
         const userId = user.id;
+        const client = supabase;
+        let cancelled = false;
+        let channel: ReturnType<typeof subscribeToNotifications> | null = null;
+        let idleId: number | null = null;
+        let timerId: ReturnType<typeof setTimeout> | null = null;
 
-        fetchUnread(supabase, userId)
-            .then((rows) => {
-                for (const row of rows) toasts.add(toToast(row));
-            })
-            .catch(() => undefined);
+        const startNotifications = () => {
+            if (cancelled) return;
+            fetchUnread(client, userId)
+                .then((rows) => {
+                    if (cancelled) return;
+                    for (const row of rows) toasts.add(toToast(row));
+                })
+                .catch(() => undefined);
 
-        const channel = subscribeToNotifications(supabase, userId, (row) => {
-            toasts.add(toToast(row));
-        });
+            channel = subscribeToNotifications(client, userId, (row) => {
+                toasts.add(toToast(row));
+            });
+        };
+
+        const win = typeof window !== "undefined"
+            ? (window as Window & {
+                  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+                  cancelIdleCallback?: (id: number) => void;
+              })
+            : null;
+        if (win && typeof win.requestIdleCallback === "function") {
+            idleId = win.requestIdleCallback(startNotifications, { timeout: 1500 });
+        } else {
+            timerId = setTimeout(startNotifications, 1200);
+        }
 
         return () => {
-            supabase.removeChannel(channel);
+            cancelled = true;
+            if (idleId !== null && win?.cancelIdleCallback) {
+                win.cancelIdleCallback(idleId);
+            }
+            if (timerId !== null) clearTimeout(timerId);
+            if (channel) client.removeChannel(channel);
         };
     });
 
@@ -148,6 +178,7 @@
     let expanded = $state(browser ? loadSidebarExpanded(localStorage) : true);
 
     onMount(() => {
+        hydrated = true;
         if (!user) return;
         const now = Date.now();
         const activityCutoff = now - 15 * 60 * 1000;
@@ -234,7 +265,10 @@
             showBetaFeatures: settings.showBetaFeatures,
             navigate: navigateTo,
             onFeedback: openFeedback,
-            onLogout: () => logoutForm?.requestSubmit(),
+            onLogout: () => {
+                clearHomeSnapshot();
+                logoutForm?.requestSubmit();
+            },
         }),
     );
 
@@ -295,7 +329,7 @@
         }
         if (!shell.coachAvailable) return;
         event.preventDefault();
-        coach.toggleQuickAsk(document.activeElement as HTMLElement | null);
+        coachShell.toggleQuickAsk(document.activeElement as HTMLElement | null);
     }
 
     let toastedOwnerMismatch = false;
@@ -330,6 +364,7 @@
 {/if}
 
 <div
+    data-hydrated={hydrated ? "true" : undefined}
     class={cn(
         "app-container flex h-dvh w-full overflow-hidden bg-background text-foreground",
         isMobilePortrait ? "flex-col-reverse pt-[var(--safe-area-top)]" : "flex-row",

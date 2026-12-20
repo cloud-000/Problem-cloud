@@ -8,14 +8,14 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { cn } from "#lib/utils.js";
-    import { coach } from "#lib/state/coach.svelte.js";
+    import { coachShell } from "#lib/state/coach-shell.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
 
     let { class: className }: CoachLauncherProps = $props();
-    let blocked = $derived(coach.initialized && coach.connectionBlocked);
+    let blocked = $derived(coachShell.initialized && coachShell.connectionBlocked);
     let visible = $derived(
-        coach.enabled && shell.coachLauncherVisible && utilityPanel.activeView === null,
+        coachShell.enabled && shell.coachLauncherVisible && utilityPanel.activeView === null,
     );
 </script>
 
@@ -28,13 +28,13 @@
             className,
         )}
         onclick={(event: MouseEvent) =>
-            coach.toggleQuickAsk(event.currentTarget as HTMLElement)}
+            coachShell.toggleQuickAsk(event.currentTarget as HTMLElement)}
         onpointerdown={(event: PointerEvent) => event.stopPropagation()}
         aria-label="Ask Coach"
-        aria-expanded={coach.quickAskOpen}
+        aria-expanded={coachShell.quickAskOpen}
         title="Ask Coach · Ctrl/Cmd+J"
     >
-        <Icon name="auto_awesome" fontsize={20} fill={coach.quickAskOpen} />
+        <Icon name="auto_awesome" fontsize={20} fill={coachShell.quickAskOpen} />
         {#if blocked}
             <span
                 class="absolute right-1 top-1 size-2.5 rounded-full border-2 border-background bg-destructive"

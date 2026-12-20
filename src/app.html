@@ -110,6 +110,15 @@
             [data-slot="sidebar-root"]:not([data-ready="true"]) * {
                 transition: none !important;
             }
+            @media ((pointer: none) or (pointer: coarse)) and (orientation: portrait) {
+                .app-container:not([data-hydrated="true"]) {
+                    flex-direction: column-reverse !important;
+                    padding-top: var(--safe-area-top) !important;
+                }
+                .app-container:not([data-hydrated="true"]) [data-slot="sidebar-root"] {
+                    display: none !important;
+                }
+            }
         </style>
         <!-- Every rendering asset below is same-origin on purpose. A downloaded
              problem has to render with no network, and the

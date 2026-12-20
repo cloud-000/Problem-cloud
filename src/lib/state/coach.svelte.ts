@@ -54,6 +54,7 @@ import { acknowledgeCoachSend } from "#lib/onboarding/acknowledge.js";
 import { randomUUID } from "#lib/uuid.js";
 import { aiCredentials } from "./ai-credentials.svelte";
 import { CoachHistoryState } from "./coach-history.svelte";
+import { coachShell } from "./coach-shell.svelte";
 import { settings } from "./settings.svelte";
 import { utilityPanel } from "./utility-panel.svelte";
 
@@ -74,8 +75,18 @@ interface InlineCoachTarget {
  * reactive surface state, generation guards, and turn orchestration.
  */
 class CoachStore {
-    enabled = $state(false);
-    initialized = $state(false);
+    get enabled(): boolean {
+        return coachShell.enabled;
+    }
+    set enabled(value: boolean) {
+        coachShell.enabled = value;
+    }
+    get initialized(): boolean {
+        return coachShell.initialized;
+    }
+    set initialized(value: boolean) {
+        coachShell.initialized = value;
+    }
     loading = $state(false);
     bootstrap = $state<AIBootstrap | null>(null);
 
@@ -93,7 +104,12 @@ class CoachStore {
     // Surface & context state
     contextLayers = $state<CoachContextLayer[]>([]);
     detachedContextIds = $state<string[]>([]);
-    quickAskOpen = $state(false);
+    get quickAskOpen(): boolean {
+        return coachShell.quickAskOpen;
+    }
+    set quickAskOpen(value: boolean) {
+        coachShell.quickAskOpen = value;
+    }
     loadingConversationId = $state<string | undefined>(undefined);
 
     // Debug inspector state (runtime-only, never persisted)
@@ -937,3 +953,4 @@ class CoachStore {
 }
 
 export const coach = new CoachStore();
+coachShell.attachRuntime(coach);

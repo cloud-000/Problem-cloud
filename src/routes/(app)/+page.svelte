@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { PageData } from "./$types";
-    import { onMount, type Component } from "svelte";
+    import { onMount, untrack, type Component } from "svelte";
+    import { browser } from "$app/env";
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Checklist } from "#lib/components/checklist/index.js";
@@ -45,6 +46,7 @@
     } from "#lib/goals/promote.js";
     import { goto } from "$app/navigation";
     import { decideNextUp, homeProgressMetrics, type NextUpAction } from "#lib/home-next.js";
+    import { readHomeSnapshot, writeHomeSnapshot } from "#lib/home-snapshot.js";
 
     import {
         buildFocusPracticeHandoff,
@@ -80,37 +82,70 @@
     let { data }: { data: PageData } = $props();
     let { supabase, user, profile } = $derived(data);
 
-    let rating = $state<PlayerRating | null>(null);
-    let summary = $state<ProblemStateSummary | null>(null);
-    let paceSubmissions = $state<PaceSubmissionRow[]>([]);
-    let userDebriefs = $state<ProblemDebrief[]>([]);
-    let activeSession = $state<PracticeSessionRow | null>(null);
-    let loading = $state(true);
-    let onboarding = $state<OnboardingState>(emptyOnboarding());
+    const initialUserId = untrack(() => data.user?.id ?? null);
+    const initialSnapshot = browser && initialUserId ? readHomeSnapshot(initialUserId) : null;
+    const initialGoalsNow = initialSnapshot?.goalNowIso
+        ? new Date(initialSnapshot.goalNowIso)
+        : new Date();
+    const initialGoalEvaluation =
+        initialSnapshot && initialSnapshot.goalResults
+            ? {
+                  plan: planGoalRequests(initialSnapshot.goals, { now: initialGoalsNow }),
+                  results: initialSnapshot.goalResults,
+              }
+            : null;
+
+    let rating = $state<PlayerRating | null>(initialSnapshot?.rating ?? null);
+    let summary = $state<ProblemStateSummary | null>(initialSnapshot?.summary ?? null);
+    let paceSubmissions = $state<PaceSubmissionRow[]>(initialSnapshot?.paceSubmissions ?? []);
+    let userDebriefs = $state<ProblemDebrief[]>(initialSnapshot?.userDebriefs ?? []);
+    let activeSession = $state<PracticeSessionRow | null>(initialSnapshot?.activeSession ?? null);
+    let loading = $state(initialSnapshot === null);
+    let onboarding = $state<OnboardingState>(initialSnapshot?.onboarding ?? emptyOnboarding());
     let onboardingFailed = $state(false);
-    let hasAnyGoal = $state(false);
-    let hasCoachConversation = $state(false);
+    let hasAnyGoal = $state(initialSnapshot?.hasAnyGoal ?? false);
+    let hasCoachConversation = $state(initialSnapshot?.hasCoachConversation ?? false);
     let whiteboardHasContent = $state(false);
     let TourViewComponent = $state<Component<ComponentProps<typeof TourViewType>> | null>(null);
 
     // Goals are loaded on their own, not inside `loadHome`: they are the one
     // section that can fail without costing the student anything else on the
     // page, and a full-catalog scope resolution should never hold up the rest.
-    let goals = $state<Goal[]>([]);
+    let goals = $state<Goal[]>(initialSnapshot?.goals ?? []);
     let goalEvaluation = $state<{
         plan: GoalRequestPlan;
         results: GoalFamilyResults;
-    } | null>(null);
-    let goalsLoaded = $state(false);
+    } | null>(initialGoalEvaluation);
+    let goalsLoaded = $state(initialSnapshot !== null);
     let startingGoal = $state(false);
     let startingTourPractice = $state(false);
     // One "now" for every goal in a render pass.
-    let goalsNow = $state(new Date());
+    let goalsNow = $state(initialGoalsNow);
 
     // Series names for rendering goal scopes. Fetched only when a goal actually
     // names a series — a student whose goals are all whole-catalog should not
     // pay for the series list to render the words "the whole catalog".
-    let seriesNames = $state<SeriesNames>(new Map());
+    let seriesNames = $state<SeriesNames>(new Map(initialSnapshot?.seriesNames ?? []));
+
+    function persistHomeSnapshot() {
+        if (!browser || !user || onboardingFailed || loading) return;
+        // Only cache the returning-user home dashboard, never mid-onboarding.
+        if (onboarding.welcomeStatus === "unseen") return;
+        writeHomeSnapshot(user.id, {
+            rating,
+            summary,
+            paceSubmissions,
+            userDebriefs,
+            activeSession,
+            onboarding,
+            hasAnyGoal,
+            hasCoachConversation,
+            goals,
+            goalResults: goalEvaluation?.results ?? null,
+            goalNowIso: goalEvaluation ? goalsNow.toISOString() : null,
+            seriesNames: [...seriesNames.entries()],
+        });
+    }
 
     /**
      * What the promoter needs: each goal's evaluated result, plus the raw period
@@ -256,6 +291,7 @@
                     series.map((row) => [String(row.id), row.name]),
                 );
             }
+            persistHomeSnapshot();
         } catch {
             // Deliberately quiet: a goals section that could not load is a
             // missing section, not a broken home page.
@@ -342,14 +378,16 @@
         }
     }
 
-    async function loadHome() {
+    async function loadHome(options?: { silent?: boolean }) {
         if (!user) {
             loading = false;
             onboardingFailed = true;
             return;
         }
 
-        loading = true;
+        if (!options?.silent) {
+            loading = true;
+        }
         onboardingFailed = false;
         try {
             const [
@@ -421,9 +459,12 @@
                 }
             }
         } catch (e) {
-            toasts.error((e as Error).message || "Failed to load your home page.");
+            if (!options?.silent) {
+                toasts.error((e as Error).message || "Failed to load your home page.");
+            }
         } finally {
             loading = false;
+            persistHomeSnapshot();
         }
     }
 
@@ -435,7 +476,7 @@
     });
 
     onMount(() => {
-        void loadHome();
+        void loadHome({ silent: initialSnapshot !== null });
         void loadGoals();
     });
 
