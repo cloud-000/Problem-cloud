@@ -424,7 +424,7 @@
                 value={searchValue}
                 oninput={updateSearch}
                 placeholder={searchPlaceholder}
-                class="h-11 md:h-[var(--density-control-lg-h,2.5rem)] pl-10 type-body"
+                class="h-11 md:h-[var(--density-control-lg-h,2.5rem)] pl-10 md:pl-10 type-body"
             />
         </label>
         <div bind:this={filterAnchor} class="relative flex shrink-0">
