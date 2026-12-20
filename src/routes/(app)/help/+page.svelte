@@ -30,8 +30,68 @@
     let replayOpen = $state(false);
     let hasHistory = $state(false);
 
-    const sectionLinkClass =
-        "type-secondary text-muted-foreground transition-colors hover:text-foreground hover:underline";
+    const areas = [
+        {
+            id: "practice",
+            href: "practice",
+            icon: "sprint",
+            title: "Practice",
+            description: "Jump straight into problems. Drafts and skipped work save to Unfinished.",
+        },
+        {
+            id: "tests",
+            href: "tests",
+            icon: "timer",
+            title: "Tests",
+            description: "Timed mock exams and custom problem sets.",
+        },
+        {
+            id: "library",
+            href: "library",
+            icon: "book_5",
+            title: "Library",
+            description: "Search by ID, browse contests, or check series coverage.",
+        },
+        {
+            id: "progress",
+            href: "progress",
+            icon: "insights",
+            title: "Progress",
+            description: "Recent results, due reviews, and full attempt history.",
+        },
+        {
+            id: "goals",
+            href: "goals",
+            icon: "flag",
+            title: "Goals",
+            description: "Optional targets pinned to Home with one-tap practice.",
+        },
+    ] as const;
+
+    let tools = $derived([
+        ...(aiCoachEnabled
+            ? [
+                  {
+                      href: "coach",
+                      icon: "auto_awesome",
+                      title: "Coach",
+                      description: "Hints for the problem in front of you. BYO keys stay in the browser.",
+                  },
+              ]
+            : []),
+        {
+            href: "whiteboard",
+            icon: "draw",
+            title: "Whiteboard",
+            description: "Scratchpad beside any problem or on its own page.",
+        },
+        {
+            href: "offline",
+            icon: "download",
+            title: "Downloaded content",
+            description: "Save contests to this device for offline practice.",
+        },
+    ]);
 
     onMount(() => {
         if (!user) return;
@@ -73,8 +133,7 @@
     }
 
     afterNavigate(async (navigation) => {
-        if (navigation.shallow && navigation.type === 'goto') return;
-
+        if (navigation.shallow && navigation.type === "goto") return;
         const hash = navigation.to?.url.hash;
         if (!hash) return;
         await tick();
@@ -113,173 +172,74 @@
     }
 </script>
 
-<svelte:window
-    onhashchange={() => scrollToHash(window.location.hash)}
-></svelte:window>
+<svelte:window onhashchange={() => scrollToHash(window.location.hash)}></svelte:window>
 
 <svelte:head><title>Help · ProblemCloud</title></svelte:head>
 
-<Page.Root width="narrow" class="gap-10">
-    <div class="flex flex-col gap-4">
-        <Page.Header
-            title="Help"
-        />
-        <nav aria-label="Help sections" class="flex flex-wrap gap-x-4 gap-y-1">
-            <a href="#start" class={sectionLinkClass}>Quick start</a>
-            <a href="#practice" class={sectionLinkClass}>Practice</a>
-            <a href="#library" class={sectionLinkClass}>Library</a>
-            <a href="#progress" class={sectionLinkClass}>Progress</a>
-            <a href="#goals" class={sectionLinkClass}>Goals</a>
-            <a href="#tools" class={sectionLinkClass}>Tools</a>
-        </nav>
-    </div>
-
-    <Page.Section
+<Page.Root width="narrow" class="gap-8">
+    <Page.Header
         id="start"
-        title="Quick start"
-        description="Solve a problem, see what needs attention, come back when it is due."
+        title="Help"
+        description="Where things live and how to get started."
     >
-        <div class="flex flex-col gap-4 border-t border-border/60 py-4">
-            <p class="type-secondary text-muted-foreground">
-                Practice hands you a problem. After you submit, Progress remembers
-                what still needs work. Review is the list of problems ready to
-                revisit — it lives under Progress, not as a separate destination.
-            </p>
-            <div class="flex flex-col gap-2 sm:flex-row">
-                <Button onclick={openReplay}>Replay introduction</Button>
+        {#snippet actions()}
+            <Button variant="outline" onclick={openReplay}>
+                <Icon name="play_arrow" fontsize={18} />
+                Replay tour
+            </Button>
+            <Button href={resolve("practice")}>
+                Practice
+                <Icon name="arrow_forward" fontsize={18} />
+            </Button>
+        {/snippet}
+    </Page.Header>
 
-                <Button
-                    href={resolve('practice')}
-                    variant="outline"
-                >Start practicing <Icon name="arrow_forward" /></Button>
-            </div>
-        </div>
-    </Page.Section>
-
-    <Page.Section
-        id="practice"
-        title="Practice"
-        description="One continuous workspace with persistent sessions and automatic work saving."
-    >
-        <div class="flex flex-col gap-4 border-t border-border/60 py-4">
-            <p class="type-secondary text-muted-foreground">
-                Opening Practice lands straight on a problem. Switch sessions anytime
-                without losing your draft, skip freely, and return to unfinished work
-                from Problems → Unfinished. Timed mock exams and sets live under Tests.
-            </p>
-
-            <Button
-                href={resolve('practice')}
-                variant="outline"
-                class="self-start"
-            >Open Practice <Icon name="arrow_forward" /></Button>
-        </div>
-    </Page.Section>
-
-    <Page.Section
-        id="library"
-        title="Library"
-        description="Choose a competition, a test, or a single problem instead of taking whatever Practice draws."
-    >
-        <div class="flex flex-col gap-4 border-t border-border/60 py-4">
-            <p class="type-secondary text-muted-foreground">
-                Search by problem, browse tests, or open Coverage to see a
-                competition’s series matrix. Use this when you already know which
-                contest you want.
-            </p>
-
-            <Button
-                href={resolve('library')}
-                variant="outline"
-                class="self-start"
-            >Browse Library <Icon name="arrow_forward" /></Button>
-        </div>
-    </Page.Section>
-
-    <Page.Section
-        id="progress"
-        title="Progress"
-        description="Overview, Review, and Problem log live together."
-    >
-        <div class="flex flex-col gap-4 border-t border-border/60 py-4">
-            <p class="type-secondary text-muted-foreground">
-                Overview is recent results. Review is problems due to come back.
-                Problem log is the chronological history of your attempts. For the
-                competition-wide series matrix, open Coverage in Library.
-            </p>
-            <div class="flex flex-col gap-2 sm:flex-row">
-                <Button href={resolve('progress')} variant="outline">Open Progress <Icon name="arrow_forward" /></Button>
-
-                <Button
-                    href={resolve('progress?view=review')}
-                    variant="outline"
-                >Open Review</Button>
-            </div>
-        </div>
-    </Page.Section>
-
-    <Page.Section
-        id="goals"
-        title="Goals"
-    >
-        <div class="flex flex-col gap-4 border-t border-border/60 py-4">
-            <p class="type-secondary text-muted-foreground">
-                You do not need a goal to start. Once you set one, Home keeps it
-                in view and the primary action practices toward it. Creation,
-                editing, and the full list stay on Goals.
-            </p>
-
-            <Button
-                href={resolve('goals')}
-                variant="outline"
-                class="self-start"
-            >Open Goals <Icon name="arrow_forward" /></Button>
-        </div>
-    </Page.Section>
-
-    <Page.Section
-        id="tools"
-        title="Coach, Whiteboard, and offline"
-    >
-        <div class="flex flex-col gap-6 border-t border-border/60 py-4">
-            {#if aiCoachEnabled}
+    <section aria-label="Core areas" class="grid gap-3 sm:grid-cols-2">
+        {#each areas as area (area.id)}
+            <a
+                id={area.id}
+                href={resolve(area.href as "")}
+                class="group flex flex-col justify-between gap-3 rounded-xl border border-border/70 bg-surface-container-low/50 p-4 transition-colors outline-none hover:border-border hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-ring"
+            >
                 <div class="flex flex-col gap-2">
-                    <p class="type-body font-medium text-foreground">Coach</p>
-                    <p class="type-secondary text-muted-foreground">
-                        Hints on the problem in front of you. Your own API key
-                        stays in the browser. Open it from the Coach tab, or from
-                        the button on a problem.
-                    </p>
-
-                    <Button
-                        href={resolve('coach')}
-                        variant="outline"
-                        class="self-start"
-                    >Open Coach <Icon name="arrow_forward" /></Button>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="inline-flex size-8 items-center justify-center rounded-lg bg-surface-container text-primary-soft-foreground">
+                            <Icon name={area.icon} fontsize={18} />
+                        </span>
+                        <Icon
+                            name="arrow_forward"
+                            fontsize={16}
+                            class="text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                        />
+                    </div>
+                    <h2 class="text-sm font-semibold text-foreground">{area.title}</h2>
+                    <p class="type-secondary text-muted-foreground">{area.description}</p>
                 </div>
-            {/if}
+            </a>
+        {/each}
+    </section>
 
-            <div class="flex flex-col gap-2">
-                <p class="type-body font-medium text-foreground">Whiteboard</p>
-                <p class="type-secondary text-muted-foreground">Scratch paper for diagrams and algebra, next to a problem or on its own page.</p>
-
-                <Button
-                    href={resolve('whiteboard')}
-                    variant="outline"
-                    class="self-start"
-                >Open Whiteboard <Icon name="arrow_forward" /></Button>
-            </div>
-
-            <div class="flex flex-col gap-2">
-                <p class="type-body font-medium text-foreground">Offline</p>
-                <p class="type-secondary text-muted-foreground">Download competitions to this device so practice still works without a network.</p>
-
-                <Button
-                    href={resolve('offline')}
-                    variant="outline"
-                    class="self-start"
-                >Downloaded content <Icon name="arrow_forward" /></Button>
-            </div>
+    <Page.Section id="tools" title="Tools">
+        <div class="overflow-hidden rounded-xl border border-border/70 bg-surface-container-lowest divide-y divide-border/60">
+            {#each tools as tool (tool.href)}
+                <a
+                    href={resolve(tool.href as "")}
+                    class="group flex items-center gap-3 px-4 py-3.5 transition-colors outline-none hover:bg-surface-container-low focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                    <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-container text-muted-foreground transition-colors group-hover:text-foreground">
+                        <Icon name={tool.icon} fontsize={18} />
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-sm font-medium text-foreground">{tool.title}</div>
+                        <p class="type-secondary text-muted-foreground">{tool.description}</p>
+                    </div>
+                    <Icon
+                        name="chevron_right"
+                        fontsize={18}
+                        class="shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                    />
+                </a>
+            {/each}
         </div>
     </Page.Section>
 </Page.Root>
