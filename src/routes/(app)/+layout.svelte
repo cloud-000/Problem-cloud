@@ -213,12 +213,6 @@
 
     let accountOptions = $derived(session ? profileOptions : guestOptions);
 
-    let mobileMoreOptions = $derived.by<DropdownOption[]>(() => [
-        ...secondaryOptions,
-        { type: "divider" },
-        ...accountOptions,
-    ]);
-
     let isMoreActive = $derived(
         secondaryTabs.some((tab) => routeMatches(page.url.pathname, tab.href)),
     );
@@ -308,8 +302,12 @@
         {#if isMobilePortrait}
             <MobileBottomNav
                 {primaryTabs}
-                moreOptions={mobileMoreOptions}
+                {secondaryTabs}
+                {accountOptions}
+                username={profile?.username ?? null}
+                email={session?.user?.email ?? null}
                 isPrimaryActive={(href) => primaryTabActive(page.url.pathname, href)}
+                isSecondaryActive={(href) => routeMatches(page.url.pathname, href)}
                 isMoreActive={isMoreActive || isProfileActive}
             />
         {:else}
