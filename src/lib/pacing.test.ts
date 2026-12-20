@@ -27,9 +27,15 @@ describe("contest-band target pacing", () => {
         expect(resolveTargetPace({ n: 20, tests: { series: { name: "AMC 10" } } }).seconds).toBe(360);
         expect(resolveTargetPace({ n: 17, tests: { series: { name: "AMC 12" } } }).seconds).toBe(270);
         expect(resolveTargetPace({ n: 5, tests: { series: { name: "AMC 8" } } }).seconds).toBe(60);
-        expect(resolveTargetPace({ n: 0, tests: { format: "Countdown", series: { name: "MATHCOUNTS" } } }).seconds).toBe(45);
-        expect(resolveTargetPace({ n: 0, tests: { format: "Target", series: { name: "MATHCOUNTS" } } }).seconds).toBe(180);
-        expect(resolveTargetPace({ n: 27, tests: { format: "Sprint", series: { name: "MATHCOUNTS" } } }).seconds).toBe(150);
+        expect(
+            resolveTargetPace({ n: 0, tests: { format: "Countdown", series: { name: "MATHCOUNTS" } } }).seconds,
+        ).toBe(45);
+        expect(resolveTargetPace({ n: 0, tests: { format: "Target", series: { name: "MATHCOUNTS" } } }).seconds).toBe(
+            180,
+        );
+        expect(resolveTargetPace({ n: 27, tests: { format: "Sprint", series: { name: "MATHCOUNTS" } } }).seconds).toBe(
+            150,
+        );
     });
 
     test("explicit override beats contest band, and rating/fallback cover unknown series", () => {
@@ -72,7 +78,14 @@ describe("contest-band target pacing", () => {
         expect(estimateSetMinutes({ seriesName: "AIME", problemNumbers: [1, 5], count: 5 })).toBe(40);
         expect(estimateSetMinutes({ seriesName: "AIME", problemNumbers: [6, 10], count: 4 })).toBe(75);
         expect(estimateSetMinutes({ seriesName: "AMC 10", problemNumbers: [18, 25], count: 5 })).toBe(25);
-        expect(estimateSetMinutes({ seriesName: "AIME", problemNumbers: [1, 5], count: 5, overridePerProblemSeconds: 720 })).toBe(60);
+        expect(
+            estimateSetMinutes({
+                seriesName: "AIME",
+                problemNumbers: [1, 5],
+                count: 5,
+                overridePerProblemSeconds: 720,
+            }),
+        ).toBe(60);
     });
 
     test("formats durations cleanly", () => {

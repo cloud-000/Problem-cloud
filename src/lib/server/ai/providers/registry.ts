@@ -1,4 +1,11 @@
-import { mockChunkDelayMs, mockConnectionState, mockProviderEnabled, mockScenario, hostedConfig, hostedProviderEnabled } from "../config";
+import {
+    mockChunkDelayMs,
+    mockConnectionState,
+    mockProviderEnabled,
+    mockScenario,
+    hostedConfig,
+    hostedProviderEnabled,
+} from "../config";
 import { HostedProviderAdapter } from "./hosted";
 import { MockProviderAdapter } from "./mock";
 import type { AIProviderAdapter } from "#lib/ai/providers/types.js";

@@ -110,10 +110,7 @@ export function formatVideoTitle(
     return `Video solution${totalVideos > 1 ? ` ${index + 1}` : ""}`;
 }
 
-export function formatVideoSubtitle(
-    url: string,
-    metadata?: VideoMetadata | null,
-): string {
+export function formatVideoSubtitle(url: string, metadata?: VideoMetadata | null): string {
     if (!metadata) return url;
 
     if (metadata.authorName && metadata.providerName) {

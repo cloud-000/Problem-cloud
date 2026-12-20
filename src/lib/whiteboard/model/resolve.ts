@@ -13,8 +13,7 @@ function arcEndpointsConstrainedCoincident(
         if (!constraint.enabled || constraint.kind !== "coincident") return false;
         const a = pointFeaturePointId(document, constraint.a);
         const b = pointFeaturePointId(document, constraint.b);
-        return (a === curve.start && b === curve.end) ||
-            (a === curve.end && b === curve.start);
+        return (a === curve.start && b === curve.end) || (a === curve.end && b === curve.start);
     });
 }
 
@@ -23,7 +22,7 @@ function ellipseParameterAngle(axisX: Pair, axisY: Pair, delta: Pair): number {
     if (Math.abs(determinant) <= 1e-12) return 0;
     const localX = (delta[0] * axisY[1] - delta[1] * axisY[0]) / determinant;
     const localY = (-delta[0] * axisX[1] + delta[1] * axisX[0]) / determinant;
-    return Math.atan2(localY, localX) * 180 / Math.PI;
+    return (Math.atan2(localY, localX) * 180) / Math.PI;
 }
 
 function orientedSegment(
@@ -45,9 +44,7 @@ function resolvePath(document: WhiteboardDocument, item: SketchPathItem): PathEl
         }
         return orientedSegment(document, curve, use.reversed);
     });
-    const nodes = segments.length === 0
-        ? []
-        : [segments[0][0], ...segments.map((segment) => segment[1])];
+    const nodes = segments.length === 0 ? [] : [segments[0][0], ...segments.map((segment) => segment[1])];
     if (item.cyclic && nodes.length > 0) nodes.pop();
     return {
         id: item.id,
@@ -130,12 +127,11 @@ function resolveItem(document: WhiteboardDocument, index: number): SceneElement 
         const startDelta: Pair = [start[0] - center[0], start[1] - center[1]];
         const endDelta: Pair = [end[0] - center[0], end[1] - center[1]];
         const angle1 = ellipseParameterAngle(curve.axisX, curve.axisY, startDelta);
-        const angle2 = (
+        const angle2 =
             arcEndpointsConstrainedCoincident(document, curve) ||
             Math.hypot(end[0] - start[0], end[1] - start[1]) < COINCIDENT_ENDPOINT
-        )
-            ? angle1 + 360
-            : ellipseParameterAngle(curve.axisX, curve.axisY, endDelta);
+                ? angle1 + 360
+                : ellipseParameterAngle(curve.axisX, curve.axisY, endDelta);
         return {
             id: item.id,
             kind: "elliptical-arc",
@@ -152,16 +148,15 @@ function resolveItem(document: WhiteboardDocument, index: number): SceneElement 
     // positive-sweep angle convention reproduces it directly (`render.ts`
     // `projectedArc` / codec `arc(c, r, a1, a2)`).
     const radius = Math.hypot(start[0] - center[0], start[1] - center[1]);
-    const angle1 = Math.atan2(start[1] - center[1], start[0] - center[0]) * 180 / Math.PI;
+    const angle1 = (Math.atan2(start[1] - center[1], start[0] - center[0]) * 180) / Math.PI;
     // Coincident endpoints mean the sweep closed on itself, so emit a full turn
     // *from* `angle1`: every consumer reads `angle2 - angle1`, so a bare 360 would
     // encode a sweep of `360 - angle1` instead.
-    const angle2 = (
+    const angle2 =
         arcEndpointsConstrainedCoincident(document, curve) ||
         Math.hypot(end[0] - start[0], end[1] - start[1]) < COINCIDENT_ENDPOINT
-    )
-        ? angle1 + 360
-        : Math.atan2(end[1] - center[1], end[0] - center[0]) * 180 / Math.PI;
+            ? angle1 + 360
+            : (Math.atan2(end[1] - center[1], end[0] - center[0]) * 180) / Math.PI;
     return {
         id: item.id,
         kind: "arc",

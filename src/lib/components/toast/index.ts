@@ -1,7 +1,5 @@
 import Root, { type ToastProps, toastVariants } from "./toast.svelte";
-import Container, {
-    type ToastContainerProps,
-} from "./toast-container.svelte";
+import Container, { type ToastContainerProps } from "./toast-container.svelte";
 export {
     Root,
     Container,

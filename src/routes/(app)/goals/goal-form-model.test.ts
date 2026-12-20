@@ -12,9 +12,7 @@ describe("goal-form-model", () => {
     test("validates count against eligibleTotal and bounds", () => {
         const fields = defaultGoalFields();
         fields.count = "50";
-        expect(validateGoalFields(fields, 40).count).toBe(
-            "Only 40 problems in this scope can be graded.",
-        );
+        expect(validateGoalFields(fields, 40).count).toBe("Only 40 problems in this scope can be graded.");
         expect(validateGoalFields(fields, 50).count).toBeNull();
         fields.count = "1.5";
         expect(validateGoalFields(fields).count).toBe("Must be a whole number.");
@@ -27,9 +25,7 @@ describe("goal-form-model", () => {
             period: { kind: "rolling" as const, days: 14 },
         };
         const fields = goalFieldsFromTarget(target);
-        expect(buildGoalTarget("volume", fields, "America/Los_Angeles")).toEqual(
-            target,
-        );
+        expect(buildGoalTarget("volume", fields, "America/Los_Angeles")).toEqual(target);
         expect(activeGoalFieldError("volume", validateGoalFields(fields))).toBeNull();
     });
 

@@ -21,17 +21,12 @@
 </svelte:head>
 
 <Page.Root width="unbounded" class="gap-8">
-    <Page.Header
-        title="Admin tools"
-        description="Review community input, manage accounts, and maintain rating data."
-    />
+    <Page.Header title="Admin tools" description="Review community input, manage accounts, and maintain rating data." />
 
     <Subtabs bind:value={activeTab} variant="line">
         <Page.Toolbar class="border-b border-border">
             <Subtabs.List>
-                <Subtabs.Trigger value="problem-reports">
-                    Problem reports
-                </Subtabs.Trigger>
+                <Subtabs.Trigger value="problem-reports">Problem reports</Subtabs.Trigger>
                 <Subtabs.Trigger value="user-feedback">Feedback</Subtabs.Trigger>
                 <Subtabs.Trigger value="users">Users</Subtabs.Trigger>
                 <Subtabs.Trigger value="announcements">Announcements</Subtabs.Trigger>

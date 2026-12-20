@@ -17,9 +17,7 @@ const DEFAULT_TRIES = 3;
 
 function defaultStorage(): (StorageGetLike & StorageSetLike) | null {
     try {
-        return typeof globalThis !== "undefined" && "localStorage" in globalThis
-            ? globalThis.localStorage
-            : null;
+        return typeof globalThis !== "undefined" && "localStorage" in globalThis ? globalThis.localStorage : null;
     } catch {
         return null;
     }
@@ -51,17 +49,12 @@ export function normalizePracticePreferences(raw: unknown): PracticePreferences 
             typeof candidate.hideSourceUntilSolved === "boolean"
                 ? candidate.hideSourceUntilSolved
                 : defaults.hideSourceUntilSolved,
-        showTimer:
-            typeof candidate.showTimer === "boolean"
-                ? candidate.showTimer
-                : defaults.showTimer,
+        showTimer: typeof candidate.showTimer === "boolean" ? candidate.showTimer : defaults.showTimer,
         triesPerProblem: normalizeTries(candidate.triesPerProblem),
     };
 }
 
-export function loadPracticePreferences(
-    storage: StorageGetLike | null = defaultStorage(),
-): PracticePreferences {
+export function loadPracticePreferences(storage: StorageGetLike | null = defaultStorage()): PracticePreferences {
     try {
         const raw = storage?.getItem(PRACTICE_PREFERENCES_STORAGE_KEY);
         if (!raw) return defaultPracticePreferences();
@@ -76,10 +69,7 @@ export function savePracticePreferences(
     storage: StorageSetLike | null = defaultStorage(),
 ): void {
     try {
-        storage?.setItem(
-            PRACTICE_PREFERENCES_STORAGE_KEY,
-            JSON.stringify(normalizePracticePreferences(prefs)),
-        );
+        storage?.setItem(PRACTICE_PREFERENCES_STORAGE_KEY, JSON.stringify(normalizePracticePreferences(prefs)));
     } catch {
         // Storage may be unavailable under SSR or privacy-restricted contexts.
     }

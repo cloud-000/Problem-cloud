@@ -9,11 +9,7 @@ import {
     parseRecords,
 } from "#lib/offline/contracts.js";
 import { PAGE_MAX_DECODED_BYTES } from "#lib/offline/limits.js";
-import type {
-    OfflineAssetV1,
-    OfflinePackageRecordsV1,
-    OfflineProblemV1,
-} from "#lib/offline/types.js";
+import type { OfflineAssetV1, OfflinePackageRecordsV1, OfflineProblemV1 } from "#lib/offline/types.js";
 import { OfflineParseError } from "#lib/offline/parse.js";
 import {
     assertBodyLimit,
@@ -93,30 +89,25 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
         body.scope = normalizeScope(body.scope);
     } catch (cause) {
         return offlineErrorResponse(
-            cause instanceof OfflineParseError
-                ? new Error(`OFFLINE_OPERATION_INVALID:${cause.message}`)
-                : cause,
+            cause instanceof OfflineParseError ? new Error(`OFFLINE_OPERATION_INVALID:${cause.message}`) : cause,
         );
     }
 
     try {
-        const { data: begun, error: beginError } = await locals.supabase.rpc(
-            "offline_begin_package",
-            {
-                p_package_id: body.packageId,
-                p_request_id: body.requestId,
-                p_device_id: body.deviceId,
-                // The resolver receives the normalized scope plus an internal
-                // membership bound. `goal_scope_canonicals` ignores unknown
-                // keys; the SQL function removes this key before calling it.
-                p_scope: { ...body.scope, problemLimit: body.problemLimit },
-                // PostgREST accepts SQL null here; generated function args do
-                // not preserve nullable parameter metadata.
-                p_session_id: body.session.sessionId as number,
-                p_session_name: body.session.name as string,
-                p_session_settings: body.session.settings,
-            },
-        );
+        const { data: begun, error: beginError } = await locals.supabase.rpc("offline_begin_package", {
+            p_package_id: body.packageId,
+            p_request_id: body.requestId,
+            p_device_id: body.deviceId,
+            // The resolver receives the normalized scope plus an internal
+            // membership bound. `goal_scope_canonicals` ignores unknown
+            // keys; the SQL function removes this key before calling it.
+            p_scope: { ...body.scope, problemLimit: body.problemLimit },
+            // PostgREST accepts SQL null here; generated function args do
+            // not preserve nullable parameter metadata.
+            p_session_id: body.session.sessionId as number,
+            p_session_name: body.session.name as string,
+            p_session_settings: body.session.settings,
+        });
         if (beginError) throw beginError;
         const created = parsePackageCreated(begun);
         const { data: checkout, error: checkoutError } = await locals.supabase
@@ -139,10 +130,10 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             packageRevision: created.packageRevision,
             pages: pages as MaterializingPage[],
         });
-        const { data, error: finalizeError } = await locals.supabase.rpc(
-            "offline_finalize_package",
-            { p_checkout_id: created.checkoutId, p_pages: finalized },
-        );
+        const { data, error: finalizeError } = await locals.supabase.rpc("offline_finalize_package", {
+            p_checkout_id: created.checkoutId,
+            p_pages: finalized,
+        });
         if (finalizeError) throw finalizeError;
         return json(parsePackageCreated(data));
     } catch (cause) {

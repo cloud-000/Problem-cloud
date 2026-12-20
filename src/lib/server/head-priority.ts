@@ -22,9 +22,7 @@ export function prioritizeHeadStylesheets(html: string): string {
     const head = html.slice(0, headEnd);
     const firstPreloadIdx = head.search(MODULEPRELOAD_RE);
     if (firstPreloadIdx === -1) {
-        const updatedHead = head.replace(IMMUTABLE_STYLESHEET_RE, (tag) =>
-            withFetchPriority(tag, "high"),
-        );
+        const updatedHead = head.replace(IMMUTABLE_STYLESHEET_RE, (tag) => withFetchPriority(tag, "high"));
         return updatedHead + html.slice(headEnd);
     }
 
@@ -35,24 +33,17 @@ export function prioritizeHeadStylesheets(html: string): string {
     });
 
     if (stylesheets.length === 0) {
-        const updatedHead = head.replace(MODULEPRELOAD_RE, (tag) =>
-            withFetchPriority(tag, "low"),
-        );
+        const updatedHead = head.replace(MODULEPRELOAD_RE, (tag) => withFetchPriority(tag, "low"));
         return updatedHead + html.slice(headEnd);
     }
 
-    const loweredPreloads = withoutStylesheets.replace(MODULEPRELOAD_RE, (tag) =>
-        withFetchPriority(tag, "low"),
-    );
+    const loweredPreloads = withoutStylesheets.replace(MODULEPRELOAD_RE, (tag) => withFetchPriority(tag, "low"));
 
     const insertAt = loweredPreloads.search(MODULEPRELOAD_RE);
     if (insertAt === -1) return html;
 
     const reorderedHead =
-        loweredPreloads.slice(0, insertAt) +
-        stylesheets.join("\n\t\t") +
-        "\n\t\t" +
-        loweredPreloads.slice(insertAt);
+        loweredPreloads.slice(0, insertAt) + stylesheets.join("\n\t\t") + "\n\t\t" + loweredPreloads.slice(insertAt);
 
     return reorderedHead + html.slice(headEnd);
 }

@@ -8,13 +8,7 @@
         sticky?: boolean;
     };
 
-    let {
-        ref = $bindable(null),
-        sticky = false,
-        children,
-        class: className,
-        ...restProps
-    }: Props = $props();
+    let { ref = $bindable(null), sticky = false, children, class: className, ...restProps }: Props = $props();
 </script>
 
 <div
@@ -23,8 +17,7 @@
     data-sticky={sticky}
     class={cn(
         "flex flex-wrap items-center gap-2",
-        sticky &&
-            "sticky top-0 z-20 border-b border-border bg-background py-3",
+        sticky && "sticky top-0 z-20 border-b border-border bg-background py-3",
         className,
     )}
     {...restProps}

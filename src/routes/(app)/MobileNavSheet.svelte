@@ -63,8 +63,7 @@
 
     $effect(() => {
         if (!open) return;
-        const previousFocus =
-            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dialogEl?.focus({ preventScroll: true });
         return () => {
             if (previousFocus && previousFocus.isConnected) {
@@ -113,7 +112,9 @@
                     />
                     <span>ProblemCloud</span>
                     {#if offlineMode.isLocal}
-                        <span class="rounded-full bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        <span
+                            class="rounded-full bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                        >
                             Offline
                         </span>
                     {/if}
@@ -129,7 +130,9 @@
                 </Button>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-[calc(1rem+var(--safe-area-bottom))] [scrollbar-width:thin]">
+            <div
+                class="min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-[calc(1rem+var(--safe-area-bottom))] [scrollbar-width:thin]"
+            >
                 <div class="grid grid-cols-2 gap-1.5">
                     {#each primaryTabs as tab (tab.href)}
                         <a
@@ -211,10 +214,7 @@
                                         <Icon
                                             name={option.icon}
                                             fontsize={18}
-                                            class={cn(
-                                                "shrink-0",
-                                                option.color ? undefined : "text-muted-foreground",
-                                            )}
+                                            class={cn("shrink-0", option.color ? undefined : "text-muted-foreground")}
                                         />
                                     {/if}
                                     <span class="truncate">{option.label}</span>

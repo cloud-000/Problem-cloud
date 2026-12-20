@@ -5,12 +5,7 @@
 
     type Props = WithElementRef<HTMLAttributes<HTMLDivElement>>;
 
-    let {
-        ref = $bindable(null),
-        class: className,
-        children,
-        ...restProps
-    }: Props = $props();
+    let { ref = $bindable(null), class: className, children, ...restProps }: Props = $props();
 
     const sidebar = useSidebar();
 </script>
@@ -22,7 +17,7 @@
     class={cn(
         "flex flex-col gap-2 p-4 border-t border-border mt-auto transition-all duration-300",
         !sidebar.expanded && "items-center px-2",
-        className
+        className,
     )}
     {...restProps}
 >

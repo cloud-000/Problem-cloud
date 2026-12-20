@@ -1,9 +1,5 @@
 import type { ProblemRow } from "#lib/library.js";
-import type {
-    PracticeAttempt,
-    PracticeSource as TrainerPracticeSource,
-    ProblemProgress,
-} from "#lib/trainer.js";
+import type { PracticeAttempt, PracticeSource as TrainerPracticeSource, ProblemProgress } from "#lib/trainer.js";
 import type { SessionHistoryEntry } from "#lib/sessions.js";
 import { answersMatch } from "#lib/utils/answer-matcher.js";
 
@@ -54,10 +50,7 @@ export function practiceAnswerKey(
     return state.answer.trim() ? `a:${state.answer}` : null;
 }
 
-export function hasTriedPracticeAnswer(
-    triedAnswers: readonly string[],
-    key: string | null,
-): boolean {
+export function hasTriedPracticeAnswer(triedAnswers: readonly string[], key: string | null): boolean {
     if (key == null) return false;
     return triedAnswers.some((previous) =>
         key.startsWith("a:") && previous.startsWith("a:")
@@ -66,9 +59,7 @@ export function hasTriedPracticeAnswer(
     );
 }
 
-export function createPracticeAnswerState(
-    overrides: Partial<PracticeAnswerState> = {},
-): PracticeAnswerState {
+export function createPracticeAnswerState(overrides: Partial<PracticeAnswerState> = {}): PracticeAnswerState {
     return {
         selectedChoice: overrides.selectedChoice ?? null,
         answer: overrides.answer ?? "",
@@ -86,9 +77,7 @@ export function createPracticeAnswerState(
     };
 }
 
-export function snapshotPracticeAnswerState(
-    state: PracticeAnswerState,
-): PracticeAnswerState {
+export function snapshotPracticeAnswerState(state: PracticeAnswerState): PracticeAnswerState {
     return createPracticeAnswerState(state);
 }
 
@@ -116,9 +105,7 @@ export function createPracticeHistoryEntry({
     };
 }
 
-export function restorePracticeAnswerState(
-    entry: PracticeHistoryEntry,
-): PracticeAnswerState {
+export function restorePracticeAnswerState(entry: PracticeHistoryEntry): PracticeAnswerState {
     return snapshotPracticeAnswerState(entry);
 }
 

@@ -1,9 +1,6 @@
 <script lang="ts" module>
     import type { Snippet } from "svelte";
-    import type {
-        UtilityPanelSizing,
-        UtilityPanelView,
-    } from "#lib/state/utility-panel.svelte.js";
+    import type { UtilityPanelSizing, UtilityPanelView } from "#lib/state/utility-panel.svelte.js";
 
     export interface UtilityPanelRegisterProps {
         view: UtilityPanelView;

@@ -12,28 +12,19 @@
     </div>
     <h3 class="mt-3.5 text-base font-semibold tracking-tight text-foreground">Connect Coach</h3>
     <p class="mt-1.5 max-w-md text-sm leading-5 text-muted-foreground">
-        {coach.blockingMessage ??
-            coach.error?.message ??
-            "Add your API key in settings to start using the Coach."}
+        {coach.blockingMessage ?? coach.error?.message ?? "Add your API key in settings to start using the Coach."}
     </p>
     {#if !page.data.user}
         <a
-            href={resolve('auth/signup')}
+            href={resolve("auth/signup")}
             class="mt-2 text-sm font-bold text-primary-soft-foreground underline-offset-4 hover:underline"
         >
             Create an account to use free AI.
         </a>
     {/if}
     <div class="mt-5 flex items-center gap-2.5">
-        <Button
-            size="sm"
-            onclick={() => coach.initialize(true)}
-        >Retry connection</Button>
+        <Button size="sm" onclick={() => coach.initialize(true)}>Retry connection</Button>
 
-        <Button
-            size="sm"
-            variant="outline"
-            href={resolve('settings#ai')}
-        >AI settings</Button>
+        <Button size="sm" variant="outline" href={resolve("settings#ai")}>AI settings</Button>
     </div>
 </div>

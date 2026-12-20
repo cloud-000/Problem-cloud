@@ -20,7 +20,10 @@ export function createSettingsAutosave<T>(options: {
 
     function schedule(delay: number) {
         cancelTimer();
-        if (!disposed) timer = setTimeout(() => { void flush(); }, delay);
+        if (!disposed)
+            timer = setTimeout(() => {
+                void flush();
+            }, delay);
     }
 
     function set(value: T) {
@@ -37,21 +40,25 @@ export function createSettingsAutosave<T>(options: {
         if (latest === saved) return Promise.resolve();
         // Assign the promise before invoking write, including synchronously
         // throwing adapters. Snapshot strings also detach Svelte's form proxies.
-        inFlight = Promise.resolve().then(async () => {
-            while (latest !== saved) {
-                const snapshot = latest;
-                try {
-                    await options.write(JSON.parse(snapshot) as T);
-                    saved = snapshot;
-                    reportedError = false;
-                } catch (error) {
-                    if (!reportedError && !disposed) options.onError(error);
-                    reportedError = true;
-                    schedule(options.retryMs ?? 3000);
-                    return;
+        inFlight = Promise.resolve()
+            .then(async () => {
+                while (latest !== saved) {
+                    const snapshot = latest;
+                    try {
+                        await options.write(JSON.parse(snapshot) as T);
+                        saved = snapshot;
+                        reportedError = false;
+                    } catch (error) {
+                        if (!reportedError && !disposed) options.onError(error);
+                        reportedError = true;
+                        schedule(options.retryMs ?? 3000);
+                        return;
+                    }
                 }
-            }
-        }).finally(() => { inFlight = null; });
+            })
+            .finally(() => {
+                inFlight = null;
+            });
         return inFlight;
     }
 

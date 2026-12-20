@@ -358,10 +358,7 @@ class Parser {
         if (DASH_KEYWORDS.has(t.value)) return true;
         // Pen-valued functions.
         if (
-            (t.value === "rgb" ||
-                t.value === "linewidth" ||
-                t.value === "opacity" ||
-                t.value === "fontsize") &&
+            (t.value === "rgb" || t.value === "linewidth" || t.value === "opacity" || t.value === "fontsize") &&
             this.peek(1).kind === "lparen"
         ) {
             return true;

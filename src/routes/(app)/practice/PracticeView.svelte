@@ -58,10 +58,7 @@
     });
     $effect(() => ctrl.coachCtrl.checkAssistantActivity());
     $effect(() => {
-        ctrl.coachCtrl.markAnchorSubmitted(
-            ctrl.problem?.id,
-            ctrl.answerState.submitted,
-        );
+        ctrl.coachCtrl.markAnchorSubmitted(ctrl.problem?.id, ctrl.answerState.submitted);
     });
     $effect(() => {
         const onScreen = ctrl.problem?.id;
@@ -156,12 +153,8 @@
                   ctrl.openSessionsModal("activeEditor", el);
               }
             : undefined}
-        onOpenProblems={ctrl.hasSessionUI
-            ? (el) => ctrl.openProblemsModal("all", el)
-            : undefined}
-        onOpenReview={ctrl.user && ctrl.hasSessionUI
-            ? (el) => void ctrl.openReviewModal(el)
-            : undefined}
+        onOpenProblems={ctrl.hasSessionUI ? (el) => ctrl.openProblemsModal("all", el) : undefined}
+        onOpenReview={ctrl.user && ctrl.hasSessionUI ? (el) => void ctrl.openReviewModal(el) : undefined}
         onOpenMore={ctrl.hasSessionUI
             ? (el) => {
                   acknowledgePracticeSettingsOpen();
@@ -199,11 +192,13 @@
     <div class="flex min-h-0 w-full flex-1 flex-col items-stretch justify-center gap-0 lg:flex-row">
         <main class="flex min-h-0 w-full min-w-0 flex-1 flex-col justify-between overflow-hidden pt-0">
             {#if trainerSource.kind === "offline"}
-                <div class="mx-4 mt-2 flex items-center gap-2 rounded-md bg-surface-container-low px-3 py-2 text-xs text-muted-foreground sm:mx-6">
+                <div
+                    class="mx-4 mt-2 flex items-center gap-2 rounded-md bg-surface-container-low px-3 py-2 text-xs text-muted-foreground sm:mx-6"
+                >
                     <Icon name="download" class="shrink-0" />
                     <span>
-                        Downloaded New mode. Coach, reports, source links, server history,
-                        and other practice modes remain online-only.
+                        Downloaded New mode. Coach, reports, source links, server history, and other practice modes
+                        remain online-only.
                     </span>
                 </div>
             {/if}
@@ -240,7 +235,9 @@
                 </div>
             {:else if ctrl.error !== null}
                 <div class="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
-                    <div class="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                    <div
+                        class="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive"
+                    >
                         <Icon name="error" fontsize={20} />
                     </div>
                     <div class="flex max-w-md flex-col gap-1">
@@ -253,34 +250,29 @@
                 </div>
             {:else if !ctrl.problem}
                 <div class="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
-                    <div class="flex size-10 items-center justify-center rounded-full bg-surface-container text-muted-foreground">
+                    <div
+                        class="flex size-10 items-center justify-center rounded-full bg-surface-container text-muted-foreground"
+                    >
                         <Icon name="filter_alt_off" fontsize={20} />
                     </div>
                     <div class="flex max-w-md flex-col gap-1">
                         <h2 class="text-sm font-semibold">No matching problems</h2>
                         <p class="text-xs text-muted-foreground">
                             {#if ctrl.hasSessionUI}
-                                No problems match {ctrl.headerSessionName}'s current filters. Adjust filters or choose another session.
+                                No problems match {ctrl.headerSessionName}'s current filters. Adjust filters or choose
+                                another session.
                             {:else}
-                                You’ve reached the end of {ctrl.headerSessionName} for now. Reset shown problems to practice them again.
+                                You’ve reached the end of {ctrl.headerSessionName} for now. Reset shown problems to practice
+                                them again.
                             {/if}
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center justify-center gap-2">
                         {#if ctrl.hasSessionUI}
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onclick={() => ctrl.openSessionsModal("list")}
-                            >
+                            <Button variant="outline" size="sm" onclick={() => ctrl.openSessionsModal("list")}>
                                 Sessions
                             </Button>
-                            <Button
-                                size="sm"
-                                onclick={() => ctrl.openProblemsModal("unfinished")}
-                            >
-                                Unfinished
-                            </Button>
+                            <Button size="sm" onclick={() => ctrl.openProblemsModal("unfinished")}>Unfinished</Button>
                         {:else}
                             <Button
                                 size="sm"
@@ -312,8 +304,7 @@
                     hideNavigation={Boolean(ctrl.transientOverlay)}
                     drawingNext={ctrl.drawingNext}
                     cannotSubmit={ctrl.cannotSubmit}
-                    answerContributionAvailable={ctrl.capabilities.problemReports &&
-                        ctrl.answerContributionAvailable}
+                    answerContributionAvailable={ctrl.capabilities.problemReports && ctrl.answerContributionAvailable}
                     onReport={() => ctrl.openProblemReport(true)}
                     coachAvailable={ctrl.coachCtrl.modeAvailable}
                     coachMode={ctrl.coachCtrl.active}

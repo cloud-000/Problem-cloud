@@ -2,10 +2,7 @@
     import { cn, type WithElementRef } from "#lib/utils.js";
     import type { HTMLAttributes } from "svelte/elements";
     import type { Snippet } from "svelte";
-    import {
-        type SelectOption,
-        type NormalizedSelectOption,
-    } from "./select.js";
+    import { type SelectOption, type NormalizedSelectOption } from "./select.js";
 
     type ButtonSelectProps = WithElementRef<
         Omit<HTMLAttributes<HTMLButtonElement>, "onchange" | "value">,
@@ -17,7 +14,8 @@
         triggerContent?: Snippet<[NormalizedSelectOption]>;
     };
 
-    type InlineSelectProps = Pick<HTMLAttributes<HTMLInputElement>,
+    type InlineSelectProps = Pick<
+        HTMLAttributes<HTMLInputElement>,
         "id" | "aria-label" | "aria-labelledby" | "aria-describedby"
     > & {
         /** Use the field itself to filter options. */
@@ -43,16 +41,10 @@
         /** Callback when value changes */
         onchange?: (value: string) => void;
         /** Custom snippet for rendering list options */
-        optionItem?: Snippet<
-            [NormalizedSelectOption, { active: boolean; selected: boolean }]
-        >;
+        optionItem?: Snippet<[NormalizedSelectOption, { active: boolean; selected: boolean }]>;
     };
 
-    export {
-        type SelectOption,
-        type NormalizedSelectOption,
-        type SelectSection,
-    } from "./select.js";
+    export { type SelectOption, type NormalizedSelectOption, type SelectSection } from "./select.js";
 </script>
 
 <script lang="ts">
@@ -105,16 +97,12 @@
     const inlineSearch = $derived(searchable === "inline");
     // The visible list is what keyboard nav, ids, and activeIndex all address, so a
     // filtered-out option can never be reached by an arrow key or committed by Enter.
-    const visibleOptions = $derived(
-        searchable ? filterOptions(allOptions, query ?? "") : allOptions,
-    );
+    const visibleOptions = $derived(searchable ? filterOptions(allOptions, query ?? "") : allOptions);
     const sections = $derived(groupOptions(visibleOptions));
     // Resolved against every option, not just the visible ones: the trigger must keep
     // showing the current selection while a query filters it out of the list.
     const selectedOption = $derived(allOptions.find((o) => o.value === value));
-    const selectedIndex = $derived(
-        visibleOptions.findIndex((o) => o.value === value),
-    );
+    const selectedIndex = $derived(visibleOptions.findIndex((o) => o.value === value));
 
     // Closing resets the query so the next open starts from the full list. Kept apart
     // from the sync effect below, which reads the query it would otherwise write.
@@ -129,8 +117,7 @@
     // query narrows the list — an index into the old list would point at the wrong row.
     $effect(() => {
         if (open) {
-            activeIndex =
-                selectedIndex !== -1 ? selectedIndex : firstSelectable();
+            activeIndex = selectedIndex !== -1 ? selectedIndex : firstSelectable();
         }
     });
 
@@ -255,22 +242,15 @@
         });
     }
 
-    const fieldClass = "border-input bg-surface-container-lowest text-foreground focus:border-ring focus:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-11 md:h-[var(--density-control-h,2.25rem)] w-full rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base md:text-[var(--density-text-sm,0.875rem)] shadow-xs transition-[color,border-color,box-shadow] duration-150 focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
+    const fieldClass =
+        "border-input bg-surface-container-lowest text-foreground focus:border-ring focus:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-11 md:h-[var(--density-control-h,2.25rem)] w-full rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base md:text-[var(--density-text-sm,0.875rem)] shadow-xs transition-[color,border-color,box-shadow] duration-150 focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
 </script>
 
-<svelte:window
-    onclick={handleWindowClick}
-    onpointerup={endListPointer}
-    onpointercancel={endListPointer}
-/>
+<svelte:window onclick={handleWindowClick} onpointerup={endListPointer} onpointercancel={endListPointer} />
 
 <!-- Outer container that captures focusout to close the dropdown -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-    bind:this={containerEl}
-    class={cn("relative w-full min-w-0", className)}
-    onfocusout={handleFocusOut}
->
+<div bind:this={containerEl} class={cn("relative w-full min-w-0", className)} onfocusout={handleFocusOut}>
     {#if inlineSearch}
         <input
             bind:this={searchEl}
@@ -310,7 +290,10 @@
             fontsize={20}
             name="keyboard_arrow_down"
             aria-hidden="true"
-            class={cn("pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground transition-transform duration-200", open && "rotate-180")}
+            class={cn(
+                "pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground transition-transform duration-200",
+                open && "rotate-180",
+            )}
         />
     {:else}
         <button
@@ -320,9 +303,7 @@
             aria-expanded={open}
             aria-controls={listboxId}
             aria-haspopup="listbox"
-            aria-activedescendant={open && activeIndex >= 0
-                ? itemId(activeIndex)
-                : undefined}
+            aria-activedescendant={open && activeIndex >= 0 ? itemId(activeIndex) : undefined}
             aria-invalid={ariaInvalid}
             {disabled}
             data-slot={dataSlot}
@@ -338,9 +319,7 @@
                     <span class="truncate pr-2">{selectedOption.label}</span>
                 {/if}
             {:else}
-                <span class="text-muted-foreground truncate pr-2"
-                    >{placeholder}</span
-                >
+                <span class="text-muted-foreground truncate pr-2">{placeholder}</span>
             {/if}
 
             <Icon
@@ -348,7 +327,9 @@
                 class={cn(
                     "transition-transform duration-200 text-muted-foreground origin-center shrink-0",
                     open && "rotate-180",
-                )} name="keyboard_arrow_down" />
+                )}
+                name="keyboard_arrow_down"
+            />
         </button>
     {/if}
 
@@ -368,9 +349,7 @@
                         spellcheck="false"
                         aria-label={searchPlaceholder}
                         aria-controls={listboxId}
-                        aria-activedescendant={activeIndex >= 0
-                            ? itemId(activeIndex)
-                            : undefined}
+                        aria-activedescendant={activeIndex >= 0 ? itemId(activeIndex) : undefined}
                         placeholder={searchPlaceholder}
                         class="w-full rounded-sm bg-transparent px-2.5 md:px-2 py-2 md:py-1.5 text-base md:text-sm outline-none placeholder:text-muted-foreground"
                         onkeydown={handleSearchKeydown}
@@ -403,9 +382,7 @@
                             aria-selected={value === option.value}
                             aria-disabled={option.disabled ? true : undefined}
                             data-active={activeIndex === index ? "" : undefined}
-                            data-selected={value === option.value
-                                ? ""
-                                : undefined}
+                            data-selected={value === option.value ? "" : undefined}
                             class={cn(
                                 "flex min-h-11 md:min-h-[var(--density-control-sm-h,0px)] items-center justify-between px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-[var(--density-text-sm,0.875rem)] transition-colors",
                                 option.disabled
@@ -425,8 +402,7 @@
                                 // so blur cannot unmount the option before click.
                                 e.preventDefault();
                             }}
-                            onclick={() =>
-                                !option.disabled && commitOption(option)}
+                            onclick={() => !option.disabled && commitOption(option)}
                         >
                             {#if optionItem}
                                 {@render optionItem(option, {
@@ -434,15 +410,11 @@
                                     selected: value === option.value,
                                 })}
                             {:else}
-                                <span
-                                    class={["truncate", { "font-semibold": value === option.value }]}
+                                <span class={["truncate", { "font-semibold": value === option.value }]}
                                     >{option.label}</span
                                 >
                                 {#if value === option.value}
-                                    <Icon
-                                        class="h-4 w-4 text-primary-soft-foreground"
-                                        name="check"
-                                    />
+                                    <Icon class="h-4 w-4 text-primary-soft-foreground" name="check" />
                                 {/if}
                             {/if}
                         </li>
@@ -450,10 +422,7 @@
                 {/each}
 
                 {#if visibleOptions.length === 0}
-                    <li
-                        role="presentation"
-                        class="px-2.5 py-3 text-center text-sm text-muted-foreground"
-                    >
+                    <li role="presentation" class="px-2.5 py-3 text-center text-sm text-muted-foreground">
                         No matches
                     </li>
                 {/if}

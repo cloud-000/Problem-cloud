@@ -74,9 +74,7 @@
         "h-10 w-10 md:h-8 md:w-8 px-0 text-sm font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
     const mobileQuery = new MediaQuery("(max-width: 767px)", false);
-    let isMobilePortrait = $derived(
-        deviceDetails.isMobile && portraitQuery.current,
-    );
+    let isMobilePortrait = $derived(deviceDetails.isMobile && portraitQuery.current);
     onMount(() => shell.suppressMobileNav());
 </script>
 
@@ -122,8 +120,7 @@
                 title="Report problem or suggest an answer"
                 class={cn(
                     navigationClass,
-                    submitted &&
-                        "bg-unsure-container/60 text-unsure hover:bg-unsure-container hover:text-unsure",
+                    submitted && "bg-unsure-container/60 text-unsure hover:bg-unsure-container hover:text-unsure",
                 )}
             >
                 <Icon name="report" fontsize={19} />
@@ -176,9 +173,7 @@
                     }}
                     class={cn(
                         "col-start-1 row-start-1 min-h-8 rounded-md px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50",
-                        !coachMode
-                            ? "text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
+                        !coachMode ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                     )}
                 >
                     {returnLabel}
@@ -193,9 +188,7 @@
                     }}
                     class={cn(
                         "col-start-2 row-start-1 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50",
-                        coachMode
-                            ? "text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
+                        coachMode ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                     )}
                 >
                     <Icon name="auto_awesome" fontsize={15} class="shrink-0" />

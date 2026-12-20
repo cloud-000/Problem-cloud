@@ -52,25 +52,31 @@ function candidate(id: number): QueryCandidate {
         canonicalId: id,
         problem,
         placements: [placement],
-        rating: id % 10 === 0 ? null : {
-            canonicalId: id,
-            rating: 700 + (id % 1600),
-            rd: 80,
-            attempts: 5,
-        },
-        progress: id % 5 === 0 ? {
-            times_seen: 0,
-            times_correct: 0,
-            times_reviewed: 0,
-            times_skipped: 0,
-            last_correct: null,
-            last_reviewed_at: null,
-            last_submission_at: null,
-            next_review_at: null,
-            solved: false,
-            mastery: id % 10 === 0 ? "learning" : null,
-            engagement: null,
-        } : null,
+        rating:
+            id % 10 === 0
+                ? null
+                : {
+                      canonicalId: id,
+                      rating: 700 + (id % 1600),
+                      rd: 80,
+                      attempts: 5,
+                  },
+        progress:
+            id % 5 === 0
+                ? {
+                      times_seen: 0,
+                      times_correct: 0,
+                      times_reviewed: 0,
+                      times_skipped: 0,
+                      last_correct: null,
+                      last_reviewed_at: null,
+                      last_submission_at: null,
+                      next_review_at: null,
+                      solved: false,
+                      mastery: id % 10 === 0 ? "learning" : null,
+                      engagement: null,
+                  }
+                : null,
         progressIsProvisional: false,
     };
 }

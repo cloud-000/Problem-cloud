@@ -3,21 +3,10 @@ import type { CoachThreadKind } from "./session/tier";
 import type { CoachContextDescriptor, ContextSnapshot, FactRef } from "./context/facts";
 import type { Policy } from "./context/policy";
 
-export type {
-    AttachmentRef,
-    CoachContextDescriptor,
-    ContextSnapshot,
-    FactRef,
-    ScopeRef,
-} from "./context/facts";
+export type { AttachmentRef, CoachContextDescriptor, ContextSnapshot, FactRef, ScopeRef } from "./context/facts";
 export type { Policy } from "./context/policy";
 
-export type AICoachConnectionState =
-    | "connected"
-    | "disconnected"
-    | "needs_reauth"
-    | "quota_exhausted"
-    | "error";
+export type AICoachConnectionState = "connected" | "disconnected" | "needs_reauth" | "quota_exhausted" | "error";
 
 export type AIAuthMethod = "hosted" | "api_key" | "custom_endpoint";
 export type AIMessageRole = "user" | "assistant" | "system" | "tool";
@@ -181,13 +170,7 @@ export interface CoachContextLayer {
     policy: Policy;
 }
 
-export type AIToolRunStatus =
-    | "proposed"
-    | "confirmed"
-    | "running"
-    | "succeeded"
-    | "cancelled"
-    | "failed";
+export type AIToolRunStatus = "proposed" | "confirmed" | "running" | "succeeded" | "cancelled" | "failed";
 
 export interface AIUsage {
     inputTokens: number;

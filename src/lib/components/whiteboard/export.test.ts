@@ -8,13 +8,29 @@ const snapshot: WhiteboardRenderSnapshot = {
             {
                 id: "path",
                 kind: "path",
-                path: { nodes: [[0, 0], [1, 1]], joins: ["--"], cyclic: false },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 1],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
                 pen: { namedColor: "red" },
             },
             {
                 id: "filled-rectangle",
                 kind: "path",
-                path: { nodes: [[-2, -1], [-1, -1], [-1, 0], [-2, 0]], joins: ["--", "--", "--", "--"], cyclic: true },
+                path: {
+                    nodes: [
+                        [-2, -1],
+                        [-1, -1],
+                        [-1, 0],
+                        [-2, 0],
+                    ],
+                    joins: ["--", "--", "--", "--"],
+                    cyclic: true,
+                },
                 pen: { namedColor: "blue", lineWidth: 0.05 },
                 fillPen: { namedColor: "orange", opacity: 0.25 },
             },
@@ -22,7 +38,11 @@ const snapshot: WhiteboardRenderSnapshot = {
                 id: "brush",
                 kind: "fill",
                 path: {
-                    nodes: [[0, 0], [1, 0.1], [1, -0.1]],
+                    nodes: [
+                        [0, 0],
+                        [1, 0.1],
+                        [1, -0.1],
+                    ],
                     joins: ["--", "--", "--"],
                     cyclic: true,
                 },
@@ -57,7 +77,7 @@ describe("whiteboard export", () => {
         registerCanvasSnapshot(surface, snapshot);
         const svg = toSvgString(surface);
         expect(svg).toContain('width="320" height="180"');
-        expect(svg).toContain("<g stroke=\"#ddd\"");
+        expect(svg).toContain('<g stroke="#ddd"');
         expect(svg).toContain("<path");
         expect(svg).toContain('fill="#111" fill-opacity="1" stroke="none"');
         expect(svg).toContain('fill="rgb(255,128,0)" fill-opacity="0.25" stroke="rgb(0,0,255)" stroke-width="2"');

@@ -17,7 +17,7 @@
                 off: "bg-input",
                 neutral: "bg-secondary/60 dark:bg-secondary/40",
                 on: "bg-primary",
-            }
+            },
         },
         defaultVariants: {
             size: "default",
@@ -36,7 +36,7 @@
                 off: "translate-x-0",
                 neutral: "",
                 on: "",
-            }
+            },
         },
         compoundVariants: [
             // Default size positions
@@ -75,7 +75,7 @@
 
     function handleToggle(e: Parameters<NonNullable<TriStateSwitchProps["onclick"]>>[0]) {
         if (disabled) return;
-        
+
         // Cycle states: off -> neutral -> on -> off
         if (value === "off") {
             value = "neutral";
@@ -84,7 +84,7 @@
         } else {
             value = "off";
         }
-        
+
         onclick?.(e);
     }
 </script>
@@ -105,15 +105,37 @@
         class={cn(triStateThumbVariants({ size, state: value }), "flex items-center justify-center transition-colors")}
     >
         {#if value === "off"}
-            <svg class="size-2.5 text-slate-400 dark:text-slate-500" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <svg
+                class="size-2.5 text-slate-400 dark:text-slate-500"
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+            >
                 <circle cx="5" cy="5" r="3" />
             </svg>
         {:else if value === "neutral"}
-            <svg class="size-2.5 text-slate-700 dark:text-slate-700" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <svg
+                class="size-2.5 text-slate-700 dark:text-slate-700"
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+            >
                 <line x1="2" y1="5" x2="8" y2="5" />
             </svg>
         {:else if value === "on"}
-            <svg class="size-2.5 text-primary" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+                class="size-2.5 text-primary"
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
                 <path d="M2 5.5 L4.5 8 L8 3" />
             </svg>
         {/if}

@@ -80,12 +80,7 @@
         if (busyProblemId != null) return;
         busyProblemId = item.canonicalId;
         try {
-            const saved = await schedulePracticeRetry(
-                supabase,
-                userId,
-                item.canonicalId,
-                null,
-            );
+            const saved = await schedulePracticeRetry(supabase, userId, item.canonicalId, null);
             mergeSavedDebrief(saved);
         } catch (e) {
             toasts.error((e as Error).message || "Could not update queue.");
@@ -94,11 +89,7 @@
         }
     }
 
-    async function startBlindResolve(
-        targetItems: ProblemLogItem[],
-        mode: "practice" | "timed",
-        customName?: string,
-    ) {
+    async function startBlindResolve(targetItems: ProblemLogItem[], mode: "practice" | "timed", customName?: string) {
         if (startingSession || targetItems.length === 0) return;
         startingSession = true;
         try {
@@ -150,7 +141,8 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="type-caption text-muted-foreground">
-            Missed, hinted, or revealed problems cool down for 5 days, then return for a blind re-solve. Clean cold solves graduate automatically.
+            Missed, hinted, or revealed problems cool down for 5 days, then return for a blind re-solve. Clean cold
+            solves graduate automatically.
         </p>
         <a
             href={resolve("history")}
@@ -169,9 +161,7 @@
     {:else if errorMsg}
         <div class="rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
             <p>{errorMsg}</p>
-            <Button variant="ghost" size="sm" class="mt-2" onclick={() => void load()}>
-                Retry
-            </Button>
+            <Button variant="ghost" size="sm" class="mt-2" onclick={() => void load()}>Retry</Button>
         </div>
     {:else}
         <div class="space-y-8 animate-fade-in">
@@ -180,7 +170,9 @@
                     <div class="flex items-center gap-2">
                         <h2 class="type-section-title text-foreground">Due now</h2>
                         {#if queues.dueResolve.length > 0}
-                            <span class="rounded-full bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold text-primary-soft-foreground tabular-nums">
+                            <span
+                                class="rounded-full bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold text-primary-soft-foreground tabular-nums"
+                            >
                                 {queues.dueResolve.length}
                             </span>
                         {/if}
@@ -192,9 +184,7 @@
                                 disabled={startingSession}
                                 onclick={() => void startBlindResolve(queues.dueResolve, "practice")}
                             >
-                                {startingSession
-                                    ? "Starting…"
-                                    : `Re-solve (${queues.dueResolve.length})`}
+                                {startingSession ? "Starting…" : `Re-solve (${queues.dueResolve.length})`}
                             </Button>
                             <Button
                                 variant="outline"
@@ -208,7 +198,9 @@
                 </div>
 
                 {#if queues.dueResolve.length === 0}
-                    <div class="flex flex-col items-center gap-2 rounded-xl border border-border/60 bg-surface-container-lowest px-6 py-10 text-center">
+                    <div
+                        class="flex flex-col items-center gap-2 rounded-xl border border-border/60 bg-surface-container-lowest px-6 py-10 text-center"
+                    >
                         <Icon name="task_alt" class="text-correct" fontsize={26} />
                         <h3 class="type-body font-medium text-foreground">Nothing due</h3>
                         {#if queues.upcomingResolve.length > 0}
@@ -229,7 +221,9 @@
                         {#each queues.dueResolve as item (item.canonicalId)}
                             {const reason = $derived(item.debrief?.requeue_reason)}
                             {const latest = $derived(item.latestSubmission)}
-                            {const targetSec = $derived(item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds)}
+                            {const targetSec = $derived(
+                                item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds,
+                            )}
                             <div class="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
                                 <div class="min-w-0 space-y-1">
                                     <div class="flex flex-wrap items-center gap-2">
@@ -237,24 +231,32 @@
                                             {problemLabel(item.problem)}
                                         </span>
                                         {#if reason}
-                                            <span class="rounded bg-unsure-container/70 px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container">
+                                            <span
+                                                class="rounded bg-unsure-container/70 px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container"
+                                            >
                                                 {REQUEUE_REASON_LABELS[reason]}
                                             </span>
                                         {/if}
                                         {#if item.debrief?.bottleneck}
-                                            <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            <span
+                                                class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                            >
                                                 {BOTTLENECK_LABELS[item.debrief.bottleneck]}
                                             </span>
                                         {/if}
                                     </div>
-                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 type-caption text-muted-foreground">
+                                    <div
+                                        class="flex flex-wrap items-center gap-x-3 gap-y-0.5 type-caption text-muted-foreground"
+                                    >
                                         <span>{relativeDueLabel(item.debrief?.requeue_after)}</span>
                                         {#if item.problem.topic}
                                             <span>{topicLabel(item.problem.topic)}</span>
                                         {/if}
                                         {#if latest?.elapsed_ms != null}
                                             <span class="font-mono">
-                                                Last: {formatElapsed(latest.elapsed_ms)} / {formatPaceDuration(targetSec)}
+                                                Last: {formatElapsed(latest.elapsed_ms)} / {formatPaceDuration(
+                                                    targetSec,
+                                                )}
                                             </span>
                                         {/if}
                                     </div>
@@ -318,12 +320,16 @@
                                             {problemLabel(item.problem)}
                                         </span>
                                         {#if reason}
-                                            <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            <span
+                                                class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                            >
                                                 {REQUEUE_REASON_LABELS[reason]}
                                             </span>
                                         {/if}
                                         {#if item.debrief?.bottleneck}
-                                            <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            <span
+                                                class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                            >
                                                 {BOTTLENECK_LABELS[item.debrief.bottleneck]}
                                             </span>
                                         {/if}

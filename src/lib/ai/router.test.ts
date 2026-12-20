@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { NormalizedAIModel } from "./types";
 import { AIModelRoutingError, resolveModel } from "./router";
 
-const model = (
-    reference: `mock:${string}`,
-    overrides: Partial<NormalizedAIModel> = {},
-): NormalizedAIModel => ({
+const model = (reference: `mock:${string}`, overrides: Partial<NormalizedAIModel> = {}): NormalizedAIModel => ({
     reference,
     providerId: "mock",
     id: reference.split(":")[1],

@@ -92,20 +92,10 @@ export type OfflinePackageMembershipV1 = {
     canonicalId: number;
 };
 
-export type OfflineAnswerStatus =
-    | "known"
-    | "source_missing"
-    | "not_applicable"
-    | "needs_review";
+export type OfflineAnswerStatus = "known" | "source_missing" | "not_applicable" | "needs_review";
 
 export type OfflineResponseKind =
-    | "mcq"
-    | "short_answer"
-    | "proof"
-    | "construction"
-    | "estimation"
-    | "interactive"
-    | "unknown";
+    "mcq" | "short_answer" | "proof" | "construction" | "estimation" | "interactive" | "unknown";
 
 /**
  * The complete v1 durable problem projection. `test_id`/`n` belong to
@@ -374,11 +364,7 @@ export type OfflineSessionFinishPayloadV1 = {
     endedAt: ISOInstant;
 };
 
-export type OfflineOperationType =
-    | "submission"
-    | "mastery"
-    | "engagement"
-    | "session-finish";
+export type OfflineOperationType = "submission" | "mastery" | "engagement" | "session-finish";
 
 export type OfflineOperationBaseV1 = {
     version: 1;
@@ -585,15 +571,15 @@ export interface OfflinePracticeRepositoryV1 extends OfflinePackageInstaller {
         packageIds: UUID[];
         canonicalId: number;
     }): Promise<OfflinePracticeProblemV1 | null>;
-    createLocalSession(userId: UUID, input: {
-        name: string | null;
-        settings: PracticeSettings;
-        isRoot?: boolean;
-    }): Promise<PracticeSessionRow>;
-    getOrCreateLocalRootSession(
+    createLocalSession(
         userId: UUID,
-        settings?: PracticeSettings,
+        input: {
+            name: string | null;
+            settings: PracticeSettings;
+            isRoot?: boolean;
+        },
     ): Promise<PracticeSessionRow>;
+    getOrCreateLocalRootSession(userId: UUID, settings?: PracticeSettings): Promise<PracticeSessionRow>;
     listLocalSessions(userId: UUID): Promise<PracticeSessionRow[]>;
     deleteLocalSession(
         userId: UUID,
@@ -601,11 +587,7 @@ export interface OfflinePracticeRepositoryV1 extends OfflinePackageInstaller {
         options?: { discardPending?: boolean },
     ): Promise<{ serverSessionId: number | null }>;
     loadSession(userId: UUID, sessionId: number): Promise<OfflineSessionV1 | null>;
-    updateSessionSettings(
-        userId: UUID,
-        sessionId: number,
-        settings: PracticeSettings,
-    ): Promise<void>;
+    updateSessionSettings(userId: UUID, sessionId: number, settings: PracticeSettings): Promise<void>;
     setCurrentProblem(input: OfflineCurrentProblemInputV1): Promise<void>;
     recordSubmission(input: OfflineSubmissionInputV1): Promise<LocalSubmissionV1>;
     setMastery(input: OfflineMasteryInputV1): Promise<void>;

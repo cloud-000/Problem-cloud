@@ -28,8 +28,7 @@ function toBase64Url(bytes: Uint8Array): string {
 
 function fromBase64Url(encoded: string): Uint8Array | null {
     try {
-        const padded = encoded.replace(/-/g, "+").replace(/_/g, "/") +
-            "=".repeat((4 - (encoded.length % 4)) % 4);
+        const padded = encoded.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (encoded.length % 4)) % 4);
         const binary = atob(padded);
         const out = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) {

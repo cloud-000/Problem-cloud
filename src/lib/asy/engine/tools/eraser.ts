@@ -1,6 +1,14 @@
 import type { Pair, Scene } from "../../scene/types";
 import { hitTest } from "../hit-test";
-import { NO_RESULT, pointerPoint, removeElementById, type PointerInput, type Tool, type ToolContext, type ToolResult } from "./types";
+import {
+    NO_RESULT,
+    pointerPoint,
+    removeElementById,
+    type PointerInput,
+    type Tool,
+    type ToolContext,
+    type ToolResult,
+} from "./types";
 
 /**
  * Removes elements under the pointer. A press-drag erases everything the cursor
@@ -31,9 +39,8 @@ export class EraserTool implements Tool {
     onPointerUp(): ToolResult {
         if (!this.erasing) return NO_RESULT;
         this.erasing = false;
-        const result: ToolResult = this.removed.length > 0
-            ? { commit: { kind: "erase", elementIds: this.removed } }
-            : { preview: null };
+        const result: ToolResult =
+            this.removed.length > 0 ? { commit: { kind: "erase", elementIds: this.removed } } : { preview: null };
         this.working = null;
         this.removed = [];
         return result;
@@ -48,11 +55,7 @@ export class EraserTool implements Tool {
 
     private eraseAt(p: Pair, ctx: ToolContext): ToolResult {
         if (!this.working) return NO_RESULT;
-        const hit = hitTest(
-            this.working,
-            p,
-            Math.max(ctx.tolerance, ctx.eraserRadius * ctx.sceneUnitsPerPixel),
-        );
+        const hit = hitTest(this.working, p, Math.max(ctx.tolerance, ctx.eraserRadius * ctx.sceneUnitsPerPixel));
         if (!hit) return { preview: this.working };
         this.working = removeElementById(this.working, hit.id);
         this.removed.push(hit.id);

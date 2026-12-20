@@ -1,7 +1,4 @@
-import Root, {
-    type RangeSliderProps,
-    rangeSliderVariants,
-} from "./range-slider.svelte";
+import Root, { type RangeSliderProps, rangeSliderVariants } from "./range-slider.svelte";
 
 export {
     Root,

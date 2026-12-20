@@ -48,9 +48,7 @@
      */
     let adopted = $state(false);
 
-    let actions = $derived(
-        coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS,
-    );
+    let actions = $derived(coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS);
     onMount(() => {
         // One transcript on screen: this page *is* the Coach, so the panel and
         // the quick-ask stand down: the FAB has nothing to add, and the global chord
@@ -104,8 +102,10 @@
         if (id) url.searchParams.set(CHAT_PARAM, id);
         else url.searchParams.delete(CHAT_PARAM);
         const route = url.search
-            ? `coach${url.search}${url.hash}` as `coach?${string}`
-            : url.hash ? `coach${url.hash}` as `coach#${string}` : "coach";
+            ? (`coach${url.search}${url.hash}` as `coach?${string}`)
+            : url.hash
+              ? (`coach${url.hash}` as `coach#${string}`)
+              : "coach";
 
         untrack(() => goto(resolve(route), { shallow: true, replace: true, state: page.state }));
     });
@@ -127,12 +127,7 @@
                 <h1 class="text-base md:text-sm font-semibold tracking-tight text-foreground">Coach</h1>
             </div>
 
-            <Button
-                variant="ghost"
-                size="sm"
-                class="gap-1.5"
-                onclick={() => coach.newConversation()}
-            >
+            <Button variant="ghost" size="sm" class="gap-1.5" onclick={() => coach.newConversation()}>
                 <Icon name="add_comment" fontsize={18} />
                 New chat
             </Button>
@@ -145,9 +140,7 @@
                         variant="ghost"
                         size="icon-sm"
                         onclick={() =>
-                            coach.historyViewOpen
-                                ? coach.closeConversationList()
-                                : coach.openConversationList()}
+                            coach.historyViewOpen ? coach.closeConversationList() : coach.openConversationList()}
                         aria-label="Conversation history"
                         aria-expanded={coach.historyViewOpen}
                         class={coach.historyViewOpen
@@ -178,18 +171,13 @@
                 >
                     <Icon name="auto_awesome" fontsize={20} />
                 </div>
-                <h2 class="mt-3.5 text-base font-semibold tracking-tight text-foreground">
-                    Coach is unavailable
-                </h2>
+                <h2 class="mt-3.5 text-base font-semibold tracking-tight text-foreground">Coach is unavailable</h2>
                 <p class="mt-1.5 max-w-xs text-xs leading-5 text-muted-foreground">
                     The AI Coach is turned off for this account.
                 </p>
             </div>
         {:else if coach.loading && !coach.initialized}
-            <div
-                class="flex flex-1 items-center justify-center text-xs text-muted-foreground"
-                aria-live="polite"
-            >
+            <div class="flex flex-1 items-center justify-center text-xs text-muted-foreground" aria-live="polite">
                 Loading Coach…
             </div>
         {:else if coach.historyViewOpen && !railQuery.current}

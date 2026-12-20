@@ -5,12 +5,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import {
-    emptyOnboarding,
-    isWelcomeStatus,
-    ONBOARDING_CONTENT_VERSION,
-    type OnboardingState,
-} from "./types";
+import { emptyOnboarding, isWelcomeStatus, ONBOARDING_CONTENT_VERSION, type OnboardingState } from "./types";
 
 type Supabase = SupabaseClient<Database>;
 type OnboardingRow = Database["public"]["Tables"]["user_onboarding"]["Row"];
@@ -34,13 +29,8 @@ export function mapOnboardingRow(row: OnboardingRow): OnboardingState {
             typeof row.content_version === "number" && row.content_version >= 1
                 ? row.content_version
                 : ONBOARDING_CONTENT_VERSION,
-        welcomeStatus: isWelcomeStatus(row.welcome_status)
-            ? row.welcome_status
-            : "unseen",
-        lastCompletedTourStep:
-            typeof row.last_completed_tour_step === "number"
-                ? row.last_completed_tour_step
-                : null,
+        welcomeStatus: isWelcomeStatus(row.welcome_status) ? row.welcome_status : "unseen",
+        lastCompletedTourStep: typeof row.last_completed_tour_step === "number" ? row.last_completed_tour_step : null,
         gettingStartedDismissedAt: row.getting_started_dismissed_at,
         acknowledgedTips: asStringArray(row.acknowledged_tips),
         welcomeStartedAt: row.welcome_started_at,
@@ -49,15 +39,8 @@ export function mapOnboardingRow(row: OnboardingRow): OnboardingState {
     };
 }
 
-export async function fetchOnboarding(
-    supabase: Supabase,
-    userId: string,
-): Promise<OnboardingState> {
-    const { data, error } = await supabase
-        .from("user_onboarding")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle();
+export async function fetchOnboarding(supabase: Supabase, userId: string): Promise<OnboardingState> {
+    const { data, error } = await supabase.from("user_onboarding").select("*").eq("user_id", userId).maybeSingle();
     if (error) throw error;
     if (!data) return emptyOnboarding();
     knownRows.add(userId);
@@ -68,14 +51,8 @@ export async function fetchOnboarding(
  * Whether the student has any persisted Coach thread. A failed lookup is
  * the caller's to soft-fail — never block Home.
  */
-export async function fetchHasCoachConversation(
-    supabase: Supabase,
-): Promise<boolean> {
-    const { data, error } = await supabase
-        .from("ai_conversations")
-        .select("id")
-        .limit(1)
-        .maybeSingle();
+export async function fetchHasCoachConversation(supabase: Supabase): Promise<boolean> {
+    const { data, error } = await supabase.from("ai_conversations").select("id").limit(1).maybeSingle();
     if (error) throw error;
     return data != null;
 }
@@ -99,10 +76,7 @@ async function updateOnboardingRow(
     userId: string,
     patch: ReturnType<typeof onboardingPatch>,
 ): Promise<void> {
-    const { error } = await supabase
-        .from("user_onboarding")
-        .update(patch)
-        .eq("user_id", userId);
+    const { error } = await supabase.from("user_onboarding").update(patch).eq("user_id", userId);
     if (error) throw error;
     knownRows.add(userId);
 }
@@ -116,11 +90,7 @@ async function updateOnboardingRow(
  * After `fetchOnboarding` or a successful write, later saves update only
  * so tour steps do not spam 409s in the network panel.
  */
-export async function saveOnboarding(
-    supabase: Supabase,
-    userId: string,
-    state: OnboardingState,
-): Promise<void> {
+export async function saveOnboarding(supabase: Supabase, userId: string, state: OnboardingState): Promise<void> {
     const patch = onboardingPatch(state);
     if (knownRows.has(userId)) {
         await updateOnboardingRow(supabase, userId, patch);

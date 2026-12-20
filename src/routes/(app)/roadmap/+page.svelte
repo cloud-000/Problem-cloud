@@ -95,25 +95,19 @@
             .filter((g) => g.status === "future")
             .sort(
                 (a, b) =>
-                    b.net_score - a.net_score ||
-                    new Date(b.created_at).getTime() -
-                        new Date(a.created_at).getTime(),
+                    b.net_score - a.net_score || new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
             );
         const activeItems = processedGoals
             .filter((g) => g.status === "active")
             .sort(
                 (a, b) =>
-                    b.net_score - a.net_score ||
-                    new Date(b.created_at).getTime() -
-                        new Date(a.created_at).getTime(),
+                    b.net_score - a.net_score || new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
             );
         const doneItems = processedGoals
             .filter((g) => g.status === "done")
             .sort(
                 (a, b) =>
-                    b.net_score - a.net_score ||
-                    new Date(b.created_at).getTime() -
-                        new Date(a.created_at).getTime(),
+                    b.net_score - a.net_score || new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
             );
 
         return [
@@ -135,11 +129,7 @@
         ];
     });
 
-    async function handleVote(
-        goalId: number,
-        currentVote: number | null,
-        voteVal: 1 | -1,
-    ) {
+    async function handleVote(goalId: number, currentVote: number | null, voteVal: 1 | -1) {
         if (!userId) {
             toasts.error("Please log in to vote on features.");
             return;
@@ -153,9 +143,7 @@
                     if (g.id === goalId) {
                         return {
                             ...g,
-                            roadmap_votes: g.roadmap_votes.filter(
-                                (v) => v.profile_id !== userId,
-                            ),
+                            roadmap_votes: g.roadmap_votes.filter((v) => v.profile_id !== userId),
                         };
                     }
                     return g;
@@ -166,9 +154,7 @@
                 // Optimistic update
                 goals = goals.map((g) => {
                     if (g.id === goalId) {
-                        const otherVotes = g.roadmap_votes.filter(
-                            (v) => v.profile_id !== userId,
-                        );
+                        const otherVotes = g.roadmap_votes.filter((v) => v.profile_id !== userId);
                         return {
                             ...g,
                             roadmap_votes: [
@@ -324,9 +310,7 @@
                 status: nextStatus,
                 planned_date: goal.planned_date,
             });
-            toasts.success(
-                `Moved feature to "${nextStatus.charAt(0).toUpperCase() + nextStatus.slice(1)}".`,
-            );
+            toasts.success(`Moved feature to "${nextStatus.charAt(0).toUpperCase() + nextStatus.slice(1)}".`);
         } catch (error) {
             console.error(error);
             toasts.error("Failed to update goal stage.");
@@ -357,10 +341,7 @@
 </svelte:head>
 
 <Page.Root width="wide">
-    <Page.Header
-        title="Product roadmap"
-        description="Vote for the work that matters most to you."
-    >
+    <Page.Header title="Product roadmap" description="Vote for the work that matters most to you.">
         {#snippet actions()}
             {#if isAdmin}
                 <Button onclick={openAddModal} class="gap-1.5">
@@ -382,14 +363,13 @@
                     <header class="flex items-baseline justify-between gap-4 border-b border-border pb-3">
                         <h2 class="type-section-title text-foreground">{col.title}</h2>
                         <span class="type-caption shrink-0 text-muted-foreground">
-                            {col.items.length} {col.items.length === 1 ? "goal" : "goals"}
+                            {col.items.length}
+                            {col.items.length === 1 ? "goal" : "goals"}
                         </span>
                     </header>
 
                     {#if col.items.length === 0}
-                        <p class="type-secondary py-8 text-muted-foreground">
-                            No goals are in this stage yet.
-                        </p>
+                        <p class="type-secondary py-8 text-muted-foreground">No goals are in this stage yet.</p>
                     {:else}
                         <div>
                             {#each col.items as goal (goal.id)}
@@ -403,51 +383,35 @@
                                             <div class="flex shrink-0 items-center gap-1">
                                                 {#if goal.status !== "future"}
                                                     <button
-                                                        onclick={() =>
-                                                            moveStage(goal, -1)}
+                                                        onclick={() => moveStage(goal, -1)}
                                                         class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground"
                                                         aria-label="Move {goal.title} backward"
                                                     >
-                                                        <Icon
-                                                            name="arrow_back"
-                                                            fontsize="16px"
-                                                        />
+                                                        <Icon name="arrow_back" fontsize="16px" />
                                                     </button>
                                                 {/if}
                                                 {#if goal.status !== "done"}
                                                     <button
-                                                        onclick={() =>
-                                                            moveStage(goal, 1)}
+                                                        onclick={() => moveStage(goal, 1)}
                                                         class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground"
                                                         aria-label="Move {goal.title} forward"
                                                     >
-                                                        <Icon
-                                                            name="arrow_forward"
-                                                            fontsize="16px"
-                                                        />
+                                                        <Icon name="arrow_forward" fontsize="16px" />
                                                     </button>
                                                 {/if}
                                                 <button
-                                                    onclick={() =>
-                                                        openEditModal(goal)}
+                                                    onclick={() => openEditModal(goal)}
                                                     class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground"
                                                     aria-label="Edit {goal.title}"
                                                 >
-                                                    <Icon
-                                                        name="edit"
-                                                        fontsize="16px"
-                                                    />
+                                                    <Icon name="edit" fontsize="16px" />
                                                 </button>
                                                 <button
-                                                    onclick={() =>
-                                                        openDeleteConfirm(goal)}
+                                                    onclick={() => openDeleteConfirm(goal)}
                                                     class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                                                     aria-label="Delete {goal.title}"
                                                 >
-                                                    <Icon
-                                                        name="delete"
-                                                        fontsize="16px"
-                                                    />
+                                                    <Icon name="delete" fontsize="16px" />
                                                 </button>
                                             </div>
                                         {/if}
@@ -459,26 +423,24 @@
 
                                     <div class="mt-4 flex items-center justify-between gap-3">
                                         <span class="type-caption text-muted-foreground">
-                                            {goal.planned_date ? `Planned ${formatDate(goal.planned_date)}` : "Timing to be decided"}
+                                            {goal.planned_date
+                                                ? `Planned ${formatDate(goal.planned_date)}`
+                                                : "Timing to be decided"}
                                         </span>
 
-                                        <div class="flex min-h-10 shrink-0 items-center" aria-label={`Votes for ${goal.title}`}>
+                                        <div
+                                            class="flex min-h-10 shrink-0 items-center"
+                                            aria-label={`Votes for ${goal.title}`}
+                                        >
                                             <button
-                                                onclick={() =>
-                                                    handleVote(
-                                                        goal.id,
-                                                        goal.user_vote,
-                                                        1,
-                                                    )}
+                                                onclick={() => handleVote(goal.id, goal.user_vote, 1)}
                                                 class={cn(
                                                     "flex size-10 items-center justify-center rounded-md hover:bg-surface-container",
                                                     goal.user_vote === 1
                                                         ? "text-primary-soft-foreground"
                                                         : "text-muted-foreground hover:text-foreground",
                                                 )}
-                                                aria-label={goal.user_vote === 1
-                                                    ? "Retract upvote"
-                                                    : "Upvote"}
+                                                aria-label={goal.user_vote === 1 ? "Retract upvote" : "Upvote"}
                                             >
                                                 <Icon
                                                     name="keyboard_arrow_up"
@@ -492,32 +454,23 @@
                                                     "type-code min-w-8 text-center",
                                                     goal.net_score > 0
                                                         ? "text-primary-soft-foreground"
-                                                    : goal.net_score < 0
+                                                        : goal.net_score < 0
                                                           ? "text-destructive"
                                                           : "text-muted-foreground",
                                                 )}
                                             >
-                                                {goal.net_score > 0
-                                                    ? `+${goal.net_score}`
-                                                    : goal.net_score}
+                                                {goal.net_score > 0 ? `+${goal.net_score}` : goal.net_score}
                                             </span>
 
                                             <button
-                                                onclick={() =>
-                                                    handleVote(
-                                                        goal.id,
-                                                        goal.user_vote,
-                                                        -1,
-                                                    )}
+                                                onclick={() => handleVote(goal.id, goal.user_vote, -1)}
                                                 class={cn(
                                                     "flex size-10 items-center justify-center rounded-md hover:bg-surface-container",
                                                     goal.user_vote === -1
                                                         ? "text-destructive"
                                                         : "text-muted-foreground hover:text-foreground",
                                                 )}
-                                                aria-label={goal.user_vote === -1
-                                                    ? "Retract downvote"
-                                                    : "Downvote"}
+                                                aria-label={goal.user_vote === -1 ? "Retract downvote" : "Downvote"}
                                             >
                                                 <Icon
                                                     name="keyboard_arrow_down"
@@ -538,11 +491,7 @@
 </Page.Root>
 
 <!-- Add Goal Modal -->
-<Modal
-    bind:open={showAddModal}
-    title="Create Roadmap Goal"
-    size="md"
->
+<Modal bind:open={showAddModal} title="Create Roadmap Goal" size="md">
     <form
         onsubmit={(e) => {
             e.preventDefault();
@@ -551,15 +500,8 @@
         class="space-y-4 py-2"
     >
         <div class="flex flex-col gap-1.5">
-            <label for="add-title" class="text-xs font-medium text-foreground"
-                >Title</label
-            >
-            <Input
-                id="add-title"
-                placeholder="Feature title..."
-                bind:value={formTitle}
-                required
-            />
+            <label for="add-title" class="text-xs font-medium text-foreground">Title</label>
+            <Input id="add-title" placeholder="Feature title..." bind:value={formTitle} required />
         </div>
 
         <div class="flex flex-col gap-1.5">
@@ -577,10 +519,7 @@
 
         <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-1.5">
-                <label
-                    for="add-status"
-                    class="text-xs font-medium text-foreground">Status</label
-                >
+                <label for="add-status" class="text-xs font-medium text-foreground">Status</label>
                 <Select
                     value={formStatus}
                     options={[
@@ -593,25 +532,14 @@
             </div>
 
             <div class="flex flex-col gap-1.5">
-                <label
-                    for="add-date"
-                    class="text-xs font-medium text-foreground"
-                    >Planned Date</label
-                >
-                <DatePicker
-                    bind:value={formPlannedDate}
-                    placeholder="Target date..."
-                />
+                <label for="add-date" class="text-xs font-medium text-foreground">Planned Date</label>
+                <DatePicker bind:value={formPlannedDate} placeholder="Target date..." />
             </div>
         </div>
     </form>
 
     {#snippet footer()}
-        <Button
-            variant="outline"
-            onclick={() => (showAddModal = false)}
-            disabled={isSubmitting}>Cancel</Button
-        >
+        <Button variant="outline" onclick={() => (showAddModal = false)} disabled={isSubmitting}>Cancel</Button>
         <Button onclick={handleAddGoal} disabled={isSubmitting}>
             {#if isSubmitting}Creating...{:else}Create{/if}
         </Button>
@@ -619,11 +547,7 @@
 </Modal>
 
 <!-- Edit Goal Modal -->
-<Modal
-    bind:open={showEditModal}
-    title="Edit Roadmap Goal"
-    size="md"
->
+<Modal bind:open={showEditModal} title="Edit Roadmap Goal" size="md">
     {#if selectedGoal}
         <form
             onsubmit={(e) => {
@@ -633,22 +557,12 @@
             class="space-y-4 py-2"
         >
             <div class="flex flex-col gap-1.5">
-                <label
-                    for="edit-title"
-                    class="text-xs font-medium text-foreground">Title</label
-                >
-                <Input
-                    id="edit-title"
-                    placeholder="Feature title..."
-                    bind:value={formTitle}
-                    required
-                />
+                <label for="edit-title" class="text-xs font-medium text-foreground">Title</label>
+                <Input id="edit-title" placeholder="Feature title..." bind:value={formTitle} required />
             </div>
 
             <div class="flex flex-col gap-1.5">
-                <label
-                    for="edit-desc"
-                    class="text-xs font-medium text-foreground"
+                <label for="edit-desc" class="text-xs font-medium text-foreground"
                     >Description (Supports LaTeX, e.g. $x^2$)</label
                 >
                 <textarea
@@ -662,11 +576,7 @@
 
             <div class="grid grid-cols-2 gap-4">
                 <div class="flex flex-col gap-1.5">
-                    <label
-                        for="edit-status"
-                        class="text-xs font-medium text-foreground"
-                        >Status</label
-                    >
+                    <label for="edit-status" class="text-xs font-medium text-foreground">Status</label>
                     <Select
                         value={formStatus}
                         options={[
@@ -679,26 +589,15 @@
                 </div>
 
                 <div class="flex flex-col gap-1.5">
-                    <label
-                        for="edit-date"
-                        class="text-xs font-medium text-foreground"
-                        >Planned Date</label
-                    >
-                    <DatePicker
-                        bind:value={formPlannedDate}
-                        placeholder="Target date..."
-                    />
+                    <label for="edit-date" class="text-xs font-medium text-foreground">Planned Date</label>
+                    <DatePicker bind:value={formPlannedDate} placeholder="Target date..." />
                 </div>
             </div>
         </form>
     {/if}
 
     {#snippet footer()}
-        <Button
-            variant="outline"
-            onclick={() => (showEditModal = false)}
-            disabled={isSubmitting}>Cancel</Button
-        >
+        <Button variant="outline" onclick={() => (showEditModal = false)} disabled={isSubmitting}>Cancel</Button>
         <Button onclick={handleEditGoal} disabled={isSubmitting}>
             {#if isSubmitting}Saving...{:else}Save Changes{/if}
         </Button>
@@ -718,23 +617,16 @@
         >
             <Icon name="warning" class="shrink-0 mt-0.5" />
             <div>
-                <strong>Warning:</strong> Deleting "<strong
-                    >{selectedGoal.title}</strong
-                >" will permanently erase it and its votes.
+                <strong>Warning:</strong> Deleting "<strong>{selectedGoal.title}</strong>" will permanently erase it and
+                its votes.
             </div>
         </div>
     {/if}
     {#snippet footer()}
-        <Button
-            variant="outline"
-            onclick={() => (showDeleteConfirmModal = false)}
-            disabled={isSubmitting}>Cancel</Button
+        <Button variant="outline" onclick={() => (showDeleteConfirmModal = false)} disabled={isSubmitting}
+            >Cancel</Button
         >
-        <Button
-            variant="destructive"
-            onclick={handleDeleteGoal}
-            disabled={isSubmitting}
-        >
+        <Button variant="destructive" onclick={handleDeleteGoal} disabled={isSubmitting}>
             {#if isSubmitting}Deleting...{:else}Delete Goal{/if}
         </Button>
     {/snippet}

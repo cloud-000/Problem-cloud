@@ -213,9 +213,7 @@ describe("Progress on Home", () => {
                 rating: rating({ matches: 0, rd: 350 }),
                 nextUpKind: "start_practice",
             }),
-        ).toEqual([
-            { key: "problems_seen", label: "Problems seen", value: "5", caption: null },
-        ]);
+        ).toEqual([{ key: "problems_seen", label: "Problems seen", value: "5", caption: null }]);
     });
 
     test("does not repeat review due when Next up already owns it", () => {
@@ -233,11 +231,7 @@ describe("Progress on Home", () => {
             rating: rating(),
             nextUpKind: "goal_practice",
         });
-        expect(metrics.map((metric) => metric.key)).toEqual([
-            "rating",
-            "review_due",
-            "problems_seen",
-        ]);
+        expect(metrics.map((metric) => metric.key)).toEqual(["rating", "review_due", "problems_seen"]);
         expect(metrics[0]).toEqual({
             key: "rating",
             label: "Skill rating",

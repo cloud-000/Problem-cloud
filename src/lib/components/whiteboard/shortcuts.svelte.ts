@@ -65,7 +65,8 @@ export class KeyboardShortcutController {
             target instanceof HTMLInputElement ||
             target instanceof HTMLTextAreaElement ||
             (target instanceof HTMLElement && target.isContentEditable)
-        ) return;
+        )
+            return;
 
         if (this.#host.navigation && e.key === " ") {
             e.preventDefault();
@@ -85,10 +86,7 @@ export class KeyboardShortcutController {
             const activeSelectedVertex = this.#host.activeSelectedVertex;
             if (activeSelectedVertex) {
                 e.preventDefault();
-                store.deletePathVertex(
-                    activeSelectedVertex.elementId,
-                    activeSelectedVertex.nodeIndex,
-                );
+                store.deletePathVertex(activeSelectedVertex.elementId, activeSelectedVertex.nodeIndex);
                 pointer.clearHandleSelection();
             } else if (store.selectedConstraintId) {
                 e.preventDefault();

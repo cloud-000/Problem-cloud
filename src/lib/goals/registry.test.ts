@@ -8,12 +8,7 @@ import {
     targetOf,
     validateTarget,
 } from "./registry";
-import type {
-    GoalTargetData,
-    GoalTargetType,
-    SetData,
-    WindowData,
-} from "./types";
+import type { GoalTargetData, GoalTargetType, SetData, WindowData } from "./types";
 
 const setData = (o: Partial<SetData> = {}): SetData => ({
     attempted: 0,
@@ -37,9 +32,7 @@ describe("registry completeness", () => {
         const types = Object.keys(TARGETS) as GoalTargetType[];
         expect(types.length).toBe(8);
         for (const type of types) {
-            expect(["set", "window", "accumulation", "period"]).toContain(
-                TARGETS[type].family,
-            );
+            expect(["set", "window", "accumulation", "period"]).toContain(TARGETS[type].family);
         }
     });
 
@@ -71,19 +64,13 @@ describe("set family", () => {
     });
 
     test("a count target is met on reaching the count", () => {
-        const result = evaluateTarget(
-            { type: "solved_count", count: 10 },
-            setData({ solved: 10 }),
-        );
+        const result = evaluateTarget({ type: "solved_count", count: 10 }, setData({ solved: 10 }));
         expect(result.isTargetMet).toBe(true);
         expect(result.percentToTarget).toBe(100);
     });
 
     test("overshooting does not exceed 100%", () => {
-        const result = evaluateTarget(
-            { type: "solved_count", count: 10 },
-            setData({ solved: 40 }),
-        );
+        const result = evaluateTarget({ type: "solved_count", count: 10 }, setData({ solved: 40 }));
         expect(result.percentToTarget).toBe(100);
         expect(result.currentValue).toBe(40);
     });
@@ -100,24 +87,15 @@ describe("set family", () => {
     });
 
     test("a percent target over an empty scope reports no data, not 0%", () => {
-        const result = evaluateTarget(
-            { type: "solved_percent", percentage: 50 },
-            setData({ eligibleTotal: 0 }),
-        );
+        const result = evaluateTarget({ type: "solved_percent", percentage: 50 }, setData({ eligibleTotal: 0 }));
         expect(result.status).toBe("insufficient_data");
         expect(result.isTargetMet).toBe(false);
     });
 
     test("solved is measured on solved, attempted on attempted", () => {
         const data = setData({ attempted: 60, solved: 20, eligibleTotal: 100 });
-        expect(
-            evaluateTarget({ type: "attempted_percent", percentage: 50 }, data)
-                .currentValue,
-        ).toBe(60);
-        expect(
-            evaluateTarget({ type: "solved_percent", percentage: 50 }, data)
-                .currentValue,
-        ).toBe(20);
+        expect(evaluateTarget({ type: "attempted_percent", percentage: 50 }, data).currentValue).toBe(60);
+        expect(evaluateTarget({ type: "solved_percent", percentage: 50 }, data).currentValue).toBe(20);
     });
 });
 
@@ -274,26 +252,16 @@ describe("validation", () => {
     });
 
     test("a count target may not exceed the denominator when it is known", () => {
-        expect(
-            validateTarget({ type: "solved_count", count: 500 }, { eligibleTotal: 240 }),
-        ).toBeTruthy();
-        expect(
-            validateTarget({ type: "solved_count", count: 200 }, { eligibleTotal: 240 }),
-        ).toBeNull();
+        expect(validateTarget({ type: "solved_count", count: 500 }, { eligibleTotal: 240 })).toBeTruthy();
+        expect(validateTarget({ type: "solved_count", count: 200 }, { eligibleTotal: 240 })).toBeNull();
         // Unknown denominator skips the rule rather than guessing at it.
         expect(validateTarget({ type: "solved_count", count: 500 })).toBeNull();
     });
 
     test("percentages are 1–100", () => {
-        expect(
-            validateTarget({ type: "attempted_percent", percentage: 0 }),
-        ).toBeTruthy();
-        expect(
-            validateTarget({ type: "attempted_percent", percentage: 101 }),
-        ).toBeTruthy();
-        expect(
-            validateTarget({ type: "attempted_percent", percentage: 100 }),
-        ).toBeNull();
+        expect(validateTarget({ type: "attempted_percent", percentage: 0 })).toBeTruthy();
+        expect(validateTarget({ type: "attempted_percent", percentage: 101 })).toBeTruthy();
+        expect(validateTarget({ type: "attempted_percent", percentage: 100 })).toBeNull();
     });
 
     test("a sample too small to read is rejected", () => {
@@ -341,15 +309,9 @@ describe("validation", () => {
     });
 
     test("a streak needs a timezone and positive counts", () => {
-        expect(
-            validateTarget({ type: "streak", days: 30, perDay: 3, timeZone: "" }),
-        ).toBeTruthy();
-        expect(
-            validateTarget({ type: "streak", days: 0, perDay: 3, timeZone: "UTC" }),
-        ).toBeTruthy();
-        expect(
-            validateTarget({ type: "streak", days: 30, perDay: 3, timeZone: "UTC" }),
-        ).toBeNull();
+        expect(validateTarget({ type: "streak", days: 30, perDay: 3, timeZone: "" })).toBeTruthy();
+        expect(validateTarget({ type: "streak", days: 0, perDay: 3, timeZone: "UTC" })).toBeTruthy();
+        expect(validateTarget({ type: "streak", days: 30, perDay: 3, timeZone: "UTC" })).toBeNull();
     });
 
     test("a rolling volume period needs a positive day count", () => {
@@ -428,12 +390,8 @@ describe("descriptions", () => {
     });
 
     test("descriptions handle NaN or missing numeric values gracefully", () => {
-        expect(describeTarget({ type: "attempted_count", count: NaN })).toBe(
-            "Attempt … problems",
-        );
-        expect(describeTarget({ type: "solved_count", count: NaN })).toBe(
-            "Solve … problems",
-        );
+        expect(describeTarget({ type: "attempted_count", count: NaN })).toBe("Attempt … problems");
+        expect(describeTarget({ type: "solved_count", count: NaN })).toBe("Solve … problems");
         expect(
             describeTarget({
                 type: "volume",

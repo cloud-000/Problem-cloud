@@ -29,9 +29,7 @@
         }),
     );
 
-    const needsFormatLookup = untrack(
-        () => sessionParam !== "root" && Boolean(data.user),
-    );
+    const needsFormatLookup = untrack(() => sessionParam !== "root" && Boolean(data.user));
     let resolved = $state(!needsFormatLookup);
     let testSession = $state<PracticeSessionRow | null>(null);
 
@@ -71,13 +69,7 @@
         </div>
     </div>
 {:else if testSession}
-    <TestView
-        {data}
-        {sessionParam}
-        trainerSource={source}
-        initialSession={testSession}
-        backHref="tests"
-    />
+    <TestView {data} {sessionParam} trainerSource={source} initialSession={testSession} backHref="tests" />
 {:else}
     <PracticeView
         {data}

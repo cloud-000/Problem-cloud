@@ -77,7 +77,7 @@
         },
     });
 
-    let edges = $derived<("right")[]>(expanded && resizable ? ["right"] : []);
+    let edges = $derived<"right"[]>(expanded && resizable ? ["right"] : []);
 
     function handleCollapse() {
         expanded = false;
@@ -117,7 +117,9 @@
     class={cn(
         "flex flex-col h-full border-r border-border bg-surface-container-low select-none shrink-0 transition-[width] duration-300 ease-in-out data-[resizing=true]:transition-none",
         expanded
-            ? (resizable ? "" : "w-60")
+            ? resizable
+                ? ""
+                : "w-60"
             : collapsible === "icon"
               ? "w-16 overflow-hidden"
               : "w-0 overflow-hidden border-r-0",

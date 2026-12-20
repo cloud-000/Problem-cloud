@@ -18,8 +18,7 @@ export const PROBLEM_SUPPORT_ACTIONS: readonly CoachQuickAction[] = [
     {
         id: "explain",
         label: "Explain this",
-        prompt:
-            "Explain what this problem is asking and which ideas may be relevant, without giving away the solution.",
+        prompt: "Explain what this problem is asking and which ideas may be relevant, without giving away the solution.",
         icon: "help",
     },
 ];

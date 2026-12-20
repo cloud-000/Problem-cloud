@@ -58,10 +58,7 @@
         starting = true;
         try {
             const repository = await offlineRepository();
-            await repository.getOrCreateLocalRootSession(
-                view.userId,
-                defaultPracticeSettings(),
-            );
+            await repository.getOrCreateLocalRootSession(view.userId, defaultPracticeSettings());
             await goto(resolve("practice?session=root"));
         } finally {
             starting = false;
@@ -73,8 +70,7 @@
         if (
             !(await modal.confirm({
                 title: "Delete session",
-                message:
-                    "Delete this session? Synced answers stay in your history.",
+                message: "Delete this session? Synced answers stay in your history.",
                 confirmLabel: "Delete",
                 confirmVariant: "destructive",
             }))
@@ -84,11 +80,9 @@
         starting = true;
         try {
             const repository = await offlineRepository();
-            const { serverSessionId } = await repository.deleteLocalSession(
-                view.userId,
-                session.id,
-                { discardPending: true },
-            );
+            const { serverSessionId } = await repository.deleteLocalSession(view.userId, session.id, {
+                discardPending: true,
+            });
             if (serverSessionId != null && data.supabase) {
                 await deleteSession(data.supabase, serverSessionId).catch(() => undefined);
             }
@@ -123,12 +117,10 @@
             }
 
             if (requestedSessionId != null) {
-                const sessionId = requestedSessionId === "root"
-                    ? (await repository.getOrCreateLocalRootSession(
-                        marker.userId,
-                        defaultPracticeSettings(),
-                    )).id
-                    : Number(requestedSessionId);
+                const sessionId =
+                    requestedSessionId === "root"
+                        ? (await repository.getOrCreateLocalRootSession(marker.userId, defaultPracticeSettings())).id
+                        : Number(requestedSessionId);
                 const session = Number.isInteger(sessionId)
                     ? await repository.loadSession(marker.userId, sessionId)
                     : null;
@@ -168,12 +160,7 @@
 </script>
 
 {#if view.kind === "practice"}
-    <PracticeView
-        {data}
-        sessionParam={String(view.session.id)}
-        trainerSource={view.source}
-        backHref="practice"
-    />
+    <PracticeView {data} sessionParam={String(view.session.id)} trainerSource={view.source} backHref="practice" />
 {:else if view.kind === "legacy"}
     <OfflinePracticeRoute {data} packageId={view.packageId} />
 {:else if view.kind === "loading"}
@@ -205,20 +192,22 @@
         <p class="mt-2 type-secondary text-muted-foreground">
             Start a normal session using every problem downloaded on this device.
         </p>
-        <div class="mt-lg flex flex-col gap-sm rounded-lg border border-border bg-surface-container-lowest p-md sm:flex-row">
+        <div
+            class="mt-lg flex flex-col gap-sm rounded-lg border border-border bg-surface-container-lowest p-md sm:flex-row"
+        >
             <Input bind:value={name} placeholder="Session name (optional)" aria-label="Session name" />
             <Button disabled={starting} onclick={() => start(name)}>
                 {starting ? "Starting…" : "Start session"}
             </Button>
-            <Button variant="outline" disabled={starting} onclick={practiceFreely}>
-                Practice freely
-            </Button>
+            <Button variant="outline" disabled={starting} onclick={practiceFreely}>Practice freely</Button>
         </div>
         {#if view.sessions.length > 0}
             <h2 class="mt-xl text-base font-semibold">Local sessions</h2>
             <ul class="mt-sm flex flex-col gap-sm">
                 {#each view.sessions as session (session.id)}
-                    <li class="flex items-center justify-between gap-md rounded-lg border border-border bg-surface-container-lowest p-md">
+                    <li
+                        class="flex items-center justify-between gap-md rounded-lg border border-border bg-surface-container-lowest p-md"
+                    >
                         <div>
                             <p class="font-medium">{session.name || "Practice session"}</p>
                             <p class="mt-1 type-caption text-muted-foreground">{session.times_seen} problems seen</p>

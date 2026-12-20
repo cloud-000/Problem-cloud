@@ -82,9 +82,7 @@ export async function fetchGeneralFeedback(
 ): Promise<GeneralFeedbackRow[]> {
     let q = supabase
         .from("user_submitted_feedback")
-        .select(
-            "*, profiles!user_submitted_feedback_user_id_fkey(username)",
-        )
+        .select("*, profiles!user_submitted_feedback_user_id_fkey(username)")
         .neq("type", "problem_report")
         .order("created_at", { ascending: false });
     if (status !== "all") q = q.eq("status", status);
@@ -126,21 +124,14 @@ export interface RecomputeRatingsResult {
  * is service_role-only. Returns the rebuild summary for feedback. O(submissions),
  * so callers should keep the button disabled while it runs.
  */
-export async function recomputeRatings(
-    supabase: Supabase,
-): Promise<RecomputeRatingsResult> {
+export async function recomputeRatings(supabase: Supabase): Promise<RecomputeRatingsResult> {
     const { data, error } = await supabase.rpc("admin_recompute_ratings");
     if (error) throw error;
     return data as unknown as RecomputeRatingsResult;
 }
 
 export type ProfilesSortOption =
-    | "newest"
-    | "oldest"
-    | "rank_highest"
-    | "rank_lowest"
-    | "active_newest"
-    | "active_oldest";
+    "newest" | "oldest" | "rank_highest" | "rank_lowest" | "active_newest" | "active_oldest";
 
 /**
  * Fetch profiles from public.profiles, ordered by the specified option.
@@ -182,10 +173,7 @@ export interface ResetAiHostedUsageOptions {
  * optionally constrained to a specific periodStart (ISO date 'YYYY-MM-DD').
  * Returns the number of usage records deleted.
  */
-export async function resetAiHostedUsage(
-    supabase: Supabase,
-    options: ResetAiHostedUsageOptions = {},
-): Promise<number> {
+export async function resetAiHostedUsage(supabase: Supabase, options: ResetAiHostedUsageOptions = {}): Promise<number> {
     const { data, error } = await supabase.rpc("admin_reset_ai_hosted_usage", {
         p_user_ids: options.userIds && options.userIds.length > 0 ? options.userIds : undefined,
         p_period_start: options.periodStart ?? undefined,

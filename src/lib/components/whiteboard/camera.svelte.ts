@@ -174,14 +174,10 @@ export class Camera {
      * mouse-wheel events zoom. Every zoom stays anchored under the cursor.
      */
     wheel(e: WheelEvent) {
-        const discreteWheel = e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
-            (Math.abs(e.deltaY) >= 80 && Math.abs(e.deltaX) < 1);
+        const discreteWheel =
+            e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || (Math.abs(e.deltaY) >= 80 && Math.abs(e.deltaX) < 1);
         if (e.ctrlKey || e.metaKey || discreteWheel) {
-            this.zoomAt(
-                e.clientX,
-                e.clientY,
-                Math.exp(-Math.max(-240, Math.min(240, e.deltaY)) * 0.002),
-            );
+            this.zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-240, Math.min(240, e.deltaY)) * 0.002));
         } else {
             this.panX -= e.deltaX;
             this.panY -= e.deltaY;
@@ -199,10 +195,7 @@ export class Camera {
     updatePinch(a: { clientX: number; clientY: number }, b: { clientX: number; clientY: number }) {
         const start = this.#pinchStart;
         if (!start) return;
-        const [midX, midY] = this.localPoint(
-            (a.clientX + b.clientX) / 2,
-            (a.clientY + b.clientY) / 2,
-        );
+        const [midX, midY] = this.localPoint((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
         const distance = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
         this.scale = this.#clampScale(start.scale * (distance / start.distance));
         this.panX = midX - this.width / 2 - start.world[0] * this.scale;

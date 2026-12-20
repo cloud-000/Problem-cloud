@@ -57,9 +57,7 @@
 <!-- Same width as the goal list: the detail is a drill-down of that page, and a
      narrower shell made moving between the two look like a different app. -->
 <Page.Root width="standard">
-    <Page.Header
-        title={goal.title}
-    >
+    <Page.Header title={goal.title}>
         {#snippet eyebrow()}
             <span class="flex items-center gap-3">
                 <button
@@ -99,8 +97,7 @@
             {/if}
         {:else}
             <p class="type-secondary text-muted-foreground">
-                This goal could not be measured just now. Reload to try again, or
-                edit it to choose a finish line again.
+                This goal could not be measured just now. Reload to try again, or edit it to choose a finish line again.
             </p>
         {/if}
     </Page.Section>
@@ -136,23 +133,13 @@
 
     <Page.Section title="Manage">
         <div class="flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
-            <Button variant="outline" onclick={() => onedit(goal)} disabled={busy}>
-                Edit
-            </Button>
+            <Button variant="outline" onclick={() => onedit(goal)} disabled={busy}>Edit</Button>
             {#if lifecycle === "active"}
-                <Button
-                    variant="ghost"
-                    onclick={() => onmakeprimary(goal)}
-                    disabled={busy || goal.isPrimary}
-                >
+                <Button variant="ghost" onclick={() => onmakeprimary(goal)} disabled={busy || goal.isPrimary}>
                     {goal.isPrimary ? "Your main goal" : "Make this my main goal"}
                 </Button>
             {/if}
-            <Button
-                variant="ghost"
-                onclick={() => onarchive(goal, lifecycle !== "archived")}
-                disabled={busy}
-            >
+            <Button variant="ghost" onclick={() => onarchive(goal, lifecycle !== "archived")} disabled={busy}>
                 {lifecycle === "archived" ? "Restore" : "Archive"}
             </Button>
             <Button variant="ghost" onclick={() => ondelete(goal)} disabled={busy}>
@@ -160,8 +147,7 @@
             </Button>
         </div>
         <p class="mt-2 text-xxs text-muted-foreground">
-            Archiving keeps the goal readable but stops promoting it. Deleting is
-            permanent.
+            Archiving keeps the goal readable but stops promoting it. Deleting is permanent.
         </p>
     </Page.Section>
 </Page.Root>

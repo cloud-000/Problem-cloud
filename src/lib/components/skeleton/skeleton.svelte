@@ -1,9 +1,6 @@
 <script lang="ts">
     import { cn } from "#lib/utils.js";
-    import {
-        skeletonVariants,
-        type SkeletonProps,
-    } from "./skeleton.js";
+    import { skeletonVariants, type SkeletonProps } from "./skeleton.js";
 
     let {
         effect = "shimmer",

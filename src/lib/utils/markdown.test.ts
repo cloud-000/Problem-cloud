@@ -4,9 +4,7 @@ import { astToHtml, parseMathStatement } from "./math-parser";
 
 describe("block structure", () => {
     test("blank lines become paragraphs", () => {
-        expect(markdownToHtml("First idea.\n\nSecond idea.")).toBe(
-            "<p>First idea.</p><p>Second idea.</p>",
-        );
+        expect(markdownToHtml("First idea.\n\nSecond idea.")).toBe("<p>First idea.</p><p>Second idea.</p>");
     });
 
     test("a single newline is a hard break, not a reflow", () => {
@@ -45,9 +43,7 @@ describe("block structure", () => {
     });
 
     test("blockquotes nest their own blocks", () => {
-        expect(markdownToHtml("> quoted\n> more")).toBe(
-            "<blockquote><p>quoted<br />more</p></blockquote>",
-        );
+        expect(markdownToHtml("> quoted\n> more")).toBe("<blockquote><p>quoted<br />more</p></blockquote>");
     });
 
     test("fenced code is verbatim and skipped by KaTeX", () => {
@@ -75,23 +71,17 @@ describe("block structure", () => {
 
 describe("inline markup", () => {
     test("bold, italic, strike, code", () => {
-        expect(markdownToHtml("**b** *i* ~~s~~")).toBe(
-            "<p><strong>b</strong> <em>i</em> <s>s</s></p>",
-        );
+        expect(markdownToHtml("**b** *i* ~~s~~")).toBe("<p><strong>b</strong> <em>i</em> <s>s</s></p>");
         expect(markdownToHtml("`code`")).toContain("<code");
     });
 
     test("links are sanitized like every other href", () => {
-        expect(markdownToHtml("[docs](https://example.com)")).toContain(
-            '<a href="https://example.com"',
-        );
+        expect(markdownToHtml("[docs](https://example.com)")).toContain('<a href="https://example.com"');
         expect(markdownToHtml("[x](javascript:alert(1))")).toContain('href="#"');
     });
 
     test("text is escaped", () => {
-        expect(markdownToHtml("<script>alert(1)</script>")).toBe(
-            "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>",
-        );
+        expect(markdownToHtml("<script>alert(1)</script>")).toBe("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
     });
 
     test("a code span is verbatim", () => {
@@ -123,9 +113,7 @@ describe("math is masked before any markup rule runs", () => {
     });
 
     test("markup around math still works", () => {
-        expect(markdownToHtml("**Try** $x = 2$")).toBe(
-            "<p><strong>Try</strong> $x = 2$</p>",
-        );
+        expect(markdownToHtml("**Try** $x = 2$")).toBe("<p><strong>Try</strong> $x = 2$</p>");
     });
 });
 

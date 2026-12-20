@@ -20,15 +20,10 @@ export interface LeaderboardEntry {
  * more matches first for a stable order. Uses `profiles!inner` so rows without a
  * matching profile are dropped. The `(scope, rating desc)` index backs the sort.
  */
-export async function fetchLeaderboard(
-    supabase: Supabase,
-    limit = 50,
-): Promise<LeaderboardEntry[]> {
+export async function fetchLeaderboard(supabase: Supabase, limit = 50): Promise<LeaderboardEntry[]> {
     const { data, error } = await supabase
         .from("player_ratings")
-        .select(
-            "user_id, rating, rd, matches, last_match_at, profiles!inner(username)",
-        )
+        .select("user_id, rating, rd, matches, last_match_at, profiles!inner(username)")
         .eq("scope", "overall")
         .order("rating", { ascending: false })
         .order("matches", { ascending: false })

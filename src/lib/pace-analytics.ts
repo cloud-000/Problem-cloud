@@ -1,17 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import {
-    contestBandsForSeries,
-    isSlowSolve,
-    resolveTargetPace,
-    type ContestBand,
-} from "#lib/pacing.js";
-import {
-    BOTTLENECK_LABELS,
-    requeueStateFor,
-    type Bottleneck,
-    type ProblemDebrief,
-} from "#lib/debrief.js";
+import { contestBandsForSeries, isSlowSolve, resolveTargetPace, type ContestBand } from "#lib/pacing.js";
+import { BOTTLENECK_LABELS, requeueStateFor, type Bottleneck, type ProblemDebrief } from "#lib/debrief.js";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -111,9 +101,7 @@ export function median(values: number[]): number | null {
     if (values.length === 0) return null;
     const sorted = [...values].sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
-    return sorted.length % 2 === 1
-        ? sorted[mid]
-        : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 export function effectiveTargetSeconds(row: PaceSubmissionRow): number {
@@ -168,21 +156,12 @@ export function computeBandBreakdown(
         const gradedRows = matching.filter(isGraded);
         const correctRows = gradedRows.filter((r) => r.is_correct === true);
         const firstRows = gradedRows.filter((r) => firstGradedId.has(r.id));
-        const coldCorrect = firstRows.filter(
-            (r) => r.is_correct === true && isColdAttempt(r),
-        ).length;
-        const times = gradedRows
-            .map((r) => r.elapsed_ms)
-            .filter((t): t is number => t != null && t > 0);
+        const coldCorrect = firstRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
+        const times = gradedRows.map((r) => r.elapsed_ms).filter((t): t is number => t != null && t > 0);
         const med = median(times);
-        const onPaceCorrect = gradedRows.filter((r) =>
-            isOnPaceColdSolve(r, band.targetSeconds),
-        ).length;
+        const onPaceCorrect = gradedRows.filter((r) => isOnPaceColdSolve(r, band.targetSeconds)).length;
         const slowCount = gradedRows.filter(
-            (r) =>
-                r.elapsed_ms != null &&
-                r.elapsed_ms > 0 &&
-                isSlowSolve(r.elapsed_ms, band.targetSeconds),
+            (r) => r.elapsed_ms != null && r.elapsed_ms > 0 && isSlowSolve(r.elapsed_ms, band.targetSeconds),
         ).length;
 
         return {
@@ -229,11 +208,9 @@ export function projectAimeScore(bands: BandPaceRow[]): AimeProjection | null {
     for (const row of bands) {
         const problemCount = row.band.maxNumber - row.band.minNumber + 1;
         const targetMin = row.band.targetSeconds / 60;
-        const currentMin =
-            row.medianTimeMs != null ? row.medianTimeMs / 60_000 : targetMin * 1.4;
+        const currentMin = row.medianTimeMs != null ? row.medianTimeMs / 60_000 : targetMin * 1.4;
         const acc =
-            row.coldAccuracy ??
-            (row.graded > 0 ? row.correct / row.graded : (fallbackAccByKey[row.band.key] ?? 0.25));
+            row.coldAccuracy ?? (row.graded > 0 ? row.correct / row.graded : (fallbackAccByKey[row.band.key] ?? 0.25));
 
         if (row.band.maxNumber <= 5) {
             firstFiveMinutes += problemCount * currentMin;
@@ -269,11 +246,7 @@ export function projectAimeScore(bands: BandPaceRow[]): AimeProjection | null {
 }
 
 /** Week-by-week pace & volume trajectory (Monday-anchored UTC weeks). */
-export function computeWeeklyTrend(
-    rows: PaceSubmissionRow[],
-    weekCount = 6,
-    now = Date.now(),
-): WeeklyPacePoint[] {
+export function computeWeeklyTrend(rows: PaceSubmissionRow[], weekCount = 6, now = Date.now()): WeeklyPacePoint[] {
     const startOfWeekUtc = (ms: number) => {
         const d = new Date(ms);
         const day = (d.getUTCDay() + 6) % 7; // Monday = 0
@@ -288,9 +261,7 @@ export function computeWeeklyTrend(
         weekStarts.push(currentWeekMs - i * 7 * 86_400_000);
     }
 
-    const buckets = new Map<number, PaceSubmissionRow[]>(
-        weekStarts.map((ms) => [ms, []]),
-    );
+    const buckets = new Map<number, PaceSubmissionRow[]>(weekStarts.map((ms) => [ms, []]));
     for (const row of rows) {
         const ts = new Date(row.created_at).getTime();
         const wk = startOfWeekUtc(ts);
@@ -302,15 +273,9 @@ export function computeWeeklyTrend(
         const list = buckets.get(ms) ?? [];
         const gradedRows = list.filter(isGraded);
         const correct = gradedRows.filter((r) => r.is_correct === true).length;
-        const coldCorrect = gradedRows.filter(
-            (r) => r.is_correct === true && isColdAttempt(r),
-        ).length;
-        const onPaceCorrect = gradedRows.filter((r) =>
-            isOnPaceColdSolve(r, effectiveTargetSeconds(r)),
-        ).length;
-        const times = gradedRows
-            .map((r) => r.elapsed_ms)
-            .filter((t): t is number => t != null && t > 0);
+        const coldCorrect = gradedRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
+        const onPaceCorrect = gradedRows.filter((r) => isOnPaceColdSolve(r, effectiveTargetSeconds(r))).length;
+        const times = gradedRows.map((r) => r.elapsed_ms).filter((t): t is number => t != null && t > 0);
         const label = new Date(ms).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
@@ -345,20 +310,11 @@ export function computeTopicPace(rows: PaceSubmissionRow[]): TopicPaceRow[] {
         if (gradedRows.length === 0) continue;
         const distinct = new Set(list.map((r) => r.canonical_id));
         const firstRows = gradedRows.filter((r) => firstGradedId.has(r.id));
-        const coldCorrect = firstRows.filter(
-            (r) => r.is_correct === true && isColdAttempt(r),
-        ).length;
-        const times = gradedRows
-            .map((r) => r.elapsed_ms)
-            .filter((t): t is number => t != null && t > 0);
-        const onPaceCorrect = gradedRows.filter((r) =>
-            isOnPaceColdSolve(r, effectiveTargetSeconds(r)),
-        ).length;
+        const coldCorrect = firstRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
+        const times = gradedRows.map((r) => r.elapsed_ms).filter((t): t is number => t != null && t > 0);
+        const onPaceCorrect = gradedRows.filter((r) => isOnPaceColdSolve(r, effectiveTargetSeconds(r))).length;
         const slowCount = gradedRows.filter(
-            (r) =>
-                r.elapsed_ms != null &&
-                r.elapsed_ms > 0 &&
-                isSlowSolve(r.elapsed_ms, effectiveTargetSeconds(r)),
+            (r) => r.elapsed_ms != null && r.elapsed_ms > 0 && isSlowSolve(r.elapsed_ms, effectiveTargetSeconds(r)),
         ).length;
 
         out.push({
@@ -425,16 +381,13 @@ export function computeHomeTrainingPulse(
         }
     }
 
-    const dueResolveCount = debriefs.filter(
-        (d) => requeueStateFor(d.requeue_after, now) === "due",
-    ).length;
+    const dueResolveCount = debriefs.filter((d) => requeueStateFor(d.requeue_after, now) === "due").length;
 
     // Pick focus series: preferred (lead goal's series) or most-recent banded series.
     let targetSeriesId = preferredSeriesId;
     let targetSeriesName: string | null = null;
     if (targetSeriesId != null) {
-        targetSeriesName =
-            rows.find((r) => r.series_id === targetSeriesId)?.series_name ?? null;
+        targetSeriesName = rows.find((r) => r.series_id === targetSeriesId)?.series_name ?? null;
     }
     if (!targetSeriesName) {
         const recentBanded = [...rows]
@@ -453,9 +406,7 @@ export function computeHomeTrainingPulse(
         // Pick the earliest band over target pace, else the most-practiced band with timing data.
         const chosen =
             bands.find((b) => b.medianTimeMs != null && (b.paceRatio ?? 0) > 1) ??
-            [...bands]
-                .filter((b) => b.medianTimeMs != null)
-                .sort((a, b) => b.graded - a.graded)[0];
+            [...bands].filter((b) => b.medianTimeMs != null).sort((a, b) => b.graded - a.graded)[0];
         if (chosen && chosen.medianTimeMs != null) {
             const bandRows = seriesRows.filter((r) => {
                 const num = r.n + 1;

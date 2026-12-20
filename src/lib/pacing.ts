@@ -113,10 +113,7 @@ function ratingFallbackSeconds(rating: number): number {
  * An explicit positive override always wins; otherwise contest-band defaults,
  * then rating-based fallback, then a 10m default.
  */
-export function resolveTargetPace(
-    problem: PaceProblemInput,
-    overrideSeconds?: number | null,
-): ResolvedTargetPace {
+export function resolveTargetPace(problem: PaceProblemInput, overrideSeconds?: number | null): ResolvedTargetPace {
     if (overrideSeconds != null && Number.isFinite(overrideSeconds) && overrideSeconds > 0) {
         const seconds = Math.round(overrideSeconds);
         return {
@@ -131,8 +128,7 @@ export function resolveTargetPace(
     const problemNumber = problem.n + 1;
     if (bands) {
         const match =
-            bands.find((b) => problemNumber >= b.minNumber && problemNumber <= b.maxNumber) ??
-            bands[bands.length - 1];
+            bands.find((b) => problemNumber >= b.minNumber && problemNumber <= b.maxNumber) ?? bands[bands.length - 1];
         if (match) {
             return {
                 seconds: match.targetSeconds,
@@ -228,17 +224,14 @@ export function estimateSetMinutes(input: {
             let sum = 0;
             let n = 0;
             for (let num = range[0]; num <= range[1]; num++) {
-                const band =
-                    bands.find((b) => num >= b.minNumber && num <= b.maxNumber) ??
-                    bands[bands.length - 1];
+                const band = bands.find((b) => num >= b.minNumber && num <= b.maxNumber) ?? bands[bands.length - 1];
                 sum += band.targetSeconds;
                 n++;
             }
             perProblemSeconds = n > 0 ? sum / n : FALLBACK_TARGET_SECONDS;
         } else {
             // Average across the series' bands.
-            perProblemSeconds =
-                bands.reduce((acc, b) => acc + b.targetSeconds, 0) / bands.length;
+            perProblemSeconds = bands.reduce((acc, b) => acc + b.targetSeconds, 0) / bands.length;
         }
         const rawMinutes = (count * perProblemSeconds) / 60;
         return clampSetMinutes(Math.round(rawMinutes / 5) * 5);

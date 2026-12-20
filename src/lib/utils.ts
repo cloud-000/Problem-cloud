@@ -11,9 +11,7 @@ export function formatElapsed(ms: number): string {
     const totalSeconds = Math.floor(ms / 1000);
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return minutes > 0
-        ? `${minutes}:${String(seconds).padStart(2, "0")}`
-        : `${seconds}s`;
+    return minutes > 0 ? `${minutes}:${String(seconds).padStart(2, "0")}` : `${seconds}s`;
 }
 
 /**
@@ -24,10 +22,7 @@ export function formatElapsed(ms: number): string {
  * including the Coach's context chip, names the problem consistently. Model context is
  * resolved separately from the typed problem reference.
  */
-export function problemLabel(problem: {
-    n: number;
-    tests?: { name?: string | null } | null;
-}): string {
+export function problemLabel(problem: { n: number; tests?: { name?: string | null } | null }): string {
     const number = problem.n + 1;
     return problem.tests?.name ? `${problem.tests.name} #${number}` : `Problem #${number}`;
 }
@@ -47,16 +42,10 @@ export function isMultipleChoice(choices?: string[] | null): boolean {
     return (choices?.length ?? 0) > 1;
 }
 
-export function formatProblemText(
-    statement: string,
-    isChoices: boolean = true,
-): string {
+export function formatProblemText(statement: string, isChoices: boolean = true): string {
     if (isChoices) {
         return statement
-            .replace(
-                /\s*\$?\s*\\textbf\{\(A\)\}[\s\S]*?(?:\\textbf\{\([B-E]\)\}[\s\S]*?)+\$?\s*$/u,
-                "",
-            )
+            .replace(/\s*\$?\s*\\textbf\{\(A\)\}[\s\S]*?(?:\\textbf\{\([B-E]\)\}[\s\S]*?)+\$?\s*$/u, "")
             .trimEnd();
     }
     return statement;

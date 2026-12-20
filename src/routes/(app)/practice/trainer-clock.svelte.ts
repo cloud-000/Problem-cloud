@@ -21,9 +21,7 @@ export type TrainerClockOptions = {
 export class TrainerClockController {
     startedAt = $state(Date.now());
     timerNow = $state(Date.now());
-    tabHidden = $state(
-        typeof document !== "undefined" && document.visibilityState === "hidden",
-    );
+    tabHidden = $state(typeof document !== "undefined" && document.visibilityState === "hidden");
 
     #options: TrainerClockOptions;
     #tabHiddenAt: number | null = null;
@@ -35,24 +33,16 @@ export class TrainerClockController {
 
     get autoPaused(): boolean {
         return (
-            this.#options.isActive() &&
-            !this.#options.getPaused() &&
-            (this.tabHidden || this.#options.isOverlayOpen())
+            this.#options.isActive() && !this.#options.getPaused() && (this.tabHidden || this.#options.isOverlayOpen())
         );
     }
 
     get running(): boolean {
-        return (
-            this.#options.isActive() &&
-            !this.#options.getPaused() &&
-            !this.autoPaused
-        );
+        return this.#options.isActive() && !this.#options.getPaused() && !this.autoPaused;
     }
 
     elapsedAt(now: number): number {
-        return this.running
-            ? Math.max(0, now - this.startedAt)
-            : this.#options.getStoredElapsedMs();
+        return this.running ? Math.max(0, now - this.startedAt) : this.#options.getStoredElapsedMs();
     }
 
     get elapsedMs(): number {
@@ -111,8 +101,7 @@ export class TrainerClockController {
                 snapshotBeforeHide();
                 return;
             }
-            const awayMs =
-                this.#tabHiddenAt != null ? Date.now() - this.#tabHiddenAt : 0;
+            const awayMs = this.#tabHiddenAt != null ? Date.now() - this.#tabHiddenAt : 0;
             this.#tabHiddenAt = null;
             if (
                 awayMs >= AUTO_PAUSE_AWAY_MS &&

@@ -41,11 +41,7 @@ describe("the first-run setup tour", () => {
     test("adapts workflow copy to Coach availability", () => {
         const withCoach = tourWorkflowItems(true);
         const withoutCoach = tourWorkflowItems(false);
-        expect(withCoach.map((item) => item.id)).toEqual([
-            "practice",
-            "tests",
-            "progress",
-        ]);
+        expect(withCoach.map((item) => item.id)).toEqual(["practice", "tests", "progress"]);
         expect(withCoach[0]?.title).toBe("Practice & Coach");
         expect(withoutCoach[0]?.title).toBe("Practice");
     });
@@ -81,9 +77,7 @@ describe("the first-run setup tour", () => {
         const explore = buildFocusPracticeHandoff("all_contests", series, 2026);
         expect(explore?.kind).toBe("custom");
         if (explore?.kind === "custom") {
-            expect(identifyPreset(explore.settings, series, 2026)).toBe(
-                "other_contests",
-            );
+            expect(identifyPreset(explore.settings, series, 2026)).toBe("other_contests");
         }
 
         const mathcounts = buildFocusPracticeHandoff("mathcounts", series, 2026);
@@ -131,35 +125,23 @@ describe("the first-run setup tour", () => {
 
 describe("product history", () => {
     test("a brand-new account with only the root session is not history", () => {
-        expect(
-            hasProductHistory({ attempted: 0, seen: 0, sessionTimesSeen: 0 }),
-        ).toBe(false);
+        expect(hasProductHistory({ attempted: 0, seen: 0, sessionTimesSeen: 0 })).toBe(false);
     });
 
     test("a graded submission, a seen problem, or session work counts", () => {
-        expect(
-            hasProductHistory({ attempted: 1, seen: 0, sessionTimesSeen: 0 }),
-        ).toBe(true);
-        expect(
-            hasProductHistory({ attempted: 0, seen: 2, sessionTimesSeen: 0 }),
-        ).toBe(true);
-        expect(
-            hasProductHistory({ attempted: 0, seen: 0, sessionTimesSeen: 1 }),
-        ).toBe(true);
+        expect(hasProductHistory({ attempted: 1, seen: 0, sessionTimesSeen: 0 })).toBe(true);
+        expect(hasProductHistory({ attempted: 0, seen: 2, sessionTimesSeen: 0 })).toBe(true);
+        expect(hasProductHistory({ attempted: 0, seen: 0, sessionTimesSeen: 1 })).toBe(true);
     });
 });
 
 describe("Home presentation", () => {
     test("unseen with no history opens the tour", () => {
-        expect(
-            decideHomePresentation({ status: "unseen", hasProductHistory: false }),
-        ).toBe("introduction");
+        expect(decideHomePresentation({ status: "unseen", hasProductHistory: false })).toBe("introduction");
     });
 
     test("unseen with history skips Welcome so existing accounts are not reset", () => {
-        expect(
-            decideHomePresentation({ status: "unseen", hasProductHistory: true }),
-        ).toBe("home");
+        expect(decideHomePresentation({ status: "unseen", hasProductHistory: true })).toBe("home");
     });
 
     test("in_progress always resumes the tour", () => {

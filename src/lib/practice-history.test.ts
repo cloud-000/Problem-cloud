@@ -3,9 +3,16 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import {
-    MAX_HISTORY_COUNT, applyPracticeHistoryFilters, createSession, defaultPracticeSettings,
-    defaultReviewSettings, drawPracticeBatch, nextGuestPracticeProblem, nextPracticeProblem,
-    normalizePracticeHistory, practicePoolSize,
+    MAX_HISTORY_COUNT,
+    applyPracticeHistoryFilters,
+    createSession,
+    defaultPracticeSettings,
+    defaultReviewSettings,
+    drawPracticeBatch,
+    nextGuestPracticeProblem,
+    nextPracticeProblem,
+    normalizePracticeHistory,
+    practicePoolSize,
 } from "#lib/trainer.js";
 import { countDueReviewDebriefs, dueReviewProblemIds } from "#lib/debrief.js";
 import { setCurrentProblem } from "#lib/sessions.js";
@@ -15,7 +22,10 @@ function recordedFilters() {
     const calls: unknown[][] = [];
     const query: Record<string, (...args: unknown[]) => unknown> = {};
     for (const method of ["gte", "lte", "eq", "is", "in", "or"]) {
-        query[method] = (...args) => { calls.push([method, ...args]); return query; };
+        query[method] = (...args) => {
+            calls.push([method, ...args]);
+            return query;
+        };
     }
     return { query, calls };
 }
@@ -26,18 +36,29 @@ describe("history filter contract", () => {
         applyPracticeHistoryFilters(query, defaultReviewSettings(), Date.parse("2026-10-14T12:00:00Z"));
         expect(calls).toContainEqual(["gte", "times_reviewed", 1]);
         expect(calls).toContainEqual(["lte", "times_reviewed", MAX_HISTORY_COUNT]);
-        expect(calls).toContainEqual(["or", "last_submission_at.is.null,last_submission_at.lt.2026-10-07T12:00:00.000Z"]);
+        expect(calls).toContainEqual([
+            "or",
+            "last_submission_at.is.null,last_submission_at.lt.2026-10-07T12:00:00.000Z",
+        ]);
         expect(JSON.stringify(calls)).not.toContain("next_review_at");
         expect(JSON.stringify(calls)).not.toContain("last_reviewed_at");
     });
 
     test("within a period uses the same submission timestamp and supports exact attempt ranges", () => {
         const { query, calls } = recordedFilters();
-        applyPracticeHistoryFilters(query, {
-            ...defaultPracticeSettings(), timesReviewed: [2, 4],
-            lastSubmissionDays: 7, lastSubmissionWindow: "within",
-            mastery: ["unassessed", "needs_work"], historyEngagement: "revisit", lastOutcome: "incorrect",
-        }, Date.parse("2026-10-14T12:00:00Z"));
+        applyPracticeHistoryFilters(
+            query,
+            {
+                ...defaultPracticeSettings(),
+                timesReviewed: [2, 4],
+                lastSubmissionDays: 7,
+                lastSubmissionWindow: "within",
+                mastery: ["unassessed", "needs_work"],
+                historyEngagement: "revisit",
+                lastOutcome: "incorrect",
+            },
+            Date.parse("2026-10-14T12:00:00Z"),
+        );
         expect(calls).toContainEqual(["gte", "last_submission_at", "2026-10-07T12:00:00.000Z"]);
         expect(calls).toContainEqual(["gte", "times_reviewed", 2]);
         expect(calls).toContainEqual(["lte", "times_reviewed", 4]);
@@ -61,7 +82,9 @@ describe("history filter contract", () => {
         expect(review.timesReviewed).toEqual([1, MAX_HISTORY_COUNT]);
         expect(review.lastSubmissionWindow).toBe("outside");
         expect(review.lastSubmissionDays).toBe(7);
-        expect(normalizePracticeHistory({ mode: "review", lastSubmissionDays: 30 }).lastSubmissionWindow).toBe("within");
+        expect(normalizePracticeHistory({ mode: "review", lastSubmissionDays: 30 }).lastSubmissionWindow).toBe(
+            "within",
+        );
         const skipped = normalizePracticeHistory({ mode: "skipped" });
         expect(skipped.timesSkipped).toEqual([1, MAX_HISTORY_COUNT]);
         expect(skipped.timesCorrect).toEqual([0, 0]);
@@ -89,9 +112,15 @@ function catalog(problems: ProblemRow[], respond?: (url: URL, request: Request) 
                     const offset = Number(url.searchParams.get("offset") ?? 0);
                     const limit = Number(url.searchParams.get("limit") ?? problems.length);
                     if (request.method === "HEAD") {
-                        return new Response(null, { headers: { "Content-Range": `0-${Math.max(0, problems.length - 1)}/${problems.length}` } });
+                        return new Response(null, {
+                            headers: { "Content-Range": `0-${Math.max(0, problems.length - 1)}/${problems.length}` },
+                        });
                     }
-                    return Response.json(problems.slice(offset, offset + limit).map((row) => ({ problem_id: row.id, canonical_id: row.canonical_id ?? null })));
+                    return Response.json(
+                        problems
+                            .slice(offset, offset + limit)
+                            .map((row) => ({ problem_id: row.id, canonical_id: row.canonical_id ?? null })),
+                    );
                 }
                 const ids = url.searchParams.get("id")?.slice(4, -1).split(",").map(Number) ?? [];
                 return Response.json(problems.filter((row) => ids.includes(row.id)));
@@ -103,14 +132,28 @@ function catalog(problems: ProblemRow[], respond?: (url: URL, request: Request) 
 
 function candidate(id: number, attempts: number, answerIndex = 0): ProblemRow {
     return {
-        id, canonical_id: null, statement: `Problem ${id}`, answer_status: "known",
-        choices: ["42"], answer_index: answerIndex, tests: null,
-        problem_progress: [{
-            times_seen: attempts, times_reviewed: attempts, times_correct: 0, times_skipped: 0,
-            last_correct: attempts ? false : null, last_submission_at: "2026-01-01T00:00:00Z",
-            last_reviewed_at: null, next_review_at: "2099-01-01T00:00:00Z",
-            solved: false, mastery: "needs_work", engagement: null,
-        }],
+        id,
+        canonical_id: null,
+        statement: `Problem ${id}`,
+        answer_status: "known",
+        choices: ["42"],
+        answer_index: answerIndex,
+        tests: null,
+        problem_progress: [
+            {
+                times_seen: attempts,
+                times_reviewed: attempts,
+                times_correct: 0,
+                times_skipped: 0,
+                last_correct: attempts ? false : null,
+                last_submission_at: "2026-01-01T00:00:00Z",
+                last_reviewed_at: null,
+                next_review_at: "2099-01-01T00:00:00Z",
+                solved: false,
+                mastery: "needs_work",
+                engagement: null,
+            },
+        ],
     } as unknown as ProblemRow;
 }
 
@@ -119,27 +162,37 @@ describe("guest practice draw", () => {
         const { supabase, requests } = catalog([], (_url, request) =>
             request.method === "HEAD"
                 ? new Response(null, { headers: { "Content-Range": "0-0/1" } })
-                : Response.json([{
-                      ...candidate(18, 0), canonical_id: 4, n: 20,
-                      answer_status: "source_missing", choices: null, answer_index: -1,
-                      official_solutions: [],
-                  }]),
+                : Response.json([
+                      {
+                          ...candidate(18, 0),
+                          canonical_id: 4,
+                          n: 20,
+                          answer_status: "source_missing",
+                          choices: null,
+                          answer_index: -1,
+                          official_solutions: [],
+                      },
+                  ]),
         );
         const session = createSession();
         session.shownIds.add(9);
-        const result = await nextGuestPracticeProblem(supabase, {
-            ...defaultPracticeSettings(),
-            seriesIds: ["10", "15"],
-            seriesScopes: {
-                "10": { divisions: ["State"], formats: [], problemNumbers: [21, 25] },
-                "15": { divisions: [], formats: ["Sprint"], yearRange: [2010, 2020] },
+        const result = await nextGuestPracticeProblem(
+            supabase,
+            {
+                ...defaultPracticeSettings(),
+                seriesIds: ["10", "15"],
+                seriesScopes: {
+                    "10": { divisions: ["State"], formats: [], problemNumbers: [21, 25] },
+                    "15": { divisions: [], formats: ["Sprint"], yearRange: [2010, 2020] },
+                },
+                topic: ["A"],
+                verifiedOnly: true,
+                computational: false,
+                answerAvailability: "without",
+                solutionAvailability: "without",
             },
-            topic: ["A"],
-            verifiedOnly: true,
-            computational: false,
-            answerAvailability: "without",
-            solutionAvailability: "without",
-        }, session);
+            session,
+        );
 
         expect(result.problem?.canonical_id).toBe(4);
         expect(requests).toHaveLength(2);
@@ -166,13 +219,15 @@ describe("guest practice draw", () => {
     });
 
     test("series-only scope filters parent problem rows", async () => {
-        const { supabase, requests } = catalog([], () =>
-            new Response(null, { headers: { "Content-Range": "*/0" } }),
+        const { supabase, requests } = catalog([], () => new Response(null, { headers: { "Content-Range": "*/0" } }));
+        await nextGuestPracticeProblem(
+            supabase,
+            {
+                ...defaultPracticeSettings(),
+                seriesIds: ["10"],
+            },
+            createSession(),
         );
-        await nextGuestPracticeProblem(supabase, {
-            ...defaultPracticeSettings(),
-            seriesIds: ["10"],
-        }, createSession());
 
         expect(requests).toHaveLength(1);
         expect(requests[0].searchParams.get("select")).toContain("tests!inner(");
@@ -192,10 +247,14 @@ describe("guest practice draw", () => {
         const random = Math.random;
         Math.random = () => 0;
         try {
-            const result = await nextGuestPracticeProblem(supabase, {
-                ...defaultPracticeSettings(),
-                solutionAvailability: "with",
-            }, createSession());
+            const result = await nextGuestPracticeProblem(
+                supabase,
+                {
+                    ...defaultPracticeSettings(),
+                    solutionAvailability: "with",
+                },
+                createSession(),
+            );
             expect(result.problem?.id).toBe(101);
         } finally {
             Math.random = random;
@@ -213,7 +272,11 @@ describe("guest practice draw", () => {
 describe("unified practice draw", () => {
     test("previously attempted problems remain eligible with a future due date", async () => {
         const { supabase, requests, httpRequests } = catalog([candidate(1, 3), candidate(2, 1)]);
-        const result = await nextPracticeProblem(supabase, { ...defaultReviewSettings(), adaptive: false }, createSession());
+        const result = await nextPracticeProblem(
+            supabase,
+            { ...defaultReviewSettings(), adaptive: false },
+            createSession(),
+        );
         expect(result.problem?.id).toBe(1);
         expect(result.progress?.times_reviewed).toBe(3);
         expect(result.source).toBe("review");
@@ -222,17 +285,24 @@ describe("unified practice draw", () => {
         for (const url of indices) {
             expect(url.searchParams.getAll("times_reviewed")).toEqual(["gte.1", `lte.${MAX_HISTORY_COUNT}`]);
             expect(url.searchParams.has("next_review_at")).toBe(false);
-
         }
         expect(indices[0].searchParams.get("order")).toBe("last_submission_at.asc.nullsfirst,problem_id.asc");
         expect(requests).toHaveLength(2);
         expect(requests[1].searchParams.get("id")).toBe("in.(1)");
-        expect(httpRequests.every((request) => request.method === "GET" && !request.headers.get("Prefer")?.includes("count="))).toBe(true);
+        expect(
+            httpRequests.every(
+                (request) => request.method === "GET" && !request.headers.get("Prefer")?.includes("count="),
+            ),
+        ).toBe(true);
     });
 
     test("a malformed candidate cannot hide the eligible problem after it", async () => {
         const { supabase } = catalog([candidate(1, 1, 9), candidate(2, 1)]);
-        const result = await nextPracticeProblem(supabase, { ...defaultReviewSettings(), adaptive: false }, createSession());
+        const result = await nextPracticeProblem(
+            supabase,
+            { ...defaultReviewSettings(), adaptive: false },
+            createSession(),
+        );
         expect(result.problem?.id).toBe(2);
     });
 
@@ -249,11 +319,21 @@ describe("unified practice draw", () => {
             // Simulate a disappeared first row and unordered hydration responses.
             return Response.json(problems.filter((row) => row.id !== 1 && ids.includes(row.id)).reverse());
         });
-        const session = createSession(); session.shownIds.add(99);
-        const result = await nextPracticeProblem(supabase, {
-            ...defaultReviewSettings(), adaptiveRange: 100, topic: ["A"],
-            verifiedOnly: true, computational: true, solutionAvailability: "with",
-        }, session, 1500);
+        const session = createSession();
+        session.shownIds.add(99);
+        const result = await nextPracticeProblem(
+            supabase,
+            {
+                ...defaultReviewSettings(),
+                adaptiveRange: 100,
+                topic: ["A"],
+                verifiedOnly: true,
+                computational: true,
+                solutionAvailability: "with",
+            },
+            session,
+            1500,
+        );
         expect(result.problem?.id).toBe(53);
         const indices = requests.filter((url) => url.pathname.endsWith("user_problem_index"));
         expect(indices.map((url) => url.searchParams.get("offset"))).toEqual(["0", "25", "50"]);
@@ -275,14 +355,26 @@ describe("unified practice draw", () => {
         }
         const hydration = requests.filter((url) => url.pathname.endsWith("problems"));
         expect(hydration).toHaveLength(6);
-        expect(hydration.filter((_, index) => index % 2 === 0).map((url) => url.searchParams.get("id"))).toEqual(["in.(1)", "in.(26)", "in.(51)"]);
-        expect(httpRequests.every((request) => request.method === "GET" && !request.headers.get("Prefer")?.includes("count="))).toBe(true);
+        expect(hydration.filter((_, index) => index % 2 === 0).map((url) => url.searchParams.get("id"))).toEqual([
+            "in.(1)",
+            "in.(26)",
+            "in.(51)",
+        ]);
+        expect(
+            httpRequests.every(
+                (request) => request.method === "GET" && !request.headers.get("Prefer")?.includes("count="),
+            ),
+        ).toBe(true);
     });
 
     for (const length of [1, 25, 50, 51]) {
         test(`oldest exhausts ${length} invalid rows without wrapping`, async () => {
             const { supabase, requests } = catalog(Array.from({ length }, (_, index) => candidate(index + 1, 1, 9)));
-            const result = await nextPracticeProblem(supabase, { ...defaultReviewSettings(), adaptive: false }, createSession());
+            const result = await nextPracticeProblem(
+                supabase,
+                { ...defaultReviewSettings(), adaptive: false },
+                createSession(),
+            );
             expect(result).toEqual({ problem: null, progress: null, source: "practice" });
             const indices = requests.filter((url) => url.pathname.endsWith("user_problem_index"));
             expect(indices.map((url) => Number(url.searchParams.get("offset")))).toEqual(
@@ -294,7 +386,11 @@ describe("unified practice draw", () => {
     for (const kind of ["empty array", "null"]) {
         test(`oldest returns null for an empty index response: ${kind}`, async () => {
             const { supabase, requests, httpRequests } = catalog([], () => Response.json(kind === "null" ? null : []));
-            const result = await nextPracticeProblem(supabase, { ...defaultReviewSettings(), adaptive: false }, createSession());
+            const result = await nextPracticeProblem(
+                supabase,
+                { ...defaultReviewSettings(), adaptive: false },
+                createSession(),
+            );
             expect(result).toEqual({ problem: null, progress: null, source: "practice" });
             expect(requests).toHaveLength(1);
             expect(httpRequests[0].method).toBe("GET");
@@ -307,27 +403,43 @@ describe("unified practice draw", () => {
                 Array.from({ length: 26 }, (_, index) => candidate(index + 1, 1, 9)),
                 (url) => {
                     const isIndex = url.pathname.endsWith("user_problem_index");
-                    const fails = stage === "first page" ? isIndex && url.searchParams.get("offset") === "0"
-                        : stage === "later page" ? isIndex && url.searchParams.get("offset") === "25"
-                        : stage === "first hydration" ? !isIndex && url.searchParams.get("id") === "in.(1)"
-                        : !isIndex && url.searchParams.get("id")?.startsWith("in.(2,");
+                    const fails =
+                        stage === "first page"
+                            ? isIndex && url.searchParams.get("offset") === "0"
+                            : stage === "later page"
+                              ? isIndex && url.searchParams.get("offset") === "25"
+                              : stage === "first hydration"
+                                ? !isIndex && url.searchParams.get("id") === "in.(1)"
+                                : !isIndex && url.searchParams.get("id")?.startsWith("in.(2,");
                     if (fails) return Response.json({ message: `${stage} failed`, code: "XX000" }, { status: 400 });
                 },
             );
-            await expect(nextPracticeProblem(supabase, defaultReviewSettings(), createSession(), 1500)).rejects.toMatchObject({ message: `${stage} failed` });
+            await expect(
+                nextPracticeProblem(supabase, defaultReviewSettings(), createSession(), 1500),
+            ).rejects.toMatchObject({ message: `${stage} failed` });
             const indices = requests.filter((url) => url.pathname.endsWith("user_problem_index"));
             expect(indices).toHaveLength(stage === "later page" ? 2 : 1);
-            expect(indices.every((url) => url.searchParams.get("order") === "last_submission_at.asc.nullsfirst,problem_id.asc")).toBe(true);
+            expect(
+                indices.every(
+                    (url) => url.searchParams.get("order") === "last_submission_at.asc.nullsfirst,problem_id.asc",
+                ),
+            ).toBe(true);
         });
     }
 
     for (const randomValue of [0, 0.5, 0.999999]) {
         test(`random keeps exact-count offsets across the full catalog (${randomValue})`, async () => {
-            const { supabase, requests, httpRequests } = catalog(Array.from({ length: 60 }, (_, index) => candidate(index + 1, 0)));
+            const { supabase, requests, httpRequests } = catalog(
+                Array.from({ length: 60 }, (_, index) => candidate(index + 1, 0)),
+            );
             const random = Math.random;
             Math.random = () => randomValue;
             try {
-                const result = await nextPracticeProblem(supabase, { ...defaultPracticeSettings(), adaptive: false }, createSession());
+                const result = await nextPracticeProblem(
+                    supabase,
+                    { ...defaultPracticeSettings(), adaptive: false },
+                    createSession(),
+                );
                 const offset = Math.floor(randomValue * 60);
                 expect(result.problem?.id).toBe(offset + 1);
                 expect(requests).toHaveLength(3);
@@ -350,11 +462,22 @@ describe("unified practice draw", () => {
             const random = Math.random;
             Math.random = () => 0.9;
             try {
-                const result = await nextPracticeProblem(supabase, { ...defaultPracticeSettings(), adaptive: false }, createSession());
+                const result = await nextPracticeProblem(
+                    supabase,
+                    { ...defaultPracticeSettings(), adaptive: false },
+                    createSession(),
+                );
                 expect(result.problem?.id ?? null).toBe(eligible ? 53 : null);
                 expect(httpRequests[0].method).toBe("HEAD");
                 const pages = requests.filter((url) => url.pathname.endsWith("user_problem_index")).slice(1);
-                expect(pages.map((url) => [Number(url.searchParams.get("offset")), Number(url.searchParams.get("limit"))])).toEqual([[54, 6], [0, 25], [25, 25], [50, 4]]);
+                expect(
+                    pages.map((url) => [Number(url.searchParams.get("offset")), Number(url.searchParams.get("limit"))]),
+                ).toEqual([
+                    [54, 6],
+                    [0, 25],
+                    [25, 25],
+                    [50, 4],
+                ]);
             } finally {
                 Math.random = random;
             }
@@ -370,9 +493,15 @@ describe("unified practice draw", () => {
             },
         });
         const { supabase, requests } = catalog([alias]);
-        const result = await nextPracticeProblem(supabase, {
-            ...defaultReviewSettings(), adaptive: false, seriesIds: ["10"],
-        }, createSession());
+        const result = await nextPracticeProblem(
+            supabase,
+            {
+                ...defaultReviewSettings(),
+                adaptive: false,
+                seriesIds: ["10"],
+            },
+            createSession(),
+        );
         expect(result.problem?.id).toBe(1);
         expect(result.problem?.canonical_id).toBe(99);
         expect(result.problem?.rating?.rating).toBe(1450);
@@ -393,19 +522,30 @@ describe("unified practice draw", () => {
             if (rating.length === 2) return Response.json([]);
             return Response.json([{ problem_id: rating[0] === "gte.1500" ? 1 : 2 }]);
         });
-        const session = createSession(); session.shownIds.add(99);
-        const result = await nextPracticeProblem(supabase, {
-            ...defaultReviewSettings(), seriesIds: ["10"],
-            seriesScopes: { "10": { divisions: ["A"], formats: [], yearRange: [2010, 2020] } },
-        }, session, 1500);
+        const session = createSession();
+        session.shownIds.add(99);
+        const result = await nextPracticeProblem(
+            supabase,
+            {
+                ...defaultReviewSettings(),
+                seriesIds: ["10"],
+                seriesScopes: { "10": { divisions: ["A"], formats: [], yearRange: [2010, 2020] } },
+            },
+            session,
+            1500,
+        );
         expect(result.problem?.id).toBe(2);
         const indices = requests.filter((url) => url.pathname.endsWith("user_problem_index"));
         expect(indices).toHaveLength(3);
         expect(indices.map((url) => url.searchParams.getAll("rating"))).toEqual([
-            ["gte.1300", "lte.1700"], ["gte.1500"], ["lt.1500"],
+            ["gte.1300", "lte.1700"],
+            ["gte.1500"],
+            ["lt.1500"],
         ]);
         expect(indices.map((url) => url.searchParams.get("order"))).toEqual([
-            "last_submission_at.asc.nullsfirst,problem_id.asc", "rating.asc,problem_id.asc", "rating.desc,problem_id.asc",
+            "last_submission_at.asc.nullsfirst,problem_id.asc",
+            "rating.asc,problem_id.asc",
+            "rating.desc,problem_id.asc",
         ]);
         for (const url of indices) {
             expect(url.searchParams.getAll("or")).toEqual(indices[0].searchParams.getAll("or"));
@@ -426,31 +566,51 @@ describe("unified practice draw", () => {
         expect(indices[3].searchParams.has("rating")).toBe(false);
         expect(indices[3].searchParams.get("order")).toBe("last_submission_at.asc.nullsfirst,problem_id.asc");
         expect(indices[3].searchParams.getAll("times_reviewed")).toEqual(["gte.1", `lte.${MAX_HISTORY_COUNT}`]);
-        expect(httpRequests.every((request) => request.method === "GET" && !request.headers.get("Prefer")?.includes("count="))).toBe(true);
+        expect(
+            httpRequests.every(
+                (request) => request.method === "GET" && !request.headers.get("Prefer")?.includes("count="),
+            ),
+        ).toBe(true);
     });
 
     test("series clauses retain their own years, divisions and problem numbers", async () => {
         const { supabase, requests } = catalog([candidate(1, 0)]);
-        const session = createSession(); session.shownIds.add(10);
-        await nextPracticeProblem(supabase, {
-            ...defaultPracticeSettings(), adaptive: false, historyOrder: "oldest",
-            seriesIds: ["10", "12"], seriesScopes: {
-                "10": { divisions: ["A"], formats: [], yearRange: [2010, 2015], problemNumbers: [1, 10] },
-                "12": { divisions: ["B"], formats: [], yearRange: [2020, 2024] },
+        const session = createSession();
+        session.shownIds.add(10);
+        await nextPracticeProblem(
+            supabase,
+            {
+                ...defaultPracticeSettings(),
+                adaptive: false,
+                historyOrder: "oldest",
+                seriesIds: ["10", "12"],
+                seriesScopes: {
+                    "10": { divisions: ["A"], formats: [], yearRange: [2010, 2015], problemNumbers: [1, 10] },
+                    "12": { divisions: ["B"], formats: [], yearRange: [2020, 2024] },
+                },
             },
-        }, session);
+            session,
+        );
         const ors = requests[0].searchParams.getAll("or");
-        expect(ors).toContain('(and(series_id.eq.10,division.in.("A"),n.gte.0,n.lte.9,year.gte.2010,year.lte.2015),and(series_id.eq.12,division.in.("B"),year.gte.2020,year.lte.2024))');
+        expect(ors).toContain(
+            '(and(series_id.eq.10,division.in.("A"),n.gte.0,n.lte.9,year.gte.2010,year.lte.2015),and(series_id.eq.12,division.in.("B"),year.gte.2020,year.lte.2024))',
+        );
         expect(ors).toContain("(canonical_id.is.null,canonical_id.not.in.(10))");
         expect(requests[0].searchParams.get("problem_id")).toBe("not.in.(10)");
     });
 
     test("shown problems exclusion omits redundant canonical_id or-clause when series is unconstrained", async () => {
         const { supabase, requests } = catalog([candidate(1, 0)]);
-        const session = createSession(); session.shownIds.add(10);
-        await nextPracticeProblem(supabase, {
-            ...defaultPracticeSettings(), adaptive: false,
-        }, session);
+        const session = createSession();
+        session.shownIds.add(10);
+        await nextPracticeProblem(
+            supabase,
+            {
+                ...defaultPracticeSettings(),
+                adaptive: false,
+            },
+            session,
+        );
         const ors = requests[0].searchParams.getAll("or");
         expect(ors).not.toContain("(canonical_id.is.null,canonical_id.not.in.(10))");
         expect(requests[0].searchParams.get("canonical_id")).toBe("is.null");
@@ -460,7 +620,12 @@ describe("unified practice draw", () => {
     for (const historyOrder of ["random", "oldest"] as const) {
         test(`manual difficulty remains a hard filter rather than silently widening (${historyOrder})`, async () => {
             const { supabase, requests } = catalog([]);
-            await nextPracticeProblem(supabase, { ...defaultPracticeSettings(), adaptive: false, historyOrder, difficulty: [800, 1000] }, createSession(), 1500);
+            await nextPracticeProblem(
+                supabase,
+                { ...defaultPracticeSettings(), adaptive: false, historyOrder, difficulty: [800, 1000] },
+                createSession(),
+                1500,
+            );
             expect(requests).toHaveLength(1);
             expect(requests[0].searchParams.getAll("rating")).toEqual(["gte.800", "lte.1000"]);
         });
@@ -503,18 +668,29 @@ describe("practicePoolSize and drawPracticeBatch", () => {
         const p10 = candidate(10, 0);
         const p11Alias = Object.assign(candidate(11, 2), { canonical_id: 10 });
         const p20 = Object.assign(candidate(20, 3), {
-            problem_progress: [{
-                times_seen: 3, times_reviewed: 3, times_correct: 1, times_skipped: 0,
-                last_correct: true, last_submission_at: "2026-01-01T00:00:00Z",
-                last_reviewed_at: null, next_review_at: null,
-                solved: false, mastery: "learning", engagement: null,
-            }],
+            problem_progress: [
+                {
+                    times_seen: 3,
+                    times_reviewed: 3,
+                    times_correct: 1,
+                    times_skipped: 0,
+                    last_correct: true,
+                    last_submission_at: "2026-01-01T00:00:00Z",
+                    last_reviewed_at: null,
+                    next_review_at: null,
+                    solved: false,
+                    mastery: "learning",
+                    engagement: null,
+                },
+            ],
         });
         const problems = [p10, p11Alias, p20] as unknown as ProblemRow[];
         const { supabase, requests } = catalog(problems, (url, request) => {
             if (url.pathname.endsWith("user_problem_index") && request.headers.get("Prefer")?.includes("count=exact")) {
                 return new Response(
-                    JSON.stringify(problems.map((row) => ({ problem_id: row.id, canonical_id: row.canonical_id ?? null }))),
+                    JSON.stringify(
+                        problems.map((row) => ({ problem_id: row.id, canonical_id: row.canonical_id ?? null })),
+                    ),
                     {
                         headers: {
                             "Content-Type": "application/json",
@@ -564,7 +740,10 @@ describe("practicePoolSize and drawPracticeBatch", () => {
         Math.random = () => 0.999999; // Fisher-Yates leaves [1, 2, 3] in order
         try {
             const { supabase, requests } = catalog(problems, (url, request) => {
-                if (url.pathname.endsWith("user_problem_index") && request.headers.get("Prefer")?.includes("count=exact")) {
+                if (
+                    url.pathname.endsWith("user_problem_index") &&
+                    request.headers.get("Prefer")?.includes("count=exact")
+                ) {
                     return new Response(
                         JSON.stringify(problems.map((row) => ({ problem_id: row.id, canonical_id: null }))),
                         {
@@ -715,7 +894,9 @@ describe("sessions and online data-source helpers", () => {
             auth: { persistSession: false },
             global: {
                 fetch: async (input, init) => {
-                    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+                    const url = new URL(
+                        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+                    );
                     const req = new Request(input, init);
                     if (url.pathname.endsWith("practice_sessions") && req.method === "GET") {
                         return Response.json({ id: 9, user_id: "u1", is_root: true });
@@ -760,11 +941,6 @@ describe("sessions and online data-source helpers", () => {
         expect(events).toEqual(["start:1:null"]);
         firstGate();
         await Promise.all([p1, p2]);
-        expect(events).toEqual([
-            "start:1:null",
-            "end:1:null",
-            "start:2:555",
-            "end:2:555",
-        ]);
+        expect(events).toEqual(["start:1:null", "end:1:null", "start:2:555", "end:2:555"]);
     });
 });

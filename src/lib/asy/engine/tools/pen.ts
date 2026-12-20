@@ -89,9 +89,7 @@ export class PenTool implements Tool {
         const rawPoints = dedupePoints(this.samples.map(({ point }) => point));
         if (rawPoints.length < 2) return null;
         const shouldPrefilter = ctx.strokeProcessing.sampleSpacing > 0 && ctx.strokeProcessing.smoothing > 0;
-        const prefiltered = shouldPrefilter
-            ? smoothRawWithCorners(rawPoints, 2)
-            : rawPoints;
+        const prefiltered = shouldPrefilter ? smoothRawWithCorners(rawPoints, 2) : rawPoints;
         const nodes = processStroke(prefiltered, ctx.strokeProcessing);
         return nodes.length >= 2 ? this.strokePathFromNodes(nodes, ctx) : null;
     }
@@ -101,10 +99,8 @@ export class PenTool implements Tool {
         const start = this.samples[0];
         if (!start) return 0;
         return this.samples.reduce(
-            (maximum, sample) => Math.max(
-                maximum,
-                Math.hypot(sample.point[0] - start.point[0], sample.point[1] - start.point[1]),
-            ),
+            (maximum, sample) =>
+                Math.max(maximum, Math.hypot(sample.point[0] - start.point[0], sample.point[1] - start.point[1])),
             0,
         );
     }
@@ -114,10 +110,7 @@ export class PenTool implements Tool {
             id: this.draftId ?? newId(),
             kind: "path" as const,
             path: makePath(nodes, {
-                joins: classifyStrokeJoins(
-                    nodes,
-                    ctx.strokeProcessing.cornerThresholdDegrees,
-                ),
+                joins: classifyStrokeJoins(nodes, ctx.strokeProcessing.cornerThresholdDegrees),
             }),
             pen: { ...ctx.pen },
         };

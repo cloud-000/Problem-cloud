@@ -99,11 +99,7 @@ export type FixturePackage = {
     base: OfflinePackageBaseStateV1;
 };
 
-function toProblem(
-    fixture: FixtureProblem,
-    contentRevision: string,
-    assets: OfflineAssetV1[],
-): OfflineProblemV1 {
+function toProblem(fixture: FixtureProblem, contentRevision: string, assets: OfflineAssetV1[]): OfflineProblemV1 {
     return {
         canonicalId: fixture.canonicalId,
         contentRevision,
@@ -126,10 +122,7 @@ function toProblem(
     };
 }
 
-function toPlacements(
-    fixture: FixtureProblem,
-    packageRevision: string,
-): OfflinePlacementV1[] {
+function toPlacements(fixture: FixtureProblem, packageRevision: string): OfflinePlacementV1[] {
     return fixture.placements.map((placement) => ({
         packageRevision,
         placementId: placement.placementId,
@@ -186,9 +179,7 @@ export function fixtureSession(
 }
 
 /** Build a complete, checksum-correct package from a fixture spec. */
-export async function buildFixturePackage(
-    spec: FixtureSpec,
-): Promise<FixturePackage> {
+export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePackage> {
     const packageId = spec.packageId ?? fixtureUuid("package");
     const checkoutId = spec.checkoutId ?? fixtureUuid("checkout");
     const requestId = spec.requestId ?? fixtureUuid("request");
@@ -264,8 +255,7 @@ export async function buildFixturePackage(
             checkoutId,
             packageRevision,
             pageIndex,
-            nextCursor:
-                pageIndex === chunks.length - 1 ? null : `cursor-${pageIndex + 1}`,
+            nextCursor: pageIndex === chunks.length - 1 ? null : `cursor-${pageIndex + 1}`,
             counts: {
                 memberships: records.memberships.length,
                 problems: problems.length,

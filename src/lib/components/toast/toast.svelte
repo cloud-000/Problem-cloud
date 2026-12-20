@@ -9,10 +9,8 @@
         variants: {
             severity: {
                 info: "border-primary/30 [&_[data-slot=toast-icon]]:text-primary-soft-foreground",
-                success:
-                    "border-correct/35 [&_[data-slot=toast-icon]]:text-correct",
-                warning:
-                    "border-unsure/40 [&_[data-slot=toast-icon]]:text-unsure",
+                success: "border-correct/35 [&_[data-slot=toast-icon]]:text-correct",
+                warning: "border-unsure/40 [&_[data-slot=toast-icon]]:text-unsure",
                 error: "border-error/35 [&_[data-slot=toast-icon]]:text-error",
             },
         },
@@ -64,12 +62,7 @@
         {#if title}
             <span class="truncate text-sm font-semibold">{title}</span>
         {/if}
-        <span
-            class={cn(
-                "text-sm",
-                title ? "text-muted-foreground" : "font-medium",
-            )}>{message}</span
-        >
+        <span class={cn("text-sm", title ? "text-muted-foreground" : "font-medium")}>{message}</span>
     </div>
     <Button
         variant="ghost"

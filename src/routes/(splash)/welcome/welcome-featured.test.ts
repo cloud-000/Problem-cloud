@@ -11,9 +11,14 @@ describe("featured contest rotation", () => {
     test("draws from weighted families even with many other contests", () => {
         const catalog = [...names, ...Array.from({ length: 100 }, (_, i) => `Contest ${i}`)];
         const current = { name: "AMC", changesSinceMathcounts: 0 };
-        for (const [draw, expected] of [[0.39, "MATHCOUNTS"], [0.4, "Purple Comet"], [0.55, "Mandelbrot"], [0.7, "AIME"]] as const) {
+        for (const [draw, expected] of [
+            [0.39, "MATHCOUNTS"],
+            [0.4, "Purple Comet"],
+            [0.55, "Mandelbrot"],
+            [0.7, "AIME"],
+        ] as const) {
             let calls = 0;
-            expect(nextFeaturedContest(catalog, current, () => calls++ === 0 ? draw : 0).name).toBe(expected);
+            expect(nextFeaturedContest(catalog, current, () => (calls++ === 0 ? draw : 0)).name).toBe(expected);
         }
     });
 

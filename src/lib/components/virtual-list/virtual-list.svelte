@@ -1,16 +1,9 @@
 <script lang="ts" generics="Item">
-    import {
-        createVirtualizer,
-        defaultRangeExtractor,
-        type Range,
-    } from "@tanstack/svelte-virtual";
+    import { createVirtualizer, defaultRangeExtractor, type Range } from "@tanstack/svelte-virtual";
     import type { Snippet } from "svelte";
     import { get } from "svelte/store";
     import { cn } from "#lib/utils.js";
-    import {
-        getAppScrollViewport,
-        observeScrollOffset,
-    } from "./context";
+    import { getAppScrollViewport, observeScrollOffset } from "./context";
 
     let {
         items,
@@ -77,8 +70,7 @@
         const currentGetKey = getKey;
         get(virtualizer).setOptions({
             count: currentItems.length,
-            estimateSize: (index) =>
-                currentEstimateSize(currentItems[index], index),
+            estimateSize: (index) => currentEstimateSize(currentItems[index], index),
             getItemKey: (index) => currentGetKey(currentItems[index], index),
             overscan,
             gap,
@@ -108,19 +100,14 @@
     });
 
     const virtualItems = $derived(
-        $virtualizer
-            .getVirtualItems()
-            .filter((entry) => entry.index >= 0 && entry.index < items.length),
+        $virtualizer.getVirtualItems().filter((entry) => entry.index >= 0 && entry.index < items.length),
     );
     const totalSize = $derived($virtualizer.getTotalSize());
 
     $effect(() => {
         if (!onEndReached || items.length === 0) return;
         const lastIndex = virtualItems.at(-1)?.index ?? -1;
-        if (
-            lastIndex >= items.length - 1 - endThreshold &&
-            lastEndNotificationCount !== items.length
-        ) {
+        if (lastIndex >= items.length - 1 - endThreshold && lastEndNotificationCount !== items.length) {
             lastEndNotificationCount = items.length;
             onEndReached();
         }

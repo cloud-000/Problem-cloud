@@ -39,35 +39,96 @@ class RecordingContext {
     textAlign: CanvasTextAlign = "start";
     textBaseline: CanvasTextBaseline = "alphabetic";
 
-    save() { this.calls.push("save"); }
-    restore() { this.calls.push("restore"); }
-    beginPath() { this.calls.push("beginPath"); }
-    closePath() { this.calls.push("closePath"); }
-    moveTo(x: number, y: number) { this.calls.push(`moveTo:${x},${y}`); }
-    lineTo(x: number, y: number) { this.calls.push(`lineTo:${x},${y}`); }
-    bezierCurveTo() { this.calls.push("bezierCurveTo"); }
-    arc(_x: number, _y: number, radius: number) { this.calls.push(`arc:${radius}`); }
-    fill() { this.calls.push("fill"); }
-    stroke() { this.calls.push("stroke"); }
-    fillRect() { this.calls.push("fillRect"); }
-    strokeRect() { this.calls.push("strokeRect"); }
-    clearRect() { this.calls.push("clearRect"); }
-    roundRect() { this.calls.push("roundRect"); }
-    fillText(text: string) { this.calls.push(`fillText:${text}`); }
-    setLineDash(dash: number[]) { this.calls.push(`dash:${dash.join(",")}`); }
-    setTransform(a: number) { this.calls.push(`setTransform:${a}`); }
+    save() {
+        this.calls.push("save");
+    }
+    restore() {
+        this.calls.push("restore");
+    }
+    beginPath() {
+        this.calls.push("beginPath");
+    }
+    closePath() {
+        this.calls.push("closePath");
+    }
+    moveTo(x: number, y: number) {
+        this.calls.push(`moveTo:${x},${y}`);
+    }
+    lineTo(x: number, y: number) {
+        this.calls.push(`lineTo:${x},${y}`);
+    }
+    bezierCurveTo() {
+        this.calls.push("bezierCurveTo");
+    }
+    arc(_x: number, _y: number, radius: number) {
+        this.calls.push(`arc:${radius}`);
+    }
+    fill() {
+        this.calls.push("fill");
+    }
+    stroke() {
+        this.calls.push("stroke");
+    }
+    fillRect() {
+        this.calls.push("fillRect");
+    }
+    strokeRect() {
+        this.calls.push("strokeRect");
+    }
+    clearRect() {
+        this.calls.push("clearRect");
+    }
+    roundRect() {
+        this.calls.push("roundRect");
+    }
+    fillText(text: string) {
+        this.calls.push(`fillText:${text}`);
+    }
+    setLineDash(dash: number[]) {
+        this.calls.push(`dash:${dash.join(",")}`);
+    }
+    setTransform(a: number) {
+        this.calls.push(`setTransform:${a}`);
+    }
 }
 
 describe("projected geometry", () => {
     test("straight, closed, and spline paths become reusable commands", () => {
-        const straight = projectedPath(makePath([[0, 0], [1, 0], [1, 1]]), project);
+        const straight = projectedPath(
+            makePath([
+                [0, 0],
+                [1, 0],
+                [1, 1],
+            ]),
+            project,
+        );
         expect(straight.map((command) => command.kind)).toEqual(["move", "line", "line"]);
         expect(straight[1]).toEqual({ kind: "line", point: [110, 100] });
 
-        const closed = projectedPath(makePath([[0, 0], [1, 0], [0, 1]], { cyclic: true }), project);
+        const closed = projectedPath(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 0],
+                    [0, 1],
+                ],
+                { cyclic: true },
+            ),
+            project,
+        );
         expect(closed.at(-1)?.kind).toBe("close");
 
-        const spline = projectedPath(makePath([[0, 0], [1, 1], [2, 0]], { join: ".." }), project);
+        const spline = projectedPath(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 1],
+                    [2, 0],
+                ],
+                { join: ".." },
+            ),
+            project,
+        );
         expect(spline.some((command) => command.kind === "curve")).toBe(true);
     });
 
@@ -100,10 +161,18 @@ describe("projected geometry", () => {
         expect(isRotationHandleAt([50, 61], { stemStart: [50, 70], screen: [50, 50] })).toBe(false);
         expect(isArcGuideAt([80, 50], { center: [50, 50], radius: 30 })).toBe(true);
         expect(isArcGuideAt([70, 50], { center: [50, 50], radius: 30 })).toBe(false);
-        expect(isArcGuideAt([50, 30], {
-            center: [50, 50],
-            points: [[20, 50], [50, 20], [80, 50], [50, 80], [20, 50]],
-        })).toBe(true);
+        expect(
+            isArcGuideAt([50, 30], {
+                center: [50, 50],
+                points: [
+                    [20, 50],
+                    [50, 20],
+                    [80, 50],
+                    [50, 80],
+                    [20, 50],
+                ],
+            }),
+        ).toBe(true);
         expect(isScreenPointInRect([30, 40], { x: 20, y: 30, width: 20, height: 20 })).toBe(true);
         expect(isScreenPointInRect([41, 40], { x: 20, y: 30, width: 20, height: 20 })).toBe(false);
     });
@@ -144,7 +213,9 @@ describe("Canvas 2D rendering", () => {
         const originalPath2D = Object.getOwnPropertyDescriptor(globalThis, "Path2D");
         let constructions = 0;
         class MockPath2D {
-            constructor() { constructions++; }
+            constructor() {
+                constructions++;
+            }
             moveTo() {}
             lineTo() {}
             bezierCurveTo() {}
@@ -152,7 +223,14 @@ describe("Canvas 2D rendering", () => {
         }
         Object.defineProperty(globalThis, "Path2D", { configurable: true, value: MockPath2D });
         try {
-            const path = makePath([[0, 0], [1, 0], [0, 1]], { cyclic: true });
+            const path = makePath(
+                [
+                    [0, 0],
+                    [1, 0],
+                    [0, 1],
+                ],
+                { cyclic: true },
+            );
             const snapshot: WhiteboardRenderSnapshot = {
                 scene: { elements: [{ id: "path-cache-test", kind: "fill", path }] },
                 viewport: { width: 200, height: 200, scale: 40, origin: [100, 100] },
@@ -175,11 +253,29 @@ describe("Canvas 2D rendering", () => {
     });
 
     test("renders every editable element and high-DPI overlay in order", () => {
-        const path = makePath([[0, 0], [1, 1], [2, 0]], { join: ".." });
+        const path = makePath(
+            [
+                [0, 0],
+                [1, 1],
+                [2, 0],
+            ],
+            { join: ".." },
+        );
         const scene: Scene = {
             elements: [
                 { id: "path", kind: "path", path, pen: { dash: "dashed" } },
-                { id: "fill", kind: "fill", path: makePath([[0, 0], [1, 0], [0, 1]], { cyclic: true }) },
+                {
+                    id: "fill",
+                    kind: "fill",
+                    path: makePath(
+                        [
+                            [0, 0],
+                            [1, 0],
+                            [0, 1],
+                        ],
+                        { cyclic: true },
+                    ),
+                },
                 { id: "circle", kind: "circle", center: [0, 0], radius: 1 },
                 { id: "arc", kind: "arc", center: [0, 0], radius: 1, angle1: 0, angle2: 90 },
                 { id: "ellipse", kind: "ellipse", center: [0, 0], axisX: [2, 0], axisY: [0, 1] },
@@ -204,38 +300,48 @@ describe("Canvas 2D rendering", () => {
             palette,
         };
         const context = new RecordingContext();
-        renderWhiteboard(context as unknown as CanvasRenderingContext2D, snapshot, {
-            selectedIds: new Set(["path"]),
-            selectionIsPreview: false,
-            previewElementRects: [{ x: 1, y: 1, width: 5, height: 5 }],
-            marqueeRect: { x: 2, y: 2, width: 8, height: 8 },
-            selectionRect: { x: 3, y: 3, width: 10, height: 10 },
-            rotationControl: { stemStart: [8, 3], screen: [8, 0] },
-            resizeHandles: [{ screen: [3, 3] }],
-            vertexHandles: [{ screen: [13, 13], state: "selected" }],
-            arcGuide: {
-                center: [50, 50],
-                radius: 25,
-                measurements: {
-                    axes: [{
-                        start: [25, 50],
-                        end: [75, 50],
-                        label: "a 2",
-                        labelAt: [65, 45],
-                    }],
-                    angleRays: [[75, 50], [50, 25]],
-                    angleLabel: "θ 90°",
-                    angleLabelAt: [60, 40],
+        renderWhiteboard(
+            context as unknown as CanvasRenderingContext2D,
+            snapshot,
+            {
+                selectedIds: new Set(["path"]),
+                selectionIsPreview: false,
+                previewElementRects: [{ x: 1, y: 1, width: 5, height: 5 }],
+                marqueeRect: { x: 2, y: 2, width: 8, height: 8 },
+                selectionRect: { x: 3, y: 3, width: 10, height: 10 },
+                rotationControl: { stemStart: [8, 3], screen: [8, 0] },
+                resizeHandles: [{ screen: [3, 3] }],
+                vertexHandles: [{ screen: [13, 13], state: "selected" }],
+                arcGuide: {
+                    center: [50, 50],
+                    radius: 25,
+                    measurements: {
+                        axes: [
+                            {
+                                start: [25, 50],
+                                end: [75, 50],
+                                label: "a 2",
+                                labelAt: [65, 45],
+                            },
+                        ],
+                        angleRays: [
+                            [75, 50],
+                            [50, 25],
+                        ],
+                        angleLabel: "θ 90°",
+                        angleLabelAt: [60, 40],
+                    },
+                    handles: [
+                        { control: "center", screen: [50, 50] },
+                        { control: "focus1", screen: [40, 50] },
+                        { control: "focus2", screen: [60, 50], state: "selected" },
+                        { control: "start", screen: [75, 50] },
+                        { control: "end", screen: [50, 25], state: "selected" },
+                    ],
                 },
-                handles: [
-                    { control: "center", screen: [50, 50] },
-                    { control: "focus1", screen: [40, 50] },
-                    { control: "focus2", screen: [60, 50], state: "selected" },
-                    { control: "start", screen: [75, 50] },
-                    { control: "end", screen: [50, 25], state: "selected" },
-                ],
             },
-        }, 2);
+            2,
+        );
 
         expect(context.calls[0]).toBe("setTransform:2");
         expect(context.calls.indexOf("fillRect")).toBeLessThan(context.calls.indexOf("bezierCurveTo"));
@@ -254,12 +360,14 @@ describe("Canvas 2D rendering", () => {
         const context = new RecordingContext();
         const snapshot: WhiteboardRenderSnapshot = {
             scene: {
-                elements: [{
-                    id: "tap",
-                    kind: "dot",
-                    at: [0, 0],
-                    pen: { namedColor: "blue", lineWidth: 0.15, opacity: 0.4 },
-                }],
+                elements: [
+                    {
+                        id: "tap",
+                        kind: "dot",
+                        at: [0, 0],
+                        pen: { namedColor: "blue", lineWidth: 0.15, opacity: 0.4 },
+                    },
+                ],
             },
             viewport: { width: 200, height: 200, scale: 40, origin: [100, 100] },
             showGrid: false,

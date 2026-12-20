@@ -10,7 +10,8 @@ export type Filters = ProblemFilterValues & {
     type?: string[];
 };
 export type SeriesFilters = Pick<Filters, "search" | "isOfficial">;
-export type TestFilters = Pick<Filters,
+export type TestFilters = Pick<
+    Filters,
     "search" | "seriesId" | "year" | "type" | "isComputational" | "divisions" | "formats"
 >;
 export type ProblemFilters = ProblemFilterValues;

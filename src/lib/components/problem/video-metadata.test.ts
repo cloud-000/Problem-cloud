@@ -24,9 +24,7 @@ describe("video-metadata", () => {
 
     test("getOEmbedUrl formats YouTube endpoints correctly", () => {
         const url = "https://youtu.be/orrw4VydBTk";
-        expect(getOEmbedUrl(url)).toBe(
-            `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
-        );
+        expect(getOEmbedUrl(url)).toBe(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
         expect(getOEmbedUrl("https://example.com")).toBeNull();
     });
 
@@ -37,17 +35,11 @@ describe("video-metadata", () => {
             }),
         ).toBe("2010 AIME I Problem 1 Solution");
 
-        expect(formatVideoTitle("https://youtu.be/123", 0, 1, null)).toBe(
-            "Video solution",
-        );
+        expect(formatVideoTitle("https://youtu.be/123", 0, 1, null)).toBe("Video solution");
 
-        expect(formatVideoTitle("https://youtu.be/123", 0, 2, null)).toBe(
-            "Video solution 1",
-        );
+        expect(formatVideoTitle("https://youtu.be/123", 0, 2, null)).toBe("Video solution 1");
 
-        expect(formatVideoTitle("https://youtu.be/123", 1, 2, null)).toBe(
-            "Video solution 2",
-        );
+        expect(formatVideoTitle("https://youtu.be/123", 1, 2, null)).toBe("Video solution 2");
     });
 
     test("formatVideoSubtitle formats author and provider info", () => {
@@ -73,9 +65,7 @@ describe("video-metadata", () => {
             }),
         ).toBe("YouTube");
 
-        expect(formatVideoSubtitle("https://youtu.be/123", null)).toBe(
-            "https://youtu.be/123",
-        );
+        expect(formatVideoSubtitle("https://youtu.be/123", null)).toBe("https://youtu.be/123");
     });
 
     test("fetchVideoMetadata parses oembed JSON response correctly", async () => {
@@ -93,10 +83,7 @@ describe("video-metadata", () => {
             ),
         ) as unknown as typeof fetch;
 
-        const result = await fetchVideoMetadata(
-            "https://www.youtube.com/watch?v=123",
-            fakeFetch,
-        );
+        const result = await fetchVideoMetadata("https://www.youtube.com/watch?v=123", fakeFetch);
 
         expect(result).toEqual({
             title: "Modular Arithmetic AMC 10",
@@ -134,10 +121,7 @@ describe("video-metadata", () => {
             Promise.resolve(new Response("Not Found", { status: 404 })),
         ) as unknown as typeof fetch;
 
-        const result = await fetchVideoMetadata(
-            "https://www.youtube.com/watch?v=missing",
-            failingFetch,
-        );
+        const result = await fetchVideoMetadata("https://www.youtube.com/watch?v=missing", failingFetch);
         expect(result).toBeNull();
 
         const nonVideo = await fetchVideoMetadata("https://example.com/not-video");

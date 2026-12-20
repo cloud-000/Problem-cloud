@@ -37,16 +37,13 @@ class UtilityPanelStore {
 
     get activeRegistration(): UtilityPanelRegistration | null {
         if (!this.activeView) return null;
-        return (
-            this.registrations.findLast((registration) => registration.view === this.activeView) ?? null
-        );
+        return this.registrations.findLast((registration) => registration.view === this.activeView) ?? null;
     }
 
     register(registration: UtilityPanelRegistration): () => void {
         this.registrations = [
             ...this.registrations.filter(
-                (existing) =>
-                    existing.ownerId !== registration.ownerId || existing.view !== registration.view,
+                (existing) => existing.ownerId !== registration.ownerId || existing.view !== registration.view,
             ),
             registration,
         ];
@@ -66,7 +63,8 @@ class UtilityPanelStore {
             this.activeView = null;
             return false;
         }
-        this.invokingElement = invokingElement ??
+        this.invokingElement =
+            invokingElement ??
             (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
         this.activeView = view;
         return true;

@@ -34,11 +34,7 @@ export function segmentOf(problemIndex: number, segmentSize: number): number {
  * The half-open `[start, end)` problem-index range of a segment, clamped to
  * `problemCount` so the final (possibly short) segment doesn't overrun.
  */
-export function segmentRange(
-    seg: number,
-    segmentSize: number,
-    problemCount: number,
-): [number, number] {
+export function segmentRange(seg: number, segmentSize: number, problemCount: number): [number, number] {
     const size = segmentSize <= 0 ? problemCount : segmentSize;
     const start = Math.min(Math.max(0, seg * size), problemCount);
     const end = Math.min(start + size, problemCount);
@@ -50,20 +46,12 @@ export function segmentRange(
  * an earlier segment (already submitted/expired — no backtracking). Problems in
  * the current segment, or (defensively) any later one, are not locked.
  */
-export function isLocked(
-    problemIndex: number,
-    currentSegment: number,
-    segmentSize: number,
-): boolean {
+export function isLocked(problemIndex: number, currentSegment: number, segmentSize: number): boolean {
     return segmentOf(problemIndex, segmentSize) < currentSegment;
 }
 
 /** Whether `seg` is the last segment of the test. */
-export function isLastSegment(
-    seg: number,
-    problemCount: number,
-    segmentSize: number,
-): boolean {
+export function isLastSegment(seg: number, problemCount: number, segmentSize: number): boolean {
     return seg >= segmentCount(problemCount, segmentSize) - 1;
 }
 
@@ -85,9 +73,6 @@ export function segmentElapsedMs(
 }
 
 /** Milliseconds left in a segment given its per-segment limit and elapsed. */
-export function segmentRemainingMs(
-    secondsPerSegment: number,
-    elapsedMs: number,
-): number {
+export function segmentRemainingMs(secondsPerSegment: number, elapsedMs: number): number {
     return countdownRemainingMs(secondsPerSegment * 1000, elapsedMs);
 }

@@ -18,15 +18,11 @@
     let passwordConfirm = $state("");
     let confirmRef = $state<HTMLInputElement | null>(null);
 
-    const mismatch = $derived(
-        passwordConfirm.length > 0 && password !== passwordConfirm,
-    );
+    const mismatch = $derived(passwordConfirm.length > 0 && password !== passwordConfirm);
 
     function syncConfirmValidity(nextPassword = password, nextConfirm = passwordConfirm) {
         confirmRef?.setCustomValidity(
-            nextConfirm.length > 0 && nextPassword !== nextConfirm
-                ? "Passwords do not match."
-                : "",
+            nextConfirm.length > 0 && nextPassword !== nextConfirm ? "Passwords do not match." : "",
         );
     }
 </script>
@@ -35,28 +31,37 @@
 
 {#if form?.confirmationRequired}
     <section aria-labelledby="confirmation-title" class="space-y-5">
-        <Icon name="mark_email_unread" class="text-primary-soft-foreground" fontsize={28} weight={500} aria-hidden="true" />
+        <Icon
+            name="mark_email_unread"
+            class="text-primary-soft-foreground"
+            fontsize={28}
+            weight={500}
+            aria-hidden="true"
+        />
         <div>
             <h1 id="confirmation-title" class="type-page-title">Check your email</h1>
             <p class="mt-2 type-secondary text-muted-foreground">
                 We sent a confirmation link to <strong class="font-medium text-foreground">{form.email}</strong> from
-                <strong class="font-medium text-foreground">{AUTH_MAIL_FROM}</strong>.
-                Open it to verify your address and finish creating your account.
+                <strong class="font-medium text-foreground">{AUTH_MAIL_FROM}</strong>. Open it to verify your address
+                and finish creating your account.
             </p>
         </div>
         <p class="type-secondary text-muted-foreground">
-            Already confirmed? 
+            Already confirmed?
 
             <a
-                href={withSessionPresetReturn(resolve('auth/login'), returnTo)}
-                class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline"
-            >Log in</a>
+                href={withSessionPresetReturn(resolve("auth/login"), returnTo)}
+                class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline">Log in</a
+            >
         </p>
     </section>
 {:else}
     <header>
         <h1 class="type-page-title">Create account</h1>
-        <p class="mt-2 type-secondary text-muted-foreground">Save your work, understand your progress, and practice with purpose. Guest practice stays on this browser; new account activity starts fresh and syncs across devices.</p>
+        <p class="mt-2 type-secondary text-muted-foreground">
+            Save your work, understand your progress, and practice with purpose. Guest practice stays on this browser;
+            new account activity starts fresh and syncs across devices.
+        </p>
     </header>
 
     <div class="space-y-4">
@@ -97,10 +102,7 @@
                 autocomplete="new-password"
                 class="h-11 bg-background"
                 oninput={(event) => {
-                    syncConfirmValidity(
-                        (event.currentTarget as HTMLInputElement).value,
-                        passwordConfirm,
-                    );
+                    syncConfirmValidity((event.currentTarget as HTMLInputElement).value, passwordConfirm);
                 }}
             />
         </label>
@@ -118,10 +120,7 @@
                 aria-invalid={mismatch}
                 class="h-11 bg-background"
                 oninput={(event) => {
-                    syncConfirmValidity(
-                        password,
-                        (event.currentTarget as HTMLInputElement).value,
-                    );
+                    syncConfirmValidity(password, (event.currentTarget as HTMLInputElement).value);
                 }}
             />
             {#if mismatch}
@@ -136,16 +135,25 @@
 
     <Button type="submit" size="lg" class="w-full" disabled={authForm.submitting}>Create account</Button>
 
-    <Button type="submit" formaction={withSessionPresetReturn("?/google", returnTo)} formnovalidate variant="outline" size="lg" class="w-full" disabled={authForm.submitting} data-sveltekit-reload>
+    <Button
+        type="submit"
+        formaction={withSessionPresetReturn("?/google", returnTo)}
+        formnovalidate
+        variant="outline"
+        size="lg"
+        class="w-full"
+        disabled={authForm.submitting}
+        data-sveltekit-reload
+    >
         Sign up with Google
     </Button>
 
     <p class="type-secondary text-muted-foreground">
-        Already have an account? 
+        Already have an account?
 
         <a
-            href={withSessionPresetReturn(resolve('auth/login'), returnTo)}
-            class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline"
-        >Log in</a>
+            href={withSessionPresetReturn(resolve("auth/login"), returnTo)}
+            class="font-medium text-primary-soft-foreground underline-offset-4 hover:underline">Log in</a
+        >
     </p>
 {/if}

@@ -12,9 +12,7 @@
         { id: "set-goal", label: "Set a goal", done: false },
     ];
 
-    let playground = $state<ChecklistItem[]>(
-        playgroundSeed.map((item) => ({ ...item })),
-    );
+    let playground = $state<ChecklistItem[]>(playgroundSeed.map((item) => ({ ...item })));
     let dismissed = $state(false);
 
     const homeItems: ChecklistItem[] = [
@@ -58,15 +56,13 @@
 
 <div class="space-y-8 pb-12">
     <div class="border-b border-border/80 pb-4">
-        <h1
-            class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground"
-        >
+        <h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground">
             <Icon name="task_alt" fontsize="2rem" class="text-primary-soft-foreground" />
             Checklist Test Bench
         </h1>
         <p class="mt-1 text-sm text-muted-foreground">
-            Milestone list with progress, dismiss, and linked or inert open rows.
-            The caller owns ranking and persistence.
+            Milestone list with progress, dismiss, and linked or inert open rows. The caller owns ranking and
+            persistence.
         </p>
     </div>
 
@@ -76,9 +72,7 @@
     >
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h2 id="playground-heading" class="text-lg font-semibold text-foreground">
-                    Interactive playground
-                </h2>
+                <h2 id="playground-heading" class="text-lg font-semibold text-foreground">Interactive playground</h2>
                 <p class="text-sm text-muted-foreground">
                     Toggle items and dismiss the card. Open rows here have no
                     <code class="font-mono text-xs">href</code>, so they stay on this page.
@@ -104,23 +98,14 @@
                 </button>
             </p>
         {:else}
-            <Checklist
-                title="Getting started"
-                items={playground}
-                ondismiss={() => (dismissed = true)}
-            />
+            <Checklist title="Getting started" items={playground} ondismiss={() => (dismissed = true)} />
         {/if}
 
         <div class="divide-y divide-border/60 rounded-lg border border-border/50">
             {#each playground as item (item.id)}
-                <div
-                    class="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-muted/10"
-                >
+                <div class="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-muted/10">
                     <span class="text-sm text-foreground">{item.label}</span>
-                    <Switch
-                        bind:checked={item.done}
-                        aria-label={`Mark ${item.label} done`}
-                    />
+                    <Switch bind:checked={item.done} aria-label={`Mark ${item.label} done`} />
                 </div>
             {/each}
         </div>
@@ -131,9 +116,7 @@
         aria-labelledby="home-heading"
     >
         <div>
-            <h2 id="home-heading" class="text-lg font-semibold text-foreground">
-                As on Home
-            </h2>
+            <h2 id="home-heading" class="text-lg font-semibold text-foreground">As on Home</h2>
             <p class="text-sm text-muted-foreground">
                 Linked open rows go to Practice or a new goal. Done rows are not links.
             </p>
@@ -146,31 +129,21 @@
         aria-labelledby="variants-heading"
     >
         <div>
-            <h2 id="variants-heading" class="text-lg font-semibold text-foreground">
-                Other configurations
-            </h2>
-            <p class="text-sm text-muted-foreground">
-                List only, mixed hrefs, and a completed card.
-            </p>
+            <h2 id="variants-heading" class="text-lg font-semibold text-foreground">Other configurations</h2>
+            <p class="text-sm text-muted-foreground">List only, mixed hrefs, and a completed card.</p>
         </div>
 
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div class="space-y-2">
-                <p class="text-xs font-semibold uppercase text-muted-foreground">
-                    List only
-                </p>
+                <p class="text-xs font-semibold uppercase text-muted-foreground">List only</p>
                 <Checklist items={mixedItems} />
             </div>
             <div class="space-y-2">
-                <p class="text-xs font-semibold uppercase text-muted-foreground">
-                    Mixed href and inert
-                </p>
+                <p class="text-xs font-semibold uppercase text-muted-foreground">Mixed href and inert</p>
                 <Checklist title="Next steps" items={mixedItems} />
             </div>
             <div class="space-y-2 md:col-span-2">
-                <p class="text-xs font-semibold uppercase text-muted-foreground">
-                    All complete
-                </p>
+                <p class="text-xs font-semibold uppercase text-muted-foreground">All complete</p>
                 <Checklist title="Getting started" items={completeItems} />
             </div>
         </div>

@@ -21,10 +21,7 @@
     let innerWidth = $state(1280);
     let innerHeight = $state(800);
     const wideQuery = new MediaQuery("(min-width: 1280px)", false);
-    const mobilePortraitQuery = new MediaQuery(
-        "(max-width: 767px) and (orientation: portrait)",
-        false,
-    );
+    const mobilePortraitQuery = new MediaQuery("(max-width: 767px) and (orientation: portrait)", false);
     const reducedMotionQuery = new MediaQuery("(prefers-reduced-motion: reduce)", false);
     let isWide = $derived(wideQuery.current);
     let isMobilePortrait = $derived(mobilePortraitQuery.current);
@@ -32,13 +29,9 @@
     let activeRegistration = $derived(utilityPanel.activeRegistration);
     let open = $derived(Boolean(utilityPanel.activeView && activeRegistration));
     let widthConfig = $derived(activeRegistration?.sizing?.width ?? DEFAULT_WIDTH);
-    let mobileHeightConfig = $derived(
-        activeRegistration?.sizing?.mobileHeight ?? DEFAULT_MOBILE_HEIGHT,
-    );
+    let mobileHeightConfig = $derived(activeRegistration?.sizing?.mobileHeight ?? DEFAULT_MOBILE_HEIGHT);
     let minimumWidth = $derived(Math.min(widthConfig.min, innerWidth));
-    let maximumWidth = $derived(
-        Math.max(minimumWidth, Math.min(widthConfig.max, innerWidth * 0.6)),
-    );
+    let maximumWidth = $derived(Math.max(minimumWidth, Math.min(widthConfig.max, innerWidth * 0.6)));
     let minimumHeight = $derived(innerHeight * mobileHeightConfig.minRatio);
     let maximumHeight = $derived(innerHeight * mobileHeightConfig.maxRatio);
     let initialHeight = $derived(innerHeight * mobileHeightConfig.defaultRatio);
@@ -50,9 +43,11 @@
     $effect(() => {
         if (!open || isWide) return;
         void tick().then(() => {
-            panel?.querySelector<HTMLElement>(
-                "button:not([disabled]), a[href], textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
-            )?.focus();
+            panel
+                ?.querySelector<HTMLElement>(
+                    "button:not([disabled]), a[href], textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+                )
+                ?.focus();
         });
     });
 
@@ -93,11 +88,7 @@
     }
 </script>
 
-<svelte:window
-    bind:innerWidth
-    bind:innerHeight
-    onkeydown={handleKeydown}
-/>
+<svelte:window bind:innerWidth bind:innerHeight onkeydown={handleKeydown} />
 
 {#if open && activeRegistration}
     {#if !isWide}

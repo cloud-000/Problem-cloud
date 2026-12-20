@@ -13,12 +13,7 @@
     import { hostedPeriodLabel, type HostedAllowance } from "#lib/ai/hosted-allowance.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import { MathStatement } from "#lib/components/math-statement/index.js";
-    import {
-        settings,
-        readingSizeOptions,
-        densityOptions,
-        type InterfaceDensity,
-    } from "#lib/state/settings.svelte.js";
+    import { settings, readingSizeOptions, densityOptions, type InterfaceDensity } from "#lib/state/settings.svelte.js";
     import { Theme } from "#lib/utils/Theme.svelte.js";
     import { cn } from "#lib/utils.js";
     import AIConnectionsSection from "./AIConnectionsSection.svelte";
@@ -79,11 +74,7 @@
 
     function openFeedback() {
         if (!user) return;
-        modal.show(
-            FeedbackModal,
-            { supabase, user },
-            { title: "Send feedback", size: "md" },
-        );
+        modal.show(FeedbackModal, { supabase, user }, { title: "Send feedback", size: "md" });
     }
 
     function scrollToHash(hash: string) {
@@ -101,9 +92,7 @@
 
         if (typeof IntersectionObserver === "undefined") return;
         const ids: SectionId[] = ["appearance", "ai", "account", "feedback", "advanced"];
-        const elements = ids
-            .map((id) => document.getElementById(id))
-            .filter((el): el is HTMLElement => el !== null);
+        const elements = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
         if (elements.length === 0) return;
 
         const observer = new IntersectionObserver(
@@ -131,9 +120,7 @@
     });
 </script>
 
-<svelte:window
-    onhashchange={() => scrollToHash(window.location.hash)}
-></svelte:window>
+<svelte:window onhashchange={() => scrollToHash(window.location.hash)} />
 
 <svelte:head>
     <title>Settings · ProblemCloud</title>
@@ -166,20 +153,11 @@
     </div>
 
     <Page.Section id="appearance" title="Appearance">
-        <div
-            class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60"
-        >
-            <div
-                class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-            >
+        <div class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60">
+            <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <div class="min-w-0">
-                    <label for="theme-select" class="type-body font-medium text-foreground">
-                        Theme
-                    </label>
-                    <p
-                        id="theme-select-description"
-                        class="mt-0.5 type-secondary text-muted-foreground"
-                    >
+                    <label for="theme-select" class="type-body font-medium text-foreground"> Theme </label>
+                    <p id="theme-select-description" class="mt-0.5 type-secondary text-muted-foreground">
                         Asymptote diagrams adjust automatically.
                     </p>
                 </div>
@@ -195,20 +173,12 @@
             </div>
 
             <div class="px-5 py-4">
-                <div
-                    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-                >
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                     <div class="min-w-0">
-                        <label
-                            for="reading-text-size"
-                            class="type-body font-medium text-foreground"
-                        >
+                        <label for="reading-text-size" class="type-body font-medium text-foreground">
                             Reading text size
                         </label>
-                        <p
-                            id="reading-text-size-description"
-                            class="mt-0.5 type-secondary text-muted-foreground"
-                        >
+                        <p id="reading-text-size-description" class="mt-0.5 type-secondary text-muted-foreground">
                             Problem statements, solutions, and Coach.
                         </p>
                     </div>
@@ -222,9 +192,7 @@
                         />
                     </div>
                 </div>
-                <div
-                    class="mt-3.5 rounded-lg border border-border/70 bg-surface-container-low px-4 py-3"
-                >
+                <div class="mt-3.5 rounded-lg border border-border/70 bg-surface-container-low px-4 py-3">
                     <p class="mb-1.5 type-caption text-muted-foreground">Preview</p>
                     <MathStatement
                         text="Find the positive value of $x$ such that $x^2 + 3x = 10$."
@@ -233,29 +201,15 @@
                 </div>
             </div>
 
-            <div
-                class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-            >
+            <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                        <label
-                            for="interface-density"
-                            class="type-body font-medium text-foreground"
-                        >
+                        <label for="interface-density" class="type-body font-medium text-foreground">
                             Interface density
                         </label>
-                        <StatusTag
-                            status="new"
-                            icon={false}
-                            size="sm"
-                            tone="neutral"
-                            label="Experimental"
-                        />
+                        <StatusTag status="new" icon={false} size="sm" tone="neutral" label="Experimental" />
                     </div>
-                    <p
-                        id="interface-density-description"
-                        class="mt-0.5 type-secondary text-muted-foreground"
-                    >
+                    <p id="interface-density-description" class="mt-0.5 type-secondary text-muted-foreground">
                         Controls, menus, and chat on desktop.
                     </p>
                 </div>
@@ -275,9 +229,7 @@
     <AIConnectionsSection />
 
     <Page.Section id="account" title="Account">
-        <div
-            class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60"
-        >
+        <div class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60">
             {#if session && profile}
                 <div class="flex items-center gap-3.5 px-5 py-4">
                     <span
@@ -310,46 +262,31 @@
                 </div>
 
                 {#if profile.status}
-                    <div
-                        class="flex items-center justify-between gap-6 px-5 py-3.5"
-                    >
+                    <div class="flex items-center justify-between gap-6 px-5 py-3.5">
                         <p class="type-secondary text-muted-foreground">Status</p>
                         <p class="type-body text-foreground">{profile.status}</p>
                     </div>
                 {/if}
 
                 {#if hostedAllowance}
-                    <div
-                        class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-                    >
+                    <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                         <div class="min-w-0">
                             <p class="type-body font-medium text-foreground">Free Coach usage</p>
                             <p class="mt-0.5 type-secondary tabular-nums text-muted-foreground">
-                                <span
-                                    class={hostedAllowance.remainingPct === 0
-                                        ? "font-medium text-destructive"
-                                        : ""}
-                                >
+                                <span class={hostedAllowance.remainingPct === 0 ? "font-medium text-destructive" : ""}>
                                     {hostedAllowance.remainingPct}% remaining
                                 </span>
                                 {hostedPeriodLabel(hostedAllowance.period)}
                             </p>
                         </div>
-                        <Button
-                            href={resolve("usage")}
-                            variant="outline"
-                            size="sm"
-                            class="w-fit shrink-0"
-                        >
+                        <Button href={resolve("usage")} variant="outline" size="sm" class="w-fit shrink-0">
                             <Icon name="data_usage" fontsize="18px" />
                             View usage
                         </Button>
                     </div>
                 {/if}
 
-                <div
-                    class="flex items-center justify-between gap-6 px-5 py-4"
-                >
+                <div class="flex items-center justify-between gap-6 px-5 py-4">
                     <p class="type-body font-medium text-foreground">Session</p>
                     <form action="/auth/logout" method="POST" {@attach fromAction(enhance)} class="shrink-0">
                         <Button
@@ -364,13 +301,9 @@
                     </form>
                 </div>
             {:else}
-                <div
-                    class="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-                >
+                <div class="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                     <p class="type-body font-medium text-foreground">You are not logged in</p>
-                    <Button href={resolve("auth/login")} variant="primary" class="w-fit shrink-0">
-                        Log in
-                    </Button>
+                    <Button href={resolve("auth/login")} variant="primary" class="w-fit shrink-0">Log in</Button>
                 </div>
             {/if}
         </div>
@@ -383,9 +316,7 @@
             >
                 <div class="min-w-0">
                     <p class="type-body font-medium text-foreground">Send feedback</p>
-                    <p class="mt-0.5 type-secondary text-muted-foreground">
-                        Bug reports and feature ideas.
-                    </p>
+                    <p class="mt-0.5 type-secondary text-muted-foreground">Bug reports and feature ideas.</p>
                 </div>
                 <Button onclick={openFeedback} variant="outline" size="sm" class="w-fit shrink-0">
                     <Icon name="send" fontsize="16px" />
@@ -396,51 +327,23 @@
     {/if}
 
     <Page.Section id="advanced" title="Advanced">
-        <div
-            class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60"
-        >
-            <div
-                id="experimental"
-                class="flex scroll-mt-6 items-center justify-between gap-6 px-5 py-4"
-            >
+        <div class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60">
+            <div id="experimental" class="flex scroll-mt-6 items-center justify-between gap-6 px-5 py-4">
                 <div class="min-w-0">
-                    <label
-                        for="beta-features-switch"
-                        class="type-body font-medium text-foreground"
-                    >
+                    <label for="beta-features-switch" class="type-body font-medium text-foreground">
                         Show beta tools
                     </label>
-                    <p class="mt-0.5 type-secondary text-muted-foreground">
-                        Reveal unfinished testing areas.
-                    </p>
+                    <p class="mt-0.5 type-secondary text-muted-foreground">Reveal unfinished testing areas.</p>
                 </div>
-                <Switch
-                    bind:checked={settings.showBetaFeatures}
-                    id="beta-features-switch"
-                    class="shrink-0"
-                />
+                <Switch bind:checked={settings.showBetaFeatures} id="beta-features-switch" class="shrink-0" />
             </div>
 
-            <div
-                id="developer"
-                class="flex scroll-mt-6 items-center justify-between gap-6 px-5 py-4"
-            >
+            <div id="developer" class="flex scroll-mt-6 items-center justify-between gap-6 px-5 py-4">
                 <div class="min-w-0">
-                    <label
-                        for="debug-mode-switch"
-                        class="type-body font-medium text-foreground"
-                    >
-                        Debug mode
-                    </label>
-                    <p class="mt-0.5 type-secondary text-muted-foreground">
-                        Show debug toggles in Practice and Coach.
-                    </p>
+                    <label for="debug-mode-switch" class="type-body font-medium text-foreground"> Debug mode </label>
+                    <p class="mt-0.5 type-secondary text-muted-foreground">Show debug toggles in Practice and Coach.</p>
                 </div>
-                <Switch
-                    bind:checked={settings.debugMode}
-                    id="debug-mode-switch"
-                    class="shrink-0"
-                />
+                <Switch bind:checked={settings.debugMode} id="debug-mode-switch" class="shrink-0" />
             </div>
         </div>
     </Page.Section>

@@ -5,8 +5,7 @@
     import { fly, fade } from "svelte/transition";
     import { cn } from "#lib/utils.js";
 
-    let { value, class: className }: { value: number; class?: string } =
-        $props();
+    let { value, class: className }: { value: number; class?: string } = $props();
 
     const displayValue = new Tween(
         untrack(() => value),

@@ -1,9 +1,4 @@
-import {
-    parseBootstrap,
-    parseConversationDetail,
-    parseConversationList,
-    parseWorkThreadResponse,
-} from "./schemas";
+import { parseBootstrap, parseConversationDetail, parseConversationList, parseWorkThreadResponse } from "./schemas";
 import { decodeNDJSONEvents } from "./stream-events";
 import type { WorkAnchor } from "./session/anchor";
 import type {
@@ -65,7 +60,10 @@ async function withAnchorConflictRetry(
 ): Promise<Response> {
     const response = await send(initialConversationId);
     if (response.ok || response.status !== 409) return response;
-    const payload = await response.clone().json().catch(() => null);
+    const payload = await response
+        .clone()
+        .json()
+        .catch(() => null);
     const winner = payload?.conversationId;
     if (payload?.error?.code !== "work_anchor_conflict" || typeof winner !== "string") {
         return response;
@@ -94,10 +92,7 @@ export async function patchPreferences(patch: {
     if (!response.ok) throw await readResponseError(response);
 }
 
-export async function fetchConversations(
-    limit: number,
-    cursor?: string,
-): Promise<ConversationListResponse> {
+export async function fetchConversations(limit: number, cursor?: string): Promise<ConversationListResponse> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor) params.set("cursor", cursor);
     const response = await fetch(`/api/ai/conversations?${params}`, {

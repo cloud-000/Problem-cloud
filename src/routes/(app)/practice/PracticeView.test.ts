@@ -2,22 +2,11 @@ import { describe, expect, mock, test } from "bun:test";
 import type { ProblemRating, ProblemRow } from "#lib/library.js";
 import type { TrainerSubmissionResult } from "#lib/trainer-data-source.js";
 import type { PracticeSessionStore } from "#lib/practice/session-store.js";
-import {
-    createPracticeAnswerState,
-    createPracticeHistoryEntry,
-} from "./practice-state";
-import {
-    appendSessionEntry,
-    createPracticeSessionModel,
-    createSessionEntry,
-} from "#lib/practice/session-model.js";
+import { createPracticeAnswerState, createPracticeHistoryEntry } from "./practice-state";
+import { appendSessionEntry, createPracticeSessionModel, createSessionEntry } from "#lib/practice/session-model.js";
 import { defaultPracticeSettings } from "#lib/trainer.js";
 import { executePracticeSubmit } from "./practice-attempt";
-import {
-    invalidateCachedProblemRatings,
-    syncProblemRating,
-    type RatingCapableProblem,
-} from "./trainer-ratings";
+import { invalidateCachedProblemRatings, syncProblemRating, type RatingCapableProblem } from "./trainer-ratings";
 import {
     finalizeStageAttempt,
     flushStageDraft,
@@ -40,11 +29,8 @@ function setup(
 ) {
     const answerState = createPracticeAnswerState();
     const recordSubmission = mock(
-        async (_input: {
-            isCorrect: boolean | null;
-            triesUsed?: number;
-            answer?: string | null;
-        }) => options.persistence ?? { submissionId: 1, operationId: null },
+        async (_input: { isCorrect: boolean | null; triesUsed?: number; answer?: string | null }) =>
+            options.persistence ?? { submissionId: 1, operationId: null },
     );
     const warning = mock(() => {});
     const trigger = mock(() => {});
@@ -54,9 +40,7 @@ function setup(
         answer_index: isProblemMcq ? 1 : 0,
         rating: options.rating ?? null,
     } as ProblemRow;
-    const history = [
-        createPracticeHistoryEntry({ problem, source: "practice", progress: null }),
-    ];
+    const history = [createPracticeHistoryEntry({ problem, source: "practice", progress: null })];
     const problemCache = new Map<number, { problem: ProblemRow; progress: null }>([
         [problem.id, { problem, progress: null }],
     ]);
@@ -195,8 +179,7 @@ describe("PracticeView review scheduling", () => {
 
 describe("PracticeView submission retries", () => {
     test("equivalent wrong answers do not burn tries; distinct wrong guesses respect triesPerProblem", async () => {
-        const { answerState, currentEntry, submit, recordSubmission, warning, trigger } =
-            setup();
+        const { answerState, currentEntry, submit, recordSubmission, warning, trigger } = setup();
         answerState.answer = "1/2";
         await submit();
         expect(answerState.triesUsed).toBe(1);
@@ -311,11 +294,7 @@ describe("PracticeView problem rating requests", () => {
         });
     }
 
-    for (const next of [
-        { id: 8, rating: embeddedRating },
-        { id: 8, rating: null },
-        null,
-    ]) {
+    for (const next of [{ id: 8, rating: embeddedRating }, { id: 8, rating: null }, null]) {
         test(`a stale fallback cannot overwrite ${JSON.stringify(next)}`, async () => {
             const pending = Promise.withResolvers<RatingResult>();
             const view = setupProblemRating(() => pending.promise);
@@ -330,9 +309,7 @@ describe("PracticeView problem rating requests", () => {
     test("out-of-order fallback requests keep the current rating", async () => {
         const first = Promise.withResolvers<RatingResult>();
         const second = Promise.withResolvers<RatingResult>();
-        const view = setupProblemRating((id) =>
-            id === 7 ? first.promise : second.promise,
-        );
+        const view = setupProblemRating((id) => (id === 7 ? first.promise : second.promise));
         view.show({ id: 7 });
         view.show({ id: 8 });
         second.resolve({ rating: embeddedRating });

@@ -1,14 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import {
-    clearSessionDraft, draftRequiresAccount, parsePracticeLaunch, parseSessionDraft, practiceLaunchHref,
-    sessionPresetReturnPath, withSessionPresetReturn, writeSessionDraft,
+    clearSessionDraft,
+    draftRequiresAccount,
+    parsePracticeLaunch,
+    parseSessionDraft,
+    practiceLaunchHref,
+    sessionPresetReturnPath,
+    withSessionPresetReturn,
+    writeSessionDraft,
 } from "./practice-launch";
 
 describe("practice launch URLs", () => {
     test("serializes a mock-test intent", () => {
-        expect(
-            practiceLaunchHref({ kind: "mock-test", testId: 42, seriesId: 7 }),
-        ).toBe("/practice?mock_test=42&series_id=7");
+        expect(practiceLaunchHref({ kind: "mock-test", testId: 42, seriesId: 7 })).toBe(
+            "/practice?mock_test=42&series_id=7",
+        );
     });
 
     test("parses a mock-test intent and preserves unrelated query state", () => {
@@ -18,15 +24,11 @@ describe("practice launch URLs", () => {
 
         expect(parsed.intent).toEqual({ kind: "mock-test", testId: 42, seriesId: 7 });
         expect(parsed.hadLaunchParams).toBe(true);
-        expect(parsed.cleanedUrl.href).toBe(
-            "https://problem.test/practice?source=library",
-        );
+        expect(parsed.cleanedUrl.href).toBe("https://problem.test/practice?source=library");
     });
 
     test("strips malformed or incomplete launch parameters without acting", () => {
-        const parsed = parsePracticeLaunch(
-            new URL("https://problem.test/practice?mock_test=nope&keep=1"),
-        );
+        const parsed = parsePracticeLaunch(new URL("https://problem.test/practice?mock_test=nope&keep=1"));
 
         expect(parsed.intent).toBeNull();
         expect(parsed.hadLaunchParams).toBe(true);
@@ -34,9 +36,7 @@ describe("practice launch URLs", () => {
     });
 
     test("leaves ordinary Practice URLs alone", () => {
-        const parsed = parsePracticeLaunch(
-            new URL("https://problem.test/practice?session=12"),
-        );
+        const parsed = parsePracticeLaunch(new URL("https://problem.test/practice?session=12"));
 
         expect(parsed.intent).toBeNull();
         expect(parsed.hadLaunchParams).toBe(false);
@@ -58,21 +58,46 @@ describe("session preset URLs", () => {
     }
 
     test("restores Practice scope, history, and per-problem settings", () => {
-        const { draft, encoded } = roundTrip("create=practice&v=1&topic=geometry&topic=A&series=7&series=9&numbers.7=11..15&years.9=2020..2024&division.9=State&format.7=Target&reviewed=1..2147483647&days=14&window=within&outcome=incorrect&mastery=needs_work&adaptive=0&rating=1000..1750&answers=any&computational=0&tries=3&targetPace=custom&targetPaceSeconds=300&problemSeconds=900&focus=1&name=Friday+drill&source=library");
-        expect(draft).toMatchObject({ kind: "practice", name: "Friday drill", settings: {
-            topic: ["G", "A"], seriesIds: ["7", "9"],
-            seriesScopes: { "7": { formats: ["Target"], problemNumbers: [11, 15] }, "9": { divisions: ["State"], yearRange: [2020, 2024] } },
-            timesReviewed: [1, 2147483647], lastSubmissionDays: 14, lastSubmissionWindow: "within",
-            lastOutcome: "incorrect", mastery: ["needs_work"], adaptive: false, difficulty: [1000, 1750],
-            answerAvailability: "any", computational: false, triesPerProblem: 3,
-            targetPaceSeconds: 300, perProblemSeconds: 900, focusMode: true,
-        } });
+        const { draft, encoded } = roundTrip(
+            "create=practice&v=1&topic=geometry&topic=A&series=7&series=9&numbers.7=11..15&years.9=2020..2024&division.9=State&format.7=Target&reviewed=1..2147483647&days=14&window=within&outcome=incorrect&mastery=needs_work&adaptive=0&rating=1000..1750&answers=any&computational=0&tries=3&targetPace=custom&targetPaceSeconds=300&problemSeconds=900&focus=1&name=Friday+drill&source=library",
+        );
+        expect(draft).toMatchObject({
+            kind: "practice",
+            name: "Friday drill",
+            settings: {
+                topic: ["G", "A"],
+                seriesIds: ["7", "9"],
+                seriesScopes: {
+                    "7": { formats: ["Target"], problemNumbers: [11, 15] },
+                    "9": { divisions: ["State"], yearRange: [2020, 2024] },
+                },
+                timesReviewed: [1, 2147483647],
+                lastSubmissionDays: 14,
+                lastSubmissionWindow: "within",
+                lastOutcome: "incorrect",
+                mastery: ["needs_work"],
+                adaptive: false,
+                difficulty: [1000, 1750],
+                answerAvailability: "any",
+                computational: false,
+                triesPerProblem: 3,
+                targetPaceSeconds: 300,
+                perProblemSeconds: 900,
+                focusMode: true,
+            },
+        });
         expect(clearSessionDraft(encoded).search).toBe("?source=library");
     });
 
     test("timed sets preserve the pool and all three clock choices", () => {
         const query = "create=timed&series=7&numbers.7=11..15&count=8&problemPool=missed&pause=1&targetPace=off";
-        expect(roundTrip(query).draft).toMatchObject({ kind: "timed", count: 8, pool: "missed", allowPause: true, minutes: undefined });
+        expect(roundTrip(query).draft).toMatchObject({
+            kind: "timed",
+            count: 8,
+            pool: "missed",
+            allowPause: true,
+            minutes: undefined,
+        });
         expect(roundTrip(`${query}&minutes=25`).draft).toMatchObject({ minutes: 25 });
         expect(roundTrip(`${query}&minutes=unlimited`).draft).toMatchObject({ minutes: "unlimited" });
     });
@@ -81,12 +106,24 @@ describe("session preset URLs", () => {
         const { draft, encoded } = roundTrip("mock_test=42&series_id=7&source=library");
         expect(draft).toMatchObject({ kind: "mock", seriesId: 7, testId: 42 });
         expect(encoded.search).toBe("?source=library&create=mock&v=1&series=7&test=42");
-        expect(roundTrip("create=mock&series=7&test=42&time=45&strict=0&pause=1&reveal=1").draft)
-            .toMatchObject({ time: 45, strictTiming: false, allowPause: true, revealPerSegment: true });
+        expect(roundTrip("create=mock&series=7&test=42&time=45&strict=0&pause=1&reveal=1").draft).toMatchObject({
+            time: 45,
+            strictTiming: false,
+            allowPause: true,
+            revealPerSegment: true,
+        });
     });
 
     test("invalid presets never become a broader session draft", () => {
-        for (const query of ["create=mock&test=42", "create=timed&count=26", "create=practice&topic=unknown", "create=practice&reviewed=10..2", "create=timed&v=2", "create=mock&series=7&series=8&test=42", "create=timed&numbers.7=11..15"]) {
+        for (const query of [
+            "create=mock&test=42",
+            "create=timed&count=26",
+            "create=practice&topic=unknown",
+            "create=practice&reviewed=10..2",
+            "create=timed&v=2",
+            "create=mock&series=7&series=8&test=42",
+            "create=timed&numbers.7=11..15",
+        ]) {
             const { draft, error } = parseSessionDraft(new URL(`${base}?${query}`));
             expect(draft).toBeNull();
             expect(error).toBeTruthy();
@@ -100,9 +137,17 @@ describe("session preset URLs", () => {
         const action = new URL(withSessionPresetReturn("?/password", preset), "https://problem.test/auth/login");
         expect(sessionPresetReturnPath(action.searchParams.get("next"))).toBe(preset);
         const testsPreset = "/tests?create=mock&v=1&series=7&test=42";
-        const testsAction = new URL(withSessionPresetReturn("?/password", testsPreset), "https://problem.test/auth/login");
+        const testsAction = new URL(
+            withSessionPresetReturn("?/password", testsPreset),
+            "https://problem.test/auth/login",
+        );
         expect(sessionPresetReturnPath(testsAction.searchParams.get("next"))).toBe(testsPreset);
-        for (const next of ["//outside.test/practice?create=timed", "https://outside.test/tests?create=timed", "/practice?session=12", "/tests?create=mock&test=42"]) {
+        for (const next of [
+            "//outside.test/practice?create=timed",
+            "https://outside.test/tests?create=timed",
+            "/practice?session=12",
+            "/tests?create=mock&test=42",
+        ]) {
             expect(withSessionPresetReturn("/auth/login", next)).toBe("/auth/login");
         }
     });

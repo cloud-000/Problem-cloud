@@ -28,10 +28,7 @@ import {
     updateSessionFilters,
     whiteboardKeyForEntry,
 } from "#lib/practice/session-model.js";
-import {
-    createLocalPracticeSessionStore,
-    createSupabasePracticeSessionStore,
-} from "#lib/practice/session-store.js";
+import { createLocalPracticeSessionStore, createSupabasePracticeSessionStore } from "#lib/practice/session-store.js";
 import { consumePracticeHandoff, writePracticeHandoff } from "#lib/practice/handoff.js";
 import { legacyWorkspaceStorageKey } from "#lib/practice/migration.js";
 
@@ -446,10 +443,7 @@ describe("Practice v2 acceptance walkthrough", () => {
 
         // Review-queue handoff carries only IDs without spawning a session
         const beforeCount = ws.sessions.length;
-        writePracticeHandoff(
-            { kind: "review-queue", name: "Re-solve (2)", problemIds: [10, 20] },
-            storage,
-        );
+        writePracticeHandoff({ kind: "review-queue", name: "Re-solve (2)", problemIds: [10, 20] }, storage);
         const h2 = consumePracticeHandoff(storage)!;
         expect(h2.kind).toBe("review-queue");
         expect(ws.sessions.length).toBe(beforeCount);
@@ -509,9 +503,7 @@ describe("Practice v2 acceptance walkthrough", () => {
         expect(wsA.sessions[0]!.entries.length).toBe(275);
         expect(wsA.sessions[0]!.currentPosition).toBe(140);
         expect(getCurrentEntry(wsA.sessions[0]!)?.draftAnswer).toBe("256");
-        expect(whiteboardKeyForEntry(getCurrentEntry(wsA.sessions[0]!)!)).toBe(
-            "whiteboard:attempt:att-140",
-        );
+        expect(whiteboardKeyForEntry(getCurrentEntry(wsA.sessions[0]!)!)).toBe("whiteboard:attempt:att-140");
 
         // Resume from device B (clean localStorage!)
         const storeB = createSupabasePracticeSessionStore({

@@ -72,9 +72,7 @@ describe("decodeNDJSONEvents", () => {
             messageId: "m-1",
             delta: "Hello",
         });
-        const stream = decodeNDJSONEvents(
-            ndjsonStream(start.slice(0, 12), `${start.slice(12)}\n\n`, delta),
-        );
+        const stream = decodeNDJSONEvents(ndjsonStream(start.slice(0, 12), `${start.slice(12)}\n\n`, delta));
         const reader = stream.getReader();
         const events: NormalizedAIEvent[] = [];
         for (;;) {

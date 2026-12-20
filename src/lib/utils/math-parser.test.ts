@@ -1,14 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { astToHtml, matchListItem, parseMathStatement, preprocessFormatting, segmentStatement, MATH_REGION_REGEX } from "./math-parser";
+import {
+    astToHtml,
+    matchListItem,
+    parseMathStatement,
+    preprocessFormatting,
+    segmentStatement,
+    MATH_REGION_REGEX,
+} from "./math-parser";
 import { parseMarkdown } from "./markdown";
 
 describe("allowlisted HTML fragments in statements", () => {
     test("converts br variants to explicit line breaks and drops attributes", () => {
         const source = "before<br>middle<br />after<br class=ignored/>done";
 
-        expect(astToHtml(parseMathStatement(source))).toBe(
-            "before<br />middle<br />after<br />done",
-        );
+        expect(astToHtml(parseMathStatement(source))).toBe("before<br />middle<br />after<br />done");
     });
 
     test("centers content without exposing source HTML", () => {
@@ -20,8 +25,7 @@ describe("allowlisted HTML fragments in statements", () => {
     });
 
     test("supports breaks and tables inside centered content", () => {
-        const source =
-            "<center>top<br><table><tr><td>$x$<br>y</td></tr></table></center>";
+        const source = "<center>top<br><table><tr><td>$x$<br>y</td></tr></table></center>";
         const html = astToHtml(parseMathStatement(source));
 
         expect(html).toContain('<div class="pc-center">top<br />');
@@ -33,15 +37,11 @@ describe("allowlisted HTML fragments in statements", () => {
         expect(astToHtml(parseMathStatement("<script>alert(1)</script>"))).toBe(
             "&lt;script&gt;alert(1)&lt;/script&gt;",
         );
-        expect(astToHtml(parseMathStatement("<center>not closed"))).toBe(
-            "&lt;center&gt;not closed",
-        );
+        expect(astToHtml(parseMathStatement("<center>not closed"))).toBe("&lt;center&gt;not closed");
     });
 
     test("does not reinterpret HTML-looking text in verbatim BBCode", () => {
-        const html = astToHtml(
-            parseMathStatement("[code]<br><center>literal</center>[/code]"),
-        );
+        const html = astToHtml(parseMathStatement("[code]<br><center>literal</center>[/code]"));
 
         expect(html).toContain("&lt;br&gt;&lt;center&gt;literal&lt;/center&gt;");
         expect(html).not.toContain("<br />");
@@ -66,8 +66,7 @@ describe("statement segmentation", () => {
     });
 
     test("drops whitespace inside center wrapper around asy diagram", () => {
-        const source =
-            "<center>\n  [asy=https://example.com/foo.png]\n  draw();\n  [/asy]\n</center>";
+        const source = "<center>\n  [asy=https://example.com/foo.png]\n  draw();\n  [/asy]\n</center>";
         const segments = segmentStatement(parseMathStatement(source));
 
         expect(segments).toEqual([
@@ -80,14 +79,13 @@ describe("statement segmentation", () => {
     });
 
     test("preserves non-whitespace centered content around diagram", () => {
-        const source =
-            "<center>Figure 1: Spinner<br>[asy=https://example.com/spin.png]draw();[/asy]<br>Note</center>";
+        const source = "<center>Figure 1: Spinner<br>[asy=https://example.com/spin.png]draw();[/asy]<br>Note</center>";
         const segments = segmentStatement(parseMathStatement(source));
 
         expect(segments).toEqual([
             {
                 kind: "html",
-                html: "<div class=\"pc-center\">Figure 1: Spinner<br /></div>",
+                html: '<div class="pc-center">Figure 1: Spinner<br /></div>',
             },
             {
                 kind: "asy",
@@ -96,7 +94,7 @@ describe("statement segmentation", () => {
             },
             {
                 kind: "html",
-                html: "<div class=\"pc-center\"><br />Note</div>",
+                html: '<div class="pc-center"><br />Note</div>',
             },
         ]);
     });
@@ -265,7 +263,8 @@ describe("formatting preprocessing in math statements", () => {
     });
 
     test("converts HTML formatting tags (b, strong, i, em, u, s, del) and <p> to styled nodes", () => {
-        const source = "<b>bold</b> <strong>strong</strong> <i>italic</i> <em>em</em> <u>underline</u> <s>strike</s> <p>Paragraph</p>";
+        const source =
+            "<b>bold</b> <strong>strong</strong> <i>italic</i> <em>em</em> <u>underline</u> <s>strike</s> <p>Paragraph</p>";
         const html = astToHtml(parseMathStatement(source));
         expect(html).toContain("<strong>bold</strong>");
         expect(html).toContain("<strong>strong</strong>");
@@ -287,7 +286,8 @@ describe("formatting preprocessing in math statements", () => {
     });
 
     test("parses HTML unordered and ordered lists into semantic list elements", () => {
-        const source = '<ul style="list-style-type:square;">\n  <li>First item with $x$</li>\n  <li>Second item with <b>bold</b></li>\n</ul>';
+        const source =
+            '<ul style="list-style-type:square;">\n  <li>First item with $x$</li>\n  <li>Second item with <b>bold</b></li>\n</ul>';
         const html = astToHtml(parseMathStatement(source));
         expect(html).toContain("<ul>");
         expect(html).toContain("<li>First item with $x$</li>");
@@ -316,69 +316,69 @@ Therefore, $T_1$ and $T_2$ do not commute.
         expect(html).not.toContain("&lt;li");
     });
 
-describe("LaTeX math environments (align*, align, gather*, equation*, etc.)", () => {
-    test("MATH_REGION_REGEX matches display environments with and without asterisks", () => {
-        const text = "\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*} and \\begin{gather} a = b \\end{gather}";
-        const matches = text.match(MATH_REGION_REGEX);
-        expect(matches).not.toBeNull();
-        expect(matches?.length).toBe(2);
-        expect(matches?.[0]).toBe("\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*}");
-        expect(matches?.[1]).toBe("\\begin{gather} a = b \\end{gather}");
+    describe("LaTeX math environments (align*, align, gather*, equation*, etc.)", () => {
+        test("MATH_REGION_REGEX matches display environments with and without asterisks", () => {
+            const text = "\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*} and \\begin{gather} a = b \\end{gather}";
+            const matches = text.match(MATH_REGION_REGEX);
+            expect(matches).not.toBeNull();
+            expect(matches?.length).toBe(2);
+            expect(matches?.[0]).toBe("\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*}");
+            expect(matches?.[1]).toBe("\\begin{gather} a = b \\end{gather}");
+        });
+
+        test("preserves prime derivatives and formatting inside align*", () => {
+            const source = "\\begin{align*}\nf''(x) &= 0 \\\\n**bold** &= 1\n\\end{align*}";
+            const preprocessed = preprocessFormatting(source);
+            // Primes f'' and **bold** inside align* are masked and preserved untouched
+            expect(preprocessed).toContain("f''(x)");
+            expect(preprocessed).toContain("**bold**");
+            expect(preprocessed).not.toContain("[i]");
+        });
+
+        test("unwraps single dollar delimiters around display environments for KaTeX", () => {
+            const source = "We have $\\begin{align*}\nx &= 1 \\\\ny &= 2\n\\end{align*}$ in our calculation.";
+            const preprocessed = preprocessFormatting(source);
+            expect(preprocessed).toContain("We have \\begin{align*}");
+            expect(preprocessed).toContain("\\end{align*} in our calculation.");
+            expect(preprocessed).not.toContain("$\begin{align*}");
+        });
+
+        test("does not split multiline align* blocks into bullet list items when lines contain * or numbers", () => {
+            const source = [
+                "We have the following system:",
+                "\\begin{align*}",
+                "* x &= 1 \\\\",
+                "1.5 &= y",
+                "\\end{align*}",
+                "Solve for x and y.",
+            ].join("\n");
+
+            const ast = parseMathStatement(source);
+            // Should not produce a list node inside the align block
+            const listNodes = ast.filter((n) => n.type === "list");
+            expect(listNodes.length).toBe(0);
+
+            const html = astToHtml(ast);
+            expect(html).toContain("\\begin{align*}");
+            expect(html).toContain("* x &amp;= 1 \\\\");
+            expect(html).toContain("\\end{align*}");
+        });
+
+        test("renders intact align* block for KaTeX auto-render in Solution 17 fixture", () => {
+            const source = [
+                "From the answer choices, we have",
+                "\\begin{align*}",
+                "    \\frac{1}{5} + \\frac{x}{40} &= \\frac{1}{4} + \\frac{5-x}{40}\\\\",
+                "    8 + x &= 10 + 5-x,",
+                "\\end{align*}",
+                "so $2x = 7$.",
+            ].join("\n");
+
+            const html = astToHtml(parseMathStatement(source));
+            expect(html).toContain("\\begin{align*}");
+            expect(html).toContain("\\end{align*}");
+            expect(html).not.toContain("<ul>");
+            expect(html).not.toContain("<li>");
+        });
     });
-
-    test("preserves prime derivatives and formatting inside align*", () => {
-        const source = "\\begin{align*}\nf''(x) &= 0 \\\\n**bold** &= 1\n\\end{align*}";
-        const preprocessed = preprocessFormatting(source);
-        // Primes f'' and **bold** inside align* are masked and preserved untouched
-        expect(preprocessed).toContain("f''(x)");
-        expect(preprocessed).toContain("**bold**");
-        expect(preprocessed).not.toContain("[i]");
-    });
-
-    test("unwraps single dollar delimiters around display environments for KaTeX", () => {
-        const source = "We have $\\begin{align*}\nx &= 1 \\\\ny &= 2\n\\end{align*}$ in our calculation.";
-        const preprocessed = preprocessFormatting(source);
-        expect(preprocessed).toContain("We have \\begin{align*}");
-        expect(preprocessed).toContain("\\end{align*} in our calculation.");
-        expect(preprocessed).not.toContain("$\begin{align*}");
-    });
-
-    test("does not split multiline align* blocks into bullet list items when lines contain * or numbers", () => {
-        const source = [
-            "We have the following system:",
-            "\\begin{align*}",
-            "* x &= 1 \\\\",
-            "1.5 &= y",
-            "\\end{align*}",
-            "Solve for x and y.",
-        ].join("\n");
-
-        const ast = parseMathStatement(source);
-        // Should not produce a list node inside the align block
-        const listNodes = ast.filter((n) => n.type === "list");
-        expect(listNodes.length).toBe(0);
-
-        const html = astToHtml(ast);
-        expect(html).toContain("\\begin{align*}");
-        expect(html).toContain("* x &amp;= 1 \\\\");
-        expect(html).toContain("\\end{align*}");
-    });
-
-    test("renders intact align* block for KaTeX auto-render in Solution 17 fixture", () => {
-        const source = [
-            "From the answer choices, we have",
-            "\\begin{align*}",
-            "    \\frac{1}{5} + \\frac{x}{40} &= \\frac{1}{4} + \\frac{5-x}{40}\\\\",
-            "    8 + x &= 10 + 5-x,",
-            "\\end{align*}",
-            "so $2x = 7$.",
-        ].join("\n");
-
-        const html = astToHtml(parseMathStatement(source));
-        expect(html).toContain("\\begin{align*}");
-        expect(html).toContain("\\end{align*}");
-        expect(html).not.toContain("<ul>");
-        expect(html).not.toContain("<li>");
-    });
-});
 });

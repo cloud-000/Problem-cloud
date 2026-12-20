@@ -55,7 +55,17 @@ describe("server session verification", () => {
     });
 
     test("caches JWKS across requests and invalidates on key rotation", async () => {
-        const keyV1: JWK = { kty: "EC", alg: "ES256", kid: "kid-v1", use: "sig", crv: "P-256", x: "x", y: "y", key_ops: ["verify"], ext: true };
+        const keyV1: JWK = {
+            kty: "EC",
+            alg: "ES256",
+            kid: "kid-v1",
+            use: "sig",
+            crv: "P-256",
+            x: "x",
+            y: "y",
+            key_ops: ["verify"],
+            ext: true,
+        };
         const keyV2: JWK = { ...keyV1, kid: "kid-v2" };
         let fetchCount = 0;
         const fetchFn = (async () => {

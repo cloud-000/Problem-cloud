@@ -21,9 +21,7 @@ import {
 
 describe("AI runtime schemas", () => {
     test("accepts a minimal provider-neutral chat request", () => {
-        expect(
-            parseChatRequest({ model: "auto", message: "Hello" }),
-        ).toEqual({
+        expect(parseChatRequest({ model: "auto", message: "Hello" })).toEqual({
             model: "auto",
             message: "Hello",
             contextSnapshot: {
@@ -38,30 +36,18 @@ describe("AI runtime schemas", () => {
     });
 
     test("a one-shot turn asks not to be recorded", () => {
-        expect(parseChatRequest({ model: "auto", message: "Hello", persist: false }).persist).toBe(
-            false,
-        );
-        expect(() =>
-            parseChatRequest({ model: "auto", message: "Hello", persist: "no" }),
-        ).toThrow(AISchemaError);
+        expect(parseChatRequest({ model: "auto", message: "Hello", persist: false }).persist).toBe(false);
+        expect(() => parseChatRequest({ model: "auto", message: "Hello", persist: "no" })).toThrow(AISchemaError);
     });
 
     test("debug request capture is explicit and boolean", () => {
-        expect(parseChatRequest({ model: "auto", message: "Hello", debug: true }).debug).toBe(
-            true,
-        );
-        expect(() => parseChatRequest({ model: "auto", message: "Hello", debug: "yes" })).toThrow(
-            AISchemaError,
-        );
+        expect(parseChatRequest({ model: "auto", message: "Hello", debug: true }).debug).toBe(true);
+        expect(() => parseChatRequest({ model: "auto", message: "Hello", debug: "yes" })).toThrow(AISchemaError);
     });
 
     test("rejects provider-shaped and oversized request data", () => {
-        expect(() => parseChatRequest({ model: "not a ref", message: "Hello" })).toThrow(
-            AISchemaError,
-        );
-        expect(() => parseChatRequest({ model: "auto", message: "x".repeat(8_001) })).toThrow(
-            AISchemaError,
-        );
+        expect(() => parseChatRequest({ model: "not a ref", message: "Hello" })).toThrow(AISchemaError);
+        expect(() => parseChatRequest({ model: "auto", message: "x".repeat(8_001) })).toThrow(AISchemaError);
         expect(() => parseChatRequest({ model: "auto", message: "   " })).toThrow(AISchemaError);
     });
 
@@ -111,21 +97,14 @@ describe("AI runtime schemas", () => {
             baseURL: "https://llm.example.com/v1",
         };
         expect(parseConnectionCredential(base).apiKey).toBe("");
-        expect(() =>
-            parseConnectionCredential({ ...base, id: "openai", preset: "openai" }),
-        ).toThrow(AISchemaError);
+        expect(() => parseConnectionCredential({ ...base, id: "openai", preset: "openai" })).toThrow(AISchemaError);
     });
 
     test("allows local endpoints, which the user's own browser reaches", () => {
-        for (const baseURL of [
-            "http://localhost:11434/v1",
-            "http://127.0.0.1:8000/v1",
-            "https://192.168.1.10/v1",
-        ]) {
-            expect(
-                parseConnectionCredential({ id: "local", preset: "custom", label: "Local", baseURL })
-                    .baseURL,
-            ).toBe(baseURL);
+        for (const baseURL of ["http://localhost:11434/v1", "http://127.0.0.1:8000/v1", "https://192.168.1.10/v1"]) {
+            expect(parseConnectionCredential({ id: "local", preset: "custom", label: "Local", baseURL }).baseURL).toBe(
+                baseURL,
+            );
         }
     });
 
@@ -140,9 +119,7 @@ describe("AI runtime schemas", () => {
         // "mock" and "hosted" are reserved for server-owned adapters.
         expect(() => parseConnectionCredential({ ...valid, id: "mock" })).toThrow(AISchemaError);
         expect(() => parseConnectionCredential({ ...valid, id: "hosted" })).toThrow(AISchemaError);
-        expect(() => parseConnectionCredential({ ...valid, id: "Not Valid" })).toThrow(
-            AISchemaError,
-        );
+        expect(() => parseConnectionCredential({ ...valid, id: "Not Valid" })).toThrow(AISchemaError);
         for (const baseURL of ["not a url", "ftp://example.com/v1", "file:///etc/passwd"]) {
             expect(() => parseConnectionCredential({ ...valid, baseURL })).toThrow(AISchemaError);
         }
@@ -182,17 +159,19 @@ describe("AI runtime schemas", () => {
         });
         expect(authoritative.contextSnapshot.policy).toBe("coaching");
         const stripped = parseChatRequest({
-                model: "auto",
-                message: "Nope",
-                contextSnapshot: [{ kind: "problem", id: 42, rendered: "trust me" }],
-            });
+            model: "auto",
+            message: "Nope",
+            contextSnapshot: [{ kind: "problem", id: 42, rendered: "trust me" }],
+        });
         expect(stripped.contextSnapshot.scope[0]).toEqual({ kind: "problem", id: 42 });
     });
 
     test("validates normalized stream events", () => {
-        expect(
-            parseAIEvent({ type: "message.delta", messageId: "message-1", delta: "Hi" }),
-        ).toEqual({ type: "message.delta", messageId: "message-1", delta: "Hi" });
+        expect(parseAIEvent({ type: "message.delta", messageId: "message-1", delta: "Hi" })).toEqual({
+            type: "message.delta",
+            messageId: "message-1",
+            delta: "Hi",
+        });
         expect(
             parseAIEvent({
                 type: "request.snapshot",
@@ -257,9 +236,7 @@ describe("ephemeral history validation", () => {
     const turn = (role: string, text: string) => ({ role, text });
 
     test("accepts bounded text-only user and assistant turns", () => {
-        expect(
-            parseEphemeralHistory([turn("user", "Hi"), turn("assistant", " There ")]),
-        ).toEqual([
+        expect(parseEphemeralHistory([turn("user", "Hi"), turn("assistant", " There ")])).toEqual([
             { role: "user", text: "Hi" },
             { role: "assistant", text: "There" },
         ]);
@@ -275,17 +252,13 @@ describe("ephemeral history validation", () => {
         expect(() => parseEphemeralHistory([turn("system", "hi")])).toThrow(AISchemaError);
         expect(() => parseEphemeralHistory([turn("tool", "hi")])).toThrow(AISchemaError);
         expect(() => parseEphemeralHistory([turn("user", "   ")])).toThrow(AISchemaError);
-        expect(() => parseEphemeralHistory([{ role: "user", parts: [{ type: "text" }] }])).toThrow(
-            AISchemaError,
-        );
+        expect(() => parseEphemeralHistory([{ role: "user", parts: [{ type: "text" }] }])).toThrow(AISchemaError);
     });
 
     test("rejects too many messages", () => {
         const history = Array.from({ length: EPHEMERAL_HISTORY_MAX_MESSAGES }, () => turn("user", "hi"));
         expect(parseEphemeralHistory(history)).toHaveLength(EPHEMERAL_HISTORY_MAX_MESSAGES);
-        expect(() => parseEphemeralHistory([...history, turn("user", "one too many")])).toThrow(
-            AISchemaError,
-        );
+        expect(() => parseEphemeralHistory([...history, turn("user", "one too many")])).toThrow(AISchemaError);
     });
 
     test("rejects an oversized single message", () => {
@@ -401,23 +374,21 @@ describe("one-shot flush requests", () => {
 
     test("rejects what the database could only reject as a 503", () => {
         // Ids land in a uuid primary key and createdAt in a timestamptz sort key.
-        expect(() =>
-            parseConversationFlushRequest({ messages: [flushed({ id: "message-1" })] }),
-        ).toThrow(AISchemaError);
-        expect(() =>
-            parseConversationFlushRequest({ messages: [flushed({ createdAt: "whenever" })] }),
-        ).toThrow(AISchemaError);
-        expect(() =>
-            parseConversationFlushRequest({ messages: [flushed({ role: "system" })] }),
-        ).toThrow(AISchemaError);
+        expect(() => parseConversationFlushRequest({ messages: [flushed({ id: "message-1" })] })).toThrow(
+            AISchemaError,
+        );
+        expect(() => parseConversationFlushRequest({ messages: [flushed({ createdAt: "whenever" })] })).toThrow(
+            AISchemaError,
+        );
+        expect(() => parseConversationFlushRequest({ messages: [flushed({ role: "system" })] })).toThrow(AISchemaError);
     });
 
     test("an unfinished turn cannot be flushed", () => {
         // Promotion waits for the stream, so a streaming message here is a client bug —
         // and storing one would leave a permanently half-written answer in history.
-        expect(() =>
-            parseConversationFlushRequest({ messages: [flushed({ status: "streaming" })] }),
-        ).toThrow(AISchemaError);
+        expect(() => parseConversationFlushRequest({ messages: [flushed({ status: "streaming" })] })).toThrow(
+            AISchemaError,
+        );
     });
 
     test("bounds a transcript by turns and by characters", () => {
@@ -436,7 +407,6 @@ describe("one-shot flush requests", () => {
     });
 });
 
-
 describe("thread identity", () => {
     test("an assist thread has no anchor", () => {
         expect(parseThreadIdentity({ kind: "assist" })).toEqual({ kind: "assist" });
@@ -454,14 +424,14 @@ describe("thread identity", () => {
     test("library work has a null sitting rather than a missing one", () => {
         // Null is a single index slot (`nulls not distinct`), so it has to survive
         // the round trip as null rather than as undefined.
-        expect(parseThreadIdentity({ kind: "work", anchor: { problemId: 42 } })?.anchor)
-            .toEqual({ problemId: 42, practiceSessionId: null });
+        expect(parseThreadIdentity({ kind: "work", anchor: { problemId: 42 } })?.anchor).toEqual({
+            problemId: 42,
+            practiceSessionId: null,
+        });
     });
 
     test("an assist thread may not smuggle an anchor into the work index", () => {
-        expect(() =>
-            parseThreadIdentity({ kind: "assist", anchor: { problemId: 42 } }),
-        ).toThrow(AISchemaError);
+        expect(() => parseThreadIdentity({ kind: "assist", anchor: { problemId: 42 } })).toThrow(AISchemaError);
     });
 
     test("a one-shot is not a storable kind", () => {
@@ -471,12 +441,8 @@ describe("thread identity", () => {
     test("rejects ids that would land in a bigint column wrong", () => {
         // A stringified id is the dangerous one: `practice_session_id` has no FK, so a
         // bad value would store fine and never match the anchor lookup again.
-        expect(() =>
-            parseThreadIdentity({ kind: "work", anchor: { problemId: "42" } }),
-        ).toThrow(AISchemaError);
-        expect(() =>
-            parseThreadIdentity({ kind: "work", anchor: { problemId: 4.2 } }),
-        ).toThrow(AISchemaError);
+        expect(() => parseThreadIdentity({ kind: "work", anchor: { problemId: "42" } })).toThrow(AISchemaError);
+        expect(() => parseThreadIdentity({ kind: "work", anchor: { problemId: 4.2 } })).toThrow(AISchemaError);
     });
 
     test("a chat request carries the thread it writes into", () => {

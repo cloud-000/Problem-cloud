@@ -5,14 +5,7 @@
  * changed) without a page running.
  */
 import { PAGE_ORIGIN } from "./config";
-import type {
-    LcpElement,
-    LcpEntry,
-    LoadMetrics,
-    PageReading,
-    PayloadGroup,
-    ResourceEntry,
-} from "./types";
+import type { LcpElement, LcpEntry, LoadMetrics, PageReading, PayloadGroup, ResourceEntry } from "./types";
 
 // ---------------------------------------------------------------------------
 // classification
@@ -82,10 +75,7 @@ const slowestResources = (resources: ResourceEntry[], n = 5) =>
  * the first paint, which is a hydration or data-gating cost rather than a paint
  * cost.
  */
-function deriveLcp(entries: LcpEntry[]): Pick<
-    LoadMetrics,
-    "lcpElement" | "lcpCandidates" | "lcpSuperseded"
-> {
+function deriveLcp(entries: LcpEntry[]): Pick<LoadMetrics, "lcpElement" | "lcpCandidates" | "lcpSuperseded"> {
     const first = entries[0] ?? null;
     const last = entries[entries.length - 1] ?? null;
     // Prefer the in-page node id; fall back to the element's own identity for
@@ -230,9 +220,7 @@ export function medianMetrics(runs: LoadMetrics[]): LoadMetrics | null {
     ];
     const out: Record<string, number | null> = {};
     for (const key of keys) {
-        const values = runs
-            .map((r) => r[key] as number | null)
-            .filter((v): v is number => typeof v === "number");
+        const values = runs.map((r) => r[key] as number | null).filter((v): v is number => typeof v === "number");
         out[key as string] = median(values);
     }
     const byLoad = [...runs].sort((a, b) => (a.load ?? 0) - (b.load ?? 0));

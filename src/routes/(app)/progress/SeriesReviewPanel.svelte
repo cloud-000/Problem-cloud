@@ -62,11 +62,7 @@
     let errorMsg = $state<string | null>(null);
     let loadToken = 0;
     let showMatrixTip = $derived(
-        shouldShowTip(
-            onboarding.acknowledgedTips,
-            CONTEXTUAL_TIP.firstMatrix,
-            !loadingGrid && tests.length > 0,
-        ),
+        shouldShowTip(onboarding.acknowledgedTips, CONTEXTUAL_TIP.firstMatrix, !loadingGrid && tests.length > 0),
     );
 
     const NO_DIVISION = "__no_division__";
@@ -74,45 +70,47 @@
     let divisionOptions = $derived(dimensionOptions(tests, "division", { value: NO_DIVISION, label: "No division" }));
     let formatOptions = $derived(dimensionOptions(tests, "format", { value: NO_FORMAT, label: "No format" }));
 
-    let filteredTests = $derived(tests.filter((test) => {
-        const division = test.division?.trim() || NO_DIVISION;
-        const format = test.format?.trim() || NO_FORMAT;
+    let filteredTests = $derived(
+        tests.filter((test) => {
+            const division = test.division?.trim() || NO_DIVISION;
+            const format = test.format?.trim() || NO_FORMAT;
 
-        return (selectedDivisions.length === 0 || selectedDivisions.includes(division)) && (selectedFormats.length === 0 || selectedFormats.includes(format));
-    }));
+            return (
+                (selectedDivisions.length === 0 || selectedDivisions.includes(division)) &&
+                (selectedFormats.length === 0 || selectedFormats.includes(format))
+            );
+        }),
+    );
 
     let hasFilters = $derived(selectedDivisions.length > 0 || selectedFormats.length > 0);
     let matrixKey = $derived(`${seriesId}:${selectedDivisions.join("|")}:${selectedFormats.join("|")}`);
 
     $effect(() => {
         let cancelled = false;
-        Promise.all([
-            fetchAllSeries(supabase),
-            fetchProgressBreakdown(supabase, "series"),
-        ])
+        Promise.all([fetchAllSeries(supabase), fetchProgressBreakdown(supabase, "series")])
             .then(([series, activity]) => {
-            if (cancelled) return;
+                if (cancelled) return;
 
-            seriesOptions = series.map((item) => ({ value: String(item.id), label: item.name }));
+                seriesOptions = series.map((item) => ({ value: String(item.id), label: item.name }));
 
-            const mostRecent = [...activity].filter((row) => row.bucket_key !== "none" && row.last_activity).sort((a, b) => new Date(b.last_activity!).getTime() - new Date(a.last_activity!).getTime())[0];
-            const preferred = mostRecent?.bucket_key;
-                seriesId = seriesOptions.some(
-                    (option) => option.value === requestedSeriesId,
-                )
-                ? requestedSeriesId!
-                : seriesOptions.some((option) => option.value === preferred) ? preferred : seriesOptions[0]?.value ?? "";
+                const mostRecent = [...activity]
+                    .filter((row) => row.bucket_key !== "none" && row.last_activity)
+                    .sort((a, b) => new Date(b.last_activity!).getTime() - new Date(a.last_activity!).getTime())[0];
+                const preferred = mostRecent?.bucket_key;
+                seriesId = seriesOptions.some((option) => option.value === requestedSeriesId)
+                    ? requestedSeriesId!
+                    : seriesOptions.some((option) => option.value === preferred)
+                      ? preferred
+                      : (seriesOptions[0]?.value ?? "");
 
-            errorMsg = null;
+                errorMsg = null;
             })
             .catch((error) => {
-                if (!cancelled)
-                    errorMsg =
-                        (error as Error).message || "Failed to load series";
+                if (!cancelled) errorMsg = (error as Error).message || "Failed to load series";
             })
             .finally(() => {
-            if (!cancelled) loadingSeries = false;
-        });
+                if (!cancelled) loadingSeries = false;
+            });
         return () => {
             cancelled = true;
         };
@@ -173,8 +171,7 @@
             .catch((error) => {
                 if (token !== loadToken) return;
                 tests = [];
-                errorMsg =
-                    (error as Error).message || "Failed to load series review";
+                errorMsg = (error as Error).message || "Failed to load series review";
             })
             .finally(() => {
                 if (token === loadToken) loadingGrid = false;
@@ -188,11 +185,7 @@
             const rows = await fetchByIds(supabase, "problems", [problemId]);
             const problem = rows[0] as ProblemRow | undefined;
             if (!problem) throw new Error("Problem not found");
-            modal.show(
-                SeriesProblemModal,
-                { problem },
-                { title: problemLabel(problem), size: "xl" },
-            );
+            modal.show(SeriesProblemModal, { problem }, { title: problemLabel(problem), size: "xl" });
         } catch (error) {
             errorMsg = (error as Error).message || "Failed to open problem";
         } finally {
@@ -213,16 +206,12 @@
     function updateProblemDebrief(saved: ProblemDebrief) {
         tests = tests.map((test) => ({
             ...test,
-            problems: test.problems.map((problem) =>
-                applySeriesProblemDebrief(problem, saved),
-            ),
+            problems: test.problems.map((problem) => applySeriesProblemDebrief(problem, saved)),
         }));
     }
 </script>
 
-<Page.Section
-    title="Series matrix"
->
+<Page.Section title="Series matrix">
     <div class="space-y-5">
         <div class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
             <div class="grid gap-4 md:grid-cols-3">
@@ -264,22 +253,18 @@
             </div>
             {#if hasFilters}
                 <div class="mt-3 flex justify-end">
-                    <Button variant="ghost" size="sm" onclick={clearFilters}>
-                        Clear series filters
-                    </Button>
+                    <Button variant="ghost" size="sm" onclick={clearFilters}>Clear series filters</Button>
                 </div>
             {/if}
         </div>
 
         {#if errorMsg}
-            <div class="flex items-center justify-between gap-3 rounded-lg bg-destructive/10 p-4 type-secondary text-destructive">
+            <div
+                class="flex items-center justify-between gap-3 rounded-lg bg-destructive/10 p-4 type-secondary text-destructive"
+            >
                 <span>{errorMsg}</span>
 
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onclick={() => errorMsg = null}
-                >Dismiss</Button>
+                <Button variant="ghost" size="sm" onclick={() => (errorMsg = null)}>Dismiss</Button>
             </div>
         {/if}
 
@@ -289,21 +274,15 @@
                 Loading series review…
             </div>
         {:else if !seriesId}
-            <div class="py-12 text-center type-secondary text-muted-foreground">
-                No series are available.
-            </div>
+            <div class="py-12 text-center type-secondary text-muted-foreground">No series are available.</div>
         {:else if tests.length === 0}
             <div class="py-12 text-center type-secondary text-muted-foreground">
                 This series has no reviewable problems yet.
             </div>
         {:else if filteredTests.length === 0}
             <div class="flex flex-col items-center gap-3 py-12 text-center">
-                <div class="type-secondary text-muted-foreground">
-                    No tests match the selected division and format.
-                </div>
-                <Button variant="outline" size="sm" onclick={clearFilters}>
-                    Clear filters
-                </Button>
+                <div class="type-secondary text-muted-foreground">No tests match the selected division and format.</div>
+                <Button variant="outline" size="sm" onclick={clearFilters}>Clear filters</Button>
             </div>
         {/if}
         <div class="sr-only" aria-live="polite">
@@ -312,17 +291,14 @@
 
         {#if !loadingSeries && !loadingGrid && seriesId && tests.length > 0 && filteredTests.length > 0}
             {#if showMatrixTip}
-                <ContextualTip
-                    body={contextualTipCopy(CONTEXTUAL_TIP.firstMatrix).body}
-                    ondismiss={dismissMatrixTip}
-                />
+                <ContextualTip body={contextualTipCopy(CONTEXTUAL_TIP.firstMatrix).body} ondismiss={dismissMatrixTip} />
             {/if}
             {#key matrixKey}
                 <SeriesReviewGrid
                     {supabase}
                     {userId}
                     tests={filteredTests}
-                    openingProblemId={openingProblemId}
+                    {openingProblemId}
                     onOpenProblem={openProblem}
                     onProblemDebriefChange={updateProblemDebrief}
                 />

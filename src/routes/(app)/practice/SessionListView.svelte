@@ -30,20 +30,11 @@
         onEditCustomSession: (session: PracticeSessionModel) => void;
     } = $props();
 
-    let availablePresets = $derived(
-        PRACTICE_PRESETS.filter(
-            (p) => buildPresetSettings(p.id, seriesOptions) !== null,
-        ),
-    );
+    let availablePresets = $derived(PRACTICE_PRESETS.filter((p) => buildPresetSettings(p.id, seriesOptions) !== null));
 
-    let customSessions = $derived(
-        storeState.sessions.filter((s) => s.status === "active" && !s.presetKey),
-    );
+    let customSessions = $derived(storeState.sessions.filter((s) => s.status === "active" && !s.presetKey));
 
-    function presetSubtitle(
-        presetKey: BuiltInPresetId,
-        description: string,
-    ): string {
+    function presetSubtitle(presetKey: BuiltInPresetId, description: string): string {
         const session = findSessionForPreset(storeState.sessions, presetKey);
         if (!session) return description;
         const customized = isPresetCustomized(session, seriesOptions);
@@ -83,9 +74,7 @@
     <div
         class={cn(
             "group flex items-center rounded-lg transition-colors",
-            isActive
-                ? "bg-primary-soft text-primary-soft-foreground"
-                : "text-foreground hover:bg-muted/70",
+            isActive ? "bg-primary-soft text-primary-soft-foreground" : "text-foreground hover:bg-muted/70",
         )}
     >
         <button
@@ -99,21 +88,14 @@
                 <p
                     class={cn(
                         "truncate text-[13px] md:text-xs tabular-nums",
-                        isActive
-                            ? "text-primary-soft-foreground/80"
-                            : "text-muted-foreground",
+                        isActive ? "text-primary-soft-foreground/80" : "text-muted-foreground",
                     )}
                 >
                     {subtitle}
                 </p>
             </div>
             {#if isActive}
-                <Icon
-                    name="check"
-                    fontsize={16}
-                    class="shrink-0 text-primary-soft-foreground"
-                    aria-hidden="true"
-                />
+                <Icon name="check" fontsize={16} class="shrink-0 text-primary-soft-foreground" aria-hidden="true" />
             {/if}
         </button>
 
@@ -136,9 +118,7 @@
 
 <div class="flex flex-col">
     <section class="flex flex-col gap-1" aria-label="Presets">
-        <h3 class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-            Presets
-        </h3>
+        <h3 class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Presets</h3>
         {#each availablePresets as preset (preset.id)}
             {const existing = $derived(findSessionForPreset(storeState.sessions, preset.id))}
             {const isActive = $derived(Boolean(existing && storeState.activeSessionId === existing.id))}
@@ -156,9 +136,7 @@
     <div class="my-3 border-t border-border/60"></div>
 
     <section class="flex flex-col gap-1" aria-label="My sessions">
-        <h3 class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-            My sessions
-        </h3>
+        <h3 class="px-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">My sessions</h3>
         {#if customSessions.length === 0}
             <p class="px-2 py-1 text-xs text-muted-foreground">
                 Create a custom session to keep its own problem list and position.

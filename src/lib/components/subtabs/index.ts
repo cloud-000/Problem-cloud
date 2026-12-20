@@ -1,16 +1,7 @@
-import Root, {
-    type SubtabsProps,
-    SUBTABS_CONTEXT_KEY,
-    useSubtabs,
-    type SubtabsContext,
-} from "./subtabs.svelte";
+import Root, { type SubtabsProps, SUBTABS_CONTEXT_KEY, useSubtabs, type SubtabsContext } from "./subtabs.svelte";
 import List from "./subtabs-list.svelte";
-import Trigger, {
-    type SubtabsTriggerProps,
-} from "./subtabs-trigger.svelte";
-import Content, {
-    type SubtabsContentProps,
-} from "./subtabs-content.svelte";
+import Trigger, { type SubtabsTriggerProps } from "./subtabs-trigger.svelte";
+import Content, { type SubtabsContentProps } from "./subtabs-content.svelte";
 
 // Define a type representing the compound component type
 type SubtabsComponent = typeof Root & {

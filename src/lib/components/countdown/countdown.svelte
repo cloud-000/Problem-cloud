@@ -31,9 +31,7 @@
     class={cn(
         "inline-flex h-8 items-center justify-center rounded-md",
         compact ? "w-8 px-0" : "gap-1.5 px-2.5",
-        low
-            ? "bg-destructive/15 text-destructive"
-            : "bg-surface-container-low",
+        low ? "bg-destructive/15 text-destructive" : "bg-surface-container-low",
         className,
     )}
     title={`${label}: ${display}`}
@@ -42,12 +40,7 @@
     {#if !compact}
         <Icon name={icon} class="size-[1em] shrink-0 leading-none opacity-70" />
     {/if}
-    <span
-        class={cn(
-            "leading-none tabular-nums font-mono",
-            !compact && "min-w-[5ch] text-center",
-        )}
-    >
+    <span class={cn("leading-none tabular-nums font-mono", !compact && "min-w-[5ch] text-center")}>
         {display}
     </span>
 </div>

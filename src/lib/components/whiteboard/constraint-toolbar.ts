@@ -87,19 +87,15 @@ export function autoToolbarPlacement(
     if (preferredSide) {
         const preferred = candidates[preferredSide];
         const clamped = clampToolbarPosition(preferred, board, toolbar);
-        if (
-            Math.abs(clamped.left - preferred.left) < 0.5 &&
-            Math.abs(clamped.top - preferred.top) < 0.5
-        ) {
+        if (Math.abs(clamped.left - preferred.left) < 0.5 && Math.abs(clamped.top - preferred.top) < 0.5) {
             return { position: clamped, side: preferredSide };
         }
     }
 
-    const singleSegment = geometry.segments.length === 1 &&
-        geometry.points.length === 0 &&
-        geometry.arcs.length === 0
-        ? geometry.segments[0]
-        : null;
+    const singleSegment =
+        geometry.segments.length === 1 && geometry.points.length === 0 && geometry.arcs.length === 0
+            ? geometry.segments[0]
+            : null;
     const segmentLength = singleSegment
         ? Math.hypot(singleSegment.b[0] - singleSegment.a[0], singleSegment.b[1] - singleSegment.a[1])
         : 0;
@@ -132,10 +128,7 @@ export function autoToolbarPlacement(
                 (singleSegment.b[1] - singleSegment.a[1]) / segmentLength,
             ];
             const sideVector: Pair =
-                side === "top" ? [0, -1]
-                    : side === "bottom" ? [0, 1]
-                        : side === "right" ? [1, 0]
-                            : [-1, 0];
+                side === "top" ? [0, -1] : side === "bottom" ? [0, 1] : side === "right" ? [1, 0] : [-1, 0];
             // A toolbar beside the line's midpoint is least obstructive when
             // its side vector is normal to the line.
             score += Math.abs(tangent[0] * sideVector[0] + tangent[1] * sideVector[1]) * 4_000;
@@ -163,11 +156,13 @@ export function hasConstraintToolbarTarget(store: {
         arcs: readonly unknown[];
     };
 }): boolean {
-    return store.toolKind === "select" &&
+    return (
+        store.toolKind === "select" &&
         store.featureSelection.length > 0 &&
         (store.selectedFeatureGeometry.points.length > 0 ||
             store.selectedFeatureGeometry.segments.length > 0 ||
-            store.selectedFeatureGeometry.arcs.length > 0);
+            store.selectedFeatureGeometry.arcs.length > 0)
+    );
 }
 
 /** Short next-step guidance for a single compatible curve feature. */

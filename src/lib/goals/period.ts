@@ -40,8 +40,7 @@ function zonedParts(instant: Date, timeZone: string) {
         second: "2-digit",
     }).formatToParts(instant);
 
-    const read = (type: Intl.DateTimeFormatPartTypes) =>
-        Number(parts.find((p) => p.type === type)?.value ?? "0");
+    const read = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value ?? "0");
 
     // `hour12: false` renders midnight as 24 in some ICU versions; normalize it
     // back to 0 so the arithmetic below cannot land a day late.
@@ -75,12 +74,7 @@ function zoneOffsetMs(instant: Date, timeZone: string): number {
  * change by at most a couple of hours, so the first guess is never more than
  * that far off, and never lands in a different transition.
  */
-function zonedMidnight(
-    year: number,
-    month: number,
-    day: number,
-    timeZone: string,
-): Date {
+function zonedMidnight(year: number, month: number, day: number, timeZone: string): Date {
     const naive = Date.UTC(year, month - 1, day, 0, 0, 0);
     const firstGuess = new Date(naive - zoneOffsetMs(new Date(naive), timeZone));
     return new Date(naive - zoneOffsetMs(firstGuess, timeZone));
@@ -93,11 +87,7 @@ function zonedMidnight(
  * `getUTCDay` reads the local weekday), then converted back — stepping back in
  * milliseconds instead would drift across a DST boundary.
  */
-export function calendarPeriodStart(
-    unit: "week" | "month",
-    now: Date,
-    timeZone: string,
-): Date {
+export function calendarPeriodStart(unit: "week" | "month", now: Date, timeZone: string): Date {
     const local = zonedParts(now, timeZone);
 
     if (unit === "month") {
@@ -107,12 +97,7 @@ export function calendarPeriodStart(
     const proxy = new Date(Date.UTC(local.year, local.month - 1, local.day));
     const back = (proxy.getUTCDay() - WEEK_STARTS_ON + 7) % 7;
     const start = new Date(proxy.getTime() - back * MS_PER_DAY);
-    return zonedMidnight(
-        start.getUTCFullYear(),
-        start.getUTCMonth() + 1,
-        start.getUTCDate(),
-        timeZone,
-    );
+    return zonedMidnight(start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate(), timeZone);
 }
 
 /**
@@ -122,10 +107,7 @@ export function calendarPeriodStart(
  * this period", and closing the range at the moment of the request would make
  * two evaluations a second apart disagree for no reason.
  */
-export function volumeRange(
-    period: VolumePeriod,
-    ctx: { now: Date; createdAt: string },
-): InstantRange {
+export function volumeRange(period: VolumePeriod, ctx: { now: Date; createdAt: string }): InstantRange {
     switch (period.kind) {
         case "since_creation":
             return { from: ctx.createdAt, to: null };
@@ -138,11 +120,7 @@ export function volumeRange(
         }
         case "calendar":
             return {
-                from: calendarPeriodStart(
-                    period.unit,
-                    ctx.now,
-                    period.timeZone,
-                ).toISOString(),
+                from: calendarPeriodStart(period.unit, ctx.now, period.timeZone).toISOString(),
                 to: null,
             };
     }

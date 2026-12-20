@@ -33,9 +33,7 @@ type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function defaultStorage(): StorageLike | null {
     try {
-        return typeof globalThis !== "undefined" && "localStorage" in globalThis
-            ? globalThis.localStorage
-            : null;
+        return typeof globalThis !== "undefined" && "localStorage" in globalThis ? globalThis.localStorage : null;
     } catch {
         return null;
     }
@@ -93,8 +91,7 @@ export function consumePracticeHandoff(
             if (parsed.kind === "review-queue") {
                 const problemIds = Array.isArray(parsed.problemIds)
                     ? parsed.problemIds.filter(
-                          (id): id is number =>
-                              typeof id === "number" && Number.isInteger(id) && id > 0,
+                          (id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0,
                       )
                     : [];
                 if (problemIds.length === 0) return null;
@@ -115,25 +112,15 @@ export function consumePracticeHandoff(
                 return {
                     kind: "goal",
                     goalId: parsed.goalId,
-                    name:
-                        typeof parsed.name === "string" && parsed.name.trim()
-                            ? parsed.name.trim()
-                            : "Goal",
+                    name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim() : "Goal",
                     settings: normalizePracticeHistory(parsed.settings),
                     createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : now,
                 };
             }
-            if (
-                parsed.kind === "custom" &&
-                parsed.settings &&
-                typeof parsed.settings === "object"
-            ) {
+            if (parsed.kind === "custom" && parsed.settings && typeof parsed.settings === "object") {
                 return {
                     kind: "custom",
-                    name:
-                        typeof parsed.name === "string" && parsed.name.trim()
-                            ? parsed.name.trim()
-                            : "Custom",
+                    name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim() : "Custom",
                     settings: normalizePracticeHistory(parsed.settings),
                     createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : now,
                 };
@@ -156,8 +143,7 @@ export function consumePracticeHandoff(
         }
         const reviewProblemIds = Array.isArray(parsedV1.reviewProblemIds)
             ? parsedV1.reviewProblemIds.filter(
-                  (id): id is number =>
-                      typeof id === "number" && Number.isInteger(id) && id > 0,
+                  (id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0,
               )
             : [];
         if (reviewProblemIds.length > 0) {
@@ -171,10 +157,7 @@ export function consumePracticeHandoff(
         if (!parsedV1.settings || typeof parsedV1.settings !== "object") return null;
         return {
             kind: "custom",
-            name:
-                typeof parsedV1.name === "string" && parsedV1.name.trim()
-                    ? parsedV1.name.trim()
-                    : "Custom",
+            name: typeof parsedV1.name === "string" && parsedV1.name.trim() ? parsedV1.name.trim() : "Custom",
             settings: normalizePracticeHistory(parsedV1.settings),
             createdAt: typeof parsedV1.createdAt === "number" ? parsedV1.createdAt : now,
         };

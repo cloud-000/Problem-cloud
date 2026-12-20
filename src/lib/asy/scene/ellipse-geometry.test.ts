@@ -8,10 +8,7 @@ import {
 } from "./ellipse-geometry";
 
 describe("parametric ellipse points", () => {
-    function expectPoint(
-        actual: readonly [number, number],
-        expected: readonly [number, number],
-    ): void {
+    function expectPoint(actual: readonly [number, number], expected: readonly [number, number]): void {
         expect(actual[0]).toBeCloseTo(expected[0], 12);
         expect(actual[1]).toBeCloseTo(expected[1], 12);
     }
@@ -22,23 +19,35 @@ describe("parametric ellipse points", () => {
     });
 
     test("evaluates both Scene arc kinds through the shared wrapper", () => {
-        expectPoint(arcPointAt({
-            id: "arc",
-            kind: "arc",
-            center: [1, 2],
-            radius: 3,
-            angle1: 0,
-            angle2: 90,
-        }, 180), [-2, 2]);
-        expectPoint(arcPointAt({
-            id: "ellipse",
-            kind: "elliptical-arc",
-            center: [1, 1],
-            axisX: [2, 1],
-            axisY: [-1, 2],
-            angle1: 0,
-            angle2: 90,
-        }, 90), [0, 3]);
+        expectPoint(
+            arcPointAt(
+                {
+                    id: "arc",
+                    kind: "arc",
+                    center: [1, 2],
+                    radius: 3,
+                    angle1: 0,
+                    angle2: 90,
+                },
+                180,
+            ),
+            [-2, 2],
+        );
+        expectPoint(
+            arcPointAt(
+                {
+                    id: "ellipse",
+                    kind: "elliptical-arc",
+                    center: [1, 1],
+                    axisX: [2, 1],
+                    axisY: [-1, 2],
+                    angle1: 0,
+                    angle2: 90,
+                },
+                90,
+            ),
+            [0, 3],
+        );
     });
 });
 
@@ -72,10 +81,7 @@ describe("positiveArcSweep", () => {
     });
 
     test("keeps a sweep just outside the coincidence window open", () => {
-        expect(positiveArcSweep(0, COINCIDENT_SWEEP_DEGREES * 2)).toBeCloseTo(
-            COINCIDENT_SWEEP_DEGREES * 2,
-            10,
-        );
+        expect(positiveArcSweep(0, COINCIDENT_SWEEP_DEGREES * 2)).toBeCloseTo(COINCIDENT_SWEEP_DEGREES * 2, 10);
         expect(positiveArcSweep(0, 359)).toBe(359);
     });
 });

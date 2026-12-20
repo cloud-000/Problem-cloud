@@ -27,7 +27,7 @@ export const KNOWN_IMAGE_DIMENSIONS: Record<string, ImageDimensions> = {
     // AMC 8 2018 #4 shaded squares grid
     "56643371cc72e71279277df7e606121c97e271cf": { width: 500, height: 500 },
     // AoPS secondary probe diagram
-    "fd9026b556ba0538a3fa5fcbceab37f93ade3d4c": { width: 477, height: 477 },
+    fd9026b556ba0538a3fa5fcbceab37f93ade3d4c: { width: 477, height: 477 },
 };
 
 /**
@@ -97,20 +97,12 @@ export function toProxyMediaUrl(rawUrl: string): string {
  * Binary header parser for common image types (PNG, GIF, JPEG).
  * Returns { width, height } or null if invalid/unsupported format.
  */
-export function extractImageDimensions(
-    buffer: ArrayBuffer | Uint8Array,
-    contentType?: string,
-): ImageDimensions | null {
+export function extractImageDimensions(buffer: ArrayBuffer | Uint8Array, contentType?: string): ImageDimensions | null {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     if (bytes.length < 10) return null;
 
     // PNG: 89 50 4E 47 0D 0A 1A 0A
-    if (
-        bytes[0] === 0x89 &&
-        bytes[1] === 0x50 &&
-        bytes[2] === 0x4e &&
-        bytes[3] === 0x47
-    ) {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
         if (bytes.length >= 24) {
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
             // IHDR chunk starts at offset 12: length (4), type (4), width (4), height (4)
@@ -157,12 +149,7 @@ export function extractImageDimensions(
                 break;
             }
             // Skip variable length markers
-            if (
-                marker !== 0xd8 &&
-                marker !== 0xd9 &&
-                marker !== 0x00 &&
-                !(marker >= 0xd0 && marker <= 0xd7)
-            ) {
+            if (marker !== 0xd8 && marker !== 0xd9 && marker !== 0x00 && !(marker >= 0xd0 && marker <= 0xd7)) {
                 const length = view.getUint16(offset + 2, false);
                 offset += 2 + length;
             } else {

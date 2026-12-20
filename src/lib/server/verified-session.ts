@@ -124,11 +124,7 @@ export async function readVerifiedSession(
 ): Promise<{ session: Session | null; user: User | null }> {
     let cachedJwks: JwksPayload | null = null;
     if (options?.supabaseUrl && options.hasAuthCookie !== false) {
-        cachedJwks = await loadCachedJwks(
-            options.supabaseUrl,
-            options.fetchFn ?? fetch,
-            options.now ?? Date.now,
-        );
+        cachedJwks = await loadCachedJwks(options.supabaseUrl, options.fetchFn ?? fetch, options.now ?? Date.now);
     }
 
     const { data: claimsData, error } = cachedJwks
@@ -141,12 +137,7 @@ export async function readVerifiedSession(
     // If Supabase rotated signing keys and GoTrueClient fetched a newer kid
     // internally, drop the stale cached keyset so subsequent requests refresh.
     const verifiedKid = claimsData.header?.kid;
-    if (
-        options?.supabaseUrl &&
-        cachedJwks &&
-        verifiedKid &&
-        !cachedJwks.keys.some((key) => key.kid === verifiedKid)
-    ) {
+    if (options?.supabaseUrl && cachedJwks && verifiedKid && !cachedJwks.keys.some((key) => key.kid === verifiedKid)) {
         jwksMemoryCache.delete(jwksUrlFor(options.supabaseUrl));
     }
 
@@ -157,15 +148,12 @@ export async function readVerifiedSession(
     const { claims } = claimsData;
     const user: User = {
         id: claims.sub ?? "",
-        created_at: claims.created_at || (claims.iat
-            ? new Date(claims.iat * 1000).toISOString()
-            : new Date().toISOString()),
+        created_at:
+            claims.created_at || (claims.iat ? new Date(claims.iat * 1000).toISOString() : new Date().toISOString()),
         aud: (Array.isArray(claims.aud) ? claims.aud[0] : claims.aud) ?? "authenticated",
         role: claims.role,
         email: claims.email,
-        email_confirmed_at: claims.email_verified
-            ? new Date().toISOString()
-            : undefined,
+        email_confirmed_at: claims.email_verified ? new Date().toISOString() : undefined,
         phone: claims.phone,
         app_metadata: claims.app_metadata || {},
         user_metadata: claims.user_metadata || {},

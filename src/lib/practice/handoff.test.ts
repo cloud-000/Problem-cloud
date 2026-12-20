@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defaultPracticeSettings } from "#lib/trainer.js";
-import {
-    PRACTICE_HANDOFF_V2_KEY,
-    consumePracticeHandoff,
-    writePracticeHandoff,
-} from "#lib/practice/handoff.js";
+import { PRACTICE_HANDOFF_V2_KEY, consumePracticeHandoff, writePracticeHandoff } from "#lib/practice/handoff.js";
 
 function createMemoryStorage() {
     const map = new Map<string, string>();
@@ -24,10 +20,7 @@ describe("practice handoff codec", () => {
         const storage = createMemoryStorage();
         const settings = { ...defaultPracticeSettings(), topic: ["G"] };
 
-        writePracticeHandoff(
-            { kind: "goal", goalId: 42, name: "Goal: Geometry", settings },
-            storage,
-        );
+        writePracticeHandoff({ kind: "goal", goalId: 42, name: "Goal: Geometry", settings }, storage);
         const goalHandoff = consumePracticeHandoff(storage);
         expect(goalHandoff).toMatchObject({
             kind: "goal",
@@ -36,19 +29,13 @@ describe("practice handoff codec", () => {
         });
         expect(consumePracticeHandoff(storage)).toBeNull();
 
-        writePracticeHandoff(
-            { kind: "custom", name: "AMC 10 · Algebra", settings },
-            storage,
-        );
+        writePracticeHandoff({ kind: "custom", name: "AMC 10 · Algebra", settings }, storage);
         expect(consumePracticeHandoff(storage)).toMatchObject({
             kind: "custom",
             name: "AMC 10 · Algebra",
         });
 
-        writePracticeHandoff(
-            { kind: "review-queue", name: "Re-solve (2)", problemIds: [11, 22] },
-            storage,
-        );
+        writePracticeHandoff({ kind: "review-queue", name: "Re-solve (2)", problemIds: [11, 22] }, storage);
         expect(consumePracticeHandoff(storage)).toMatchObject({
             kind: "review-queue",
             problemIds: [11, 22],

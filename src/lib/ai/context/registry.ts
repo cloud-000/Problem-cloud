@@ -30,10 +30,7 @@ export function activeContextDescriptors(
     return descriptors;
 }
 
-function activeFactRefs(
-    layers: CoachContextLayer[],
-    detachedIds: ReadonlySet<string> = new Set(),
-): FactRef[] {
+function activeFactRefs(layers: CoachContextLayer[], detachedIds: ReadonlySet<string> = new Set()): FactRef[] {
     return activeContextDescriptors(layers, detachedIds).map((descriptor) => descriptor.ref);
 }
 

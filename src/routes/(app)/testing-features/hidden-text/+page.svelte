@@ -12,9 +12,7 @@
 
 <div class="space-y-8 pb-12">
     <div class="border-b border-border/80 pb-4">
-        <h1
-            class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground"
-        >
+        <h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground">
             <Icon name="visibility" fontsize="2rem" class="text-primary-soft-foreground" />
             Hidden Text Feature Test
         </h1>
@@ -29,9 +27,7 @@
     >
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h2 id="bound-state-heading" class="text-lg font-semibold text-foreground">
-                    Bound state
-                </h2>
+                <h2 id="bound-state-heading" class="text-lg font-semibold text-foreground">Bound state</h2>
                 <p class="text-sm text-muted-foreground">
                     Reveal the answer, then reset it externally to confirm two-way binding.
                 </p>
@@ -42,12 +38,12 @@
             </Button>
         </div>
 
-        <div
-            class="flex flex-wrap items-center gap-3 rounded-lg border border-border/50 bg-surface-container-low p-4"
-        >
+        <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border/50 bg-surface-container-low p-4">
             <span class="text-sm text-muted-foreground">Correct answer:</span>
             <HiddenText bind:blocked>
-                <span class="rounded border border-border bg-surface-container-lowest px-1.5 py-0.5 font-mono font-semibold text-foreground">
+                <span
+                    class="rounded border border-border bg-surface-container-lowest px-1.5 py-0.5 font-mono font-semibold text-foreground"
+                >
                     $42$
                 </span>
             </HiddenText>
@@ -62,12 +58,8 @@
         aria-labelledby="examples-heading"
     >
         <div>
-            <h2 id="examples-heading" class="text-lg font-semibold text-foreground">
-                Default and custom labels
-            </h2>
-            <p class="text-sm text-muted-foreground">
-                Each disclosure owns its state unless a parent binds it.
-            </p>
+            <h2 id="examples-heading" class="text-lg font-semibold text-foreground">Default and custom labels</h2>
+            <p class="text-sm text-muted-foreground">Each disclosure owns its state unless a parent binds it.</p>
         </div>
 
         <div class="space-y-3 text-sm">

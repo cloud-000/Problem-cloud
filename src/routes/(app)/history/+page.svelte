@@ -170,9 +170,7 @@
     }
 
     // Grouped problem log items
-    let allProblemItems = $derived(
-        groupSubmissionsByProblem(submissions, debriefs, extraProblems),
-    );
+    let allProblemItems = $derived(groupSubmissionsByProblem(submissions, debriefs, extraProblems));
 
     let filteredProblemItems = $derived.by(() =>
         allProblemItems.filter((item) => {
@@ -227,26 +225,19 @@
 
     // Summary stats over active filtered set
     let stats = $derived.by(() => {
-        const subs =
-            viewMode === "problems"
-                ? filteredProblemItems.flatMap((i) => i.attempts)
-                : filteredSubmissions;
+        const subs = viewMode === "problems" ? filteredProblemItems.flatMap((i) => i.attempts) : filteredSubmissions;
         const graded = subs.filter((s) => !s.skipped && s.is_correct !== null);
         const correct = graded.filter((s) => s.is_correct === true).length;
-        const accuracy =
-            graded.length === 0 ? "—" : `${Math.round((correct / graded.length) * 100)}%`;
+        const accuracy = graded.length === 0 ? "—" : `${Math.round((correct / graded.length) * 100)}%`;
         const distinctCount =
-            viewMode === "problems"
-                ? filteredProblemItems.length
-                : new Set(subs.map((s) => s.problem_id)).size;
+            viewMode === "problems" ? filteredProblemItems.length : new Set(subs.map((s) => s.problem_id)).size;
         const slowProblems = filteredProblemItems.filter((i) => i.hasSlowAttempt).length;
         const totalMs = subs.reduce((acc, s) => acc + (s.elapsed_ms ?? 0), 0);
         const totalSec = Math.floor(totalMs / 1000);
         const hrs = Math.floor(totalSec / 3600);
         const mins = Math.floor((totalSec % 3600) / 60);
         const secs = totalSec % 60;
-        const timeSpent =
-            hrs > 0 ? `${hrs}h ${mins}m` : mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+        const timeSpent = hrs > 0 ? `${hrs}h ${mins}m` : mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
         return {
             distinctCount,
             attempts: subs.length,
@@ -402,7 +393,10 @@
                         type="button"
                         role="tab"
                         aria-selected={viewMode === "problems"}
-                        onclick={() => { viewMode = "problems"; expandedIds = new Set(); }}
+                        onclick={() => {
+                            viewMode = "problems";
+                            expandedIds = new Set();
+                        }}
                         class={cn(
                             "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                             viewMode === "problems"
@@ -416,7 +410,10 @@
                         type="button"
                         role="tab"
                         aria-selected={viewMode === "attempts"}
-                        onclick={() => { viewMode = "attempts"; expandedIds = new Set(); }}
+                        onclick={() => {
+                            viewMode = "attempts";
+                            expandedIds = new Set();
+                        }}
                         class={cn(
                             "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                             viewMode === "attempts"
@@ -529,11 +526,7 @@
                     <div class="flex min-h-9 items-center gap-2">
                         <TriStateSwitch bind:value={hasSolutionsFilter} size="sm" />
                         <span class="type-caption text-muted-foreground">
-                            {hasSolutionsFilter === "on"
-                                ? "Yes"
-                                : hasSolutionsFilter === "off"
-                                  ? "No"
-                                  : "Any"}
+                            {hasSolutionsFilter === "on" ? "Yes" : hasSolutionsFilter === "off" ? "No" : "Any"}
                         </span>
                     </div>
                 </div>
@@ -543,11 +536,7 @@
                         <div class="flex min-h-9 items-center gap-2">
                             <TriStateSwitch bind:value={takeawayFilter} size="sm" />
                             <span class="type-caption text-muted-foreground">
-                                {takeawayFilter === "on"
-                                    ? "With note"
-                                    : takeawayFilter === "off"
-                                      ? "No note"
-                                      : "Any"}
+                                {takeawayFilter === "on" ? "With note" : takeawayFilter === "off" ? "No note" : "Any"}
                             </span>
                         </div>
                     </div>
@@ -598,7 +587,9 @@
                     {#each filteredProblemItems as item (item.canonicalId)}
                         {const isExpanded = $derived(expandedIds.has(item.canonicalId))}
                         {const latest = $derived(item.latestSubmission)}
-                        {const targetSec = $derived(item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds)}
+                        {const targetSec = $derived(
+                            item.latestClassification?.targetSeconds ?? resolveTargetPace(item.problem).seconds,
+                        )}
                         <div class="border-b border-border">
                             <button
                                 type="button"
@@ -609,7 +600,9 @@
                                 {#if latest}
                                     <StatusTag class="w-fit" status={submissionOutcome(latest)} />
                                 {:else}
-                                    <span class="rounded bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">Queued</span>
+                                    <span class="rounded bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
+                                        >Queued</span
+                                    >
                                 {/if}
                                 <div class="min-w-0 space-y-1">
                                     <div class="flex flex-wrap items-center gap-1.5">
@@ -617,21 +610,29 @@
                                             {problemLabel(item.problem)}
                                         </span>
                                         {#if item.latestClassification?.isSlow}
-                                            <span class="rounded bg-unsure-container/80 px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container">
+                                            <span
+                                                class="rounded bg-unsure-container/80 px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container"
+                                            >
                                                 Slow
                                             </span>
                                         {/if}
                                         {#if item.debrief?.bottleneck}
-                                            <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            <span
+                                                class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                            >
                                                 {BOTTLENECK_LABELS[item.debrief.bottleneck]}
                                             </span>
                                         {/if}
                                         {#if item.requeueState === "due"}
-                                            <span class="rounded bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary-soft-foreground">
+                                            <span
+                                                class="rounded bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary-soft-foreground"
+                                            >
                                                 Re-solve due
                                             </span>
                                         {:else if item.requeueState === "upcoming"}
-                                            <span class="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                            <span
+                                                class="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                            >
                                                 In review
                                             </span>
                                         {/if}
@@ -641,14 +642,18 @@
                                             {item.debrief.takeaway}
                                         </p>
                                     {/if}
-                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
+                                    <div
+                                        class="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-muted-foreground"
+                                    >
                                         {#if item.problem.topic}
                                             <span class="font-sans">{topicLabel(item.problem.topic)}</span>
                                             <span>·</span>
                                         {/if}
                                         <span>
                                             {#each item.attempts as attempt, idx (attempt.id)}
-                                                {#if idx > 0} → {/if}
+                                                {#if idx > 0}
+                                                    →
+                                                {/if}
                                                 <span
                                                     class={attempt.skipped
                                                         ? "text-unsure"
@@ -656,7 +661,8 @@
                                                           ? "text-correct"
                                                           : "text-destructive"}
                                                 >
-                                                    {attempt.skipped ? "↷" : attempt.is_correct ? "✓" : "✗"} {formatCompactElapsed(attempt.elapsed_ms)}
+                                                    {attempt.skipped ? "↷" : attempt.is_correct ? "✓" : "✗"}
+                                                    {formatCompactElapsed(attempt.elapsed_ms)}
                                                 </span>
                                             {/each}
                                         </span>
@@ -664,12 +670,10 @@
                                     </div>
                                 </div>
                                 <span class="hidden sm:inline font-mono text-xs text-muted-foreground tabular-nums">
-                                    {item.attempts.length} {item.attempts.length === 1 ? "try" : "tries"}
+                                    {item.attempts.length}
+                                    {item.attempts.length === 1 ? "try" : "tries"}
                                 </span>
-                                <Icon
-                                    name={isExpanded ? "expand_less" : "expand_more"}
-                                    class="text-muted-foreground"
-                                />
+                                <Icon name={isExpanded ? "expand_less" : "expand_more"} class="text-muted-foreground" />
                             </button>
 
                             {#if isExpanded}
@@ -764,11 +768,16 @@
                                                     · Problem {(sub.problems?.n ?? 0) + 1}
                                                 </span>
                                             </span>
-                                            <span class="mt-0.5 flex flex-wrap gap-x-2 type-caption text-muted-foreground">
+                                            <span
+                                                class="mt-0.5 flex flex-wrap gap-x-2 type-caption text-muted-foreground"
+                                            >
                                                 <span>{formatTimeOfDay(sub.created_at)}</span>
                                                 <span>{sub.source}</span>
                                                 {#if (sub.hints_used ?? 0) > 0}
-                                                    <span>· {sub.hints_used} {sub.hints_used === 1 ? "hint" : "hints"}</span>
+                                                    <span
+                                                        >· {sub.hints_used}
+                                                        {sub.hints_used === 1 ? "hint" : "hints"}</span
+                                                    >
                                                 {/if}
                                             </span>
                                         </div>
@@ -807,9 +816,7 @@
 
         {#if submissions.length >= limit}
             <div class="mt-6 flex justify-center">
-                <Button variant="outline" onclick={() => (limit += 200)}>
-                    Load more history
-                </Button>
+                <Button variant="outline" onclick={() => (limit += 200)}>Load more history</Button>
             </div>
         {/if}
     {/if}

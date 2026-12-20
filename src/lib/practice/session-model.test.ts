@@ -83,9 +83,7 @@ describe("practice v2 session model", () => {
         expect(getEntryDisplayPosition(session, three!)).toEqual({ index: 3, total: 12 });
 
         // Revisiting entry 3 never moves it in the list
-        expect(session.entries.map((e) => e.position)).toEqual([
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-        ]);
+        expect(session.entries.map((e) => e.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
         // Back -> 2, Forward -> 3 -> 4
         expect(stepBackPosition(session)?.position).toBe(2);
@@ -210,12 +208,8 @@ describe("practice v2 session model", () => {
         expect(findSessionForPreset([s1, s2, s3], "warm_up")?.id).toBe("1");
         expect(findSessionForPreset([s1, s2, s3], "stretch")).toBeNull();
         expect(findSessionForGoal([s1, s2, s3], 77)?.id).toBe("2");
-        expect(
-            findDuplicateSession([s1, s2, s3], { ...defaultPracticeSettings(), topic: ["N"] })?.id,
-        ).toBe("2");
-        expect(
-            findDuplicateSession([s1, s2, s3], { ...defaultPracticeSettings(), topic: ["N"] }, "2"),
-        ).toBeNull();
+        expect(findDuplicateSession([s1, s2, s3], { ...defaultPracticeSettings(), topic: ["N"] })?.id).toBe("2");
+        expect(findDuplicateSession([s1, s2, s3], { ...defaultPracticeSettings(), topic: ["N"] }, "2")).toBeNull();
 
         const entry = createSessionEntry({
             id: "42",

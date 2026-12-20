@@ -22,6 +22,8 @@ export function createLibraryNavigation(host: {
             queue = queue.then(run, run);
             return queue;
         },
-        dispose() { disposed = true; },
+        dispose() {
+            disposed = true;
+        },
     };
 }

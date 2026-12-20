@@ -1,10 +1,7 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
-    import {
-        DropdownMenu,
-        type DropdownOption,
-    } from "#lib/components/dropdown-menu/index.js";
+    import { DropdownMenu, type DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { TopbarRegister } from "#lib/components/topbar/index.js";
     import { cn } from "#lib/utils.js";
@@ -60,11 +57,7 @@
 
     let resolvedBackHref = $derived(backHref === "practice" ? "tests" : backHref);
     let clockMs = $derived(
-        !showTestClock
-            ? segmentRemainingMs
-            : timeLimitSeconds == null
-              ? totalElapsedMs
-              : remainingMs,
+        !showTestClock ? segmentRemainingMs : timeLimitSeconds == null ? totalElapsedMs : remainingMs,
     );
     let clockIsRemaining = $derived(timeLimitSeconds != null || !showTestClock);
     let clockLabel = $derived(
@@ -74,15 +67,9 @@
                 : "Test time remaining"
             : "Segment time remaining",
     );
-    let clockLow = $derived(
-        clockIsRemaining && clockMs != null && clockMs <= 60_000,
-    );
-    let showClock = $derived(
-        !testFinished && (loading || problemVisible) && historyLength > 0,
-    );
-    let canTogglePause = $derived(
-        allowPause && problemVisible && !loading && !testFinished,
-    );
+    let clockLow = $derived(clockIsRemaining && clockMs != null && clockMs <= 60_000);
+    let showClock = $derived(!testFinished && (loading || problemVisible) && historyLength > 0);
+    let canTogglePause = $derived(allowPause && problemVisible && !loading && !testFinished);
 </script>
 
 <TopbarRegister left={contextLeft} right={contextRight} />

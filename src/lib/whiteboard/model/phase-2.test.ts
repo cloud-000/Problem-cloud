@@ -21,13 +21,21 @@ describe("whiteboard smart geometry phase 2", () => {
     test("creates canonical smart lines, rectangles, and explicit points", () => {
         const line = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [2, 1]],
+            [
+                [0, 0],
+                [2, 1],
+            ],
             false,
             { namedColor: "red" },
         );
         const rectangle = createSmartPath(
             line.document,
-            [[3, 0], [5, 0], [5, 2], [3, 2]],
+            [
+                [3, 0],
+                [5, 0],
+                [5, 2],
+                [3, 2],
+            ],
             true,
             { lineWidth: 2 },
             { namedColor: "gray" },
@@ -41,30 +49,67 @@ describe("whiteboard smart geometry phase 2", () => {
         ]);
         expect(Object.keys(marker.document.sketch.curves)).toHaveLength(5);
         expect(resolveWhiteboardDocument(marker.document).elements).toMatchObject([
-            { kind: "path", path: { nodes: [[0, 0], [2, 1]], cyclic: false } },
-            { kind: "path", path: { nodes: [[3, 0], [5, 0], [5, 2], [3, 2]], cyclic: true } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                    ],
+                    cyclic: false,
+                },
+            },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [3, 0],
+                        [5, 0],
+                        [5, 2],
+                        [3, 2],
+                    ],
+                    cyclic: true,
+                },
+            },
             { kind: "dot", at: [7, 8] },
         ]);
         expect(validateWhiteboardDocument(marker.document)).toEqual({ valid: true, errors: [] });
     });
 
     test("discovers stable segment endpoint and explicit-point features", () => {
-        const line = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [2, 0]], false);
+        const line = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [2, 0],
+            ],
+            false,
+        );
         const marker = createSmartPointMarker(line.document, [2.1, 0]);
         const features = discoverPointFeatures(marker.document);
 
-        expect(features.map((feature) => feature.kind).sort()).toEqual([
-            "endpoint",
-            "endpoint",
-            "explicit-point",
-        ]);
+        expect(features.map((feature) => feature.kind).sort()).toEqual(["endpoint", "endpoint", "explicit-point"]);
         expect(pathNodeFeature(marker.document, line.itemId, 1)).toEqual(line.endpointFeatures[1]);
         expect(nearestPointFeature(marker.document, [2.1, 0], 0.2)?.kind).toBe("explicit-point");
     });
 
     test("conjoined endpoints follow either driver and relation deletion separates them", () => {
-        const first = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [1, 0]], false);
-        const second = createSmartPath(first.document, [[3, 0], [4, 0]], false);
+        const first = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [1, 0],
+            ],
+            false,
+        );
+        const second = createSmartPath(
+            first.document,
+            [
+                [3, 0],
+                [4, 0],
+            ],
+            false,
+        );
         const a = first.endpointFeatures[1];
         const b = second.endpointFeatures[0];
         const conjoined = addCoincidentConstraint(second.document, a, b);
@@ -109,13 +154,27 @@ describe("whiteboard smart geometry phase 2", () => {
     });
 
     test("continues and closes one structural smart path without array-index references", () => {
-        const initial = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [1, 0]], false);
+        const initial = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [1, 0],
+            ],
+            false,
+        );
         const appended = appendSmartPathNode(initial.document, initial.itemId, [1, 1]);
         const closed = closeSmartPath(appended.document, initial.itemId);
 
         expect(resolveWhiteboardDocument(closed).elements[0]).toMatchObject({
             kind: "path",
-            path: { nodes: [[0, 0], [1, 0], [1, 1]], cyclic: true },
+            path: {
+                nodes: [
+                    [0, 0],
+                    [1, 0],
+                    [1, 1],
+                ],
+                cyclic: true,
+            },
         });
         expect(validateWhiteboardDocument(closed).valid).toBe(true);
     });
@@ -128,8 +187,22 @@ describe("whiteboard smart geometry phase 2", () => {
     // in `state/whiteboard.test.ts`.
 
     test("deleting the last presentation removes orphan geometry and its relation atomically", () => {
-        const first = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [1, 0]], false);
-        const second = createSmartPath(first.document, [[1, 0], [2, 0]], false);
+        const first = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [1, 0],
+            ],
+            false,
+        );
+        const second = createSmartPath(
+            first.document,
+            [
+                [1, 0],
+                [2, 0],
+            ],
+            false,
+        );
         const conjoined = addCoincidentConstraint(
             second.document,
             first.endpointFeatures[1],
@@ -137,7 +210,9 @@ describe("whiteboard smart geometry phase 2", () => {
         )!;
         const deleted = deleteWhiteboardItems(conjoined, [first.itemId]);
 
-        expect(deleted.items.map((item) => item.kind === "baked" ? item.element.id : item.id)).toEqual([second.itemId]);
+        expect(deleted.items.map((item) => (item.kind === "baked" ? item.element.id : item.id))).toEqual([
+            second.itemId,
+        ]);
         expect(Object.keys(deleted.sketch.constraints)).toHaveLength(0);
         expect(validateWhiteboardDocument(deleted).valid).toBe(true);
     });

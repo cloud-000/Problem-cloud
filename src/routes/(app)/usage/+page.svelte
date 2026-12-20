@@ -10,9 +10,7 @@
     let { data }: { data: PageData } = $props();
     let { session } = $derived(data);
     type AllowanceState =
-        | { status: "pending" }
-        | { status: "ready"; value: HostedAllowance | null }
-        | { status: "unavailable" };
+        { status: "pending" } | { status: "ready"; value: HostedAllowance | null } | { status: "unavailable" };
     let allowanceState = $state<AllowanceState>({ status: "pending" });
     let allowance = $derived(allowanceState.status === "ready" ? allowanceState.value : null);
     $effect(() => {
@@ -20,12 +18,18 @@
         let current = true;
         allowanceState = { status: "pending" };
         Promise.resolve(pending).then(
-            (value) => { if (current) allowanceState = { status: "ready", value: value ?? null }; },
-            () => { if (current) allowanceState = { status: "unavailable" }; },
+            (value) => {
+                if (current) allowanceState = { status: "ready", value: value ?? null };
+            },
+            () => {
+                if (current) allowanceState = { status: "unavailable" };
+            },
         );
-        return () => { current = false; };
+        return () => {
+            current = false;
+        };
     });
-    let settingsAiHref = $derived(`${resolve('settings')}#ai`);
+    let settingsAiHref = $derived(`${resolve("settings")}#ai`);
 
     let description = $derived.by(() => {
         if (!session) return "Sign in to see how much free Coach you have left.";
@@ -56,7 +60,7 @@
 
     function usedPct(used: number, limit: number): number {
         if (limit <= 0) return 100;
-        return Math.min(100, Math.max(0, used / limit * 100));
+        return Math.min(100, Math.max(0, (used / limit) * 100));
     }
 
     function meterClass(used: number, limit: number): string {
@@ -99,7 +103,7 @@
 </svelte:head>
 
 <Page.Root width="narrow" class="gap-10">
-    <Page.Header title="Usage" description={description} />
+    <Page.Header title="Usage" {description} />
 
     {#if !session}
         <Page.Section>
@@ -121,7 +125,9 @@
         </Page.Section>
     {:else if allowanceState.status === "unavailable"}
         <Page.Section>
-            <p role="alert" class="type-secondary text-muted-foreground">Refresh the page to try loading your allowance again.</p>
+            <p role="alert" class="type-secondary text-muted-foreground">
+                Refresh the page to try loading your allowance again.
+            </p>
         </Page.Section>
     {:else if allowance}
         <Page.Section
@@ -129,9 +135,7 @@
             description="Turns and credits share one allowance. Whichever runs out first is what the profile menu reports."
         >
             <div class="divide-y divide-border/60 border-y border-border/60">
-                <div
-                    class="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
-                >
+                <div class="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
                     <div class="min-w-0">
                         <p class="type-body font-medium text-foreground">Remaining</p>
                         <p class="mt-0.5 type-secondary text-muted-foreground">
@@ -194,18 +198,15 @@
             </div>
         </Page.Section>
     {:else}
-        <Page.Section
-            title="Free Coach"
-            description="This server is not running a first-party Coach connection."
-        >
+        <Page.Section title="Free Coach" description="This server is not running a first-party Coach connection.">
             <div
                 class="flex flex-col gap-4 border-y border-border/60 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
             >
                 <div>
                     <p class="type-body font-medium text-foreground">Add your own key</p>
                     <p class="mt-0.5 type-secondary text-muted-foreground">
-                        Bring-your-own-key requests go straight from this browser to the provider.
-                        Your key never reaches our servers.
+                        Bring-your-own-key requests go straight from this browser to the provider. Your key never
+                        reaches our servers.
                     </p>
                 </div>
                 <Button href={settingsAiHref} variant="outline" class="shrink-0">

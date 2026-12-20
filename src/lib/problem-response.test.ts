@@ -14,8 +14,7 @@ import {
 describe("response metadata values", () => {
     test("accepts every declared value and rejects invalid database strings", () => {
         for (const kind of RESPONSE_KINDS) expect(isResponseKind(kind)).toBe(true);
-        for (const status of ANSWER_STATUSES)
-            expect(isAnswerStatus(status)).toBe(true);
+        for (const status of ANSWER_STATUSES) expect(isAnswerStatus(status)).toBe(true);
 
         for (const value of [null, undefined, "", "essay", 1]) {
             expect(isResponseKind(value)).toBe(false);
@@ -101,16 +100,10 @@ describe("reference-answer coverage", () => {
     });
 
     test("only missing and review statuses enter contribution flows", () => {
-        expect(isReferenceAnswerMissing({ answer_status: "source_missing" })).toBe(
-            true,
-        );
-        expect(isReferenceAnswerMissing({ answer_status: "needs_review" })).toBe(
-            true,
-        );
+        expect(isReferenceAnswerMissing({ answer_status: "source_missing" })).toBe(true);
+        expect(isReferenceAnswerMissing({ answer_status: "needs_review" })).toBe(true);
         expect(isReferenceAnswerMissing({ answer_status: "known" })).toBe(false);
-        expect(isReferenceAnswerMissing({ answer_status: "not_applicable" })).toBe(
-            false,
-        );
+        expect(isReferenceAnswerMissing({ answer_status: "not_applicable" })).toBe(false);
         expect(isReferenceAnswerMissing({ answer_status: "invalid" })).toBe(false);
         expect(isReferenceAnswerMissing({ answer_status: null })).toBe(false);
     });
@@ -119,13 +112,9 @@ describe("reference-answer coverage", () => {
 describe("submissionOutcome", () => {
     test("resolves all four persisted outcomes without boolean truthiness", () => {
         expect(submissionOutcome({ skipped: true, is_correct: null })).toBe("skipped");
-        expect(submissionOutcome({ skipped: false, is_correct: null })).toBe(
-            "ungraded",
-        );
+        expect(submissionOutcome({ skipped: false, is_correct: null })).toBe("ungraded");
         expect(submissionOutcome({ skipped: false, is_correct: true })).toBe("correct");
-        expect(submissionOutcome({ skipped: false, is_correct: false })).toBe(
-            "incorrect",
-        );
+        expect(submissionOutcome({ skipped: false, is_correct: false })).toBe("incorrect");
     });
 
     test("skip wins over inconsistent correctness and absent values are ungraded", () => {

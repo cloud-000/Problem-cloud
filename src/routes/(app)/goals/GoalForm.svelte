@@ -188,9 +188,7 @@
         };
     });
 
-    let fieldErrors = $derived(
-        validateGoalFields(fields, isCountTarget ? totals?.eligibleTotal : undefined),
-    );
+    let fieldErrors = $derived(validateGoalFields(fields, isCountTarget ? totals?.eligibleTotal : undefined));
     let currentFieldError = $derived(activeGoalFieldError(type, fieldErrors));
     let targetInvalid = $derived(
         validateTarget(target, {
@@ -200,9 +198,7 @@
     let invalid = $derived(currentFieldError || targetInvalid);
 
     let scopeText = $derived(describeScope(scope, seriesNames));
-    let reviewedCommitment = $derived(
-        goalCommitmentSentence(target, scope, seriesNames, deadline || null),
-    );
+    let reviewedCommitment = $derived(goalCommitmentSentence(target, scope, seriesNames, deadline || null));
     let immediatelyAchieved = $derived(draftProgress?.isTargetMet ?? false);
     let canStartPracticing = $derived(
         !invalid &&
@@ -213,19 +209,11 @@
     );
     let alreadyCounts = $derived.by(() => {
         if (!isSetFamily || !totals) return null;
-        const done =
-            type === "attempted_count" || type === "attempted_percent"
-                ? totals.attempted
-                : totals.solved;
-        const verb =
-            type === "attempted_count" || type === "attempted_percent"
-                ? "attempted"
-                : "solved";
+        const done = type === "attempted_count" || type === "attempted_percent" ? totals.attempted : totals.solved;
+        const verb = type === "attempted_count" || type === "attempted_percent" ? "attempted" : "solved";
         return `You have already ${verb} ${done} of ${totals.eligibleTotal}.`;
     });
-    let material = $derived(
-        goal ? isMaterialEdit(goal, { scope, target }) : false,
-    );
+    let material = $derived(goal ? isMaterialEdit(goal, { scope, target }) : false);
 
     let intentTypeOptions = $derived.by(() => {
         if (intent === "work") {
@@ -235,13 +223,9 @@
             return GOAL_TYPE_OPTIONS.filter((o) => o.value.startsWith("solved"));
         }
         if (intent === "improve") {
-            return GOAL_TYPE_OPTIONS.filter(
-                (o) => o.value === "accuracy" || o.value === "speed",
-            );
+            return GOAL_TYPE_OPTIONS.filter((o) => o.value === "accuracy" || o.value === "speed");
         }
-        return GOAL_TYPE_OPTIONS.filter(
-            (o) => o.value === "volume" || o.value === "streak",
-        );
+        return GOAL_TYPE_OPTIONS.filter((o) => o.value === "volume" || o.value === "streak");
     });
 
     $effect(() => {
@@ -269,8 +253,7 @@
         void fetchGoalProgress(supabase, plan)
             .then((results) => {
                 if (cancelled) return;
-                draftProgress =
-                    evaluateGoals([draft], plan, results).get(draft.id) ?? null;
+                draftProgress = evaluateGoals([draft], plan, results).get(draft.id) ?? null;
             })
             .catch(() => {
                 if (!cancelled) draftProgress = null;
@@ -346,21 +329,12 @@
     }
 </script>
 
-<Modal
-    bind:open
-    title={goal ? "Edit goal" : "New goal"}
-    size="md"
-    class="flex flex-col min-h-120"
->
+<Modal bind:open title={goal ? "Edit goal" : "New goal"} size="md" class="flex flex-col min-h-120">
     {#if goal}
         <div class="flex w-full flex-col gap-4">
             <div class="flex flex-col gap-1.5">
                 <span class="text-xs font-medium text-muted-foreground">Title</span>
-                <Input
-                    bind:value={title}
-                    maxlength={120}
-                    placeholder={describeTarget(target)}
-                />
+                <Input bind:value={title} maxlength={120} placeholder={describeTarget(target)} />
             </div>
 
             <div class="flex flex-col gap-1.5">
@@ -387,9 +361,7 @@
             </div>
 
             <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-muted-foreground">
-                    Deadline (optional)
-                </span>
+                <span class="text-xs font-medium text-muted-foreground"> Deadline (optional) </span>
                 <DatePicker bind:value={deadline} placeholder="No deadline" />
                 <p class="text-xxs text-muted-foreground">
                     A horizon, not a second finish line — passing it never fails the goal.
@@ -403,9 +375,7 @@
                 {#if totalsLoading}
                     <p class="text-xxs text-muted-foreground">Counting the scope…</p>
                 {:else if totalsError}
-                    <p class="text-xxs text-muted-foreground">
-                        Could not count this scope right now.
-                    </p>
+                    <p class="text-xxs text-muted-foreground">Could not count this scope right now.</p>
                 {:else if alreadyCounts}
                     <p class="text-xxs text-muted-foreground">{alreadyCounts}</p>
                 {:else if totals}
@@ -417,9 +387,7 @@
                     <p class="text-xxs text-destructive">{invalid}</p>
                 {/if}
                 {#if material && goal.achievedAt}
-                    <p class="text-xxs text-unsure">
-                        This changes what the goal means, so saving reopens it.
-                    </p>
+                    <p class="text-xxs text-unsure">This changes what the goal means, so saving reopens it.</p>
                 {/if}
             </div>
 
@@ -446,7 +414,9 @@
                             <span class="flex items-center justify-between gap-3">
                                 <span class="text-sm font-medium text-foreground">{choice.title}</span>
                                 {#if intent === choice.value}
-                                    <span class="rounded-full bg-primary-soft px-2 py-0.5 text-xxs font-semibold text-primary-soft-foreground">
+                                    <span
+                                        class="rounded-full bg-primary-soft px-2 py-0.5 text-xxs font-semibold text-primary-soft-foreground"
+                                    >
                                         ✓ Selected
                                     </span>
                                 {/if}
@@ -551,14 +521,8 @@
                 <div class="flex flex-col gap-3">
                     <h3 class="type-section-title" tabindex="-1">Review your commitment</h3>
                     <div class="flex flex-col gap-1.5">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Your commitment
-                        </span>
-                        <Input
-                            bind:value={title}
-                            oninput={() => (titleEdited = true)}
-                            maxlength={120}
-                        />
+                        <span class="text-xs font-medium text-muted-foreground"> Your commitment </span>
+                        <Input bind:value={title} oninput={() => (titleEdited = true)} maxlength={120} />
                         <p class="text-xxs text-muted-foreground">
                             Editing these words changes the label, not what counts toward the goal.
                         </p>
@@ -580,7 +544,8 @@
                         {/if}
                         {#if immediatelyAchieved}
                             <p class="mt-2 text-xs text-correct">
-                                Your existing work already completes this goal. It will be marked achieved when you create it.
+                                Your existing work already completes this goal. It will be marked achieved when you
+                                create it.
                             </p>
                         {/if}
                     </div>
@@ -595,23 +560,12 @@
     {/if}
 
     {#snippet footer()}
-        <Button variant="ghost" size="sm" onclick={() => (open = false)}>
-            Cancel
-        </Button>
+        <Button variant="ghost" size="sm" onclick={() => (open = false)}>Cancel</Button>
         {#if goal}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={() => save()}
-                disabled={busy || Boolean(invalid)}
-            >
-                Save
-            </Button>
+            <Button size="sm" variant="primary" onclick={() => save()} disabled={busy || Boolean(invalid)}>Save</Button>
         {:else if step < 5}
             {#if step > 1}
-                <Button size="sm" variant="outline" onclick={() => (step -= 1)}>
-                    Back
-                </Button>
+                <Button size="sm" variant="outline" onclick={() => (step -= 1)}>Back</Button>
             {/if}
             <Button
                 size="sm"
@@ -622,30 +576,13 @@
                 Continue
             </Button>
         {:else}
-            <Button
-                size="sm"
-                variant="outline"
-                onclick={() => (step = 4)}
-                disabled={busy}
-            >
-                Back
-            </Button>
+            <Button size="sm" variant="outline" onclick={() => (step = 4)} disabled={busy}>Back</Button>
             {#if canStartPracticing}
-                <Button
-                    size="sm"
-                    variant="outline"
-                    onclick={() => save(true)}
-                    disabled={busy}
-                >
+                <Button size="sm" variant="outline" onclick={() => save(true)} disabled={busy}>
                     Create and start practicing
                 </Button>
             {/if}
-            <Button
-                size="sm"
-                variant="primary"
-                onclick={() => save()}
-                disabled={busy || Boolean(invalid)}
-            >
+            <Button size="sm" variant="primary" onclick={() => save()} disabled={busy || Boolean(invalid)}>
                 Create goal
             </Button>
         {/if}

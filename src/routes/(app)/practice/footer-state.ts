@@ -18,11 +18,7 @@ export function deriveFooterViewState(input: {
     canGoBack: boolean;
     canGoForward?: boolean;
 }): FooterViewState {
-    const mode: FooterMode = !input.gradeImmediately
-        ? "test"
-        : input.submitted
-          ? "submitted"
-          : "answering";
+    const mode: FooterMode = !input.gradeImmediately ? "test" : input.submitted ? "submitted" : "answering";
     const canGoForward = input.canGoForward ?? !input.isLatest;
     return {
         mode,
@@ -30,8 +26,6 @@ export function deriveFooterViewState(input: {
         showBack: !input.focusMode || input.canGoBack,
         backDisabled: !input.canGoBack || (!input.gradeImmediately && input.paused),
         showForward: mode === "test" ? !input.isLatest : !input.focusMode,
-        forwardDisabled:
-            (!input.gradeImmediately && input.paused) ||
-            (mode !== "test" && !canGoForward),
+        forwardDisabled: (!input.gradeImmediately && input.paused) || (mode !== "test" && !canGoForward),
     };
 }

@@ -39,10 +39,7 @@ export type NextUpWork = {
     lastActiveAt: string | null;
 };
 
-export type NextUpCommitment =
-    | { kind: "goal"; entry: PromotedGoal }
-    | { kind: "invitation" }
-    | { kind: "pending" };
+export type NextUpCommitment = { kind: "goal"; entry: PromotedGoal } | { kind: "invitation" } | { kind: "pending" };
 
 export type NextUpDecision = {
     work: NextUpWork;

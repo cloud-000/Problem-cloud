@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { emptyOnboarding } from "./types";
-import {
-    dismissGettingStarted,
-    rankGettingStarted,
-    showGettingStarted,
-} from "./getting-started";
+import { dismissGettingStarted, rankGettingStarted, showGettingStarted } from "./getting-started";
 import { GETTING_STARTED_TIP } from "./tips";
 
 const incomplete = {
@@ -37,24 +33,16 @@ describe("Getting started ranking", () => {
     });
 
     test("solve 5 is attempted count, not skips-on-one-problem", () => {
-        expect(rankGettingStarted({ ...incomplete, attempted: 4 }).items[0]?.done).toBe(
-            false,
-        );
-        expect(rankGettingStarted({ ...incomplete, attempted: 5 }).items[0]?.done).toBe(
-            true,
-        );
+        expect(rankGettingStarted({ ...incomplete, attempted: 4 }).items[0]?.done).toBe(false);
+        expect(rankGettingStarted({ ...incomplete, attempted: 5 }).items[0]?.done).toBe(true);
     });
 
     test("a goal row, including archived, completes Set a goal", () => {
-        expect(rankGettingStarted({ ...incomplete, hasGoal: true }).items[4]?.done).toBe(
-            true,
-        );
+        expect(rankGettingStarted({ ...incomplete, hasGoal: true }).items[4]?.done).toBe(true);
     });
 
     test("set-goal acknowledgement is sticky after every goal row is gone", () => {
-        expect(rankGettingStarted({ ...incomplete, hasGoal: false }).items[4]?.done).toBe(
-            false,
-        );
+        expect(rankGettingStarted({ ...incomplete, hasGoal: false }).items[4]?.done).toBe(false);
         expect(
             rankGettingStarted({
                 ...incomplete,
@@ -65,10 +53,7 @@ describe("Getting started ranking", () => {
     });
 
     test("Coach is done from a conversation row or the send acknowledgement", () => {
-        expect(
-            rankGettingStarted({ ...incomplete, hasCoachConversation: true }).items[3]
-                ?.done,
-        ).toBe(true);
+        expect(rankGettingStarted({ ...incomplete, hasCoachConversation: true }).items[3]?.done).toBe(true);
         expect(
             rankGettingStarted({
                 ...incomplete,
@@ -78,10 +63,7 @@ describe("Getting started ranking", () => {
     });
 
     test("whiteboard is done from local content or the persist acknowledgement", () => {
-        expect(
-            rankGettingStarted({ ...incomplete, whiteboardHasContent: true }).items[2]
-                ?.done,
-        ).toBe(true);
+        expect(rankGettingStarted({ ...incomplete, whiteboardHasContent: true }).items[2]?.done).toBe(true);
         expect(
             rankGettingStarted({
                 ...incomplete,
@@ -104,19 +86,13 @@ describe("Getting started ranking", () => {
 describe("Getting started visibility", () => {
     test("stays off until Welcome is over", () => {
         const card = rankGettingStarted(incomplete);
-        expect(
-            showGettingStarted({ welcomeOver: false, dismissed: false, card }),
-        ).toBe(false);
-        expect(
-            showGettingStarted({ welcomeOver: true, dismissed: false, card }),
-        ).toBe(true);
+        expect(showGettingStarted({ welcomeOver: false, dismissed: false, card })).toBe(false);
+        expect(showGettingStarted({ welcomeOver: true, dismissed: false, card })).toBe(true);
     });
 
     test("hides when dismissed or every item is done", () => {
         const card = rankGettingStarted(incomplete);
-        expect(
-            showGettingStarted({ welcomeOver: true, dismissed: true, card }),
-        ).toBe(false);
+        expect(showGettingStarted({ welcomeOver: true, dismissed: true, card })).toBe(false);
         const done = rankGettingStarted({
             attempted: 5,
             hasGoal: true,
@@ -125,9 +101,7 @@ describe("Getting started visibility", () => {
             acknowledgedTips: [GETTING_STARTED_TIP.practiceSettings],
         });
         expect(done.completedCount).toBe(5);
-        expect(
-            showGettingStarted({ welcomeOver: true, dismissed: false, card: done }),
-        ).toBe(false);
+        expect(showGettingStarted({ welcomeOver: true, dismissed: false, card: done })).toBe(false);
     });
 
     test("dismissal is sticky and does not reset Welcome", () => {
@@ -136,8 +110,6 @@ describe("Getting started visibility", () => {
         const dismissed = dismissGettingStarted(started, now);
         expect(dismissed.gettingStartedDismissedAt).toBe(now);
         expect(dismissed.welcomeStatus).toBe("completed");
-        expect(dismissGettingStarted(dismissed, "later").gettingStartedDismissedAt).toBe(
-            now,
-        );
+        expect(dismissGettingStarted(dismissed, "later").gettingStartedDismissedAt).toBe(now);
     });
 });

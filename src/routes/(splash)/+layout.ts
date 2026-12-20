@@ -13,18 +13,14 @@ import type { Database } from "#lib/types/database.types.js";
  * `(app)`.
  */
 export const load: LayoutLoad = async ({ data, fetch }) => {
-    const supabase = createClient<Database>(
-        PUBLIC_SUPABASE_URL,
-        PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-        {
-            global: { fetch },
-            auth: {
-                persistSession: false,
-                autoRefreshToken: false,
-                detectSessionInUrl: false,
-            },
+    const supabase = createClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+        global: { fetch },
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+            detectSessionInUrl: false,
         },
-    );
+    });
 
     return { supabase, signedIn: data.signedIn };
 };

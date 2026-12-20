@@ -17,18 +17,8 @@
     import { SegmentBar } from "#lib/components/segment-bar/index.js";
     import { Graph } from "#lib/components/graph/index.js";
     import { formatElapsed, isMultipleChoice, cn, formatProblemText, problemLabel } from "#lib/utils.js";
-    import {
-        formatPaceDuration,
-        isSlowSolve,
-        resolveSessionTargetPace,
-        type TargetPaceMode,
-    } from "#lib/pacing.js";
-    import {
-        BOTTLENECK_LABELS,
-        canonicalProblemId,
-        fetchUserDebriefs,
-        type ProblemDebrief,
-    } from "#lib/debrief.js";
+    import { formatPaceDuration, isSlowSolve, resolveSessionTargetPace, type TargetPaceMode } from "#lib/pacing.js";
+    import { BOTTLENECK_LABELS, canonicalProblemId, fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { aopsProblemUrl, topicLabel } from "#lib/library.js";
     import { coach } from "#lib/state/coach.svelte.js";
@@ -90,19 +80,11 @@
         return () => mq.removeEventListener("change", handler);
     });
 
-    let isExpanded = $derived(
-        userExpandedPreference !== null
-            ? userExpandedPreference
-            : !isSmallScreen,
-    );
+    let isExpanded = $derived(userExpandedPreference !== null ? userExpandedPreference : !isSmallScreen);
 
     function outcomeFor(entry: PracticeHistoryEntry) {
         const mcq = isMultipleChoice(entry.problem.choices);
-        const skipped =
-            entry.skipped ??
-            (mcq
-                ? entry.selectedChoice == null
-                : !entry.answer || !entry.answer.trim());
+        const skipped = entry.skipped ?? (mcq ? entry.selectedChoice == null : !entry.answer || !entry.answer.trim());
         return submissionOutcome({ skipped, is_correct: entry.correct });
     }
 
@@ -122,9 +104,7 @@
     let focusedEntry = $derived(history[focusedIndex]);
     let focusedOutcome = $derived(focusedEntry ? outcomeFor(focusedEntry) : null);
     let focusedDebrief = $derived(
-        focusedEntry
-            ? (debriefsByProblem[canonicalProblemId(focusedEntry.problem)] ?? null)
-            : null,
+        focusedEntry ? (debriefsByProblem[canonicalProblemId(focusedEntry.problem)] ?? null) : null,
     );
 
     $effect(() => {
@@ -156,12 +136,8 @@
         draftEliminated = [];
     });
 
-    let aopsProblemHref = $derived(
-        focusedEntry ? aopsProblemUrl(focusedEntry.problem.aops_id) : null,
-    );
-    let topicName = $derived(
-        focusedEntry ? topicLabel(focusedEntry.problem.topic) : null,
-    );
+    let aopsProblemHref = $derived(focusedEntry ? aopsProblemUrl(focusedEntry.problem.aops_id) : null);
+    let topicName = $derived(focusedEntry ? topicLabel(focusedEntry.problem.topic) : null);
 
     const portal: Attachment<HTMLDivElement> = (node) => {
         document.body.appendChild(node);
@@ -253,18 +229,12 @@
         }
         const target = event.target as HTMLElement | null;
         const isInput =
-            target &&
-            (target.tagName === "INPUT" ||
-                target.tagName === "TEXTAREA" ||
-                target.isContentEditable);
+            target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
         if (!isInput) {
             if (event.key === "ArrowLeft" && reviewStepper.hasPrev) {
                 event.preventDefault();
                 stepReview(-1);
-            } else if (
-                event.key === "ArrowRight" &&
-                reviewStepper.hasNext
-            ) {
+            } else if (event.key === "ArrowRight" && reviewStepper.hasNext) {
                 event.preventDefault();
                 stepReview(1);
             }
@@ -277,23 +247,15 @@
     let processedHistory = $derived(
         history.map((entry, index) => {
             const mcq = isMultipleChoice(entry.problem.choices);
-            const skipped =
-                entry.skipped ??
-                (mcq ? entry.selectedChoice == null : !entry.answer.trim());
+            const skipped = entry.skipped ?? (mcq ? entry.selectedChoice == null : !entry.answer.trim());
             const state = submissionOutcome({
                 skipped,
                 is_correct: entry.correct,
             });
             const ms = recordedTime(entry.elapsedMs);
             const seconds = ms / 1000;
-            const targetPace = resolveSessionTargetPace(
-                entry.problem,
-                targetPaceMode,
-                targetPaceSeconds,
-            );
-            const slow = Boolean(
-                targetPace && !skipped && isSlowSolve(ms, targetPace.seconds),
-            );
+            const targetPace = resolveSessionTargetPace(entry.problem, targetPaceMode, targetPaceSeconds);
+            const slow = Boolean(targetPace && !skipped && isSlowSolve(ms, targetPace.seconds));
             return {
                 entry,
                 index,
@@ -318,13 +280,9 @@
             .map((item) => item.index),
     );
 
-    let yMax = $derived(
-        Math.max(...processedHistory.map((h) => h.seconds), 30),
-    );
+    let yMax = $derived(Math.max(...processedHistory.map((h) => h.seconds), 30));
 
-    let activeEntry = $derived(
-        graphHoverIndex !== null ? processedHistory[graphHoverIndex] : null,
-    );
+    let activeEntry = $derived(graphHoverIndex !== null ? processedHistory[graphHoverIndex] : null);
 
     let labelInterval = $derived.by(() => {
         const n = history.length;
@@ -336,22 +294,13 @@
     function scrollToProblem(index: number) {
         activeProblemIndex = index;
         const target = document.getElementById(`test-review-${index}`);
-        const scrollContainer = target?.closest<HTMLElement>(
-            "[data-test-results-scroll]",
-        );
-        const summaryPanel = scrollContainer?.querySelector<HTMLElement>(
-            "[data-test-results-summary]",
-        );
+        const scrollContainer = target?.closest<HTMLElement>("[data-test-results-scroll]");
+        const summaryPanel = scrollContainer?.querySelector<HTMLElement>("[data-test-results-summary]");
         if (!target || !scrollContainer || !summaryPanel) return;
         const targetTop = target.getBoundingClientRect().top;
         const containerTop = scrollContainer.getBoundingClientRect().top;
         scrollContainer.scrollTo({
-            top:
-                scrollContainer.scrollTop +
-                targetTop -
-                containerTop -
-                summaryPanel.offsetHeight -
-                16,
+            top: scrollContainer.scrollTop + targetTop - containerTop - summaryPanel.offsetHeight - 16,
             behavior: "smooth",
         });
     }
@@ -363,9 +312,7 @@
             scrollRafId = null;
             const container = e.currentTarget as HTMLElement;
             if (!container) return;
-            const summaryPanel = container.querySelector<HTMLElement>(
-                "[data-test-results-summary]",
-            );
+            const summaryPanel = container.querySelector<HTMLElement>("[data-test-results-summary]");
             const threshold = (summaryPanel ? summaryPanel.offsetHeight : 0) + 32;
             const containerTop = container.getBoundingClientRect().top;
 
@@ -395,11 +342,7 @@
     </span>
 {/snippet}
 
-<div
-    data-test-results-scroll
-    onscroll={handleScroll}
-    class="flex-1 overflow-y-auto px-3 sm:px-6 pb-10"
->
+<div data-test-results-scroll onscroll={handleScroll} class="flex-1 overflow-y-auto px-3 sm:px-6 pb-10">
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-6 pt-2 sm:pt-4">
         <div
             data-test-results-summary
@@ -414,11 +357,7 @@
                 </div>
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     {#if supabase && userId && attentionIndices.length > 0}
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            onclick={startGuidedDebrief}
-                        >
+                        <Button variant="primary" size="sm" onclick={startGuidedDebrief}>
                             Debrief ({attentionIndices.length})
                         </Button>
                     {/if}
@@ -483,19 +422,35 @@
                 {#if timeRange}
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                         <span class="font-semibold">
-                            Problems {isCustomSet ? timeRange.from + 1 : history[timeRange.from].problem.n + 1}–{isCustomSet ? timeRange.to + 1 : history[timeRange.to].problem.n + 1}
+                            Problems {isCustomSet
+                                ? timeRange.from + 1
+                                : history[timeRange.from].problem.n + 1}–{isCustomSet
+                                ? timeRange.to + 1
+                                : history[timeRange.to].problem.n + 1}
                         </span>
-                        <span class="text-muted-foreground">{timeRange.count} {timeRange.count === 1 ? "problem" : "problems"}</span>
-                        <span class="font-mono font-semibold" title="Sum of recorded problem time, excluding pauses and idle time">{formatElapsed(timeRange.totalMs)} recorded time</span>
-                        <button type="button" class="ml-auto rounded px-2 py-1 text-muted-foreground underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onclick={() => timeSelection = null}>Clear range</button>
+                        <span class="text-muted-foreground"
+                            >{timeRange.count} {timeRange.count === 1 ? "problem" : "problems"}</span
+                        >
+                        <span
+                            class="font-mono font-semibold"
+                            title="Sum of recorded problem time, excluding pauses and idle time"
+                            >{formatElapsed(timeRange.totalMs)} recorded time</span
+                        >
+                        <button
+                            type="button"
+                            class="ml-auto rounded px-2 py-1 text-muted-foreground underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                            onclick={() => (timeSelection = null)}>Clear range</button
+                        >
                     </div>
                 {/if}
             </div>
         </div>
-        
+
         <!-- Time per Problem Graph Card -->
         {#if history.length > 0}
-            <div class="rounded-xl border border-border/60 bg-surface-container-lowest p-3.5 sm:p-5 shadow-sm flex flex-col gap-2.5 sm:gap-3">
+            <div
+                class="rounded-xl border border-border/60 bg-surface-container-lowest p-3.5 sm:p-5 shadow-sm flex flex-col gap-2.5 sm:gap-3"
+            >
                 <div class="flex items-center justify-between gap-2 border-b border-border/40 pb-3">
                     <div class="flex items-center gap-2 shrink-0">
                         <Icon name="bar_chart" class="text-primary-soft-foreground" fontsize={20} />
@@ -503,12 +458,15 @@
                     </div>
                     <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center min-w-0">
                         {#if activeEntry}
-                            <span class="font-semibold text-foreground mr-1.5 shrink-0 truncate max-w-[14rem]">{activeEntry.displayLabel}</span>
+                            <span class="font-semibold text-foreground mr-1.5 shrink-0 truncate max-w-[14rem]"
+                                >{activeEntry.displayLabel}</span
+                            >
                             <span
                                 class={[
                                     "inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0",
                                     {
-                                        "bg-correct-container text-on-correct-container": activeEntry.state === "correct",
+                                        "bg-correct-container text-on-correct-container":
+                                            activeEntry.state === "correct",
                                         "bg-error-container text-on-error-container": activeEntry.state === "incorrect",
                                         "bg-unsure-container text-on-unsure-container": activeEntry.state === "skipped",
                                         "bg-surface-container text-muted-foreground": activeEntry.state === "ungraded",
@@ -518,7 +476,9 @@
                                 {activeEntry.state}
                             </span>
                             {#if activeEntry.slow}
-                                <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0 bg-unsure-container text-on-unsure-container">
+                                <span
+                                    class="inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-bold mr-1.5 uppercase tracking-wide shrink-0 bg-unsure-container text-on-unsure-container"
+                                >
                                     slow
                                 </span>
                             {/if}
@@ -545,7 +505,7 @@
                     <Graph
                         xCount={processedHistory.length}
                         yMin={0}
-                        yMax={yMax}
+                        {yMax}
                         height={160}
                         padding={{ t: 10, r: 16, b: 20, l: 44 }}
                         bind:hover={graphHoverIndex}
@@ -557,21 +517,25 @@
                     >
                         {#snippet children(geo)}
                             {#each processedHistory as item, i (item.entry.problem.id)}
-                                {const rangeEndpoint = $derived(timeSelection !== null && (i === timeSelection.start || i === timeSelection.end))}
+                                {const rangeEndpoint = $derived(
+                                    timeSelection !== null && (i === timeSelection.start || i === timeSelection.end),
+                                )}
                                 {const colWidth = $derived(geo.n === 1 ? geo.plotW : geo.plotW / (geo.n - 1))}
                                 {const barWidth = $derived(Math.min(28, Math.max(6, colWidth * 0.55)))}
                                 {const cx = $derived(geo.x(i))}
                                 {const x = $derived(cx - barWidth / 2)}
                                 {const y = $derived(geo.y(item.seconds))}
                                 {const h = $derived(geo.y(0) - y)}
-                                {const color = $derived(item.state === "correct"
-                                    ? "var(--color-correct)"
-                                    : item.state === "incorrect"
-                                      ? "var(--color-destructive)"
-                                      : item.state === "ungraded"
-                                        ? "var(--color-muted-foreground)"
-                                        : "var(--color-unsure)")}
-                                
+                                {const color = $derived(
+                                    item.state === "correct"
+                                        ? "var(--color-correct)"
+                                        : item.state === "incorrect"
+                                          ? "var(--color-destructive)"
+                                          : item.state === "ungraded"
+                                            ? "var(--color-muted-foreground)"
+                                            : "var(--color-unsure)",
+                                )}
+
                                 {#if timeRange && i >= timeRange.from && i <= timeRange.to}
                                     <rect
                                         x={Math.max(0, cx - colWidth / 2)}
@@ -598,7 +562,7 @@
                                         class="pointer-events-none"
                                     />
                                 {/if}
-                                
+
                                 <!-- Draw bar -->
                                 <rect
                                     {x}
@@ -610,9 +574,15 @@
                                     class="transition-opacity duration-150 cursor-pointer"
                                     opacity={graphHoverIndex === null || graphHoverIndex === i ? 1.0 : 0.45}
                                 >
-                                    <title>{item.displayLabel}: {formatElapsed(recordedTime(item.entry.elapsedMs))}{item.targetPace ? ` (target ${formatPaceDuration(item.targetPace.seconds)})` : ""}</title>
+                                    <title
+                                        >{item.displayLabel}: {formatElapsed(
+                                            recordedTime(item.entry.elapsedMs),
+                                        )}{item.targetPace
+                                            ? ` (target ${formatPaceDuration(item.targetPace.seconds)})`
+                                            : ""}</title
+                                    >
                                 </rect>
-                                
+
                                 <!-- X Axis label -->
                                 {#if i % labelInterval === 0}
                                     <text
@@ -630,9 +600,16 @@
                     </Graph>
                 </div>
                 {#if timeRange}
-                    <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-muted-foreground" aria-label="Recorded times for selected problems">
+                    <div
+                        class="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-muted-foreground"
+                        aria-label="Recorded times for selected problems"
+                    >
                         {#each history.slice(timeRange.from, timeRange.to + 1) as entry (entry.problem.id)}
-                            <span>#{entry.problem.n + 1}: <span class="text-foreground">{formatElapsed(recordedTime(entry.elapsedMs))}</span></span>
+                            <span
+                                >#{entry.problem.n + 1}:
+                                <span class="text-foreground">{formatElapsed(recordedTime(entry.elapsedMs))}</span
+                                ></span
+                            >
                         {/each}
                     </div>
                 {/if}
@@ -643,10 +620,7 @@
             {#each history as entry, index (entry.problem.id)}
                 {const savedDebrief = $derived(debriefsByProblem[canonicalProblemId(entry.problem)])}
                 <div id={`test-review-${index}`} class="scroll-mt-4 flex flex-col gap-1.5">
-                    <ProblemReview
-                        {entry}
-                        elapsedMs={entry.elapsedMs}
-                    >
+                    <ProblemReview {entry} elapsedMs={entry.elapsedMs}>
                         {#snippet actions()}
                             <Button
                                 variant="ghost"
@@ -661,7 +635,9 @@
                         {/snippet}
                     </ProblemReview>
                     {#if savedDebrief && (savedDebrief.bottleneck || savedDebrief.takeaway)}
-                        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-surface-container-low/50 px-3 py-1.5 text-xs text-muted-foreground">
+                        <div
+                            class="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-surface-container-low/50 px-3 py-1.5 text-xs text-muted-foreground"
+                        >
                             {#if savedDebrief.bottleneck}
                                 <span class="rounded bg-surface-container px-1.5 py-0.5 font-medium text-foreground">
                                     {BOTTLENECK_LABELS[savedDebrief.bottleneck]}
@@ -821,9 +797,7 @@
             <div
                 class={cn(
                     "flex w-full flex-col overflow-y-auto px-4 sm:px-6 transition-all duration-300 ease-out",
-                    coachExpanded
-                        ? "flex-1 min-h-[30%] border-b border-border/60"
-                        : "flex-1 min-h-0",
+                    coachExpanded ? "flex-1 min-h-[30%] border-b border-border/60" : "flex-1 min-h-0",
                 )}
             >
                 <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 py-6">
@@ -866,9 +840,7 @@
                                 skipped: Boolean(focusedItem?.skipped),
                                 elapsedMs: recordedTime(focusedEntry.elapsedMs),
                                 hintsUsed: 0,
-                                targetMs: focusedItem?.targetPace
-                                    ? focusedItem.targetPace.seconds * 1000
-                                    : null,
+                                targetMs: focusedItem?.targetPace ? focusedItem.targetPace.seconds * 1000 : null,
                             }}
                             debrief={focusedDebrief}
                             saveLabel={debriefOnly && reviewStepper.hasNext ? "Save & next" : "Save"}
@@ -904,9 +876,7 @@
                 <div
                     class={cn(
                         "flex w-full flex-col transition-all duration-300 ease-out",
-                        coachExpanded
-                            ? "flex-1 min-h-[30%] overflow-hidden"
-                            : "shrink-0 justify-end",
+                        coachExpanded ? "flex-1 min-h-[30%] overflow-hidden" : "shrink-0 justify-end",
                     )}
                 >
                     <CoachInline
@@ -922,5 +892,7 @@
 
 <style>
     /* Graph defaults to touch-none for interactive charts. Review must allow page scrolling. */
-    .test-time-graph :global(svg) { touch-action: auto; }
+    .test-time-graph :global(svg) {
+        touch-action: auto;
+    }
 </style>

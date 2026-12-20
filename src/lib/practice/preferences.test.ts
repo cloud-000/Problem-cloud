@@ -48,9 +48,7 @@ describe("practice preferences", () => {
             triesPerProblem: 3,
         });
 
-        expect(
-            normalizePracticePreferences({ triesPerProblem: Number.POSITIVE_INFINITY }).triesPerProblem,
-        ).toBe(3);
+        expect(normalizePracticePreferences({ triesPerProblem: Number.POSITIVE_INFINITY }).triesPerProblem).toBe(3);
         expect(normalizePracticePreferences({ triesPerProblem: 0 }).triesPerProblem).toBe(1);
         expect(normalizePracticePreferences({ triesPerProblem: -5 }).triesPerProblem).toBe(1);
         expect(normalizePracticePreferences({ triesPerProblem: 2.6 }).triesPerProblem).toBe(3);
@@ -113,9 +111,7 @@ describe("practice preferences", () => {
             },
         };
         expect(loadPracticePreferences(brokenStorage)).toEqual(defaultPracticePreferences());
-        expect(() =>
-            savePracticePreferences(defaultPracticePreferences(), brokenStorage),
-        ).not.toThrow();
+        expect(() => savePracticePreferences(defaultPracticePreferences(), brokenStorage)).not.toThrow();
         expect(() => savePracticePreferences(defaultPracticePreferences(), null)).not.toThrow();
     });
 });

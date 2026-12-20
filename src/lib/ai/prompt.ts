@@ -11,8 +11,7 @@ import { truncate } from "./context/fit";
  */
 
 export const NOTICE = {
-    unavailable: (what: string) =>
-        `${what} is no longer available; treat references to it as degraded context.`,
+    unavailable: (what: string) => `${what} is no longer available; treat references to it as degraded context.`,
     problemUnavailable: "Problem content unavailable.",
     statementUnavailable: "Problem statement unavailable.",
     unavailableTest: "Unavailable test",
@@ -28,10 +27,7 @@ const MAX_SELECTION_CHARS = 2_000;
 const choiceLetter = (index: number): string => String.fromCharCode(65 + index);
 
 export function formatProblem(fact: ProblemFact, policy: Policy = "coaching"): string {
-    const lines: string[] = [
-        "## Problem",
-        truncate(fact.statement, MAX_STATEMENT_CHARS, TRUNCATION_NOTE),
-    ];
+    const lines: string[] = ["## Problem", truncate(fact.statement, MAX_STATEMENT_CHARS, TRUNCATION_NOTE)];
 
     if (fact.answer.kind === "multiple-choice") {
         lines.push(
@@ -101,8 +97,7 @@ const POLICY_GUIDANCE: Record<Policy, string> = {
         "The student is actively working on this problem. Meet them where they are and help them make real progress.",
     "test-locked":
         "The student is in an active test. Do not solve the problem, do not reveal or confirm the answer, and do not narrow down answer choices. Only clarify wording or discuss high-level strategy.",
-    assist:
-        "The student is planning, reviewing, or asking a general question. Answer directly and use only the problem or test details actually provided here.",
+    assist: "The student is planning, reviewing, or asking a general question. Answer directly and use only the problem or test details actually provided here.",
 };
 
 export function buildSystemMessage(policy: Policy, activeContext = ""): string {

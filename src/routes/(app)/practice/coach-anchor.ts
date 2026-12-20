@@ -48,16 +48,11 @@ export function openTrainerAnchor(
  * Has the student moved off the anchored problem? This — not the Coach's visibility —
  * is what `coach.releaseWorkAnchor` waits for.
  */
-export function trainerAnchorLeft(
-    anchor: TrainerCoachAnchor,
-    onScreenProblemId: number | null | undefined,
-): boolean {
+export function trainerAnchorLeft(anchor: TrainerCoachAnchor, onScreenProblemId: number | null | undefined): boolean {
     return anchor.problemId !== null && anchor.problemId !== onScreenProblemId;
 }
 
 /** The half of the anchor the pure lifecycle rules read. */
-export function trainerAnchorWork(
-    anchor: TrainerCoachAnchor,
-): Pick<WorkAnchorState, "submitted" | "skipped"> {
+export function trainerAnchorWork(anchor: TrainerCoachAnchor): Pick<WorkAnchorState, "submitted" | "skipped"> {
     return { submitted: anchor.submitted, skipped: anchor.skipped };
 }

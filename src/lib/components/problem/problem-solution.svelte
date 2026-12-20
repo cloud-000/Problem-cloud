@@ -2,10 +2,7 @@
     import { MathStatement } from "#lib/components/math-statement/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { Button } from "#lib/components/button/index.js";
-    import {
-        DropdownMenu,
-        type DropdownOption,
-    } from "#lib/components/dropdown-menu/index.js";
+    import { DropdownMenu, type DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import { slide } from "svelte/transition";
     import { untrack } from "svelte";
     import { cn } from "#lib/utils.js";
@@ -62,9 +59,7 @@
     // initial-value read is deliberate, not a stale-closure bug. Reading the
     // persisted selection synchronously avoids a 1-frame flash from Solution 1.
     let expanded = $state(untrack(() => defaultOpen));
-    let selected = $state(
-        untrack(() => loadSelectedSolutionIndex(problemId, items.length)),
-    );
+    let selected = $state(untrack(() => loadSelectedSolutionIndex(problemId, items.length)));
     let lastProblemId = untrack(() => problemId);
     let videoMetadata = $state<Record<string, VideoMetadata | null>>(
         untrack(() => {
@@ -116,8 +111,7 @@
     const PILL_LIMIT = 4;
     let useDropdown = $derived(count > PILL_LIMIT);
 
-    const toggleIconCls =
-        "shrink-0 !text-[1em] leading-none transition-transform duration-200";
+    const toggleIconCls = "shrink-0 !text-[1em] leading-none transition-transform duration-200";
 
     let dropdownOptions = $derived<DropdownOption[]>(
         items.map((_, i) => ({
@@ -137,11 +131,7 @@
                 aria-expanded={expanded}
                 onclick={() => (expanded = !expanded)}
             >
-                <Icon
-                    name="expand_more"
-                    opticalSize={20}
-                    class={cn(toggleIconCls, expanded && "rotate-180")}
-                />
+                <Icon name="expand_more" opticalSize={20} class={cn(toggleIconCls, expanded && "rotate-180")} />
                 <span>{totalCount > 1 ? "Solutions" : "Solution"}</span>
             </button>
         {/if}
@@ -156,10 +146,7 @@
                                     class="inline-flex select-none items-center gap-1 rounded-md border border-border/60 bg-surface-container-low px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-container"
                                 >
                                     Solution {selected + 1}
-                                    <Icon
-                                        name="expand_more"
-                                        class="size-[1.05em] text-muted-foreground"
-                                    />
+                                    <Icon name="expand_more" class="size-[1.05em] text-muted-foreground" />
                                 </span>
                             </DropdownMenu>
                         {:else}
@@ -193,15 +180,9 @@
                 {/if}
 
                 {#if videoLinks.length > 0}
-                    <section
-                        class={cn(
-                            count > 0 && "mt-5 border-t border-border/50 pt-4",
-                        )}
-                    >
+                    <section class={cn(count > 0 && "mt-5 border-t border-border/50 pt-4")}>
                         <h3 class="text-sm font-semibold text-foreground">
-                            {videoLinks.length > 1
-                                ? "Video solutions"
-                                : "Video solution"}
+                            {videoLinks.length > 1 ? "Video solutions" : "Video solution"}
                         </h3>
                         <ul class="mt-2 flex flex-col gap-1.5">
                             {#each videoLinks as link, i (link)}
@@ -214,27 +195,13 @@
                                         title={videoMetadata[link]?.title ?? link}
                                         class="group h-auto w-full min-w-0 justify-start gap-3 bg-surface-container-lowest px-3 py-2.5 text-left shadow-xs hover:border-input hover:bg-surface-container-low hover:text-foreground"
                                     >
-                                        <Icon
-                                            name="play_circle"
-                                            fill
-                                            class="shrink-0 text-[1.35em] text-destructive"
-                                        />
+                                        <Icon name="play_circle" fill class="shrink-0 text-[1.35em] text-destructive" />
                                         <span class="flex min-w-0 flex-1 flex-col">
                                             <span class="line-clamp-2 text-sm font-medium text-foreground">
-                                                {formatVideoTitle(
-                                                    link,
-                                                    i,
-                                                    videoLinks.length,
-                                                    videoMetadata[link],
-                                                )}
+                                                {formatVideoTitle(link, i, videoLinks.length, videoMetadata[link])}
                                             </span>
-                                            <span
-                                                class="truncate text-xs font-normal text-muted-foreground"
-                                            >
-                                                {formatVideoSubtitle(
-                                                    link,
-                                                    videoMetadata[link],
-                                                )}
+                                            <span class="truncate text-xs font-normal text-muted-foreground">
+                                                {formatVideoSubtitle(link, videoMetadata[link])}
                                             </span>
                                         </span>
                                         <Icon

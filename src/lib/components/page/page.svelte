@@ -21,13 +21,7 @@
 <script lang="ts">
     import { cn } from "#lib/utils.js";
 
-    let {
-        ref = $bindable(null),
-        width = "standard",
-        class: className,
-        children,
-        ...restProps
-    }: PageProps = $props();
+    let { ref = $bindable(null), width = "standard", class: className, children, ...restProps }: PageProps = $props();
 </script>
 
 <div

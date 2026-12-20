@@ -1,7 +1,4 @@
-import {
-    parsePersistedPanelSize,
-    serializePanelSize,
-} from "./components/resizable-panel/resize";
+import { parsePersistedPanelSize, serializePanelSize } from "./components/resizable-panel/resize";
 
 export const SIDEBAR_EXPANDED_STORAGE_KEY = "layout:sidebar-expanded";
 export const SIDEBAR_WIDTH_STORAGE_KEY = "layout:sidebar-width";
@@ -12,9 +9,7 @@ export const MAX_SIDEBAR_WIDTH = 480;
 
 type SidebarStorage = Pick<Storage, "getItem" | "setItem">;
 
-export function loadSidebarExpanded(
-    storage: Pick<SidebarStorage, "getItem"> | null | undefined,
-): boolean {
+export function loadSidebarExpanded(storage: Pick<SidebarStorage, "getItem"> | null | undefined): boolean {
     try {
         const saved = storage?.getItem(SIDEBAR_EXPANDED_STORAGE_KEY);
         return saved === "false" ? false : true;
@@ -59,23 +54,14 @@ export function loadSidebarWidth(
     }
 }
 
-export function saveSidebarWidth(
-    storage: Pick<SidebarStorage, "setItem"> | null | undefined,
-    width: number,
-): void {
+export function saveSidebarWidth(storage: Pick<SidebarStorage, "setItem"> | null | undefined, width: number): void {
     try {
         const serialized = serializePanelSize({ width });
         if (serialized) {
             storage?.setItem(SIDEBAR_WIDTH_STORAGE_KEY, serialized);
             if (typeof document !== "undefined") {
-                document.documentElement.style.setProperty(
-                    "--sidebar-initial-width",
-                    `${width}px`,
-                );
-                document.documentElement.setAttribute(
-                    "data-sidebar-width",
-                    String(width),
-                );
+                document.documentElement.style.setProperty("--sidebar-initial-width", `${width}px`);
+                document.documentElement.setAttribute("data-sidebar-width", String(width));
             }
         }
     } catch {

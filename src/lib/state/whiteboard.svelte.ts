@@ -29,17 +29,8 @@
 
 import type { Pen, Scene } from "#lib/asy/scene/types.js";
 import { isStraightPathVertexEditable, positiveArcSweep } from "#lib/asy/scene/index.js";
-import type {
-    EditorPropertyId,
-    EditorPropertyValue,
-    ResolvedEditorProperty,
-} from "#lib/asy/editor-properties.js";
-import {
-    documentToAsy,
-    persistDocument,
-    restoreDocument,
-    sceneFromAsy,
-} from "#lib/whiteboard/persistence.js";
+import type { EditorPropertyId, EditorPropertyValue, ResolvedEditorProperty } from "#lib/asy/editor-properties.js";
+import { documentToAsy, persistDocument, restoreDocument, sceneFromAsy } from "#lib/whiteboard/persistence.js";
 import { DocumentController } from "#lib/whiteboard/document-controller.svelte.js";
 import { SelectionModel, type Marquee } from "#lib/whiteboard/selection.svelte.js";
 import { StyleModel, type WhiteboardToolKind } from "#lib/whiteboard/style.svelte.js";
@@ -106,9 +97,7 @@ export class WhiteboardStore {
 
     constructor(initial?: Scene | WhiteboardDocument) {
         if (initial) {
-            this.document = "schemaVersion" in initial
-                ? initial
-                : migrateSceneToWhiteboardDocument(initial);
+            this.document = "schemaVersion" in initial ? initial : migrateSceneToWhiteboardDocument(initial);
         }
         const self = this;
         this.#selection = new SelectionModel({
@@ -165,12 +154,7 @@ export class WhiteboardStore {
         // The store *is* the controller's host: every field it reads/writes
         // (document, scene, the transient view state, tool kind) is already part
         // of this class's public surface.
-        this.#interaction = new InteractionController(
-            this,
-            this.#selection,
-            this.#style,
-            this.#constraints,
-        );
+        this.#interaction = new InteractionController(this, this.#selection, this.#style, this.#constraints);
     }
 
     /** The editable source of truth (owned by DocumentController). */
@@ -282,17 +266,15 @@ export class WhiteboardStore {
     }
 
     get inspectorClosed(): boolean {
-        if (
-            this.toolKind === "arc" &&
-            this.arcGuide?.angle1 !== undefined &&
-            this.arcGuide.angle2 !== undefined
-        ) {
+        if (this.toolKind === "arc" && this.arcGuide?.angle1 !== undefined && this.arcGuide.angle2 !== undefined) {
             return positiveArcSweep(this.arcGuide.angle1, this.arcGuide.angle2) === 360;
         }
         if (this.selection.length !== 1) return false;
         const element = this.scene.elements.find(({ id }) => id === this.selection[0]);
-        return (element?.kind === "arc" || element?.kind === "elliptical-arc") &&
-            positiveArcSweep(element.angle1, element.angle2) === 360;
+        return (
+            (element?.kind === "arc" || element?.kind === "elliptical-arc") &&
+            positiveArcSweep(element.angle1, element.angle2) === 360
+        );
     }
 
     get inspectorProperties(): ResolvedEditorProperty[] {
@@ -410,7 +392,8 @@ export class WhiteboardStore {
             !isStraightPathVertexEditable(element.path) ||
             nodeIndex < 0 ||
             nodeIndex >= element.path.nodes.length
-        ) return;
+        )
+            return;
 
         const nodes = element.path.nodes.filter((_, index) => index !== nodeIndex);
         if (nodes.length < 2) {
@@ -420,17 +403,19 @@ export class WhiteboardStore {
         } else {
             const cyclic = element.path.cyclic && nodes.length >= 3;
             const joinCount = cyclic ? nodes.length : nodes.length - 1;
-            this.applyDocument(replaceBakedElements(this.document, [
-                {
-                    ...element,
-                    path: {
-                        ...element.path,
-                        nodes,
-                        joins: Array.from({ length: joinCount }, () => "--" as const),
-                        cyclic,
+            this.applyDocument(
+                replaceBakedElements(this.document, [
+                    {
+                        ...element,
+                        path: {
+                            ...element.path,
+                            nodes,
+                            joins: Array.from({ length: joinCount }, () => "--" as const),
+                            cyclic,
+                        },
                     },
-                },
-            ]));
+                ]),
+            );
         }
         this.preview = null;
         this.selectionPreview = null;

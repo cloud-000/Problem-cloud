@@ -12,10 +12,7 @@
  */
 
 import type { Scene } from "#lib/asy/scene/types.js";
-import {
-    arcClosureSnapped,
-    type SelectionTransformGesture,
-} from "#lib/asy/engine/index.js";
+import { arcClosureSnapped, type SelectionTransformGesture } from "#lib/asy/engine/index.js";
 import type { ConstraintService } from "#lib/whiteboard/constraint-service.svelte.js";
 import {
     arcEndpointInteractionGap,
@@ -89,12 +86,7 @@ export class SmartGestureController {
     }
 
     /** Transient solve for the in-flight gesture; writes only `preview`. */
-    preview(
-        gesture: SmartGesture,
-        point: readonly [number, number],
-        shiftKey: boolean,
-        suppressSnap: boolean,
-    ): void {
+    preview(gesture: SmartGesture, point: readonly [number, number], shiftKey: boolean, suppressSnap: boolean): void {
         switch (gesture.kind) {
             case "transform":
                 return this.#previewSmartTransform(gesture, point, shiftKey);
@@ -106,12 +98,7 @@ export class SmartGestureController {
     }
 
     /** Release: one solve in `"commit"` mode → at most one Document write. */
-    commit(
-        gesture: SmartGesture,
-        point: readonly [number, number],
-        shiftKey: boolean,
-        suppressSnap: boolean,
-    ): void {
+    commit(gesture: SmartGesture, point: readonly [number, number], shiftKey: boolean, suppressSnap: boolean): void {
         switch (gesture.kind) {
             case "transform":
                 return this.#commitSmartTransform(gesture, point, shiftKey);
@@ -142,9 +129,7 @@ export class SmartGestureController {
         point: readonly [number, number],
     ): void {
         const result = this.#translationResult(gesture, point, "preview");
-        this.#host.preview = result.document
-            ? resolveWhiteboardDocument(result.document)
-            : this.#host.scene;
+        this.#host.preview = result.document ? resolveWhiteboardDocument(result.document) : this.#host.scene;
         this.#constraints.recordSolverResult(result);
     }
 
@@ -170,20 +155,14 @@ export class SmartGestureController {
     ): GeometryOperationResult {
         if (transform.gesture.kind === "rotate") {
             const pivot = transform.gesture.pivot;
-            const startAngle = Math.atan2(
-                transform.start[1] - pivot[1],
-                transform.start[0] - pivot[0],
-            );
+            const startAngle = Math.atan2(transform.start[1] - pivot[1], transform.start[0] - pivot[0]);
             const pointerAngle = Math.atan2(point[1] - pivot[1], point[0] - pivot[0]);
-            let degrees = (pointerAngle - startAngle) * 180 / Math.PI;
+            let degrees = ((pointerAngle - startAngle) * 180) / Math.PI;
             if (shiftKey) degrees = Math.round(degrees / 15) * 15;
             return rotateWhiteboardItems(transform.base, transform.itemIds, pivot, degrees, mode);
         }
         if (transform.gesture.kind === "arc") {
-            if (
-                transform.gesture.control !== "axis-x" &&
-                transform.gesture.control !== "axis-y"
-            ) {
+            if (transform.gesture.control !== "axis-x" && transform.gesture.control !== "axis-y") {
                 return {
                     status: "failed",
                     conflictingConstraintIds: [],
@@ -194,10 +173,7 @@ export class SmartGestureController {
                 transform.base,
                 transform.gesture.elementId,
                 transform.gesture.control,
-                [
-                    point[0] - transform.pointerOffset[0],
-                    point[1] - transform.pointerOffset[1],
-                ],
+                [point[0] - transform.pointerOffset[0], point[1] - transform.pointerOffset[1]],
                 mode,
             );
         }
@@ -239,14 +215,7 @@ export class SmartGestureController {
             if (activeX) scaleX = Math.max(minimumScale[0], scaleX);
             if (activeY) scaleY = Math.max(minimumScale[1], scaleY);
         }
-        return resizeWhiteboardItems(
-            transform.base,
-            transform.itemIds,
-            anchor,
-            [scaleX, scaleY],
-            frame,
-            mode,
-        );
+        return resizeWhiteboardItems(transform.base, transform.itemIds, anchor, [scaleX, scaleY], frame, mode);
     }
 
     #previewSmartTransform(
@@ -256,9 +225,7 @@ export class SmartGestureController {
     ): void {
         const result = this.#smartTransformResult(transform, point, snapRotation, "preview");
         this.#constraints.recordSolverResult(result);
-        this.#host.preview = result.document
-            ? resolveWhiteboardDocument(result.document)
-            : this.#host.scene;
+        this.#host.preview = result.document ? resolveWhiteboardDocument(result.document) : this.#host.scene;
     }
 
     #commitSmartTransform(
@@ -282,20 +249,11 @@ export class SmartGestureController {
         suppressSnap: boolean,
     ): SnapRelationProposal | null {
         const closure = drag.closure;
-        const closureAt = closure
-            ? pointFeaturePosition(drag.base, closure.counterpart)
-            : null;
+        const closureAt = closure ? pointFeaturePosition(drag.base, closure.counterpart) : null;
         if (closure && closureAt) {
-            const visibleGap = arcEndpointInteractionGap(
-                drag.base,
-                drag.feature,
-                target,
-            );
+            const visibleGap = arcEndpointInteractionGap(drag.base, drag.feature, target);
             drag.closureSnapped = arcClosureSnapped({
-                endpointGap: visibleGap ?? Math.hypot(
-                    closureAt[0] - target[0],
-                    closureAt[1] - target[1],
-                ),
+                endpointGap: visibleGap ?? Math.hypot(closureAt[0] - target[0], closureAt[1] - target[1]),
                 sceneUnitsPerPixel: this.#host.sceneUnitsPerPixel,
                 snapped: drag.closureSnapped,
                 suppressSnap,
@@ -311,37 +269,31 @@ export class SmartGestureController {
         }
         if (suppressSnap) return null;
         const acquired = drag.candidate;
-        const acquiredWasClosure = acquired && drag.closure &&
-            JSON.stringify(acquired.target) === JSON.stringify(drag.closure.counterpart);
+        const acquiredWasClosure =
+            acquired && drag.closure && JSON.stringify(acquired.target) === JSON.stringify(drag.closure.counterpart);
         const acquiredAt = acquired ? pointFeaturePosition(drag.base, acquired.target) : null;
         if (
-            acquired && !acquiredWasClosure && acquiredAt &&
-            Math.hypot(acquiredAt[0] - target[0], acquiredAt[1] - target[1]) <=
-                12 * this.#host.sceneUnitsPerPixel
+            acquired &&
+            !acquiredWasClosure &&
+            acquiredAt &&
+            Math.hypot(acquiredAt[0] - target[0], acquiredAt[1] - target[1]) <= 12 * this.#host.sceneUnitsPerPixel
         ) {
             return { ...acquired, from: target, to: acquiredAt };
         }
-        const candidate = nearestPointFeature(
-            drag.base,
-            target,
-            8 * this.#host.sceneUnitsPerPixel,
-            drag.feature,
-        );
-        return candidate ? {
-            source: drag.feature,
-            target: candidate.ref,
-            from: target,
-            to: candidate.at,
-        } : null;
+        const candidate = nearestPointFeature(drag.base, target, 8 * this.#host.sceneUnitsPerPixel, drag.feature);
+        return candidate
+            ? {
+                  source: drag.feature,
+                  target: candidate.ref,
+                  from: target,
+                  to: candidate.at,
+              }
+            : null;
     }
 
-    #smartDragBase(
-        drag: Extract<SmartGesture, { kind: "drag-feature" }>,
-    ): WhiteboardDocument {
+    #smartDragBase(drag: Extract<SmartGesture, { kind: "drag-feature" }>): WhiteboardDocument {
         const constraintId = drag.closure?.inferredConstraintId;
-        return constraintId && !drag.closureSnapped
-            ? removeConstraint(drag.base, constraintId)
-            : drag.base;
+        return constraintId && !drag.closureSnapped ? removeConstraint(drag.base, constraintId) : drag.base;
     }
 
     #previewSmartDrag(
@@ -349,10 +301,7 @@ export class SmartGestureController {
         point: readonly [number, number],
         suppressSnap: boolean,
     ): void {
-        const rawTarget = [
-            point[0] - drag.pointerOffset[0],
-            point[1] - drag.pointerOffset[1],
-        ] as const;
+        const rawTarget = [point[0] - drag.pointerOffset[0], point[1] - drag.pointerOffset[1]] as const;
         const candidate = this.#smartDragCandidate(drag, rawTarget, suppressSnap);
         drag.candidate = candidate;
         const target = candidate?.to ?? rawTarget;
@@ -363,9 +312,7 @@ export class SmartGestureController {
             mode: "preview",
         });
         if (solved.document) drag.seed = solved.pointUpdates;
-        this.#host.preview = solved.document
-            ? resolveWhiteboardDocument(solved.document)
-            : this.#host.scene;
+        this.#host.preview = solved.document ? resolveWhiteboardDocument(solved.document) : this.#host.scene;
         this.#host.snapProposal = candidate ? { from: rawTarget, to: candidate.to } : null;
     }
 
@@ -374,10 +321,7 @@ export class SmartGestureController {
         point: readonly [number, number],
         suppressSnap: boolean,
     ): void {
-        const rawTarget = [
-            point[0] - drag.pointerOffset[0],
-            point[1] - drag.pointerOffset[1],
-        ] as const;
+        const rawTarget = [point[0] - drag.pointerOffset[0], point[1] - drag.pointerOffset[1]] as const;
         const candidate = this.#smartDragCandidate(drag, rawTarget, suppressSnap);
         const solved = this.#constraints.solveDocument(this.#smartDragBase(drag), {
             affected: [drag.feature],

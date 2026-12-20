@@ -21,18 +21,27 @@
 
     let selection = $state<TimeRangeSelection>(null);
     let focusedIndex = $state<number | null>(null);
-    let range = $derived(summarizeTimeRange(problems.map(p => ({ elapsedMs: p.seconds * 1000 })), selection));
+    let range = $derived(
+        summarizeTimeRange(
+            problems.map((p) => ({ elapsedMs: p.seconds * 1000 })),
+            selection,
+        ),
+    );
     let rangeTotalMs = $derived(range?.totalMs ?? 0);
     let selectedCount = $derived(range?.count ?? 0);
     const fullTestTimeMs = problems.reduce((sum, problem) => sum + problem.seconds * 1000, 0);
-    const cells = problems.map(problem => ({ label: problem.n, state: problem.result }));
+    const cells = problems.map((problem) => ({ label: problem.n, state: problem.result }));
 </script>
 
 <svelte:head>
     <title>Test Time Range · ProblemCloud</title>
 </svelte:head>
 
-<svelte:window onkeydown={(event) => { if (event.key === "Escape") selection = null; }} />
+<svelte:window
+    onkeydown={(event) => {
+        if (event.key === "Escape") selection = null;
+    }}
+/>
 
 <div class="space-y-6 pb-12">
     <div class="border-b border-border/80 pb-4">
@@ -48,7 +57,9 @@
                 <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">AMC 10A · Test review</p>
                 <h2 class="mt-1 text-lg font-semibold">Problem time</h2>
             </div>
-            <div class="inline-flex items-center gap-1.5 rounded-md bg-surface-container-low px-2.5 py-1.5 font-mono text-sm tabular-nums">
+            <div
+                class="inline-flex items-center gap-1.5 rounded-md bg-surface-container-low px-2.5 py-1.5 font-mono text-sm tabular-nums"
+            >
                 <Icon name="timer" fontsize={16} class="text-muted-foreground" />
                 {#if range}
                     {formatElapsed(rangeTotalMs)}
@@ -61,14 +72,16 @@
         <div class="mt-5 rounded-lg border border-border/50 bg-surface-container-low/40 p-4">
             <div class="mb-3 flex items-center justify-between gap-3">
                 <p class="text-sm font-medium">Problems</p>
-                {#if focusedIndex !== null}<p class="text-xs text-muted-foreground">Problem {problems[focusedIndex].n}</p>{/if}
+                {#if focusedIndex !== null}<p class="text-xs text-muted-foreground">
+                        Problem {problems[focusedIndex].n}
+                    </p>{/if}
             </div>
 
             <ReviewProblemNavigation
                 {cells}
-                selection={selection}
-                onSelect={(index) => focusedIndex = index}
-                onEndpoint={(index) => selection = selectTimeEndpoint(selection, index)}
+                {selection}
+                onSelect={(index) => (focusedIndex = index)}
+                onEndpoint={(index) => (selection = selectTimeEndpoint(selection, index))}
             />
 
             {#if range}
@@ -76,11 +89,10 @@
                     <span class="font-semibold">Problems {problems[range.from].n}–{problems[range.to].n}</span>
                     <span class="text-muted-foreground">{selectedCount} consecutive problems</span>
                     <span class="font-mono font-semibold tabular-nums">{formatElapsed(rangeTotalMs)} total</span>
-                    <button type="button" class="underline" onclick={() => selection = null}>Clear range</button>
+                    <button type="button" class="underline" onclick={() => (selection = null)}>Clear range</button>
                 </div>
             {/if}
         </div>
-
     </section>
 
     <section class="rounded-xl border border-border/80 bg-surface-container-lowest p-4 shadow-xs sm:p-6">
@@ -88,20 +100,32 @@
         <div class="mt-4 space-y-2">
             {#each problems as problem, index (problem.n)}
                 {const inRange = $derived(range !== null && index >= range.from && index <= range.to)}
-                <div class={`grid grid-cols-[3rem_1fr_4.5rem] items-center gap-3 rounded-md px-2 py-1.5 ${inRange ? "bg-primary/12 ring-1 ring-inset ring-primary/60" : ""}`}>
+                <div
+                    class={`grid grid-cols-[3rem_1fr_4.5rem] items-center gap-3 rounded-md px-2 py-1.5 ${inRange ? "bg-primary/12 ring-1 ring-inset ring-primary/60" : ""}`}
+                >
                     <span class="text-xs text-muted-foreground">#{problem.n}</span>
                     <div class="h-2 overflow-hidden rounded-full bg-surface-container-high">
-                        <div class={`h-full rounded-full ${problem.result === "correct" ? "bg-correct" : problem.result === "incorrect" ? "bg-destructive" : "bg-unsure"}`} style={`width: ${Math.max(8, problem.seconds / 2.5)}%`}></div>
+                        <div
+                            class={`h-full rounded-full ${problem.result === "correct" ? "bg-correct" : problem.result === "incorrect" ? "bg-destructive" : "bg-unsure"}`}
+                            style={`width: ${Math.max(8, problem.seconds / 2.5)}%`}
+                        ></div>
                     </div>
-                    <span class="text-right font-mono text-xs tabular-nums">{formatElapsed(problem.seconds * 1000)}</span>
+                    <span class="text-right font-mono text-xs tabular-nums"
+                        >{formatElapsed(problem.seconds * 1000)}</span
+                    >
                 </div>
             {/each}
         </div>
         <div class="mt-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-correct"></span>Correct</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-destructive"></span>Incorrect</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-unsure"></span>Skipped</span>
+            <span class="inline-flex items-center gap-1.5"
+                ><span class="size-2.5 rounded-full bg-correct"></span>Correct</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+                ><span class="size-2.5 rounded-full bg-destructive"></span>Incorrect</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+                ><span class="size-2.5 rounded-full bg-unsure"></span>Skipped</span
+            >
         </div>
     </section>
 </div>
-

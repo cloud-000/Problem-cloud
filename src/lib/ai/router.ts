@@ -10,10 +10,7 @@ export class AIModelRoutingError extends Error {
     }
 }
 
-export function resolveModel(
-    requested: AIModelReference,
-    models: readonly NormalizedAIModel[],
-): NormalizedAIModel {
+export function resolveModel(requested: AIModelReference, models: readonly NormalizedAIModel[]): NormalizedAIModel {
     const eligible = models.filter(
         (model) => model.available && model.capabilities.chat && model.capabilities.streaming,
     );
@@ -29,10 +26,7 @@ export function resolveModel(
         throw new AIModelRoutingError("model_unavailable", "The selected model is unavailable");
     }
     if (!eligible.includes(model)) {
-        throw new AIModelRoutingError(
-            "model_capability_missing",
-            "The selected model does not support this request",
-        );
+        throw new AIModelRoutingError("model_capability_missing", "The selected model does not support this request");
     }
     return model;
 }

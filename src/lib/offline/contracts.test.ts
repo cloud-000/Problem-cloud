@@ -142,15 +142,9 @@ describe("package creation", () => {
     });
 
     test("rejects an absent or out-of-range download amount", () => {
-        expect(() =>
-            parsePackageCreateRequest({ ...request, problemLimit: undefined }),
-        ).toThrow(OfflineParseError);
-        expect(() =>
-            parsePackageCreateRequest({ ...request, problemLimit: 0 }),
-        ).toThrow(OfflineParseError);
-        expect(() =>
-            parsePackageCreateRequest({ ...request, problemLimit: 10_001 }),
-        ).toThrow(OfflineParseError);
+        expect(() => parsePackageCreateRequest({ ...request, problemLimit: undefined })).toThrow(OfflineParseError);
+        expect(() => parsePackageCreateRequest({ ...request, problemLimit: 0 })).toThrow(OfflineParseError);
+        expect(() => parsePackageCreateRequest({ ...request, problemLimit: 10_001 })).toThrow(OfflineParseError);
     });
 });
 

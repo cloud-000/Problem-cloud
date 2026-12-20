@@ -31,12 +31,7 @@
     function handleWindowClick(event: MouseEvent) {
         if (!menuOpen) return;
         const target = event.target as Node | null;
-        if (
-            menuRef &&
-            !menuRef.contains(target) &&
-            menuButtonRef &&
-            !menuButtonRef.contains(target)
-        ) {
+        if (menuRef && !menuRef.contains(target) && menuButtonRef && !menuButtonRef.contains(target)) {
             menuOpen = false;
         }
     }
@@ -118,7 +113,7 @@
             aria-label="Conversation options"
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            disabled={disabled}
+            {disabled}
             onclick={() => (menuOpen = !menuOpen)}
         >
             <Icon name="more_horiz" fontsize={16} />

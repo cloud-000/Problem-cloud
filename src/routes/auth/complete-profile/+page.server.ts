@@ -8,7 +8,12 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ locals: { safeGetSession }, url }) => {
     const { user } = await safeGetSession();
     if (!user) redirect(303, withSessionPresetReturn("/auth/login", url.searchParams.get("next")));
-    return { message: url.searchParams.get("error") === "username" ? "Choose another username to finish creating your account." : null };
+    return {
+        message:
+            url.searchParams.get("error") === "username"
+                ? "Choose another username to finish creating your account."
+                : null,
+    };
 };
 
 export const actions: Actions = {

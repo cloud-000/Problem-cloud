@@ -99,23 +99,35 @@ export function readToolProperty(
 ): EditorPropertyValue {
     const pen = activePen(state, toolKind);
     switch (id) {
-        case "strokeColor": return state.strokeColor;
-        case "fillEnabled": return state.rectangleFillEnabled;
-        case "fillColor": return penColorHex(state.rectangleFillPen);
-        case "lineWidth": return sceneUnitsToPt(pen.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS);
-        case "dash": return typeof pen.dash === "string" ? pen.dash : "solid";
-        case "strokeOpacity": return pen.opacity ?? 1;
-        case "fillOpacity": return state.rectangleFillPen.opacity ?? 0.2;
-        case "fontSize": return sceneUnitsToPt(pen.fontSize ?? DEFAULT_FONT_SIZE_UNITS);
-        case "pointSize": return sceneUnitsToPt(pen.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS);
-        case "eraserSize": return state.eraserSize;
-        case "labelText": return "";
+        case "strokeColor":
+            return state.strokeColor;
+        case "fillEnabled":
+            return state.rectangleFillEnabled;
+        case "fillColor":
+            return penColorHex(state.rectangleFillPen);
+        case "lineWidth":
+            return sceneUnitsToPt(pen.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS);
+        case "dash":
+            return typeof pen.dash === "string" ? pen.dash : "solid";
+        case "strokeOpacity":
+            return pen.opacity ?? 1;
+        case "fillOpacity":
+            return state.rectangleFillPen.opacity ?? 0.2;
+        case "fontSize":
+            return sceneUnitsToPt(pen.fontSize ?? DEFAULT_FONT_SIZE_UNITS);
+        case "pointSize":
+            return sceneUnitsToPt(pen.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS);
+        case "eraserSize":
+            return state.eraserSize;
+        case "labelText":
+            return "";
         case "radius":
         case "semiMajorAxis":
         case "semiMinorAxis":
         case "eccentricity":
         case "startAngle":
-        case "arcAngle": return 0;
+        case "arcAngle":
+            return 0;
     }
 }
 
@@ -152,27 +164,26 @@ export function writeToolProperty(
         id === "eccentricity" ||
         id === "startAngle" ||
         id === "arcAngle"
-    ) return;
+    )
+        return;
     if (!isStyledTool(toolKind)) return;
     // Width properties arrive in display points (matching the inspector
     // ranges) and convert to scene units on write.
-    const patch: Partial<Pen> = id === "lineWidth" || id === "pointSize"
-        ? { lineWidth: ptToSceneUnits(Number(value)) }
-        : id === "dash"
-          ? { dash: value as Pen["dash"] }
-          : id === "strokeOpacity"
-            ? { opacity: Number(value) }
-            : id === "fontSize"
-              ? { fontSize: ptToSceneUnits(Number(value)) }
-              : {};
+    const patch: Partial<Pen> =
+        id === "lineWidth" || id === "pointSize"
+            ? { lineWidth: ptToSceneUnits(Number(value)) }
+            : id === "dash"
+              ? { dash: value as Pen["dash"] }
+              : id === "strokeOpacity"
+                ? { opacity: Number(value) }
+                : id === "fontSize"
+                  ? { fontSize: ptToSceneUnits(Number(value)) }
+                  : {};
     state.toolPens[toolKind] = { ...state.toolPens[toolKind], ...patch };
 }
 
 /** The inspector rows shown when nothing is selected (tool defaults). */
-export function toolInspectorProperties(
-    state: ToolStyleState,
-    toolKind: ToolKind,
-): ResolvedEditorProperty[] {
+export function toolInspectorProperties(state: ToolStyleState, toolKind: ToolKind): ResolvedEditorProperty[] {
     return toolPropertyIds(toolKind).map((id) => ({
         ...EDITOR_PROPERTY_DEFINITIONS[id],
         value: readToolProperty(state, toolKind, id),
@@ -255,15 +266,15 @@ export class StyleModel {
         for (const element of baseScene.elements) {
             if (!host.selection.includes(element.id)) continue;
             const updated = writeElementProperty(element, id, value);
-            const item = next.items.find((candidate) =>
-                (candidate.kind === "baked" ? candidate.element.id : candidate.id) === element.id
+            const item = next.items.find(
+                (candidate) => (candidate.kind === "baked" ? candidate.element.id : candidate.id) === element.id,
             );
             if (item?.kind === "baked") {
                 next = {
                     ...next,
-                    items: next.items.map((candidate) => candidate === item
-                        ? { ...candidate, element: updated }
-                        : candidate),
+                    items: next.items.map((candidate) =>
+                        candidate === item ? { ...candidate, element: updated } : candidate,
+                    ),
                 };
             } else next = updateSmartPresentationStyle(next, element.id, updated);
         }

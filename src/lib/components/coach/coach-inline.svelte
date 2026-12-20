@@ -224,10 +224,7 @@
                         actions={quickActions}
                         layout="row"
                         disabled={coach.streaming}
-                        class={cn(
-                            "pointer-events-auto px-4",
-                            compact ? "pb-0 pt-1" : "pb-1 pt-2",
-                        )}
+                        class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-1" : "pb-1 pt-2")}
                         onselect={(action) => onQuickAction(action)}
                     />
                 {/if}
@@ -304,7 +301,9 @@
             {:else}
                 <div class="flex items-center gap-1.5">
                     <Icon name="auto_awesome" fontsize={16} fill class="shrink-0 text-primary-soft-foreground" />
-                    <span class="text-[var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground">Coach</span>
+                    <span class="text-[var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground"
+                        >Coach</span
+                    >
                 </div>
 
                 <div class="-mr-1.5 flex items-center gap-0.5">
@@ -324,10 +323,7 @@
                             <Icon
                                 name="expand_more"
                                 fontsize={19}
-                                class={cn(
-                                    "transition-transform duration-200",
-                                    !statementCollapsed && "rotate-180",
-                                )}
+                                class={cn("transition-transform duration-200", !statementCollapsed && "rotate-180")}
                             />
                         </Button>
                     {/if}
@@ -354,9 +350,7 @@
         <Button
             variant="ghost"
             size="icon-sm"
-            onclick={() => coach.historyViewOpen
-                ? coach.closeConversationList()
-                : coach.openConversationList()}
+            onclick={() => (coach.historyViewOpen ? coach.closeConversationList() : coach.openConversationList())}
             aria-label="Conversation history"
             aria-expanded={coach.historyViewOpen}
             class={cn(

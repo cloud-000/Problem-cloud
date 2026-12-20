@@ -15,33 +15,33 @@
     class="flex min-w-0 gap-3 sm:gap-6 overflow-x-auto overflow-y-hidden border-b border-border"
 >
     <a
-        href={resolve('progress')}
+        href={resolve("progress")}
         aria-current={active === "overview" ? "page" : undefined}
         class={cn(
             tabClass,
             active === "overview"
                 ? "border-primary text-primary-soft-foreground font-semibold"
                 : "border-transparent text-muted-foreground hover:text-foreground",
-        )}
-    >Overview</a>
+        )}>Overview</a
+    >
     <a
-        href={resolve('progress?view=review')}
+        href={resolve("progress?view=review")}
         aria-current={active === "review" ? "page" : undefined}
         class={cn(
             tabClass,
             active === "review"
                 ? "border-primary text-primary-soft-foreground font-semibold"
                 : "border-transparent text-muted-foreground hover:text-foreground",
-        )}
-    >Review</a>
+        )}>Review</a
+    >
     <a
-        href={resolve('history')}
+        href={resolve("history")}
         aria-current={active === "history" ? "page" : undefined}
         class={cn(
             tabClass,
             active === "history"
                 ? "border-primary text-primary-soft-foreground font-semibold"
                 : "border-transparent text-muted-foreground hover:text-foreground",
-        )}
-    >Problem log</a>
+        )}>Problem log</a
+    >
 </nav>

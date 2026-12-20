@@ -68,9 +68,7 @@ const newQuery = (userId: string) => ({
 });
 
 test.describe("a downloaded package in a real browser", () => {
-    test("installs, answers, survives a reload, and never repeats a problem", async ({
-        page,
-    }) => {
+    test("installs, answers, survives a reload, and never repeats a problem", async ({ page }) => {
         await openOffline(page);
         test.skip(!(await hasHandle(page)), "the offline test handle needs `bun run dev`");
 
@@ -84,11 +82,7 @@ test.describe("a downloaded package in a real browser", () => {
                 problems: handle.fixtures.geometryFixtureProblems(),
                 pageSize: 2,
             });
-            await handle.fixtures.installFixturePackage(
-                repository as never,
-                fixture,
-                userId,
-            );
+            await handle.fixtures.installFixturePackage(repository as never, fixture, userId);
             return {
                 packageId: fixture.created.packageId,
                 checkoutId: fixture.created.checkoutId,
@@ -99,10 +93,13 @@ test.describe("a downloaded package in a real browser", () => {
         expect(installed.packages[0].problemCount).toBe(4);
 
         // 3: the query may narrow the package but cannot expand into Algebra.
-        const algebra = await page.evaluate(async (query) => {
-            const repository = await window.__pcOffline!.open();
-            return repository.queryProblems(query);
-        }, { ...newQuery(USER), filters: { ...newQuery(USER).filters, topic: ["A"] } });
+        const algebra = await page.evaluate(
+            async (query) => {
+                const repository = await window.__pcOffline!.open();
+                return repository.queryProblems(query);
+            },
+            { ...newQuery(USER), filters: { ...newQuery(USER).filters, topic: ["A"] } },
+        );
         expect(algebra.status).toBe("not_downloaded");
 
         // 5–6: answer two problems.
@@ -181,9 +178,7 @@ test.describe("a downloaded package in a real browser", () => {
         await expect(page.getByText("4 problems")).toBeVisible();
         await expect(page.getByRole("heading", { name: "Download problems" })).toBeVisible();
         await expect(page.getByLabel("Problems to download")).toHaveValue("20");
-        await expect(
-            page.getByRole("button", { name: "Download 20 problems" }),
-        ).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Download 20 problems" })).toBeEnabled();
     });
 
     test("normal Practice starts a package-independent local session", async ({ page }) => {

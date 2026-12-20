@@ -47,15 +47,8 @@ export async function startSession(
  * (23505), on which we simply re-select the winner's row. RLS scopes everything
  * to the caller, so `userId` must be the authenticated user's id.
  */
-export async function getOrCreateRootSession(
-    supabase: Supabase,
-    userId: string,
-): Promise<PracticeSessionRow> {
-    const existing = await supabase
-        .from("practice_sessions")
-        .select("*")
-        .eq("is_root", true)
-        .maybeSingle();
+export async function getOrCreateRootSession(supabase: Supabase, userId: string): Promise<PracticeSessionRow> {
+    const existing = await supabase.from("practice_sessions").select("*").eq("is_root", true).maybeSingle();
     if (existing.error) throw existing.error;
     if (existing.data) return existing.data as PracticeSessionRow;
 
@@ -64,8 +57,7 @@ export async function getOrCreateRootSession(
         .insert({
             user_id: userId,
             is_root: true,
-            settings:
-                defaultPracticeSettings() as unknown as Tables<"practice_sessions">["settings"],
+            settings: defaultPracticeSettings() as unknown as Tables<"practice_sessions">["settings"],
         })
         .select()
         .single();
@@ -90,15 +82,8 @@ export async function getOrCreateRootSession(
  * RLS scopes the row to the authenticated owner. Used to resume a session
  * directly from a URL (`/practice?session=<id>`), surviving refresh/deep-link.
  */
-export async function fetchSession(
-    supabase: Supabase,
-    id: number,
-): Promise<PracticeSessionRow | null> {
-    const { data, error } = await supabase
-        .from("practice_sessions")
-        .select("*")
-        .eq("id", id)
-        .maybeSingle();
+export async function fetchSession(supabase: Supabase, id: number): Promise<PracticeSessionRow | null> {
+    const { data, error } = await supabase.from("practice_sessions").select("*").eq("id", id).maybeSingle();
     if (error) throw error;
     return (data as PracticeSessionRow | null) ?? null;
 }
@@ -107,10 +92,7 @@ export async function fetchSession(
  * Mark a session ended (sets status + ended_at). Never called for the root
  * session — it is always active — so callers must not pass a root session id.
  */
-export async function endSession(
-    supabase: Supabase,
-    sessionId: number,
-): Promise<void> {
+export async function endSession(supabase: Supabase, sessionId: number): Promise<void> {
     const { error } = await supabase
         .from("practice_sessions")
         .update({ status: "ended", ended_at: new Date().toISOString() })
@@ -119,10 +101,7 @@ export async function endSession(
 }
 
 /** Reopen an ended session so work can be appended to it again. */
-export async function resumeSession(
-    supabase: Supabase,
-    sessionId: number,
-): Promise<void> {
+export async function resumeSession(supabase: Supabase, sessionId: number): Promise<void> {
     const { error } = await supabase
         .from("practice_sessions")
         .update({ status: "active", ended_at: null })
@@ -151,15 +130,8 @@ export async function updateSessionSettings(
 }
 
 /** Rename a session. */
-export async function renameSession(
-    supabase: Supabase,
-    sessionId: number,
-    name: string,
-): Promise<void> {
-    const { error } = await supabase
-        .from("practice_sessions")
-        .update({ name })
-        .eq("id", sessionId);
+export async function renameSession(supabase: Supabase, sessionId: number, name: string): Promise<void> {
+    const { error } = await supabase.from("practice_sessions").update({ name }).eq("id", sessionId);
     if (error) throw error;
 }
 
@@ -169,14 +141,8 @@ export async function renameSession(
  * for the root session — it must always exist — so callers must not pass a root
  * session id.
  */
-export async function deleteSession(
-    supabase: Supabase,
-    sessionId: number,
-): Promise<void> {
-    const { error } = await supabase
-        .from("practice_sessions")
-        .delete()
-        .eq("id", sessionId);
+export async function deleteSession(supabase: Supabase, sessionId: number): Promise<void> {
+    const { error } = await supabase.from("practice_sessions").delete().eq("id", sessionId);
     if (error) throw error;
 }
 
@@ -255,10 +221,7 @@ function mapSubmissionRow(row: {
  * draw-state so it doesn't re-show covered problems, and restore the
  * solved/incorrect/skipped tallies. RLS scopes rows to the authenticated user.
  */
-export async function fetchSessionHistory(
-    supabase: Supabase,
-    sessionId: number,
-): Promise<SessionHistoryEntry[]> {
+export async function fetchSessionHistory(supabase: Supabase, sessionId: number): Promise<SessionHistoryEntry[]> {
     const { data, error } = await supabase
         .from("submissions")
         .select(
@@ -267,9 +230,7 @@ export async function fetchSessionHistory(
         .eq("session_id", sessionId)
         .order("created_at", { ascending: true });
     if (error) throw error;
-    return (data ?? [])
-        .filter((row) => row.problems != null)
-        .map(mapSubmissionRow);
+    return (data ?? []).filter((row) => row.problems != null).map(mapSubmissionRow);
 }
 
 /**
@@ -320,10 +281,7 @@ export async function fetchOlderSubmission(
  * this session, without materializing the full history. RLS scopes rows to the
  * current user.
  */
-export async function fetchSessionProblemIds(
-    supabase: Supabase,
-    sessionId: number,
-): Promise<number[]> {
+export async function fetchSessionProblemIds(supabase: Supabase, sessionId: number): Promise<number[]> {
     const { data, error } = await supabase
         .from("submissions")
         .select("problem_id")

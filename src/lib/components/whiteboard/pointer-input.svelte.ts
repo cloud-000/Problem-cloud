@@ -82,13 +82,11 @@ export class PointerInputController {
     #activeArcPointer = $state<Pair | null>(null);
 
     #panStart: { clientX: number; clientY: number; x: number; y: number } | null = null;
-    #featureClickStart:
-        | {
-            screen: Pair;
-            asy: Pair;
-            selection: WhiteboardStore["featureSelection"];
-        }
-        | null = null;
+    #featureClickStart: {
+        screen: Pair;
+        asy: Pair;
+        selection: WhiteboardStore["featureSelection"];
+    } | null = null;
     #activeTouches = new SvelteMap<number, { clientX: number; clientY: number }>();
     #penSamples: PointerSampleBatcher<PointerSample>;
 
@@ -198,9 +196,10 @@ export class PointerInputController {
     }
 
     #sample(e: PointerEvent): PointerSample {
-        const pressure = e.pointerType === "pen" && Number.isFinite(e.pressure) && e.pressure > 0
-            ? Math.max(0, Math.min(1, e.pressure))
-            : undefined;
+        const pressure =
+            e.pointerType === "pen" && Number.isFinite(e.pressure) && e.pressure > 0
+                ? Math.max(0, Math.min(1, e.pressure))
+                : undefined;
         return {
             point: this.#asy(e),
             timestamp: e.timeStamp,
@@ -320,20 +319,23 @@ export class PointerInputController {
         const [pointerX, pointerY] = pointerScreen;
         if (store.toolKind !== "select") return { kind: "canvas" };
 
-        const dimensionGlyph = overlay.dimensions.find((glyph) =>
-            Math.abs(glyph.label[0] - pointerX) <= 28 && Math.abs(glyph.label[1] - pointerY) <= 12
+        const dimensionGlyph = overlay.dimensions.find(
+            (glyph) => Math.abs(glyph.label[0] - pointerX) <= 28 && Math.abs(glyph.label[1] - pointerY) <= 12,
         );
         if (dimensionGlyph) return { kind: "dimension", id: dimensionGlyph.id };
 
-        const constraintGlyph = overlay.constraintGlyphs.find((glyph) =>
-            Math.hypot(glyph.screen[0] - pointerX, glyph.screen[1] - pointerY) <= 10
+        const constraintGlyph = overlay.constraintGlyphs.find(
+            (glyph) => Math.hypot(glyph.screen[0] - pointerX, glyph.screen[1] - pointerY) <= 10,
         );
         if (constraintGlyph) return { kind: "constraint", id: constraintGlyph.id };
 
         const arcGuide = overlay.arcGuide;
         const arcHandle = resizeHandleAt(pointerScreen, arcGuide?.editHandles ?? [], 6);
         // A construction guide (`elementId === null`) has no draggable radius.
-        const overArcRadius = !arcHandle && arcGuide !== null && arcGuide.elementId !== null &&
+        const overArcRadius =
+            !arcHandle &&
+            arcGuide !== null &&
+            arcGuide.elementId !== null &&
             arcGuide.radiusEditable &&
             isArcGuideAt(pointerScreen, arcGuide);
         if (arcGuide?.elementId && (arcHandle || overArcRadius)) {
@@ -363,10 +365,8 @@ export class PointerInputController {
             return { kind: "rotation", control: overlay.rotationControl };
         }
 
-        if (
-            !overlay.selectionIsPreview &&
-            isScreenPointInRect(pointerScreen, overlay.selectionRect)
-        ) return { kind: "selection-body" };
+        if (!overlay.selectionIsPreview && isScreenPointInRect(pointerScreen, overlay.selectionRect))
+            return { kind: "selection-body" };
 
         return { kind: "canvas" };
     }
@@ -405,13 +405,17 @@ export class PointerInputController {
         this.#mode = "transform";
         this.#transformCursor = "move";
         this.#syncToolScale();
-        store.pointerDown(this.#asy(e), {
-            kind: "arc",
-            elementId: hit.elementId,
-            control: hit.control,
-            handle: hit.handle ?? this.#asy(e),
-            minimumRadius: camera.toAsyLength(12),
-        }, e.altKey);
+        store.pointerDown(
+            this.#asy(e),
+            {
+                kind: "arc",
+                elementId: hit.elementId,
+                control: hit.control,
+                handle: hit.handle ?? this.#asy(e),
+                minimumRadius: camera.toAsyLength(12),
+            },
+            e.altKey,
+        );
     }
 
     #beginVertexTransform(e: PointerEvent, vertexHandle: OverlayVertexHandle) {
@@ -425,12 +429,17 @@ export class PointerInputController {
         this.#mode = "transform";
         this.#transformCursor = vertexHandle.cursor;
         this.#syncToolScale();
-        this.#host.store.pointerDown(this.#asy(e), {
-            kind: "vertex",
-            elementId: vertexHandle.elementId,
-            nodeIndex: vertexHandle.nodeIndex,
-            handle: vertexHandle.handle,
-        }, e.altKey, e.shiftKey);
+        this.#host.store.pointerDown(
+            this.#asy(e),
+            {
+                kind: "vertex",
+                elementId: vertexHandle.elementId,
+                nodeIndex: vertexHandle.nodeIndex,
+                handle: vertexHandle.handle,
+            },
+            e.altKey,
+            e.shiftKey,
+        );
     }
 
     #beginResize(e: PointerEvent, hit: Extract<PointerHit, { kind: "resize" }>) {
@@ -441,26 +450,30 @@ export class PointerInputController {
             resizeHandle.handle[0] - resizeHandle.anchor[0],
             resizeHandle.handle[1] - resizeHandle.anchor[1],
         ];
-        const extentXpx = camera.toScreenLength(Math.abs(
-            delta[0] * resizeHandle.frame.x[0] + delta[1] * resizeHandle.frame.x[1],
-        ));
-        const extentYpx = camera.toScreenLength(Math.abs(
-            delta[0] * resizeHandle.frame.y[0] + delta[1] * resizeHandle.frame.y[1],
-        ));
+        const extentXpx = camera.toScreenLength(
+            Math.abs(delta[0] * resizeHandle.frame.x[0] + delta[1] * resizeHandle.frame.x[1]),
+        );
+        const extentYpx = camera.toScreenLength(
+            Math.abs(delta[0] * resizeHandle.frame.y[0] + delta[1] * resizeHandle.frame.y[1]),
+        );
         this.#mode = "transform";
         this.#transformCursor = resizeHandle.cursor;
         this.#syncToolScale();
-        store.pointerDown(this.#asy(e), {
-            kind: "resize",
-            anchor: resizeHandle.anchor,
-            handle: resizeHandle.handle,
-            axes: resizeHandle.axes,
-            frame: resizeHandle.frame,
-            minimumScale: [
-                extentXpx > 1e-9 ? Math.min(1, 12 / extentXpx) : 0,
-                extentYpx > 1e-9 ? Math.min(1, 12 / extentYpx) : 0,
-            ],
-        }, e.altKey);
+        store.pointerDown(
+            this.#asy(e),
+            {
+                kind: "resize",
+                anchor: resizeHandle.anchor,
+                handle: resizeHandle.handle,
+                axes: resizeHandle.axes,
+                frame: resizeHandle.frame,
+                minimumScale: [
+                    extentXpx > 1e-9 ? Math.min(1, 12 / extentXpx) : 0,
+                    extentYpx > 1e-9 ? Math.min(1, 12 / extentYpx) : 0,
+                ],
+            },
+            e.altKey,
+        );
     }
 
     #beginRotate(e: PointerEvent, rotationControl: OverlayRotationControl) {
@@ -468,10 +481,14 @@ export class PointerInputController {
         this.#mode = "transform";
         this.#transformCursor = "grabbing";
         this.#syncToolScale();
-        this.#host.store.pointerDown(this.#asy(e), {
-            kind: "rotate",
-            pivot: rotationControl.pivot,
-        }, e.altKey);
+        this.#host.store.pointerDown(
+            this.#asy(e),
+            {
+                kind: "rotate",
+                pivot: rotationControl.pivot,
+            },
+            e.altKey,
+        );
     }
 
     #beginSelectionMove(e: PointerEvent, pointerScreen: Pair) {
@@ -509,11 +526,7 @@ export class PointerInputController {
             };
         }
         this.#syncToolScale();
-        store.pointerDown(
-            store.toolKind === "pen" ? this.#sample(e) : this.#asy(e),
-            undefined,
-            e.altKey,
-        );
+        store.pointerDown(store.toolKind === "pen" ? this.#sample(e) : this.#asy(e), undefined, e.altKey);
     }
 
     // --- pointer move / up / cancel ------------------------------------------
@@ -543,13 +556,9 @@ export class PointerInputController {
                 this.#activeArcPointer = this.#local(e);
             }
             const drawingWithPen = this.#mode === "draw" && store.toolKind === "pen";
-            const samples = drawingWithPen && typeof e.getCoalescedEvents === "function"
-                ? e.getCoalescedEvents()
-                : [];
+            const samples = drawingWithPen && typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
             if (drawingWithPen) {
-                this.#penSamples.add(
-                    (samples.length > 0 ? samples : [e]).map((sample) => this.#sample(sample)),
-                );
+                this.#penSamples.add((samples.length > 0 ? samples : [e]).map((sample) => this.#sample(sample)));
             } else {
                 store.pointerMoves([this.#asy(e)], e.shiftKey, e.altKey);
             }
@@ -580,12 +589,13 @@ export class PointerInputController {
         const arcGuide = overlay.arcGuide;
         const arcHandle = resizeHandleAt(pointerScreen, arcGuide?.editHandles ?? [], 6);
         // A construction guide (`elementId === null`) has no draggable radius.
-        const overArcRadius = !arcHandle && arcGuide !== null && arcGuide.elementId !== null &&
+        const overArcRadius =
+            !arcHandle &&
+            arcGuide !== null &&
+            arcGuide.elementId !== null &&
             arcGuide.radiusEditable &&
             isArcGuideAt(pointerScreen, arcGuide);
-        this.#hoveredArcControl = arcHandle
-            ? { elementId: arcHandle.elementId, control: arcHandle.control }
-            : null;
+        this.#hoveredArcControl = arcHandle ? { elementId: arcHandle.elementId, control: arcHandle.control } : null;
         if (arcHandle || overArcRadius) {
             this.#hoveredVertex = null;
             this.#transformCursor = "move";
@@ -597,22 +607,20 @@ export class PointerInputController {
             : null;
         const resizeHandle = resizeHandleAt([pointerX, pointerY], overlay.resizeHandles);
         const overRotation = isRotationHandleAt([pointerX, pointerY], overlay.rotationControl);
-        const overSelectionBody = !overlay.selectionIsPreview &&
-            isScreenPointInRect(pointerScreen, overlay.selectionRect);
-        this.#transformCursor = vertexHandle?.cursor ?? resizeHandle?.cursor ??
-            (overRotation ? "grab" : overSelectionBody ? "move" : null);
+        const overSelectionBody =
+            !overlay.selectionIsPreview && isScreenPointInRect(pointerScreen, overlay.selectionRect);
+        this.#transformCursor =
+            vertexHandle?.cursor ?? resizeHandle?.cursor ?? (overRotation ? "grab" : overSelectionBody ? "move" : null);
     }
 
     pointerUp(e: PointerEvent) {
         const { store, camera } = this.#host;
         const featureClick = store.toolKind === "select" ? this.#featureClickStart : null;
         const local = featureClick ? this.#local(e) : null;
-        const featureClickMoved = featureClick && local
-            ? Math.hypot(
-                local[0] - featureClick.screen[0],
-                local[1] - featureClick.screen[1],
-            )
-            : Infinity;
+        const featureClickMoved =
+            featureClick && local
+                ? Math.hypot(local[0] - featureClick.screen[0], local[1] - featureClick.screen[1])
+                : Infinity;
         const isFeatureClick = featureClickMoved <= FEATURE_CLICK_SLOP_PX;
         const wasPinching = this.#mode === "pinch";
         this.#activeTouches.delete(e.pointerId);
@@ -634,7 +642,7 @@ export class PointerInputController {
                   : this.#asy(e);
             if (drawingWithPen) {
                 const flushed = this.#penSamples.flushWith((points) =>
-                    store.pointerUp(point, e.shiftKey, points, e.altKey)
+                    store.pointerUp(point, e.shiftKey, points, e.altKey),
                 );
                 if (!flushed) store.pointerUp(point, e.shiftKey, [], e.altKey);
             } else store.pointerUp(point, e.shiftKey, [], e.altKey);
@@ -642,12 +650,7 @@ export class PointerInputController {
         if (isFeatureClick && featureClick) {
             const element = hitTest(store.scene, featureClick.asy, camera.toAsyLength(8));
             if (element) {
-                store.selectFeatureAtItem(
-                    element.id,
-                    featureClick.asy,
-                    e.shiftKey,
-                    featureClick.selection,
-                );
+                store.selectFeatureAtItem(element.id, featureClick.asy, e.shiftKey, featureClick.selection);
             }
         }
         this.#featureClickStart = null;

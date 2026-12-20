@@ -1,13 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type {
-    ContextSnapshot,
-    FactRef,
-    FactWarning,
-    ProblemAnswerContext,
-    ResolvedFact,
-    ScopeRef,
-} from "./facts";
+import type { ContextSnapshot, FactRef, FactWarning, ProblemAnswerContext, ResolvedFact, ScopeRef } from "./facts";
 import type { NormalizedAIMessage } from "../types";
 import { hasComparableAnswer, resolveResponseKind } from "#lib/problem-response.js";
 import { boundCoachHistory } from "../conversations";
@@ -43,10 +36,7 @@ export class AIContextResolutionError extends Error {
     }
 }
 
-async function contextData<T>(
-    fact: string,
-    query: PromiseLike<{ data: T; error: unknown }>,
-): Promise<T> {
+async function contextData<T>(fact: string, query: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
     try {
         const { data, error } = await query;
         if (error) throw new AIContextResolutionError(fact);
@@ -84,10 +74,7 @@ function problemAnswerContext(row: ProblemAnswerFields): ProblemAnswerContext {
 }
 
 /** Resolves durable refs; missing rows degrade, while query failures remain retryable. */
-export async function resolveFacts(
-    supabase: Supabase,
-    refs: FactRef[],
-): Promise<ResolvedFact[]> {
+export async function resolveFacts(supabase: Supabase, refs: FactRef[]): Promise<ResolvedFact[]> {
     return Promise.all(
         refs.map(async (ref): Promise<ResolvedFact> => {
             if (ref.kind === "selection") return ref;
@@ -120,18 +107,18 @@ export async function resolveFacts(
             if (ref.kind === "test") {
                 const data = await contextData(
                     "the test",
-                    supabase
-                        .from("tests")
-                        .select("id, name, series(name)")
-                        .eq("id", ref.id)
-                        .maybeSingle(),
+                    supabase.from("tests").select("id, name, series(name)").eq("id", ref.id).maybeSingle(),
                 );
-                const row = data as unknown as
-                    | { id: number; name: string; series: { name: string } | null }
-                    | null;
+                const row = data as unknown as { id: number; name: string; series: { name: string } | null } | null;
                 return row
                     ? { kind: "test", id: row.id, name: row.name, series: row.series?.name ?? null, warnings: [] }
-                    : { kind: "test", id: ref.id, name: NOTICE.unavailableTest, series: null, warnings: [missing(`Test ${ref.id}`)] };
+                    : {
+                          kind: "test",
+                          id: ref.id,
+                          name: NOTICE.unavailableTest,
+                          series: null,
+                          warnings: [missing(`Test ${ref.id}`)],
+                      };
             }
             if (ref.kind === "series") {
                 const data = await contextData(
@@ -140,7 +127,12 @@ export async function resolveFacts(
                 );
                 return data
                     ? { kind: "series", id: data.id, name: data.name, warnings: [] }
-                    : { kind: "series", id: ref.id, name: NOTICE.unavailableSeries, warnings: [missing(`Series ${ref.id}`)] };
+                    : {
+                          kind: "series",
+                          id: ref.id,
+                          name: NOTICE.unavailableSeries,
+                          warnings: [missing(`Series ${ref.id}`)],
+                      };
             }
 
             return ref;
@@ -150,14 +142,14 @@ export async function resolveFacts(
 
 /** Stable provenance key for a set of scope refs, independent of rendered prose. */
 export function scopeKey(refs: ScopeRef[]): string {
-    return refs.map((ref) => `${ref.kind}:${ref.id}`).sort().join("|");
+    return refs
+        .map((ref) => `${ref.kind}:${ref.id}`)
+        .sort()
+        .join("|");
 }
 
 /** Whether compiling these snapshots requires querying the database. */
-export function hasContextRefs(
-    history: readonly NormalizedAIMessage[],
-    current: ContextSnapshot,
-): boolean {
+export function hasContextRefs(history: readonly NormalizedAIMessage[], current: ContextSnapshot): boolean {
     const hasRefs = (snapshot?: ContextSnapshot) =>
         Boolean(snapshot && (snapshot.scope.length > 0 || snapshot.attachments.length > 0));
     return hasRefs(current) || history.some((item) => hasRefs(item.contextSnapshot));
@@ -195,9 +187,7 @@ export async function compileContextFrames(
         if (refs.length === 0) return Promise.resolve([]);
         let pending = sectionCache.get(cacheKey);
         if (!pending) {
-            pending = resolveFacts(supabase, refs).then((facts) =>
-                renderFactSections(facts, policy),
-            );
+            pending = resolveFacts(supabase, refs).then((facts) => renderFactSections(facts, policy));
             sectionCache.set(cacheKey, pending);
         }
         return pending;
@@ -208,25 +198,22 @@ export async function compileContextFrames(
         renderCached(`att:${JSON.stringify(snapshot.attachments)}`, snapshot.attachments);
 
     const userTurns = bounded.flatMap((message, index) =>
-        message.role === "user" && message.contextSnapshot
-            ? [{ index, snapshot: message.contextSnapshot }]
-            : [],
+        message.role === "user" && message.contextSnapshot ? [{ index, snapshot: message.contextSnapshot }] : [],
     );
 
     const currentKey = scopeKey(current.scope);
 
     // Resolve the active scope and all turn-local attachments in parallel.
-    const [activeScopeSections, currentAttachmentSections, historicalAttachments] =
-        await Promise.all([
-            renderScope(current),
-            renderAttachments(current),
-            Promise.all(
-                userTurns.map(async (turn) => ({
-                    index: turn.index,
-                    sections: await renderAttachments(turn.snapshot),
-                })),
-            ),
-        ]);
+    const [activeScopeSections, currentAttachmentSections, historicalAttachments] = await Promise.all([
+        renderScope(current),
+        renderAttachments(current),
+        Promise.all(
+            userTurns.map(async (turn) => ({
+                index: turn.index,
+                sections: await renderAttachments(turn.snapshot),
+            })),
+        ),
+    ]);
 
     const systemContext = joinContextSections(activeScopeSections, MAX_FACT_CHARS);
     let remaining = Math.max(0, HISTORY_CONTEXT_MAX_CHARS - systemContext.length);

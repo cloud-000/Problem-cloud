@@ -2,13 +2,7 @@
     /** Outcome/answer state a cell paints. `answered`/`unanswered` are used while a
      *  test is in progress (grading deferred); the correct/incorrect/skipped trio is
      *  used on review and for Countdown per-segment reveal. */
-    export type ProblemGridCellState =
-        | "answered"
-        | "unanswered"
-        | "correct"
-        | "incorrect"
-        | "ungraded"
-        | "skipped";
+    export type ProblemGridCellState = "answered" | "unanswered" | "correct" | "incorrect" | "ungraded" | "skipped";
 
     export type ProblemGridCell = {
         /** 1-based label shown in the cell. */
@@ -121,11 +115,7 @@
         >
             {cell.label}
             {#if cell.flagged}
-                <Icon
-                    name="flag"
-                    class="absolute -right-0.5 -top-0.5 size-[0.85em] text-unsure"
-                    fill
-                />
+                <Icon name="flag" class="absolute -right-0.5 -top-0.5 size-[0.85em] text-unsure" fill />
             {/if}
         </svelte:element>
     {/each}

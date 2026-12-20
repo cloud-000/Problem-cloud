@@ -96,10 +96,7 @@ function constraintPointIds(graph: SolverGraph, constraint: SolverConstraint): P
         case "perpendicular":
         case "equal-length":
         case "angle":
-            return sortedUnique([
-                ...segmentPointIds(graph, constraint.a),
-                ...segmentPointIds(graph, constraint.b),
-            ]);
+            return sortedUnique([...segmentPointIds(graph, constraint.a), ...segmentPointIds(graph, constraint.b)]);
         case "point-on-line":
             return sortedUnique([constraint.point, constraint.a, constraint.b]);
         case "point-on-circle":
@@ -142,10 +139,7 @@ function validateRequest(request: SolveRequest, config: SolverConfig): string | 
             if (!graph.points[constraint.a] || !graph.points[constraint.b]) {
                 return `constraint ${constraint.id} references a missing point`;
             }
-            if (
-                constraint.kind === "distance" &&
-                (!Number.isFinite(constraint.distance) || constraint.distance < 0)
-            ) {
+            if (constraint.kind === "distance" && (!Number.isFinite(constraint.distance) || constraint.distance < 0)) {
                 return `constraint ${constraint.id} has an invalid distance`;
             }
         } else if (constraint.kind === "horizontal" || constraint.kind === "vertical") {
@@ -169,16 +163,15 @@ function validateRequest(request: SolveRequest, config: SolverConfig): string | 
             }
         } else if (constraint.kind === "tangent-line-circle") {
             if (
-                !graph.points[constraint.a] || !graph.points[constraint.b] ||
-                !graph.points[constraint.center] || !graph.points[constraint.rim]
+                !graph.points[constraint.a] ||
+                !graph.points[constraint.b] ||
+                !graph.points[constraint.center] ||
+                !graph.points[constraint.rim]
             ) {
                 return `constraint ${constraint.id} references a missing point`;
             }
         } else if (constraint.kind === "tangent-line-ellipse") {
-            if (
-                !graph.points[constraint.a] || !graph.points[constraint.b] ||
-                !graph.points[constraint.center]
-            ) {
+            if (!graph.points[constraint.a] || !graph.points[constraint.b] || !graph.points[constraint.center]) {
                 return `constraint ${constraint.id} references a missing point`;
             }
             if (!finitePoint(constraint.axisX) || !finitePoint(constraint.axisY)) {
@@ -230,7 +223,8 @@ function validateRequest(request: SolveRequest, config: SolverConfig): string | 
         config.initialDamping <= 0 ||
         config.hardConstraintMultiplier <= 0 ||
         config.degeneracyTolerance <= 0
-    ) return "solver options must be finite positive values";
+    )
+        return "solver options must be finite positive values";
     return null;
 }
 
@@ -250,7 +244,11 @@ function featurePointIds(graph: SolverGraph, request: SolveRequest): PointId[] {
     return sortedUnique(seeds);
 }
 
-function problemScale(graph: SolverGraph, pointIds: readonly PointId[], constraints: readonly SolverConstraint[]): number {
+function problemScale(
+    graph: SolverGraph,
+    pointIds: readonly PointId[],
+    constraints: readonly SolverConstraint[],
+): number {
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -290,16 +288,12 @@ function buildActiveProblem(request: SolveRequest): ActiveProblem {
     }
 
     const activeConstraints = constraints.filter((constraint) =>
-        constraintPointIds(graph, constraint).some((id) => active.has(id))
+        constraintPointIds(graph, constraint).some((id) => active.has(id)),
     );
     const pointIds = sortedUnique(active);
     const drivers = [...request.drivers]
         .filter((driver) => active.has(driver.pointId))
-        .sort((a, b) =>
-            a.pointId.localeCompare(b.pointId) ||
-            a.target[0] - b.target[0] ||
-            a.target[1] - b.target[1]
-        );
+        .sort((a, b) => a.pointId.localeCompare(b.pointId) || a.target[0] - b.target[0] || a.target[1] - b.target[1]);
     const stays = [...request.stays]
         .filter((stay) => active.has(stay.pointId))
         .sort((a, b) => a.pointId.localeCompare(b.pointId));
@@ -372,7 +366,9 @@ function constraintResiduals(
             return [(a[0] - b[0]) / scale, (a[1] - b[1]) / scale];
         }
         case "distance":
-            return [(vectorLength(vectorBetween(point(constraint.a), point(constraint.b))) - constraint.distance) / scale];
+            return [
+                (vectorLength(vectorBetween(point(constraint.a), point(constraint.b))) - constraint.distance) / scale,
+            ];
         case "horizontal": {
             const segment = graph.segments[constraint.segment];
             return [(point(segment.end)[1] - point(segment.start)[1]) / scale];
@@ -420,14 +416,10 @@ function constraintResiduals(
             const target = point(constraint.point);
             const dx = target[0] - center[0];
             const dy = target[1] - center[1];
-            const determinant =
-                constraint.axisX[0] * constraint.axisY[1] -
-                constraint.axisX[1] * constraint.axisY[0];
+            const determinant = constraint.axisX[0] * constraint.axisY[1] - constraint.axisX[1] * constraint.axisY[0];
             if (Math.abs(determinant) <= degeneracyTolerance * scale * scale) return [1];
-            const localX =
-                (dx * constraint.axisY[1] - dy * constraint.axisY[0]) / determinant;
-            const localY =
-                (-dx * constraint.axisX[1] + dy * constraint.axisX[0]) / determinant;
+            const localX = (dx * constraint.axisY[1] - dy * constraint.axisY[0]) / determinant;
+            const localY = (-dx * constraint.axisX[1] + dy * constraint.axisX[0]) / determinant;
             return [Math.hypot(localX, localY) - 1];
         }
         case "tangent-line-circle": {
@@ -470,13 +462,7 @@ function evaluate(
     const point = pointReader(problem.pointIds, vector);
     const hard = problem.constraints.map((constraint) => ({
         id: constraint.id,
-        values: constraintResiduals(
-            graph,
-            constraint,
-            point,
-            problem.scale,
-            config.degeneracyTolerance,
-        ),
+        values: constraintResiduals(graph, constraint, point, problem.scale, config.degeneracyTolerance),
     }));
     const hardValues = hard.flatMap((entry) => entry.values);
     const driverValues = problem.drivers.flatMap((driver) => {
@@ -491,24 +477,19 @@ function evaluate(
         const at = point(stay.pointId);
         const target = stay.target ?? graph.points[stay.pointId].at;
         const multiplier = Math.sqrt(stay.weight ?? 1e-3);
-        return [
-            ((at[0] - target[0]) / problem.scale) * multiplier,
-            ((at[1] - target[1]) / problem.scale) * multiplier,
-        ];
+        return [((at[0] - target[0]) / problem.scale) * multiplier, ((at[1] - target[1]) / problem.scale) * multiplier];
     });
     return {
         hard,
-        weighted: objectiveMode === "hard"
-            ? hardValues
-            : [
-                  ...hardValues.map((value) => value * config.hardConstraintMultiplier),
-                  ...driverValues,
-                  ...stayValues,
-              ],
-        rankValues: [
-            ...hardValues,
-            ...driverValues,
-        ],
+        weighted:
+            objectiveMode === "hard"
+                ? hardValues
+                : [
+                      ...hardValues.map((value) => value * config.hardConstraintMultiplier),
+                      ...driverValues,
+                      ...stayValues,
+                  ],
+        rankValues: [...hardValues, ...driverValues],
     };
 }
 
@@ -546,7 +527,10 @@ function numericalJacobian(
     return rows;
 }
 
-function normalEquations(jacobian: readonly number[][], residuals: readonly number[]): {
+function normalEquations(
+    jacobian: readonly number[][],
+    residuals: readonly number[],
+): {
     matrix: number[][];
     gradient: number[];
 } {
@@ -657,10 +641,7 @@ function directionDegeneracy(
     }
     for (const id of [...segmentIds].sort((a, b) => a.localeCompare(b))) {
         const segment = graph.segments[id];
-        const initialLength = vectorLength(vectorBetween(
-            graph.points[segment.start].at,
-            graph.points[segment.end].at,
-        ));
+        const initialLength = vectorLength(vectorBetween(graph.points[segment.start].at, graph.points[segment.end].at));
         const collapseThreshold = Math.max(threshold, initialLength * 1e-6);
         if (vectorLength(segmentVector(segment, point)) <= collapseThreshold) {
             return `direction constraint references degenerate segment ${id}`;
@@ -710,12 +691,7 @@ export class DampedLeastSquaresSolver implements ConstraintSolver {
         }
 
         let vector = initialVector(request.graph, problem.pointIds, request.initialPoints);
-        const initialDegeneracy = directionDegeneracy(
-            request.graph,
-            problem,
-            vector,
-            this.#config.degeneracyTolerance,
-        );
+        const initialDegeneracy = directionDegeneracy(request.graph, problem, vector, this.#config.degeneracyTolerance);
         if (initialDegeneracy) return failed(initialDegeneracy);
 
         let objectiveMode: ObjectiveMode = "combined";
@@ -723,13 +699,10 @@ export class DampedLeastSquaresSolver implements ConstraintSolver {
         if (!allFinite(evaluation.weighted)) return failed("initial residual evaluation is non-finite");
         let cost = objective(evaluation.weighted);
         let damping = this.#config.initialDamping;
-        const maxIterations = request.mode === "preview"
-            ? this.#config.previewIterations
-            : this.#config.commitIterations;
+        const maxIterations =
+            request.mode === "preview" ? this.#config.previewIterations : this.#config.commitIterations;
         let iterations = 0;
-        const tolerance = request.mode === "preview"
-            ? this.#config.previewTolerance
-            : this.#config.commitTolerance;
+        const tolerance = request.mode === "preview" ? this.#config.previewTolerance : this.#config.commitTolerance;
 
         while (true) {
             for (let phaseIterations = 0; phaseIterations < maxIterations; phaseIterations++, iterations++) {
@@ -739,13 +712,7 @@ export class DampedLeastSquaresSolver implements ConstraintSolver {
                     evaluation.weighted,
                     problem.scale,
                     this.#config.finiteDifferenceStep,
-                    (candidate) => evaluate(
-                        request.graph,
-                        problem,
-                        candidate,
-                        this.#config,
-                        objectiveMode,
-                    ).weighted,
+                    (candidate) => evaluate(request.graph, problem, candidate, this.#config, objectiveMode).weighted,
                 );
                 if (!jacobian) return failed("numerical Jacobian is non-finite", iterations);
                 const { matrix, gradient } = normalEquations(jacobian, evaluation.weighted);
@@ -754,7 +721,10 @@ export class DampedLeastSquaresSolver implements ConstraintSolver {
                 for (let index = 0; index < matrix.length; index++) {
                     matrix[index][index] += damping * Math.max(1, matrix[index][index]);
                 }
-                const step = solveLinearSystem(matrix, gradient.map((value) => -value));
+                const step = solveLinearSystem(
+                    matrix,
+                    gradient.map((value) => -value),
+                );
                 if (!step) return failed("damped normal equations are singular", iterations);
                 const stepLength = Math.hypot(...step);
                 if (!Number.isFinite(stepLength)) return failed("solver step is non-finite", iterations);
@@ -762,13 +732,7 @@ export class DampedLeastSquaresSolver implements ConstraintSolver {
 
                 const candidate = vector.map((value, index) => value + step[index]);
                 if (!allFinite(candidate)) return failed("candidate geometry is non-finite", iterations);
-                const candidateEvaluation = evaluate(
-                    request.graph,
-                    problem,
-                    candidate,
-                    this.#config,
-                    objectiveMode,
-                );
+                const candidateEvaluation = evaluate(request.graph, problem, candidate, this.#config, objectiveMode);
                 if (!allFinite(candidateEvaluation.weighted)) {
                     damping *= 10;
                     if (!Number.isFinite(damping)) return failed("solver damping overflowed", iterations);
@@ -806,12 +770,7 @@ export class DampedLeastSquaresSolver implements ConstraintSolver {
         if (!allFinite(vector) || !Number.isFinite(cost)) {
             return failed("final solver state is non-finite", iterations);
         }
-        const finalDegeneracy = directionDegeneracy(
-            request.graph,
-            problem,
-            vector,
-            this.#config.degeneracyTolerance,
-        );
+        const finalDegeneracy = directionDegeneracy(request.graph, problem, vector, this.#config.degeneracyTolerance);
         if (finalDegeneracy) return failed(finalDegeneracy, iterations);
 
         evaluation = evaluate(request.graph, problem, vector, this.#config);

@@ -30,21 +30,15 @@
 <div class="space-y-8">
     <!-- Header -->
     <div class="border-b border-border/80 pb-4 space-y-2">
-        <h1
-            class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
-        >
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
             <Icon name="notifications" fontsize="2rem" class="text-primary-soft-foreground" />
             Toast
         </h1>
-        <p class="text-sm text-muted-foreground">
-            Fire a toast for each severity the store exposes.
-        </p>
+        <p class="text-sm text-muted-foreground">Fire a toast for each severity the store exposes.</p>
     </div>
 
     <!-- Severity buttons -->
-    <div
-        class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs"
-    >
+    <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs">
         <div class="flex flex-wrap gap-3">
             {#each severities as severity}
                 <Button variant="outline" size="sm" onclick={severity.fire}>

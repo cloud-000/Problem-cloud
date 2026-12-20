@@ -73,9 +73,7 @@
             }),
         ),
     );
-    let isMcq = $derived(
-        responseMode === "choice" && isMultipleChoice(normalizedChoices),
-    );
+    let isMcq = $derived(responseMode === "choice" && isMultipleChoice(normalizedChoices));
     let canShowAnswerState = $derived(
         showAnswerState &&
             hasComparableAnswer({
@@ -87,24 +85,18 @@
     // Persistent styling follows the pinned graded response when one is
     // provided (review self-check keeps the original correct/incorrect
     // look); ephemeral instant-feedback always grades the live draft.
-    let answerResult = $derived(
-        canShowAnswerState ? checkDisplayAnswer() : null,
-    );
+    let answerResult = $derived(canShowAnswerState ? checkDisplayAnswer() : null);
     // The choice wearing the persistent incorrect highlight: the recorded
     // attempt when one is pinned (an unchanging record of what the user
     // did), otherwise the live draft. Selection (blue) always follows the
     // live draft so the current pick stays visible while experimenting.
-    let displayChoice = $derived(
-        gradedResponse != null ? gradedResponse.selectedChoice : selectedChoice,
-    );
+    let displayChoice = $derived(gradedResponse != null ? gradedResponse.selectedChoice : selectedChoice);
     let hasOutcome = $derived(answerResult !== null);
     let isCorrect = $derived(answerResult === true);
     let answerBlocked = $state(true);
     // The student's outcome is never secret. Only the canonical answer stays
     // behind the disclosure after an incorrect submission.
-    let correctAnswerVisible = $derived(
-        hasOutcome && (isCorrect || !answerBlocked),
-    );
+    let correctAnswerVisible = $derived(hasOutcome && (isCorrect || !answerBlocked));
     let feedback = $state<{
         result: boolean | null;
         target: number | "input" | null;
@@ -197,11 +189,7 @@
     }
 
     function validAnswerIndex() {
-        return (
-            answerIndex != null &&
-            answerIndex >= 0 &&
-            answerIndex < normalizedChoices.length
-        );
+        return answerIndex != null && answerIndex >= 0 && answerIndex < normalizedChoices.length;
     }
 
     function checkLive(): boolean | null {
@@ -287,16 +275,13 @@
     <div
         class={cn(
             "grid gap-2 rounded-md",
-            feedback?.result === null &&
-                feedback.target == null &&
-                "bg-unsure/10 ring-2 ring-unsure/40",
+            feedback?.result === null && feedback.target == null && "bg-unsure/10 ring-2 ring-unsure/40",
         )}
     >
         {#each normalizedChoices as choice, i (i)}
             {const selected = $derived(selectedChoice === i)}
             {const correct = $derived(correctAnswerVisible && answerIndex === i)}
-            {const incorrect =
-                $derived(hasOutcome && displayChoice === i && answerIndex !== i)}
+            {const incorrect = $derived(hasOutcome && displayChoice === i && answerIndex !== i)}
             {const feedbackActive = $derived(feedback?.target === i)}
             {const struck = $derived(eliminated.includes(i))}
             <div class="group/choice relative">
@@ -307,19 +292,14 @@
                     class={cn(
                         "flex min-h-12 md:min-h-11 w-full items-start gap-3 md:gap-2.5 rounded-lg border border-border bg-surface-container-lowest py-3 md:py-2.5 pr-12 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 ease-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none hover:border-input hover:bg-surface-container-lowest hover:shadow-sm active:scale-[0.995]",
                         disabled && !selected && !correct && !incorrect && "opacity-65",
-                        selected &&
-                            "border-primary bg-primary-soft/65 hover:bg-primary-soft/85 hover:border-primary",
+                        selected && "border-primary bg-primary-soft/65 hover:bg-primary-soft/85 hover:border-primary",
                         correct && "border-correct bg-correct/10",
                         incorrect && "border-destructive bg-destructive/10",
-                        feedbackActive &&
-                            feedback?.result === true &&
-                            "border-correct bg-correct/10",
+                        feedbackActive && feedback?.result === true && "border-correct bg-correct/10",
                         feedbackActive &&
                             feedback?.result === false &&
                             "border-destructive bg-destructive/10 animate-answer-shake",
-                        feedbackActive &&
-                            feedback?.result === null &&
-                            "border-unsure bg-unsure/10",
+                        feedbackActive && feedback?.result === null && "border-unsure bg-unsure/10",
                         struck &&
                             "border-dashed opacity-40 bg-diagonal-stripes grayscale-50 hover:shadow-xs hover:opacity-65 hover:border-primary/30",
                     )}
@@ -334,24 +314,22 @@
                                 : "bg-surface-container text-muted-foreground/80",
                             correct && "bg-correct text-on-correct",
                             incorrect && "bg-destructive text-destructive-foreground",
-                            feedbackActive &&
-                                feedback?.result === true &&
-                                "bg-correct text-on-correct",
+                            feedbackActive && feedback?.result === true && "bg-correct text-on-correct",
                             feedbackActive &&
                                 feedback?.result === false &&
                                 "bg-destructive text-destructive-foreground",
-                            struck && "opacity-30 bg-muted/80 text-muted-foreground/60 scale-95"
+                            struck && "opacity-30 bg-muted/80 text-muted-foreground/60 scale-95",
                         )}
                     >
                         {CHOICE_LABELS[i] ?? String(i + 1)}
                     </span>
                     <LaTeX class="min-w-0 flex-1">${choice}$</LaTeX>
-                    
+
                     <!-- Interactive strike-through line that animates from left to right -->
                     <div
                         class={cn(
                             "absolute left-[46px] right-[48px] top-[calc(50%-1px)] z-5 h-[1.5px] bg-muted-foreground/35 -translate-y-1/2 pointer-events-none transition-transform duration-300 ease-out origin-left scale-x-0",
-                            struck && "scale-x-100 bg-muted-foreground/30"
+                            struck && "scale-x-100 bg-muted-foreground/30",
                         )}
                     ></div>
                 </button>
@@ -375,10 +353,7 @@
                                 : "text-muted-foreground/50 opacity-0 group-hover/choice:opacity-50 hover:bg-muted/60 hover:text-foreground hover:opacity-100 active:scale-95 [@media(hover:none)]:opacity-35",
                         )}
                     >
-                        <Icon
-                            name={struck ? "undo" : "close"}
-                            fontsize="0.875rem"
-                        />
+                        <Icon name={struck ? "undo" : "close"} fontsize="0.875rem" />
                     </span>
                 </button>
             </div>
@@ -386,15 +361,10 @@
     </div>
     {#if hasOutcome && !hideOutcomeSummary}
         <div class="mt-2 flex flex-wrap items-center gap-2">
-            <StatusTag
-                size="sm"
-                status={isCorrect ? "correct" : "incorrect"}
-            />
+            <StatusTag size="sm" status={isCorrect ? "correct" : "incorrect"} />
             {#if !isCorrect}
                 <HiddenText bind:blocked={answerBlocked}>
-                    <span class="text-sm text-muted-foreground">
-                        Correct answer highlighted above
-                    </span>
+                    <span class="text-sm text-muted-foreground"> Correct answer highlighted above </span>
                 </HiddenText>
             {/if}
         </div>
@@ -408,22 +378,16 @@
         aria-label="Proof response"
         class="min-h-44 w-full resize-y rounded-lg border border-input bg-surface-container-lowest p-3.5 md:p-3 font-mono text-base md:text-sm leading-6 text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-80"
     ></textarea>
-    <p class="text-xs text-muted-foreground">
-        Proofs are saved as submitted work and are not graded yet.
-    </p>
+    <p class="text-xs text-muted-foreground">Proofs are saved as submitted work and are not graded yet.</p>
 {:else}
     <div
         class={cn(
             "w-full rounded-md relative",
-            feedback?.target === "input" &&
-                feedback.result === true &&
-                "ring-3 ring-correct/40",
+            feedback?.target === "input" && feedback.result === true && "ring-3 ring-correct/40",
             feedback?.target === "input" &&
                 feedback.result === false &&
                 "animate-answer-shake ring-3 ring-destructive/40",
-            feedback?.target === "input" &&
-                feedback.result === null &&
-                "ring-3 ring-unsure/40",
+            feedback?.target === "input" && feedback.result === null && "ring-3 ring-unsure/40",
             hasOutcome && isCorrect && "ring-3 ring-correct/40",
             hasOutcome && !isCorrect && "ring-3 ring-destructive/40",
         )}
@@ -447,10 +411,14 @@
             {#if isFocused && answer.trim()}
                 <!-- Floating live rendered preview popover -->
                 <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-90 pointer-events-none select-none">
-                    <div class="relative bg-surface-container-lowest border border-border rounded-lg shadow-xl p-2.5 min-h-8 min-w-[70px] flex items-center justify-center">
+                    <div
+                        class="relative bg-surface-container-lowest border border-border rounded-lg shadow-xl p-2.5 min-h-8 min-w-[70px] flex items-center justify-center"
+                    >
                         <LaTeX class="text-center">${answer}$</LaTeX>
                         <!-- Small pointer arrow -->
-                        <div class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"></div>
+                        <div
+                            class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"
+                        ></div>
                     </div>
                 </div>
             {/if}
@@ -463,8 +431,8 @@
                 autocomplete="off"
                 spellcheck={false}
                 aria-label="Answer"
-                onfocus={() => isFocused = true}
-                onblur={() => isFocused = false}
+                onfocus={() => (isFocused = true)}
+                onblur={() => (isFocused = false)}
                 onchange={triggerOnChange}
                 onkeydown={handleKeydown}
                 class={cn(
@@ -481,10 +449,7 @@
     </div>
     {#if hasOutcome && !hideOutcomeSummary}
         <div class="mt-2 flex flex-wrap items-center gap-2">
-            <StatusTag
-                size="sm"
-                status={isCorrect ? "correct" : "incorrect"}
-            />
+            <StatusTag size="sm" status={isCorrect ? "correct" : "incorrect"} />
             {#if !isCorrect}
                 <HiddenText bind:blocked={answerBlocked}>
                     <span class="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -492,9 +457,7 @@
                         <span
                             class="rounded border border-border bg-surface-container px-1.5 py-0.5 font-mono font-semibold text-foreground"
                         >
-                            <LaTeX class="inline-block"
-                                >${normalizedChoices[answerIndex as number]}$</LaTeX
-                            >
+                            <LaTeX class="inline-block">${normalizedChoices[answerIndex as number]}$</LaTeX>
                         </span>
                     </span>
                 </HiddenText>

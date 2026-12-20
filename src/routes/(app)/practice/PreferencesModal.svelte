@@ -31,9 +31,7 @@
     <div class="flex flex-col divide-y divide-border/50">
         <div class="flex items-start justify-between gap-4 pb-4">
             <div class="flex flex-col gap-0.5">
-                <span class="text-[15px] md:text-sm font-medium text-foreground">
-                    Hide source until solved
-                </span>
+                <span class="text-[15px] md:text-sm font-medium text-foreground"> Hide source until solved </span>
                 <p class="text-[13px] md:text-xs text-muted-foreground">
                     Attempt problems without seeing the contest or problem number first.
                 </p>
@@ -53,9 +51,7 @@
 
         <div class="flex items-start justify-between gap-4 py-4">
             <div class="flex flex-col gap-0.5">
-                <span class="text-[15px] md:text-sm font-medium text-foreground">
-                    Show elapsed timer
-                </span>
+                <span class="text-[15px] md:text-sm font-medium text-foreground"> Show elapsed timer </span>
                 <p class="text-[13px] md:text-xs text-muted-foreground">
                     Display the problem clock in the top bar. Time still pauses when you leave.
                 </p>
@@ -75,18 +71,12 @@
 
         <div class="flex flex-col gap-2.5 pt-4">
             <div class="flex flex-col gap-0.5">
-                <span class="text-[15px] md:text-sm font-medium text-foreground">
-                    Tries per problem
-                </span>
+                <span class="text-[15px] md:text-sm font-medium text-foreground"> Tries per problem </span>
                 <p class="text-[13px] md:text-xs text-muted-foreground">
                     How many attempts before a problem finalizes.
                 </p>
             </div>
-            <div
-                class="flex items-center gap-2"
-                role="group"
-                aria-label="Tries per problem"
-            >
+            <div class="flex items-center gap-2" role="group" aria-label="Tries per problem">
                 {#each TRIES_CHOICES as n (n)}
                     {const active = $derived(preferences.triesPerProblem === n)}
                     <Button

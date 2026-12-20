@@ -115,15 +115,10 @@
        ========================================================================== */
 
     /* Font Families */
-    --font-sans:
-        "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-        Roboto, sans-serif;
+    --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-serif:
-        "Source Serif 4", "Copernicus", "Tiempos Headline",
-        "Cormorant Garamond", "EB Garamond", Garamond, serif;
-    --font-mono:
-        "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-        monospace;
+        "Source Serif 4", "Copernicus", "Tiempos Headline", "Cormorant Garamond", "EB Garamond", Garamond, serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
     /* Semantic type roles. Use the `type-*` utilities below rather than
        assembling font size, weight, line height, and tracking per call site. */
@@ -691,28 +686,14 @@
    to match the chip's tone. */
 @keyframes attention-pulse {
     0% {
-        box-shadow: 0 0 0 0
-            color-mix(
-                in oklab,
-                var(--attention-color, var(--color-primary)) 50%,
-                transparent
-            );
+        box-shadow: 0 0 0 0 color-mix(in oklab, var(--attention-color, var(--color-primary)) 50%, transparent);
     }
     70% {
         box-shadow: 0 0 0 var(--spacing-sm)
-            color-mix(
-                in oklab,
-                var(--attention-color, var(--color-primary)) 0%,
-                transparent
-            );
+            color-mix(in oklab, var(--attention-color, var(--color-primary)) 0%, transparent);
     }
     100% {
-        box-shadow: 0 0 0 0
-            color-mix(
-                in oklab,
-                var(--attention-color, var(--color-primary)) 0%,
-                transparent
-            );
+        box-shadow: 0 0 0 0 color-mix(in oklab, var(--attention-color, var(--color-primary)) 0%, transparent);
     }
 }
 
@@ -811,10 +792,8 @@
     text-align: center;
     vertical-align: middle;
     /* Interior hairlines only; the outer edge is the table's own border. */
-    border-right: 1px solid
-        color-mix(in oklab, var(--color-border) 60%, transparent);
-    border-bottom: 1px solid
-        color-mix(in oklab, var(--color-border) 60%, transparent);
+    border-right: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+    border-bottom: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
 }
 
 .pc-table tr > *:last-child {
@@ -833,11 +812,7 @@
 }
 
 .pc-table tbody tr:nth-child(even) > * {
-    background-color: color-mix(
-        in oklab,
-        var(--color-surface-container-low) 55%,
-        transparent
-    );
+    background-color: color-mix(in oklab, var(--color-surface-container-low) 55%, transparent);
 }
 
 /* Corner rounding, inset by the 1px border so the fill never bleeds past it. */

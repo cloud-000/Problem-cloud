@@ -17,9 +17,7 @@ const base: ProblemProgress = {
     engagement: "working",
 };
 
-function submission(
-    overrides: Partial<LocalSubmissionV1> & { sequence: number },
-): LocalSubmissionV1 {
+function submission(overrides: Partial<LocalSubmissionV1> & { sequence: number }): LocalSubmissionV1 {
     return {
         userId: "u",
         clientKey: `k${overrides.sequence}`,
@@ -47,9 +45,7 @@ describe("effective progress", () => {
     });
 
     test("a never-seen problem gains progress from its first local submission", () => {
-        const result = effectiveProgress(null, [
-            submission({ sequence: 1, isCorrect: true }),
-        ]);
+        const result = effectiveProgress(null, [submission({ sequence: 1, isCorrect: true })]);
         expect(result.progress).toMatchObject({
             times_seen: 1,
             times_reviewed: 1,
@@ -62,9 +58,7 @@ describe("effective progress", () => {
     });
 
     test("a skip counts as seen and skipped, never as reviewed", () => {
-        const result = effectiveProgress(null, [
-            submission({ sequence: 1, skipped: true }),
-        ]);
+        const result = effectiveProgress(null, [submission({ sequence: 1, skipped: true })]);
         expect(result.progress).toMatchObject({
             times_seen: 1,
             times_skipped: 1,
@@ -86,17 +80,13 @@ describe("effective progress", () => {
     });
 
     test("the frozen SM-2 schedule is preserved and flagged, never invented", () => {
-        const result = effectiveProgress(base, [
-            submission({ sequence: 1, isCorrect: true }),
-        ]);
+        const result = effectiveProgress(base, [submission({ sequence: 1, isCorrect: true })]);
         expect(result.progress?.next_review_at).toBe(base.next_review_at);
         expect(result.scheduleStale).toBe(true);
     });
 
     test("a skip alone does not stale the schedule", () => {
-        const result = effectiveProgress(base, [
-            submission({ sequence: 1, skipped: true }),
-        ]);
+        const result = effectiveProgress(base, [submission({ sequence: 1, skipped: true })]);
         expect(result.scheduleStale).toBe(false);
     });
 

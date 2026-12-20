@@ -25,10 +25,7 @@ export const CONVERSATION_PAGE_MAX = 50;
 
 export function encodeCursor(cursor: ConversationCursor): string {
     // Timestamps and UUIDs are ASCII, so btoa is safe here and avoids a Node dependency.
-    return btoa(`${cursor.updatedAt}|${cursor.id}`)
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/, "");
+    return btoa(`${cursor.updatedAt}|${cursor.id}`).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export function decodeCursor(value: string): ConversationCursor {

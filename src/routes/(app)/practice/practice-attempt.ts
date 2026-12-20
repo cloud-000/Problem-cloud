@@ -1,15 +1,8 @@
 import type { ProblemRow } from "#lib/library.js";
 import type { PracticeAttempt } from "#lib/trainer.js";
-import type {
-    TrainerDataSource,
-    TrainerSubmissionResult,
-} from "#lib/trainer-data-source.js";
+import type { TrainerDataSource, TrainerSubmissionResult } from "#lib/trainer-data-source.js";
 import type { ResponseKind } from "#lib/problem-response.js";
-import {
-    DEFAULT_REQUEUE_DAYS,
-    classifyAttempt,
-    type RequeueReason,
-} from "#lib/debrief.js";
+import { DEFAULT_REQUEUE_DAYS, classifyAttempt, type RequeueReason } from "#lib/debrief.js";
 import { answersMatch } from "#lib/utils/answer-matcher.js";
 import {
     hasTriedPracticeAnswer,
@@ -60,10 +53,7 @@ export type PracticeSubmitContext = {
         hintsUsed: number;
         attempt: PracticeAttempt;
     }) => void;
-    onRecordCoachConclusion: (
-        submissionIdPromise: Promise<number | null>,
-        canonicalId: number,
-    ) => void;
+    onRecordCoachConclusion: (submissionIdPromise: Promise<number | null>, canonicalId: number) => void;
     onInvalidateRatings: (canonicalIds: number[]) => void;
     onAdvanceOfflineShadow: (isCorrect: boolean) => void;
     onRefreshPlayerRating: (after: Promise<unknown>) => void;
@@ -78,9 +68,7 @@ export type PracticeSubmitContext = {
  * submission, updates session/overlay stage state, invalidates ratings, and
  * coordinates review graduation or retry scheduling.
  */
-export async function executePracticeSubmit(
-    ctx: PracticeSubmitContext,
-): Promise<void> {
+export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise<void> {
     if (!ctx.gradeImmediately) return;
     const { problem, answerState } = ctx;
     if (!problem || answerState.submitted || ctx.paused) return;
@@ -95,25 +83,16 @@ export async function executePracticeSubmit(
     }
 
     const gradeableKind =
-        ctx.responseKind === "mcq" ||
-        ctx.responseKind === "short_answer" ||
-        ctx.responseKind === "unknown";
+        ctx.responseKind === "mcq" || ctx.responseKind === "short_answer" || ctx.responseKind === "unknown";
     const isCorrect =
         ctx.hasAnswer && gradeableKind
             ? ctx.isProblemMcq
                 ? answerState.selectedChoice === problem.answer_index
-                : answersMatch(
-                      answerState.answer,
-                      problem.choices?.[problem.answer_index ?? 0] ?? "",
-                  )
+                : answersMatch(answerState.answer, problem.choices?.[problem.answer_index ?? 0] ?? "")
             : null;
 
     // Multi-try: a graded wrong answer with tries still remaining stays open.
-    if (
-        !ctx.force &&
-        isCorrect === false &&
-        answerState.triesUsed + 1 < ctx.triesPerProblem
-    ) {
+    if (!ctx.force && isCorrect === false && answerState.triesUsed + 1 < ctx.triesPerProblem) {
         if (key != null) {
             answerState.triedAnswers = [...answerState.triedAnswers, key];
         }
@@ -131,28 +110,15 @@ export async function executePracticeSubmit(
     }
 
     const submittedCanonicalId = problem.canonical_id ?? problem.id;
-    const submittedTargetMs =
-        ctx.activeTargetPaceSeconds != null
-            ? ctx.activeTargetPaceSeconds * 1000
-            : null;
+    const submittedTargetMs = ctx.activeTargetPaceSeconds != null ? ctx.activeTargetPaceSeconds * 1000 : null;
     const submittedHintsUsed = ctx.hintLevel;
     const isRetryOverlay = ctx.stage.overlay?.kind === "retry";
-    const wasAssisted = Boolean(
-        isStageAssisted(ctx.stage.overlay, ctx.stage.entry) ||
-            submittedHintsUsed > 0,
-    );
+    const wasAssisted = Boolean(isStageAssisted(ctx.stage.overlay, ctx.stage.entry) || submittedHintsUsed > 0);
 
     let recorded: Promise<TrainerSubmissionResult> | null = null;
-    if (
-        ctx.hasUser ||
-        ctx.trainerSource.kind === "offline" ||
-        ctx.trainerSource.kind === "guest"
-    ) {
+    if (ctx.hasUser || ctx.trainerSource.kind === "offline" || ctx.trainerSource.kind === "guest") {
         recorded = ctx.trainerSource.recordSubmission({
-            problemId:
-                ctx.trainerSource.kind === "guest"
-                    ? submittedCanonicalId
-                    : problem.id,
+            problemId: ctx.trainerSource.kind === "guest" ? submittedCanonicalId : problem.id,
             selectedChoice: answerState.selectedChoice,
             answer: ctx.isProblemMcq ? null : answerState.answer,
             isCorrect,
@@ -166,18 +132,13 @@ export async function executePracticeSubmit(
             targetMs: submittedTargetMs,
         });
         ctx.submissionWrites.set(problem.id, recorded);
-        if (
-            ctx.trainerSource.kind === "offline" ||
-            ctx.trainerSource.kind === "guest"
-        ) {
+        if (ctx.trainerSource.kind === "offline" || ctx.trainerSource.kind === "guest") {
             ctx.onSubmissionPendingChange(true);
             try {
                 await recorded;
             } catch (e) {
                 ctx.submissionWrites.delete(problem.id);
-                ctx.onPersistError(
-                    `Could not save this answer on the device: ${(e as Error).message}`,
-                );
+                ctx.onPersistError(`Could not save this answer on the device: ${(e as Error).message}`);
                 return;
             } finally {
                 ctx.onSubmissionPendingChange(false);
@@ -225,9 +186,7 @@ export async function executePracticeSubmit(
         );
     }
 
-    const logError =
-        ctx.onErrorLog ??
-        ((label: string, err: unknown) => console.error(label, err));
+    const logError = ctx.onErrorLog ?? ((label: string, err: unknown) => console.error(label, err));
 
     void recorded
         .then((result) => {
@@ -262,26 +221,13 @@ export async function executePracticeSubmit(
             },
             problem,
         );
-        const cleanFirstTry =
-            isCorrect === true && answerState.triesUsed === 0 && !wasAssisted;
+        const cleanFirstTry = isCorrect === true && answerState.triesUsed === 0 && !wasAssisted;
         const shouldGraduate =
-            cleanFirstTry &&
-            (isRetryOverlay ||
-                ctx.targetPaceMode === "off" ||
-                cls.shouldAutoGraduate);
+            cleanFirstTry && (isRetryOverlay || ctx.targetPaceMode === "off" || cls.shouldAutoGraduate);
         if (shouldGraduate) {
             ctx.onGraduateReview(submittedCanonicalId);
-        } else if (
-            isCorrect === false ||
-            wasAssisted ||
-            answerState.triesUsed > 0
-        ) {
-            const reason: RequeueReason =
-                isCorrect === false
-                    ? "missed"
-                    : wasAssisted
-                      ? "hinted"
-                      : "missed";
+        } else if (isCorrect === false || wasAssisted || answerState.triesUsed > 0) {
+            const reason: RequeueReason = isCorrect === false ? "missed" : wasAssisted ? "hinted" : "missed";
             ctx.onScheduleRetry(submittedCanonicalId, reason, DEFAULT_REQUEUE_DAYS);
         }
     }

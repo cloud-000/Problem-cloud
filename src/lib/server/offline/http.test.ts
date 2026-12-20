@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    offlineCauseMessage,
-    offlineErrorResponse,
-    parseErrorOperationId,
-} from "./http";
+import { offlineCauseMessage, offlineErrorResponse, parseErrorOperationId } from "./http";
 
 describe("offline HTTP errors", () => {
     test("maps a plain PostgREST error object instead of hiding it as a 503", async () => {
@@ -24,9 +20,7 @@ describe("offline HTTP errors", () => {
 
     test("extracts markers and operation ids from Error and plain-object causes", () => {
         const operationId = "11111111-1111-4111-8111-111111111111";
-        expect(offlineCauseMessage(new Error("OFFLINE_AUTH_REQUIRED"))).toBe(
-            "OFFLINE_AUTH_REQUIRED",
-        );
+        expect(offlineCauseMessage(new Error("OFFLINE_AUTH_REQUIRED"))).toBe("OFFLINE_AUTH_REQUIRED");
         expect(
             parseErrorOperationId({
                 message: `OFFLINE_OPERATION_INVALID:${operationId}:sequence`,

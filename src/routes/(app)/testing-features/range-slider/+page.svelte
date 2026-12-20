@@ -1,9 +1,6 @@
 <script lang="ts">
     import { Icon } from "#lib/components/icon/index.js";
-    import {
-        RangeSlider,
-        type RangeValue,
-    } from "#lib/components/range-slider/index.js";
+    import { RangeSlider, type RangeValue } from "#lib/components/range-slider/index.js";
 
     // Default: push gap + stepped scale.
     let scoreValue = $state<RangeValue>([20, 80]);
@@ -22,47 +19,30 @@
 <div class="space-y-8">
     <!-- Header -->
     <div class="border-b border-border/80 pb-4 space-y-2">
-        <h1
-            class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
-        >
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
             <Icon name="tune" fontsize="2rem" class="text-primary-soft-foreground" />
             Range Slider
         </h1>
         <p class="text-sm text-muted-foreground">
-            Two-handle range slider — drag a handle, tap the track, or drag the
-            filled bar. Handles push each other to keep a minimum gap.
+            Two-handle range slider — drag a handle, tap the track, or drag the filled bar. Handles push each other to
+            keep a minimum gap.
         </p>
     </div>
 
     <!-- Variants -->
-    <div
-        class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-8"
-    >
+    <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-8">
         <h2 class="text-lg font-semibold text-foreground">Variants</h2>
 
         <div class="flex flex-col gap-2">
-            <span
-                class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Score (0–100, step 5, push gap 10)
             </span>
-            <RangeSlider
-                bind:value={scoreValue}
-                min={0}
-                max={100}
-                step={5}
-                minGap={10}
-                label="Score"
-            />
-            <code class="text-xs text-muted-foreground"
-                >{JSON.stringify(scoreValue)}</code
-            >
+            <RangeSlider bind:value={scoreValue} min={0} max={100} step={5} minGap={10} label="Score" />
+            <code class="text-xs text-muted-foreground">{JSON.stringify(scoreValue)}</code>
         </div>
 
         <div class="flex flex-col gap-2">
-            <span
-                class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Price (0–10, step 0.5, currency format)
             </span>
             <RangeSlider
@@ -74,15 +54,11 @@
                 label="Price"
                 formatValue={(v) => `$${v.toFixed(2)}`}
             />
-            <code class="text-xs text-muted-foreground"
-                >{JSON.stringify(priceValue)}</code
-            >
+            <code class="text-xs text-muted-foreground">{JSON.stringify(priceValue)}</code>
         </div>
 
         <div class="flex flex-col gap-2">
-            <span
-                class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Year (2000–2025, no tooltip)
             </span>
             <RangeSlider
@@ -95,21 +71,13 @@
                 label="Year"
                 formatValue={(v) => String(v)}
             />
-            <code class="text-xs text-muted-foreground"
-                >{JSON.stringify(yearValue)}</code
-            >
+            <code class="text-xs text-muted-foreground">{JSON.stringify(yearValue)}</code>
         </div>
 
         <div class="flex flex-col gap-2">
-            <span
-                class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
-                Disabled
-            </span>
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"> Disabled </span>
             <RangeSlider bind:value={disabledValue} min={0} max={100} disabled />
-            <code class="text-xs text-muted-foreground"
-                >{JSON.stringify(disabledValue)}</code
-            >
+            <code class="text-xs text-muted-foreground">{JSON.stringify(disabledValue)}</code>
         </div>
     </div>
 </div>

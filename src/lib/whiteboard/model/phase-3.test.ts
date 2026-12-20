@@ -25,7 +25,11 @@ import {
     type PointFeatureRef,
 } from ".";
 
-function line(document = emptyWhiteboardDocument(), a: readonly [number, number] = [0, 0], b: readonly [number, number] = [4, 2]) {
+function line(
+    document = emptyWhiteboardDocument(),
+    a: readonly [number, number] = [0, 0],
+    b: readonly [number, number] = [4, 2],
+) {
     return createSmartPath(document, [a, b], false, undefined, undefined);
 }
 
@@ -73,13 +77,11 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
         const arc = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
         const withPoint = createSmartPointMarker(arc.document, [5, 5], undefined, "p");
         const curveId = arcCurveId(withPoint.document, "arc");
-        const selection: FeatureRef[] = [
-            withPoint.endpointFeatures[0],
-            { kind: "curve", curveId },
-        ];
+        const selection: FeatureRef[] = [withPoint.endpointFeatures[0], { kind: "curve", curveId }];
 
-        expect(applicableRelationActions(withPoint.document, selection).map(({ kind }) => kind))
-            .toEqual(["point-on-curve"]);
+        expect(applicableRelationActions(withPoint.document, selection).map(({ kind }) => kind)).toEqual([
+            "point-on-curve",
+        ]);
 
         const result = addRelationConstraint(withPoint.document, "point-on-curve", selection);
         expect(result.document).toBeDefined();
@@ -95,7 +97,17 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
     test("tangent makes a segment's line tangent to an arc's circle", () => {
         // Arc radius 4 at the origin; a horizontal segment sitting at y = 7.
         const arc = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
-        const segment = createSmartPath(arc.document, [[-10, 7], [10, 7]], false, undefined, undefined, "seg");
+        const segment = createSmartPath(
+            arc.document,
+            [
+                [-10, 7],
+                [10, 7],
+            ],
+            false,
+            undefined,
+            undefined,
+            "seg",
+        );
         const arcId = arcCurveId(segment.document, "arc");
         const segItem = segment.document.items.find((item) => item.kind === "sketch-path" && item.id === "seg");
         if (!segItem || segItem.kind !== "sketch-path") throw new Error("missing segment");
@@ -105,8 +117,7 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
             { kind: "curve", curveId: segId },
         ];
 
-        expect(applicableRelationActions(segment.document, selection).map(({ kind }) => kind))
-            .toEqual(["tangent"]);
+        expect(applicableRelationActions(segment.document, selection).map(({ kind }) => kind)).toEqual(["tangent"]);
 
         const result = addRelationConstraint(segment.document, "tangent", selection);
         expect(result.document).toBeDefined();
@@ -114,20 +125,14 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
         const arcElement = scene.elements.find((element) => element.kind === "arc");
         const line = scene.elements.find((element) => element.kind === "path");
         if (arcElement?.kind !== "arc" || line?.kind !== "path") throw new Error("missing resolved geometry");
-        expect(lineDistance(arcElement.center, line.path.nodes[0], line.path.nodes[1]))
-            .toBeCloseTo(arcElement.radius, 5);
+        expect(lineDistance(arcElement.center, line.path.nodes[0], line.path.nodes[1])).toBeCloseTo(
+            arcElement.radius,
+            5,
+        );
     });
 
     test("point-on-curve and tangent generalize after an arc becomes affine", () => {
-        const source = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [4, 0],
-            [0, 4],
-            undefined,
-            undefined,
-            "arc",
-        );
+        const source = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
         const stretched = resizeWhiteboardItems(source.document, ["arc"], [0, 0], [2, 0.5]);
         if (!stretched.document) throw new Error("missing stretched arc");
         const withPoint = createSmartPointMarker(stretched.document, [10, 10], undefined, "p");
@@ -137,10 +142,8 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
             { kind: "curve", curveId },
         ]);
         expect(attached.document).toBeDefined();
-        const ellipse = resolveWhiteboardDocument(attached.document!).elements
-            .find((element) => element.id === "arc");
-        const dot = resolveWhiteboardDocument(attached.document!).elements
-            .find((element) => element.id === "p");
+        const ellipse = resolveWhiteboardDocument(attached.document!).elements.find((element) => element.id === "arc");
+        const dot = resolveWhiteboardDocument(attached.document!).elements.find((element) => element.id === "p");
         if (ellipse?.kind !== "elliptical-arc" || dot?.kind !== "dot") {
             throw new Error("missing affine relation geometry");
         }
@@ -150,15 +153,16 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
 
         const segment = createSmartPath(
             attached.document!,
-            [[-10, 7], [10, 7]],
+            [
+                [-10, 7],
+                [10, 7],
+            ],
             false,
             undefined,
             undefined,
             "seg",
         );
-        const segmentItem = segment.document.items.find(
-            (item) => item.kind === "sketch-path" && item.id === "seg",
-        );
+        const segmentItem = segment.document.items.find((item) => item.kind === "sketch-path" && item.id === "seg");
         if (!segmentItem || segmentItem.kind !== "sketch-path") throw new Error("missing segment");
         const tangent = addRelationConstraint(segment.document, "tangent", [
             { kind: "curve", curveId },
@@ -179,11 +183,10 @@ describe("whiteboard arc constraints (point-on-curve, tangent)", () => {
             normal[0] * tangentEllipse.axisX[0] + normal[1] * tangentEllipse.axisX[1],
             normal[0] * tangentEllipse.axisY[0] + normal[1] * tangentEllipse.axisY[1],
         );
-        expect(lineDistance(
-            tangentEllipse.center,
-            tangentLine.path.nodes[0],
-            tangentLine.path.nodes[1],
-        )).toBeCloseTo(support, 5);
+        expect(lineDistance(tangentEllipse.center, tangentLine.path.nodes[0], tangentLine.path.nodes[1])).toBeCloseTo(
+            support,
+            5,
+        );
     });
 
     test("tangent is not applicable to two arcs and rejects atomically", () => {
@@ -217,21 +220,30 @@ describe("whiteboard smart geometry phase 3 model", () => {
         const second = line(first.document, [0, 5], [2, 9]);
         const a = curveFeature(second.document, first.itemId);
         const b = curveFeature(second.document, second.itemId);
-        expect(applicableRelationActions(second.document, [a]).map(({ kind }) => kind)).toEqual(["horizontal", "vertical"]);
+        expect(applicableRelationActions(second.document, [a]).map(({ kind }) => kind)).toEqual([
+            "horizontal",
+            "vertical",
+        ]);
         expect(applicableRelationActions(second.document, [a, b]).map(({ kind }) => kind)).toEqual([
-            "parallel", "perpendicular", "equal-length",
+            "parallel",
+            "perpendicular",
+            "equal-length",
         ]);
         expect(applicableRelationActions(second.document, endpoints(a)).map(({ kind }) => kind)).toEqual(["distance"]);
 
         for (const kind of ["horizontal", "vertical"] as const) {
             const result = addRelationConstraint(second.document, kind, [a]);
             expect(result.document).toBeDefined();
-            expect(Object.values(result.document!.sketch.constraints).some((constraint) => constraint.kind === kind)).toBe(true);
+            expect(
+                Object.values(result.document!.sketch.constraints).some((constraint) => constraint.kind === kind),
+            ).toBe(true);
         }
         for (const kind of ["parallel", "perpendicular", "equal-length"] as const) {
             const result = addRelationConstraint(second.document, kind, [a, b]);
             expect(result.document).toBeDefined();
-            expect(Object.values(result.document!.sketch.constraints).some((constraint) => constraint.kind === kind)).toBe(true);
+            expect(
+                Object.values(result.document!.sketch.constraints).some((constraint) => constraint.kind === kind),
+            ).toBe(true);
         }
         const fixed = addRelationConstraint(second.document, "fixed-point", [endpoints(a)[0]]);
         expect(fixed.document).toBeDefined();
@@ -306,7 +318,10 @@ describe("whiteboard smart geometry phase 3 model", () => {
     test("solver-translates smart and baked selections together and styles presentations canonically", () => {
         const created = line();
         const baked: Scene["elements"][number] = { id: "legacy", kind: "dot", at: [10, 10] };
-        const mixed = { ...created.document, items: [...created.document.items, { kind: "baked" as const, element: baked }] };
+        const mixed = {
+            ...created.document,
+            items: [...created.document.items, { kind: "baked" as const, element: baked }],
+        };
         const moved = translateWhiteboardItems(mixed, [created.itemId, "legacy"], [2, 3]);
         expect(moved.document).toBeDefined();
         const scene = resolveWhiteboardDocument(moved.document!);
@@ -329,7 +344,11 @@ describe("whiteboard smart geometry phase 3 model", () => {
     test("uniformly scales and rotates smart and baked selections canonically", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0], [4, 2]],
+            [
+                [0, 0],
+                [4, 0],
+                [4, 2],
+            ],
             false,
             undefined,
             undefined,
@@ -345,38 +364,41 @@ describe("whiteboard smart geometry phase 3 model", () => {
         const scaled = scaleWhiteboardItems(mixed, ["smart", "baked"], [0, 0], 2);
         expect(scaled.document).toBeDefined();
         const scaledScene = resolveWhiteboardDocument(scaled.document!).elements;
-        if (scaledScene[0].kind !== "path" || scaledScene[1].kind !== "dot") throw new Error("missing scaled selection");
+        if (scaledScene[0].kind !== "path" || scaledScene[1].kind !== "dot")
+            throw new Error("missing scaled selection");
         scaledScene[0].path.nodes.forEach((point, index) =>
-            expectPoint(point, [[0, 0], [8, 0], [8, 4]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [0, 0],
+                    [8, 0],
+                    [8, 4],
+                ][index] as [number, number],
+            ),
         );
         expectPoint(scaledScene[1].at, [4, 6]);
 
         const rotated = rotateWhiteboardItems(mixed, ["smart", "baked"], [2, 1], 90);
         expect(rotated.document).toBeDefined();
         const rotatedScene = resolveWhiteboardDocument(rotated.document!).elements;
-        if (rotatedScene[0].kind !== "path" || rotatedScene[1].kind !== "dot") throw new Error("missing rotated selection");
+        if (rotatedScene[0].kind !== "path" || rotatedScene[1].kind !== "dot")
+            throw new Error("missing rotated selection");
         rotatedScene[0].path.nodes.forEach((point, index) =>
-            expectPoint(point, [[3, -1], [3, 3], [1, 3]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [3, -1],
+                    [3, 3],
+                    [1, 3],
+                ][index] as [number, number],
+            ),
         );
         expectPoint(rotatedScene[1].at, [0, 1]);
     });
 
     test("non-uniform resize promotes a smart arc to an affine smart arc", () => {
-        const created = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [4, 0],
-            [0, 4],
-            undefined,
-            undefined,
-            "arc",
-        );
-        const resized = resizeWhiteboardItems(
-            created.document,
-            ["arc"],
-            [0, 0],
-            [2, 0.5],
-        );
+        const created = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
+        const resized = resizeWhiteboardItems(created.document, ["arc"], [0, 0], [2, 0.5]);
         expect(resized.document).toBeDefined();
         expect(validateWhiteboardDocument(resized.document!)).toEqual({ valid: true, errors: [] });
         const curve = resized.document!.sketch.curves[arcCurveId(resized.document!, "arc")];
@@ -402,15 +424,7 @@ describe("whiteboard smart geometry phase 3 model", () => {
     });
 
     test("a radial constraint blocks circle-to-ellipse promotion without mutation", () => {
-        const created = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [4, 0],
-            [0, 4],
-            undefined,
-            undefined,
-            "arc",
-        );
+        const created = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
         const curveId = arcCurveId(created.document, "arc");
         const constrained = {
             ...created.document,
@@ -444,19 +458,21 @@ describe("whiteboard smart geometry phase 3 model", () => {
         const root = Math.SQRT1_2;
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [2 * root, 2 * root], [root, 3 * root], [-root, root]],
+            [
+                [0, 0],
+                [2 * root, 2 * root],
+                [root, 3 * root],
+                [-root, root],
+            ],
             true,
             undefined,
             undefined,
             "rect",
         );
-        const resized = resizeWhiteboardItems(
-            created.document,
-            ["rect"],
-            [-root, root],
-            [2, 1],
-            { x: [root, root], y: [-root, root] },
-        );
+        const resized = resizeWhiteboardItems(created.document, ["rect"], [-root, root], [2, 1], {
+            x: [root, root],
+            y: [-root, root],
+        });
         expect(resized.document).toBeDefined();
         const element = resolveWhiteboardDocument(resized.document!).elements[0];
         if (element.kind !== "path") throw new Error("missing resized rectangle");

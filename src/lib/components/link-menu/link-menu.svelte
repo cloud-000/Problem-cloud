@@ -19,12 +19,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
 
-    let {
-        links,
-        icon = "link",
-        label = "Links",
-        class: className,
-    }: LinkMenuProps = $props();
+    let { links, icon = "link", label = "Links", class: className }: LinkMenuProps = $props();
 </script>
 
 {#if links.length > 0}
@@ -53,11 +48,7 @@
                     size="sm"
                     class="h-auto w-full justify-start gap-2 px-2 py-1.5 text-xs font-normal"
                 >
-                    <Icon
-                        name={link.icon ?? "open_in_new"}
-                        class="text-muted-foreground"
-                        fontsize="0.875rem"
-                    />
+                    <Icon name={link.icon ?? "open_in_new"} class="text-muted-foreground" fontsize="0.875rem" />
                     <span class="min-w-0 truncate">{link.label}</span>
                 </Button>
             {/each}

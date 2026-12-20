@@ -23,17 +23,13 @@
     let displayedProblemId = $derived(problem.id);
     let coachCtrl = $derived(ctrl.coachCtrl);
     let answerKey = $derived(
-        ctrl.transientOverlay
-            ? ctrl.transientOverlay.scratchKey
-            : (ctrl.currentEntry?.id ?? problem.id),
+        ctrl.transientOverlay ? ctrl.transientOverlay.scratchKey : (ctrl.currentEntry?.id ?? problem.id),
     );
 </script>
 
 <div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
     {#if ctrl.transientOverlay?.kind === "retry" || !ctrl.focusModeActive}
-        <div
-            class={["flex shrink-0 justify-center px-4 pt-3 pb-1 sm:px-6", { invisible: ctrl.paused }]}
-        >
+        <div class={["flex shrink-0 justify-center px-4 pt-3 pb-1 sm:px-6", { invisible: ctrl.paused }]}>
             <div class="flex w-full max-w-[48rem] flex-col gap-1">
                 {#if ctrl.transientOverlay?.kind === "retry"}
                     <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-soft-foreground">
@@ -52,7 +48,9 @@
                 {/if}
 
                 {#if !ctrl.focusModeActive}
-                    <div class="flex min-h-9 md:min-h-7 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground">
+                    <div
+                        class="flex min-h-9 md:min-h-7 items-center justify-between gap-2 text-[13px] md:text-xs text-muted-foreground"
+                    >
                         <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
                             {#if ctrl.displayPosition}
                                 <span
@@ -157,10 +155,7 @@
         </div>
     {/if}
 
-    <div
-        bind:clientHeight={coachCtrl.problemRegionHeight}
-        class="relative flex min-h-0 w-full flex-1 flex-col"
-    >
+    <div bind:clientHeight={coachCtrl.problemRegionHeight} class="relative flex min-h-0 w-full flex-1 flex-col">
         <div
             style="height: {coachCtrl.statementShelfHeight};"
             class={cn(
@@ -203,22 +198,26 @@
                 >
                     {#if ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
                         <pre
-                            class="w-full max-w-[48rem] overflow-x-auto rounded-lg border border-border bg-surface-container-lowest px-4 py-4 text-left font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">{problem.statement ?? ""}</pre>
+                            class="w-full max-w-[48rem] overflow-x-auto rounded-lg border border-border bg-surface-container-lowest px-4 py-4 text-left font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">{problem.statement ??
+                                ""}</pre>
                     {:else}
                         <MathStatement
-                            text={formatProblemText(
-                                problem.statement ?? "",
-                                ctrl.isProblemMcq && !coachCtrl.active,
-                            )}
+                            text={formatProblemText(problem.statement ?? "", ctrl.isProblemMcq && !coachCtrl.active)}
                             class="type-problem w-full max-w-[48rem] py-4 text-left font-serif text-foreground"
                         />
                     {/if}
 
                     {#if coachCtrl.active && ctrl.isProblemMcq && isMultipleChoice(problem.choices) && !ctrl.hasEmbeddedChoices}
-                        <div class="flex w-full max-w-[48rem] flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-2 text-xs text-foreground sm:text-sm">
+                        <div
+                            class="flex w-full max-w-[48rem] flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-2 text-xs text-foreground sm:text-sm"
+                        >
                             {#each problem.choices as choice, i}
-                                <span class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-container-lowest px-2.5 py-0.5">
-                                    <span class="font-semibold text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
+                                <span
+                                    class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-container-lowest px-2.5 py-0.5"
+                                >
+                                    <span class="font-semibold text-muted-foreground"
+                                        >{String.fromCharCode(65 + i)}.</span
+                                    >
                                     <LaTeX>${choice}$</LaTeX>
                                 </span>
                             {/each}
@@ -232,160 +231,147 @@
                         out:fade={ctrl.answerState.submitted ? { duration: 0 } : coachCtrl.panelOutro}
                         class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-3 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
                     >
-                        <div
-                            bind:clientHeight={null, coachCtrl.measureAnswerBox}
-                            class="flex w-full flex-col gap-3"
-                        >
-                        {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && ctrl.transientOverlay?.kind !== "retry"}
-                            <div class="flex items-center justify-between gap-2 text-xs">
-                                {#if ctrl.notePeekedForId === displayedProblemId}
-                                    <div class="flex w-full items-start justify-between gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-foreground">
-                                        <span class="min-w-0">
-                                            <span class="font-medium text-muted-foreground">Previous note: </span>
-                                            {ctrl.review.currentDebrief.takeaway}
-                                        </span>
+                        <div bind:clientHeight={null, coachCtrl.measureAnswerBox} class="flex w-full flex-col gap-3">
+                            {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && ctrl.transientOverlay?.kind !== "retry"}
+                                <div class="flex items-center justify-between gap-2 text-xs">
+                                    {#if ctrl.notePeekedForId === displayedProblemId}
+                                        <div
+                                            class="flex w-full items-start justify-between gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-foreground"
+                                        >
+                                            <span class="min-w-0">
+                                                <span class="font-medium text-muted-foreground">Previous note: </span>
+                                                {ctrl.review.currentDebrief.takeaway}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                class="shrink-0 text-muted-foreground underline hover:text-foreground"
+                                                onclick={() => {
+                                                    ctrl.notePeekedForId = null;
+                                                }}
+                                            >
+                                                Hide
+                                            </button>
+                                        </div>
+                                    {:else}
                                         <button
                                             type="button"
-                                            class="shrink-0 text-muted-foreground underline hover:text-foreground"
+                                            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-container-low hover:text-foreground"
                                             onclick={() => {
-                                                ctrl.notePeekedForId = null;
+                                                ctrl.notePeekedForId = displayedProblemId;
                                             }}
                                         >
-                                            Hide
+                                            <Icon name="lightbulb" fontsize={14} />
+                                            Show note
                                         </button>
-                                    </div>
-                                {:else}
-                                    <button
-                                        type="button"
-                                        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-container-low hover:text-foreground"
-                                        onclick={() => {
-                                            ctrl.notePeekedForId = displayedProblemId;
-                                        }}
-                                    >
-                                        <Icon name="lightbulb" fontsize={14} />
-                                        Show note
-                                    </button>
-                                {/if}
-                            </div>
-                        {/if}
-
-                        {#if ctrl.showPaceCheckpoint && ctrl.activeTargetPace}
-                            <div
-                                class="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-unsure/40 bg-unsure-container/30 px-3 py-2 text-xs text-foreground"
-                                role="status"
-                                aria-live="polite"
-                            >
-                                <div class="flex min-w-0 items-center gap-2">
-                                    <Icon name="schedule" fontsize={15} class="shrink-0 text-unsure" />
-                                    <span class="min-w-0">
-                                        <span class="font-medium">
-                                            {formatPaceDuration(ctrl.activeTargetPace.seconds)} reached
-                                        </span>
-                                        <span class="text-muted-foreground">
-                                            · {ctrl.activeTargetPace.label}
-                                        </span>
-                                    </span>
+                                    {/if}
                                 </div>
-                                <div class="flex shrink-0 flex-wrap items-center gap-1">
-                                    {#if coachCtrl.modeAvailable}
+                            {/if}
+
+                            {#if ctrl.showPaceCheckpoint && ctrl.activeTargetPace}
+                                <div
+                                    class="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-unsure/40 bg-unsure-container/30 px-3 py-2 text-xs text-foreground"
+                                    role="status"
+                                    aria-live="polite"
+                                >
+                                    <div class="flex min-w-0 items-center gap-2">
+                                        <Icon name="schedule" fontsize={15} class="shrink-0 text-unsure" />
+                                        <span class="min-w-0">
+                                            <span class="font-medium">
+                                                {formatPaceDuration(ctrl.activeTargetPace.seconds)} reached
+                                            </span>
+                                            <span class="text-muted-foreground">
+                                                · {ctrl.activeTargetPace.label}
+                                            </span>
+                                        </span>
+                                    </div>
+                                    <div class="flex shrink-0 flex-wrap items-center gap-1">
+                                        {#if coachCtrl.modeAvailable}
+                                            <Button
+                                                variant="outline"
+                                                size="xs"
+                                                onclick={() => {
+                                                    ctrl.checkpointDismissedForId = displayedProblemId;
+                                                    coachCtrl.toggleMode();
+                                                }}
+                                            >
+                                                Coach
+                                            </Button>
+                                        {/if}
                                         <Button
-                                            variant="outline"
+                                            variant="ghost"
                                             size="xs"
                                             onclick={() => {
                                                 ctrl.checkpointDismissedForId = displayedProblemId;
-                                                coachCtrl.toggleMode();
+                                                void ctrl.handleSkip();
                                             }}
                                         >
-                                            Coach
+                                            Skip
                                         </Button>
-                                    {/if}
-                                    <Button
-                                        variant="ghost"
-                                        size="xs"
-                                        onclick={() => {
-                                            ctrl.checkpointDismissedForId = displayedProblemId;
-                                            void ctrl.handleSkip();
-                                        }}
-                                    >
-                                        Skip
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="xs"
-                                        onclick={() => {
-                                            ctrl.checkpointDismissedForId = displayedProblemId;
-                                        }}
-                                    >
-                                        Dismiss
-                                    </Button>
-                                </div>
-                            </div>
-                        {/if}
-
-                        {#if !ctrl.answerState.submitted}
-                            <div class="flex min-h-9 md:min-h-8 items-center justify-between gap-2">
-                                <div
-                                    class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
-                                    aria-live="polite"
-                                >
-                                    {#each ctrl.activeWrongLabels as wrongLabel, i (`${i}:${wrongLabel}`)}
-                                        <span
-                                            class="inline-flex h-6 max-w-full items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 text-xs font-medium text-destructive/90 tabular-nums"
-                                            title={`Tried ${wrongLabel}`}
+                                        <Button
+                                            variant="ghost"
+                                            size="xs"
+                                            onclick={() => {
+                                                ctrl.checkpointDismissedForId = displayedProblemId;
+                                            }}
                                         >
-                                            <Icon name="close" fontsize={13} class="shrink-0 opacity-80" aria-hidden="true" />
-                                            <span class="truncate">{wrongLabel}</span>
-                                        </span>
-                                    {/each}
-                                    {#if ctrl.hasAnswer && ctrl.answerState.triesUsed > 0 && ctrl.settingsForm.triesPerProblem > 1}
-                                        <span class="whitespace-nowrap px-0.5 text-xs text-muted-foreground tabular-nums">
-                                            {ctrl.triesRemaining} left
-                                        </span>
-                                    {/if}
+                                            Dismiss
+                                        </Button>
+                                    </div>
                                 </div>
+                            {/if}
 
-                                <div class="flex shrink-0 items-center gap-1.5">
-                                    {#if coachCtrl.hintsAvailable}
-                                        <HintRail
-                                            level={coachCtrl.hintLevel}
+                            {#if !ctrl.answerState.submitted}
+                                <div class="flex min-h-9 md:min-h-8 items-center justify-between gap-2">
+                                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" aria-live="polite">
+                                        {#each ctrl.activeWrongLabels as wrongLabel, i (`${i}:${wrongLabel}`)}
+                                            <span
+                                                class="inline-flex h-6 max-w-full items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 text-xs font-medium text-destructive/90 tabular-nums"
+                                                title={`Tried ${wrongLabel}`}
+                                            >
+                                                <Icon
+                                                    name="close"
+                                                    fontsize={13}
+                                                    class="shrink-0 opacity-80"
+                                                    aria-hidden="true"
+                                                />
+                                                <span class="truncate">{wrongLabel}</span>
+                                            </span>
+                                        {/each}
+                                        {#if ctrl.hasAnswer && ctrl.answerState.triesUsed > 0 && ctrl.settingsForm.triesPerProblem > 1}
+                                            <span
+                                                class="whitespace-nowrap px-0.5 text-xs text-muted-foreground tabular-nums"
+                                            >
+                                                {ctrl.triesRemaining} left
+                                            </span>
+                                        {/if}
+                                    </div>
+
+                                    <div class="flex shrink-0 items-center gap-1.5">
+                                        {#if coachCtrl.hintsAvailable}
+                                            <HintRail
+                                                level={coachCtrl.hintLevel}
+                                                disabled={ctrl.paused}
+                                                flashToken={coachCtrl.hintFlashToken}
+                                                onselect={(rung) => void coachCtrl.takeHint(rung)}
+                                            />
+                                        {/if}
+
+                                        <button
+                                            type="button"
                                             disabled={ctrl.paused}
-                                            flashToken={coachCtrl.hintFlashToken}
-                                            onselect={(rung) => void coachCtrl.takeHint(rung)}
-                                        />
-                                    {/if}
-
-                                    <button
-                                        type="button"
-                                        disabled={ctrl.paused}
-                                        onclick={() => void ctrl.handleGiveUp()}
-                                        class="inline-flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
-                                        title="See solution"
-                                    >
-                                        <Icon name="book_5" fontsize={16} class="shrink-0" />
-                                        <span class="hidden sm:inline">Solution</span>
-                                    </button>
+                                            onclick={() => void ctrl.handleGiveUp()}
+                                            class="inline-flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
+                                            title="See solution"
+                                        >
+                                            <Icon name="book_5" fontsize={16} class="shrink-0" />
+                                            <span class="hidden sm:inline">Solution</span>
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
 
-                            {#key answerKey}
-                                <ProblemAnswer
-                                    bind:this={ctrl.answerFeedback}
-                                    choices={problem.choices}
-                                    answerIndex={problem.answer_index}
-                                    responseKind={problem.response_kind}
-                                    answerStatus={problem.answer_status}
-                                    bind:answer={ctrl.answerState.answer}
-                                    bind:selectedChoice={ctrl.answerState.selectedChoice}
-                                    bind:eliminated={ctrl.answerState.eliminatedChoices}
-                                    showAnswerState={false}
-                                    disabled={ctrl.paused}
-                                    onEnter={() => void ctrl.submitAnswer()}
-                                />
-                            {/key}
-                        {:else}
-                            {#if !ctrl.answerState.gaveUp}
                                 {#key answerKey}
                                     <ProblemAnswer
+                                        bind:this={ctrl.answerFeedback}
                                         choices={problem.choices}
                                         answerIndex={problem.answer_index}
                                         responseKind={problem.response_kind}
@@ -393,60 +379,74 @@
                                         bind:answer={ctrl.answerState.answer}
                                         bind:selectedChoice={ctrl.answerState.selectedChoice}
                                         bind:eliminated={ctrl.answerState.eliminatedChoices}
-                                        showAnswerState={ctrl.isProblemMcq
-                                            ? ctrl.answerState.correct === true &&
-                                              ctrl.behavior.revealAnswerState &&
-                                              ctrl.hasAnswer
-                                            : false}
-                                        hideOutcomeSummary={true}
-                                        disabled={true}
+                                        showAnswerState={false}
+                                        disabled={ctrl.paused}
+                                        onEnter={() => void ctrl.submitAnswer()}
                                     />
                                 {/key}
-                            {/if}
+                            {:else}
+                                {#if !ctrl.answerState.gaveUp}
+                                    {#key answerKey}
+                                        <ProblemAnswer
+                                            choices={problem.choices}
+                                            answerIndex={problem.answer_index}
+                                            responseKind={problem.response_kind}
+                                            answerStatus={problem.answer_status}
+                                            bind:answer={ctrl.answerState.answer}
+                                            bind:selectedChoice={ctrl.answerState.selectedChoice}
+                                            bind:eliminated={ctrl.answerState.eliminatedChoices}
+                                            showAnswerState={ctrl.isProblemMcq
+                                                ? ctrl.answerState.correct === true &&
+                                                  ctrl.behavior.revealAnswerState &&
+                                                  ctrl.hasAnswer
+                                                : false}
+                                            hideOutcomeSummary={true}
+                                            disabled={true}
+                                        />
+                                    {/key}
+                                {/if}
 
-                            <PostAnswerBar
-                                correct={ctrl.answerState.correct}
-                                gaveUp={ctrl.answerState.gaveUp}
-                                isRetry={ctrl.transientOverlay?.kind === "retry"}
-                                assisted={ctrl.isAssisted}
-                                triesUsed={ctrl.answerState.triesUsed}
-                                hintsUsed={ctrl.answerState.hintsUsed}
-                                elapsedMs={ctrl.answerState.elapsedMs}
-                                answerLabel={ctrl.resolvedAnswerLabel}
-                                canReview={ctrl.review.isOnlineAuth}
-                                inReview={ctrl.review.isInReview}
-                                reviewLabel={ctrl.review.currentReviewLabel}
-                                reviewDays={ctrl.review.currentReviewDays}
-                                suggestSlowRequeue={ctrl.suggestSlowRequeue}
-                                isPastAttempt={ctrl.isViewingPastAttempt}
-                                reviewSaving={ctrl.review.reviewSaving}
-                                onSelectReviewDays={(days) =>
-                                    ctrl.review.setReviewScheduleForCurrent(days, {
-                                        gaveUp: ctrl.answerState.gaveUp,
-                                        correct: ctrl.answerState.correct,
-                                        isSlow: ctrl.suggestSlowRequeue,
-                                    })}
-                                hasSolutions={ctrl.hasSolutions}
-                                solutionOpen={ctrl.solutionOpen}
-                                onToggleSolution={() => {
-                                    ctrl.solutionOpen = !ctrl.solutionOpen;
-                                }}
-                                hasNote={Boolean(ctrl.review.currentDebrief?.takeaway)}
-                                noteOpen={ctrl.debriefExpandedForId === displayedProblemId}
-                                onToggleNote={
-                                    ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt
+                                <PostAnswerBar
+                                    correct={ctrl.answerState.correct}
+                                    gaveUp={ctrl.answerState.gaveUp}
+                                    isRetry={ctrl.transientOverlay?.kind === "retry"}
+                                    assisted={ctrl.isAssisted}
+                                    triesUsed={ctrl.answerState.triesUsed}
+                                    hintsUsed={ctrl.answerState.hintsUsed}
+                                    elapsedMs={ctrl.answerState.elapsedMs}
+                                    answerLabel={ctrl.resolvedAnswerLabel}
+                                    canReview={ctrl.review.isOnlineAuth}
+                                    inReview={ctrl.review.isInReview}
+                                    reviewLabel={ctrl.review.currentReviewLabel}
+                                    reviewDays={ctrl.review.currentReviewDays}
+                                    suggestSlowRequeue={ctrl.suggestSlowRequeue}
+                                    isPastAttempt={ctrl.isViewingPastAttempt}
+                                    reviewSaving={ctrl.review.reviewSaving}
+                                    onSelectReviewDays={(days) =>
+                                        ctrl.review.setReviewScheduleForCurrent(days, {
+                                            gaveUp: ctrl.answerState.gaveUp,
+                                            correct: ctrl.answerState.correct,
+                                            isSlow: ctrl.suggestSlowRequeue,
+                                        })}
+                                    hasSolutions={ctrl.hasSolutions}
+                                    solutionOpen={ctrl.solutionOpen}
+                                    onToggleSolution={() => {
+                                        ctrl.solutionOpen = !ctrl.solutionOpen;
+                                    }}
+                                    hasNote={Boolean(ctrl.review.currentDebrief?.takeaway)}
+                                    noteOpen={ctrl.debriefExpandedForId === displayedProblemId}
+                                    onToggleNote={ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt
                                         ? () => {
                                               ctrl.debriefExpandedForId =
                                                   ctrl.debriefExpandedForId === displayedProblemId
                                                       ? null
                                                       : displayedProblemId;
                                           }
-                                        : undefined
-                                }
-                                steerOptions={ctrl.steerOptions}
-                                onSteer={ctrl.handleSteer}
-                            />
-                        {/if}
+                                        : undefined}
+                                    steerOptions={ctrl.steerOptions}
+                                    onSteer={ctrl.handleSteer}
+                                />
+                            {/if}
                         </div>
 
                         {#if ctrl.answerState.submitted}
@@ -525,10 +525,8 @@
                     bind:composerRef={coachCtrl.coachComposer}
                     bind:chromeHeight={coachCtrl.coachChromeHeight}
                     statementCollapsed={coachCtrl.statementCollapsed}
-                    onToggleStatement={() =>
-                        (coachCtrl.statementCollapsed = !coachCtrl.statementCollapsed)}
-                    onSetStatementCollapsed={(collapsed) =>
-                        (coachCtrl.statementCollapsed = collapsed)}
+                    onToggleStatement={() => (coachCtrl.statementCollapsed = !coachCtrl.statementCollapsed)}
+                    onSetStatementCollapsed={(collapsed) => (coachCtrl.statementCollapsed = collapsed)}
                     closeLabel={ctrl.answerState.submitted ? "Problem" : "Answer"}
                     onClose={() => void coachCtrl.setMode(false)}
                 />

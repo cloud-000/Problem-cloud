@@ -18,16 +18,8 @@
         type PlayerRatingPoint,
     } from "#lib/library.js";
     import { fetchGoals, primaryGoal } from "#lib/goals/index.js";
-    import {
-        contestBandsForSeries,
-        estimateSetMinutes,
-        formatPaceDuration,
-        type ContestBand,
-    } from "#lib/pacing.js";
-    import {
-        fetchUserDebriefs,
-        type ProblemDebrief,
-    } from "#lib/debrief.js";
+    import { contestBandsForSeries, estimateSetMinutes, formatPaceDuration, type ContestBand } from "#lib/pacing.js";
+    import { fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
     import {
         computeBandBreakdown,
         computeBottleneckStats,
@@ -42,11 +34,7 @@
     import { startSession } from "#lib/sessions.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
-    import {
-        defaultPracticeSettings,
-        defaultTimedSetSettings,
-        drawProblemSet,
-    } from "#lib/trainer.js";
+    import { defaultPracticeSettings, defaultTimedSetSettings, drawProblemSet } from "#lib/trainer.js";
     import {
         CONTEXTUAL_TIP,
         acknowledgeTip,
@@ -80,9 +68,7 @@
 
     let rawView = $derived(page.url.searchParams.get("view"));
     let isCoverageView = $derived(rawView === "coverage");
-    let activeView = $derived<ProgressView>(
-        rawView === "review" ? "review" : "overview",
-    );
+    let activeView = $derived<ProgressView>(rawView === "review" ? "review" : "overview");
 
     // Preserve legacy `/progress?view=matrix` links by forwarding to `/progress?view=coverage`.
     $effect(() => {
@@ -119,9 +105,7 @@
     ]);
 
     let selectedSeries = $derived(
-        selectedSeriesId
-            ? (seriesList.find((s) => String(s.id) === selectedSeriesId) ?? null)
-            : null,
+        selectedSeriesId ? (seriesList.find((s) => String(s.id) === selectedSeriesId) ?? null) : null,
     );
 
     async function load() {
@@ -156,9 +140,7 @@
                     selectedSeriesId = leadSeries;
                 } else {
                     const recentBanded = subs.find(
-                        (s) =>
-                            s.series_id != null &&
-                            contestBandsForSeries(s.series_name, s.test_format) != null,
+                        (s) => s.series_id != null && contestBandsForSeries(s.series_name, s.test_format) != null,
                     );
                     if (recentBanded?.series_id != null) {
                         selectedSeriesId = String(recentBanded.series_id);
@@ -191,20 +173,10 @@
         return seriesFiltered.filter((s) => new Date(s.created_at).getTime() >= cutoff);
     });
 
-    let pulse = $derived(
-        computeHomeTrainingPulse(
-            allSubmissions,
-            debriefs,
-            selectedSeries ? selectedSeries.id : null,
-        ),
-    );
+    let pulse = $derived(computeHomeTrainingPulse(allSubmissions, debriefs, selectedSeries ? selectedSeries.id : null));
 
     let showReviewTip = $derived(
-        shouldShowTip(
-            onboarding.acknowledgedTips,
-            CONTEXTUAL_TIP.firstReview,
-            !loading && pulse.dueResolveCount > 0,
-        ),
+        shouldShowTip(onboarding.acknowledgedTips, CONTEXTUAL_TIP.firstReview, !loading && pulse.dueResolveCount > 0),
     );
 
     function dismissReviewTip() {
@@ -219,9 +191,7 @@
         const coldCorrect = graded.filter(
             (s) => s.is_correct === true && s.tries_used === 0 && s.hints_used === 0,
         ).length;
-        const times = graded
-            .map((s) => s.elapsed_ms)
-            .filter((t): t is number => t != null && t > 0);
+        const times = graded.map((s) => s.elapsed_ms).filter((t): t is number => t != null && t > 0);
         const onPace = computeTopicPace(scopedSubmissions).reduce(
             (acc, row) => ({
                 num: acc.num + (row.onPaceRate ?? 0) * row.graded,
@@ -238,34 +208,22 @@
         };
     });
 
-    let bandRows = $derived(
-        selectedSeries
-            ? computeBandBreakdown(scopedSubmissions, selectedSeries.name)
-            : [],
-    );
+    let bandRows = $derived(selectedSeries ? computeBandBreakdown(scopedSubmissions, selectedSeries.name) : []);
 
     let aimeProjection = $derived(
-        selectedSeries && /\baime\b/i.test(selectedSeries.name)
-            ? projectAimeScore(bandRows)
-            : null,
+        selectedSeries && /\baime\b/i.test(selectedSeries.name) ? projectAimeScore(bandRows) : null,
     );
 
     // Weekly trend uses all-time for the selected series so the 6-week curve is intact.
     let weeklyTrend = $derived(computeWeeklyTrend(seriesFiltered, 6));
-    let maxWeeklyGraded = $derived(
-        Math.max(1, ...weeklyTrend.map((w) => w.graded)),
-    );
+    let maxWeeklyGraded = $derived(Math.max(1, ...weeklyTrend.map((w) => w.graded)));
 
     let topicRows = $derived(computeTopicPace(scopedSubmissions));
 
     let scopedCanonicalSet = $derived(
-        selectedSeriesId || range !== "all"
-            ? new Set(scopedSubmissions.map((s) => s.canonical_id))
-            : null,
+        selectedSeriesId || range !== "all" ? new Set(scopedSubmissions.map((s) => s.canonical_id)) : null,
     );
-    let bottleneckStats = $derived(
-        computeBottleneckStats(debriefs, scopedCanonicalSet),
-    );
+    let bottleneckStats = $derived(computeBottleneckStats(debriefs, scopedCanonicalSet));
 
     let visibleHistory = $derived.by(() => {
         const cutoff = rangeCutoffMs(range);
@@ -273,19 +231,12 @@
         return ratingHistory.filter((p) => new Date(p.at).getTime() >= cutoff);
     });
     let ratingDelta = $derived(
-        visibleHistory.length >= 2
-            ? visibleHistory[visibleHistory.length - 1].rating - visibleHistory[0].rating
-            : null,
+        visibleHistory.length >= 2 ? visibleHistory[visibleHistory.length - 1].rating - visibleHistory[0].rating : null,
     );
     let ratingProvisional = $derived(
-        visibleHistory.length > 0 &&
-            visibleHistory[visibleHistory.length - 1].rd >= RATING_PROVISIONAL_RD,
+        visibleHistory.length > 0 && visibleHistory[visibleHistory.length - 1].rd >= RATING_PROVISIONAL_RD,
     );
-    let latestRating = $derived(
-        visibleHistory.length > 0
-            ? visibleHistory[visibleHistory.length - 1].rating
-            : null,
-    );
+    let latestRating = $derived(visibleHistory.length > 0 ? visibleHistory[visibleHistory.length - 1].rating : null);
 
     function paceTone(ratio: number | null): string {
         if (ratio == null) return "text-muted-foreground";
@@ -299,12 +250,7 @@
         const key = `band:${band.key}`;
         launchingKey = key;
         try {
-            const count =
-                band.minNumber >= 11
-                    ? 3
-                    : band.minNumber >= 6
-                      ? 4
-                      : 5;
+            const count = band.minNumber >= 11 ? 3 : band.minNumber >= 6 ? 4 : 5;
             const seriesIdStr = String(selectedSeries.id);
             const scope = {
                 seriesIds: [seriesIdStr],
@@ -366,9 +312,7 @@
             const settings = {
                 ...defaultPracticeSettings(),
                 topic: [topicKey],
-                ...(selectedSeries
-                    ? { seriesIds: [String(selectedSeries.id)] }
-                    : {}),
+                ...(selectedSeries ? { seriesIds: [String(selectedSeries.id)] } : {}),
             };
             const name = selectedSeries
                 ? `${selectedSeries.name} · ${topicLabel(topicKey)}`
@@ -397,7 +341,12 @@
     {:else if isCoverageView}
         <div class="space-y-4">
             <div>
-                <Button href={resolve("progress")} variant="ghost" size="sm" class="-ml-2 gap-1.5 text-muted-foreground hover:text-foreground">
+                <Button
+                    href={resolve("progress")}
+                    variant="ghost"
+                    size="sm"
+                    class="-ml-2 gap-1.5 text-muted-foreground hover:text-foreground"
+                >
                     <Icon name="arrow_back" fontsize={16} />
                     Back to overview
                 </Button>
@@ -407,10 +356,7 @@
     {:else if activeView === "review"}
         <Page.Section title="Review">
             {#if showReviewTip}
-                <ContextualTip
-                    body={contextualTipCopy(CONTEXTUAL_TIP.firstReview).body}
-                    ondismiss={dismissReviewTip}
-                />
+                <ContextualTip body={contextualTipCopy(CONTEXTUAL_TIP.firstReview).body} ondismiss={dismissReviewTip} />
             {/if}
 
             <ReviewWorkspace {supabase} userId={user.id} />
@@ -420,11 +366,7 @@
             <div class="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Series</span>
-                    <Select
-                        options={seriesOptions}
-                        bind:value={selectedSeriesId}
-                        placeholder="All series"
-                    />
+                    <Select options={seriesOptions} bind:value={selectedSeriesId} placeholder="All series" />
                 </label>
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Range</span>
@@ -486,7 +428,9 @@
                             class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
                         >
                             <span>Re-solve due</span>
-                            <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
+                            <span
+                                class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums"
+                            >
                                 {pulse.dueResolveCount}
                             </span>
                         </a>
@@ -505,7 +449,9 @@
                     </div>
                     <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
                         <dt class="type-caption text-muted-foreground">Median time</dt>
-                        <dd class="mt-1 type-display tabular-nums text-foreground">{fmtTime(summaryStats.medianTimeMs)}</dd>
+                        <dd class="mt-1 type-display tabular-nums text-foreground">
+                            {fmtTime(summaryStats.medianTimeMs)}
+                        </dd>
                     </div>
                     <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
                         <dt class="type-caption text-muted-foreground">On target</dt>
@@ -526,7 +472,9 @@
                         {/snippet}
 
                         {#if aimeProjection}
-                            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border bg-surface-container-lowest px-4 py-3 text-xs shadow-xs">
+                            <div
+                                class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border bg-surface-container-lowest px-4 py-3 text-xs shadow-xs"
+                            >
                                 <div>
                                     <span class="text-muted-foreground">180m projection</span>
                                     <span class="ml-2 font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -538,9 +486,11 @@
                                     <span
                                         class={cn(
                                             "ml-2 font-mono font-semibold tabular-nums",
-                                            aimeProjection.firstFiveMinutes > aimeProjection.firstFiveTargetMinutes * 1.4
+                                            aimeProjection.firstFiveMinutes >
+                                                aimeProjection.firstFiveTargetMinutes * 1.4
                                                 ? "text-destructive"
-                                                : aimeProjection.firstFiveMinutes > aimeProjection.firstFiveTargetMinutes
+                                                : aimeProjection.firstFiveMinutes >
+                                                    aimeProjection.firstFiveTargetMinutes
                                                   ? "text-unsure"
                                                   : "text-correct",
                                         )}
@@ -558,7 +508,9 @@
                                             {aimeProjection.biggestLever.bandLabel}
                                         </span>
                                         <span class="font-mono">
-                                            ({aimeProjection.biggestLever.currentMinutes}m → {aimeProjection.biggestLever.targetMinutes}m saves ~{aimeProjection.biggestLever.minutesSaved}m)
+                                            ({aimeProjection.biggestLever.currentMinutes}m → {aimeProjection
+                                                .biggestLever.targetMinutes}m saves ~{aimeProjection.biggestLever
+                                                .minutesSaved}m)
                                         </span>
                                     </div>
                                 {/if}
@@ -597,7 +549,9 @@
                                                     / {formatPaceDuration(row.band.targetSeconds)}
                                                 </span>
                                                 {#if row.slowCount > 0}
-                                                    <span class="ml-1.5 rounded bg-unsure-container/70 px-1.5 py-0.5 text-[10px] font-medium text-on-unsure-container">
+                                                    <span
+                                                        class="ml-1.5 rounded bg-unsure-container/70 px-1.5 py-0.5 text-[10px] font-medium text-on-unsure-container"
+                                                    >
                                                         {row.slowCount} slow
                                                     </span>
                                                 {/if}
@@ -628,14 +582,18 @@
                 <!-- Weekly Trend + Rating -->
                 <div class="grid gap-10 lg:grid-cols-[1.08fr_0.92fr]">
                     <Page.Section title="Weekly volume & median time">
-                        <div class="grid grid-cols-6 gap-2 rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
+                        <div
+                            class="grid grid-cols-6 gap-2 rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs"
+                        >
                             {#each weeklyTrend as wk (wk.weekStartIso)}
                                 {const barPct = $derived(Math.round((wk.graded / maxWeeklyGraded) * 100))}
                                 <div class="flex flex-col items-center gap-1.5">
                                     <span class="font-mono text-[11px] font-semibold text-foreground tabular-nums">
                                         {wk.graded}
                                     </span>
-                                    <div class="flex h-24 w-full items-end justify-center rounded-sm bg-surface-container-low/80 p-1">
+                                    <div
+                                        class="flex h-24 w-full items-end justify-center rounded-sm bg-surface-container-low/80 p-1"
+                                    >
                                         <div
                                             class="w-full max-w-8 rounded-xs bg-primary transition-all"
                                             style:height={`${wk.graded > 0 ? Math.max(10, barPct) : 0}%`}
@@ -729,7 +687,8 @@
                                             {topicLabel(topic.topic)}
                                         </h3>
                                         <p class="type-caption text-muted-foreground">
-                                            {topic.distinctProblems} {topic.distinctProblems === 1 ? "problem" : "problems"} · {topic.graded} graded
+                                            {topic.distinctProblems}
+                                            {topic.distinctProblems === 1 ? "problem" : "problems"} · {topic.graded} graded
                                         </p>
                                     </div>
                                     <div>

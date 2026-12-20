@@ -77,11 +77,7 @@ function clampPercent(value: number): number {
  * of zero on an `at_most` target means no data rather than perfection, and the
  * callers below only reach here once a sample exists.
  */
-function percentToTarget(
-    current: number,
-    target: number,
-    direction: GoalDirection,
-): number {
+function percentToTarget(current: number, target: number, direction: GoalDirection): number {
     if (target <= 0) return 0;
     if (direction === "at_least") return clampPercent((current / target) * 100);
     if (current <= 0) return 0;
@@ -145,11 +141,7 @@ function setRequest(scope: GoalScope): DataRequest {
  * Reporting 0% would be a claim about the student; `insufficient_data` says
  * what is actually true — there is nothing in scope to measure.
  */
-function setPercent(
-    numerator: number,
-    eligibleTotal: number,
-    targetPercentage: number,
-): GoalProgressResult {
+function setPercent(numerator: number, eligibleTotal: number, targetPercentage: number): GoalProgressResult {
     if (eligibleTotal <= 0) {
         return insufficient(targetPercentage, "percent", "at_least", 0, 1);
     }
@@ -197,10 +189,7 @@ function sampleSize(value: number): string | null {
 }
 
 /** Count targets may not exceed the denominator they are counted against. */
-function withinDenominator(
-    count: number,
-    ctx: ValidationContext,
-): string | null {
+function withinDenominator(count: number, ctx: ValidationContext): string | null {
     if (ctx.eligibleTotal === undefined) return null;
     if (count > ctx.eligibleTotal) {
         return `Only ${ctx.eligibleTotal} problems in this scope can be graded.`;
@@ -234,7 +223,8 @@ export const TARGETS = {
         requires: (_t, scope) => setRequest(scope),
         evaluate: (t, d) => setPercent(d.attempted, d.eligibleTotal, t.percentage),
         validate: (t) => percentage(t.percentage, "The target"),
-        describe: (t) => `Attempt ${Number.isFinite(t.percentage) && t.percentage > 0 ? t.percentage : "…"}% of eligible problems`,
+        describe: (t) =>
+            `Attempt ${Number.isFinite(t.percentage) && t.percentage > 0 ? t.percentage : "…"}% of eligible problems`,
     },
     solved_count: {
         family: "set",
@@ -248,7 +238,8 @@ export const TARGETS = {
         requires: (_t, scope) => setRequest(scope),
         evaluate: (t, d) => setPercent(d.solved, d.eligibleTotal, t.percentage),
         validate: (t) => percentage(t.percentage, "The target"),
-        describe: (t) => `Solve ${Number.isFinite(t.percentage) && t.percentage > 0 ? t.percentage : "…"}% of eligible problems`,
+        describe: (t) =>
+            `Solve ${Number.isFinite(t.percentage) && t.percentage > 0 ? t.percentage : "…"}% of eligible problems`,
     },
 
     volume: {
@@ -299,19 +290,12 @@ export const TARGETS = {
             // re-doing problems you have already seen inflates the number until
             // any accuracy goal completes itself.
             if (d.freshSample < t.sampleSize) {
-                return insufficient(
-                    t.percentage,
-                    "percent",
-                    "at_least",
-                    d.freshSample,
-                    t.sampleSize,
-                );
+                return insufficient(t.percentage, "percent", "at_least", d.freshSample, t.sampleSize);
             }
             const current = (d.freshCorrect / d.freshSample) * 100;
             return ok(current, t.percentage, "percent", "at_least", d.freshSample);
         },
-        validate: (t) =>
-            percentage(t.percentage, "The target") ?? sampleSize(t.sampleSize),
+        validate: (t) => percentage(t.percentage, "The target") ?? sampleSize(t.sampleSize),
         describe: (t) =>
             `Get ${Number.isFinite(t.percentage) && t.percentage > 0 ? t.percentage : "…"}% right over ${Number.isFinite(t.sampleSize) && t.sampleSize > 0 ? t.sampleSize : "…"} fresh problems`,
     },
@@ -324,30 +308,15 @@ export const TARGETS = {
         }),
         evaluate: (t, d) => {
             if (d.timedSample < t.sampleSize) {
-                return insufficient(
-                    t.maxSeconds,
-                    "seconds",
-                    "at_most",
-                    d.timedSample,
-                    t.sampleSize,
-                );
+                return insufficient(t.maxSeconds, "seconds", "at_most", d.timedSample, t.sampleSize);
             }
             const seconds = d.timedTotalMs / d.timedSample / 1000;
-            const result = ok(
-                seconds,
-                t.maxSeconds,
-                "seconds",
-                "at_most",
-                d.timedSample,
-            );
+            const result = ok(seconds, t.maxSeconds, "seconds", "at_most", d.timedSample);
             // The accuracy floor gates achievement but not the bar: progress is
             // shown on the speed axis, while "faster by guessing" is refused
             // here. A floor that cannot be measured yet is treated as unmet —
             // never as satisfied by default.
-            const accuracy =
-                d.gradedSample > 0
-                    ? (d.gradedCorrect / d.gradedSample) * 100
-                    : 0;
+            const accuracy = d.gradedSample > 0 ? (d.gradedCorrect / d.gradedSample) * 100 : 0;
             return {
                 ...result,
                 isTargetMet: result.isTargetMet && accuracy >= t.minAccuracy,
@@ -363,10 +332,7 @@ export const TARGETS = {
             if (t.maxSeconds > 3600) {
                 return "The target time cannot exceed 3,600 seconds (1 hour).";
             }
-            return (
-                sampleSize(t.sampleSize) ??
-                percentage(t.minAccuracy, "The accuracy floor")
-            );
+            return sampleSize(t.sampleSize) ?? percentage(t.minAccuracy, "The accuracy floor");
         },
         describe: (t) =>
             `Average under ${Number.isFinite(t.maxSeconds) && t.maxSeconds > 0 ? t.maxSeconds : "…"}s over ${Number.isFinite(t.sampleSize) && t.sampleSize > 0 ? t.sampleSize : "…"} problems, at ${Number.isFinite(t.minAccuracy) && t.minAccuracy > 0 ? t.minAccuracy : "…"}%+ accuracy`,
@@ -432,27 +398,17 @@ export function describeTarget(target: GoalTargetData): string {
     return spec.describe(target);
 }
 
-export function validateTarget(
-    target: GoalTargetData,
-    ctx: ValidationContext = {},
-): string | null {
+export function validateTarget(target: GoalTargetData, ctx: ValidationContext = {}): string | null {
     const spec = TARGETS[target.type] as AnyTargetSpec<GoalTargetData>;
     return spec.validate(target, ctx);
 }
 
-export function requestFor(
-    target: GoalTargetData,
-    scope: GoalScope,
-    ctx: RequestContext,
-): DataRequest {
+export function requestFor(target: GoalTargetData, scope: GoalScope, ctx: RequestContext): DataRequest {
     const spec = TARGETS[target.type] as AnyTargetSpec<GoalTargetData>;
     return spec.requires(target, scope, ctx);
 }
 
-export function evaluateTarget(
-    target: GoalTargetData,
-    data: FamilyData[GoalFamily],
-): GoalProgressResult {
+export function evaluateTarget(target: GoalTargetData, data: FamilyData[GoalFamily]): GoalProgressResult {
     const spec = TARGETS[target.type] as {
         evaluate(t: GoalTargetData, d: FamilyData[GoalFamily]): GoalProgressResult;
     };

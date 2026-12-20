@@ -58,9 +58,7 @@
         if (!iso) return null;
         const diffDays = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
         if (!Number.isFinite(diffDays) || diffDays <= 0) return 0;
-        return REQUEUE_PRESET_DAYS.reduce((best, d) =>
-            Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best,
-        );
+        return REQUEUE_PRESET_DAYS.reduce((best, d) => (Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best));
     });
 
     function reviewTimingLabel(iso: string | null | undefined): string {
@@ -95,12 +93,7 @@
         if (!userId || saving) return;
         saving = true;
         try {
-            const saved = await setProblemBookmark(
-                supabase,
-                userId,
-                selected.problem.stateProblemId,
-                !bookmarked,
-            );
+            const saved = await setProblemBookmark(supabase, userId, selected.problem.stateProblemId, !bookmarked);
             onProblemDebriefChange(saved);
         } catch (e) {
             toasts.error((e as Error).message || "Could not update bookmark.");
@@ -250,31 +243,23 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-3 gap-3 text-center my-3.5 bg-surface-container-low/50 rounded-xl p-3 border border-border/40">
+    <div
+        class="grid grid-cols-3 gap-3 text-center my-3.5 bg-surface-container-low/50 rounded-xl p-3 border border-border/40"
+    >
         <div>
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Correct
-            </div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Correct</div>
             <div class="mt-1 font-mono text-sm font-semibold text-foreground">
                 {progress?.times_correct ?? 0}/{progress?.times_reviewed ?? 0}
             </div>
         </div>
         <div>
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Last result
-            </div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Last result</div>
             <div class="mt-1 text-sm font-semibold text-foreground">
-                {progress?.last_correct == null
-                    ? "—"
-                    : progress.last_correct
-                      ? "Correct"
-                      : "Incorrect"}
+                {progress?.last_correct == null ? "—" : progress.last_correct ? "Correct" : "Incorrect"}
             </div>
         </div>
         <div>
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Re-solve
-            </div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Re-solve</div>
             <div class="mt-1 text-sm font-semibold text-foreground">
                 {reviewTimingLabel(debrief?.requeue_after)}
             </div>
@@ -282,7 +267,9 @@
     </div>
 
     {#if debrief?.bottleneck || debrief?.takeaway}
-        <div class="mb-3.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-border/50 bg-surface-container-low/50 px-3 py-2 text-xs">
+        <div
+            class="mb-3.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-border/50 bg-surface-container-low/50 px-3 py-2 text-xs"
+        >
             {#if debrief.bottleneck}
                 <span class="rounded bg-surface-container px-1.5 py-0.5 font-medium text-foreground">
                     {BOTTLENECK_LABELS[debrief.bottleneck]}
@@ -296,7 +283,9 @@
 
     {#if userId}
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/40">
-            <div class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5">
+            <div
+                class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5"
+            >
                 <button
                     type="button"
                     disabled={saving}
@@ -328,11 +317,7 @@
             </div>
 
             <div class="flex items-center gap-1.5">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    href={resolve(`practice?retry=${selected.problem.id}`)}
-                >
+                <Button variant="outline" size="sm" href={resolve(`practice?retry=${selected.problem.id}`)}>
                     Re-solve
                 </Button>
                 <Button
@@ -343,12 +328,8 @@
                     title="View problem & solution"
                 >
                     <Icon
-                        name={openingProblemId === selected.problem.id
-                            ? "progress_activity"
-                            : "open_in_new"}
-                        class={openingProblemId === selected.problem.id
-                            ? "animate-spin"
-                            : undefined}
+                        name={openingProblemId === selected.problem.id ? "progress_activity" : "open_in_new"}
+                        class={openingProblemId === selected.problem.id ? "animate-spin" : undefined}
                         fontsize="1rem"
                     />
                 </Button>

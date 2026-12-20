@@ -24,37 +24,49 @@
         { value: "md", label: "Medium (md)" },
         { value: "lg", label: "Large (lg)" },
         { value: "xl", label: "Extra Large (xl)" },
-        { value: "full", label: "Full Screen (full)" }
+        { value: "full", label: "Full Screen (full)" },
     ];
 
     function openInfoModal() {
-        modal.show(InfoModalContent, {}, {
-            title: "Global Info Modal",
-            description: "Shows basic information using modal.show() store",
-            size: modalSize as ModalSize,
-            closeOnOutsideClick,
-            closeOnEscape
-        });
+        modal.show(
+            InfoModalContent,
+            {},
+            {
+                title: "Global Info Modal",
+                description: "Shows basic information using modal.show() store",
+                size: modalSize as ModalSize,
+                closeOnOutsideClick,
+                closeOnEscape,
+            },
+        );
     }
 
     function openScrollModal() {
-        modal.show(ScrollModalContent, {}, {
-            title: "Global Scrollable Modal",
-            description: "Validates backdrop lock and inner scrolling",
-            size: modalSize as ModalSize,
-            closeOnOutsideClick,
-            closeOnEscape
-        });
+        modal.show(
+            ScrollModalContent,
+            {},
+            {
+                title: "Global Scrollable Modal",
+                description: "Validates backdrop lock and inner scrolling",
+                size: modalSize as ModalSize,
+                closeOnOutsideClick,
+                closeOnEscape,
+            },
+        );
     }
 
     function openFormModal() {
-        modal.show(FormModalContent, {}, {
-            title: "Global Form Modal",
-            description: "Interactive form field bindings",
-            size: modalSize as ModalSize,
-            closeOnOutsideClick,
-            closeOnEscape
-        });
+        modal.show(
+            FormModalContent,
+            {},
+            {
+                title: "Global Form Modal",
+                description: "Interactive form field bindings",
+                size: modalSize as ModalSize,
+                closeOnOutsideClick,
+                closeOnEscape,
+            },
+        );
     }
 </script>
 
@@ -80,7 +92,9 @@
             <Icon name="terminal" class="text-muted-foreground" />
             Live State Monitor
         </h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40">
+        <div
+            class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40"
+        >
             <div>
                 <span class="text-muted-foreground">Inline Modal Open:</span>
                 <span class={inlineOpen ? "text-primary-soft-foreground font-semibold" : "text-foreground"}>
@@ -141,18 +155,21 @@
     <!-- Action Triggers -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Inline Modal Tester -->
-        <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col justify-between">
+        <div
+            class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col justify-between"
+        >
             <div>
                 <h3 class="text-lg font-semibold text-foreground flex items-center gap-1.5">
                     <Icon name="code" class="text-primary-soft-foreground" />
                     Inline Modal
                 </h3>
                 <p class="text-sm text-muted-foreground mt-2">
-                    Open a modal defined directly in Svelte markup using the <code>&lt;Modal&gt;</code> element. Controlled by local component state.
+                    Open a modal defined directly in Svelte markup using the <code>&lt;Modal&gt;</code> element. Controlled
+                    by local component state.
                 </p>
             </div>
             <div class="mt-6 flex justify-start">
-                <Button onclick={() => inlineOpen = true}>
+                <Button onclick={() => (inlineOpen = true)}>
                     <Icon name="launch" class="mr-1" />
                     Open Inline Modal
                 </Button>
@@ -160,26 +177,24 @@
         </div>
 
         <!-- Global Modal Store Tester -->
-        <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col justify-between">
+        <div
+            class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs flex flex-col justify-between"
+        >
             <div>
                 <h3 class="text-lg font-semibold text-foreground flex items-center gap-1.5">
                     <Icon name="cloud" class="text-primary-soft-foreground" />
                     Global Modal Store
                 </h3>
                 <p class="text-sm text-muted-foreground mt-2">
-                    Open modals dynamically from JS/TS code from anywhere in the application using the global <code>modal.show()</code> store.
+                    Open modals dynamically from JS/TS code from anywhere in the application using the global <code
+                        >modal.show()</code
+                    > store.
                 </p>
             </div>
             <div class="mt-6 flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onclick={openInfoModal}>
-                    Info Modal
-                </Button>
-                <Button variant="outline" size="sm" onclick={openScrollModal}>
-                    Scroll Test
-                </Button>
-                <Button variant="outline" size="sm" onclick={openFormModal}>
-                    Form Test
-                </Button>
+                <Button variant="outline" size="sm" onclick={openInfoModal}>Info Modal</Button>
+                <Button variant="outline" size="sm" onclick={openScrollModal}>Scroll Test</Button>
+                <Button variant="outline" size="sm" onclick={openFormModal}>Form Test</Button>
             </div>
         </div>
     </div>
@@ -191,19 +206,23 @@
     title="Inline Confirmation Dialog"
     description="This modal is declared inline in the Svelte page markup."
     size={modalSize as ModalSize}
-    closeOnEscape={closeOnEscape}
-    closeOnOutsideClick={closeOnOutsideClick}
+    {closeOnEscape}
+    {closeOnOutsideClick}
 >
     <div class="space-y-4">
         <p class="text-sm text-foreground">
-            This component was declared directly as <code>&lt;Modal bind:open={"{inlineOpen}"}&gt;</code> in the <code>+page.svelte</code> file. It binds to the parent component's local reactive variables.
+            This component was declared directly as <code>&lt;Modal bind:open={"{inlineOpen}"}&gt;</code> in the
+            <code>+page.svelte</code> file. It binds to the parent component's local reactive variables.
         </p>
-        <div class="p-3 bg-primary-container/10 border border-primary-container/30 rounded-lg text-xs text-on-primary-container">
-            <strong>Key Benefit:</strong> Excellent when the modal needs to close inline or interact intimately with parent template markup.
+        <div
+            class="p-3 bg-primary-container/10 border border-primary-container/30 rounded-lg text-xs text-on-primary-container"
+        >
+            <strong>Key Benefit:</strong> Excellent when the modal needs to close inline or interact intimately with parent
+            template markup.
         </div>
     </div>
     {#snippet footer()}
-        <Button variant="outline" onclick={() => inlineOpen = false}>Cancel</Button>
-        <Button onclick={() => inlineOpen = false}>Proceed</Button>
+        <Button variant="outline" onclick={() => (inlineOpen = false)}>Cancel</Button>
+        <Button onclick={() => (inlineOpen = false)}>Proceed</Button>
     {/snippet}
 </Modal>

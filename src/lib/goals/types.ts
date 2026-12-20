@@ -213,12 +213,7 @@ export type GoalProgressData = Partial<FamilyData>;
 
 export type GoalDirection = "at_least" | "at_most";
 
-export type GoalProgressUnit =
-    | "problems"
-    | "percent"
-    | "seconds"
-    | "days"
-    | "submissions";
+export type GoalProgressUnit = "problems" | "percent" | "seconds" | "days" | "submissions";
 
 /**
  * What every surface renders from — list card, detail view, home card. A target

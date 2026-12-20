@@ -15,9 +15,7 @@
         class?: string;
     } = $props();
 
-    let prevRating = $state<number | null>(
-        untrack(() => playerRating?.rating ?? null),
-    );
+    let prevRating = $state<number | null>(untrack(() => playerRating?.rating ?? null));
     const visualRating = new Tween(
         untrack(() => playerRating?.rating ?? 1500),
         { duration: 1500, easing: cubicOut },
@@ -106,14 +104,8 @@
         const R_linger = lingeringRating.current;
         const lower = Math.floor(R_visual / tierSize) * tierSize;
 
-        const currentPercent = Math.max(
-            0,
-            Math.min(100, ((R_visual - lower) / tierSize) * 100),
-        );
-        const trailingPercent = Math.max(
-            0,
-            Math.min(100, ((R_linger - lower) / tierSize) * 100),
-        );
+        const currentPercent = Math.max(0, Math.min(100, ((R_visual - lower) / tierSize) * 100));
+        const trailingPercent = Math.max(0, Math.min(100, ((R_linger - lower) / tierSize) * 100));
 
         return {
             currentPercent,

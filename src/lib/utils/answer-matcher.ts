@@ -52,11 +52,7 @@ function stripMathWrappers(input: string): string {
         ["\\[", "\\]"],
     ];
     for (const [open, close] of wrappers) {
-        if (
-            s.length >= open.length + close.length &&
-            s.startsWith(open) &&
-            s.endsWith(close)
-        ) {
+        if (s.length >= open.length + close.length && s.startsWith(open) && s.endsWith(close)) {
             return s.slice(open.length, s.length - close.length).trim();
         }
     }
@@ -244,7 +240,8 @@ function stripUnitsAndLabels(s: string): string {
     //    answer `5^2` is never reduced to `5`.
     // Units of 2+ characters can have optional space (e.g. 5cm, 5 cm).
     // Single character units (m, s, g, etc.) require at least one space (e.g. 5 m) to distinguish from variables.
-    const unitRegex = /([\d})\]]|\\pi|\\theta|\\infty)(?:\s*[a-zA-Z]{2,}\.?(?:\/[a-zA-Z]+\.?)*|\s+[msglLhd]\.?)(?:\s+[a-zA-Z]+\.?)*(?:\s*(?:\^\{?[23]\}?|[²³])|\s+[23])?\s*\*?$/;
+    const unitRegex =
+        /([\d})\]]|\\pi|\\theta|\\infty)(?:\s*[a-zA-Z]{2,}\.?(?:\/[a-zA-Z]+\.?)*|\s+[msglLhd]\.?)(?:\s+[a-zA-Z]+\.?)*(?:\s*(?:\^\{?[23]\}?|[²³])|\s+[23])?\s*\*?$/;
     val = val.replace(unitRegex, "$1");
 
     // 6. Strip trailing percent or degree symbol/words
@@ -312,9 +309,7 @@ export function normalizeAnswer(raw: string): string {
     s = s.replace(/[−‒–—]/g, "-");
 
     // 2c. Canonicalize multiplication operators to ASCII `*`.
-    s = s
-        .replace(/\\(?:cdot|times|ast)(?![a-zA-Z])/g, "*")
-        .replace(/[·⋅×]/g, "*");
+    s = s.replace(/\\(?:cdot|times|ast)(?![a-zA-Z])/g, "*").replace(/[·⋅×]/g, "*");
 
     // 3. Collapse command aliases to their canonical spelling.
     for (const [from, to] of Object.entries(COMMAND_ALIASES)) {
@@ -392,9 +387,7 @@ export function answersMatch(a: string, b: string): boolean {
     const alternativesB = answerAlternatives(b);
 
     return alternativesA.some((alternativeA) =>
-        alternativesB.some((alternativeB) =>
-            singleAnswerMatches(alternativeA, alternativeB),
-        ),
+        alternativesB.some((alternativeB) => singleAnswerMatches(alternativeA, alternativeB)),
     );
 }
 
@@ -408,11 +401,7 @@ function answerAlternatives(raw: string): string[] {
 
     for (let i = 0; i < raw.length; i++) {
         const char = raw[i];
-        if (
-            char === "(" &&
-            raw[i - 1] !== "\\" &&
-            raw.indexOf(")", i + 1) !== -1
-        ) {
+        if (char === "(" && raw[i - 1] !== "\\" && raw.indexOf(")", i + 1) !== -1) {
             roundDepth++;
         } else if (char === ")" && raw[i - 1] !== "\\") roundDepth--;
         else if (char === "[" && raw[i - 1] !== "\\") squareDepth++;

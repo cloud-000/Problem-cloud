@@ -1,15 +1,7 @@
-import Root, {
-    type SidebarProps,
-    type SidebarContext,
-    SIDEBAR_CONTEXT_KEY,
-    useSidebar,
-} from "./sidebar.svelte";
+import Root, { type SidebarProps, type SidebarContext, SIDEBAR_CONTEXT_KEY, useSidebar } from "./sidebar.svelte";
 import Header from "./sidebar-header.svelte";
 import Group from "./sidebar-group.svelte";
-import Item, {
-    type SidebarItemProps,
-    sidebarItemVariants,
-} from "./sidebar-item.svelte";
+import Item, { type SidebarItemProps, sidebarItemVariants } from "./sidebar-item.svelte";
 import Footer from "./sidebar-footer.svelte";
 import Trigger from "./sidebar-trigger.svelte";
 

@@ -1,6 +1,12 @@
 import {
-    DIFFICULTY_RANGE, QUALITY_RANGE, YEAR_RANGE,
-    type Filters, type Level, type SeriesFilters, type TestFilters, type ProblemFilters,
+    DIFFICULTY_RANGE,
+    QUALITY_RANGE,
+    YEAR_RANGE,
+    type Filters,
+    type Level,
+    type SeriesFilters,
+    type TestFilters,
+    type ProblemFilters,
 } from "./filters.js";
 
 export type LibraryView =
@@ -17,8 +23,7 @@ export type LibraryAction =
     | { type: "clear-filters" };
 
 export function libraryHistoryMode(action: LibraryAction): "push" | "replace" {
-    return action.type === "tab" || action.type === "series" || action.type === "test"
-        ? "push" : "replace";
+    return action.type === "tab" || action.type === "series" || action.type === "test" ? "push" : "replace";
 }
 
 const shared = ["search"] as const;
@@ -26,8 +31,21 @@ const scoped = ["seriesId", "divisions", "formats", "year"] as const;
 const keys: Record<Level, readonly (keyof Filters)[]> = {
     series: [...shared, "isOfficial"],
     tests: [...shared, ...scoped, "type", "isComputational"],
-    problems: [...shared, ...scoped, "testId", "problemNumbers", "topic", "tags",
-        "difficulty", "quality", "isComputational", "verified", "reviewStatus", "mastery", "engagement"],
+    problems: [
+        ...shared,
+        ...scoped,
+        "testId",
+        "problemNumbers",
+        "topic",
+        "tags",
+        "difficulty",
+        "quality",
+        "isComputational",
+        "verified",
+        "reviewStatus",
+        "mastery",
+        "engagement",
+    ],
 };
 const enums: Partial<Record<keyof Filters, readonly string[]>> = {
     topic: ["A", "C", "G", "N", "K", "O"],
@@ -36,7 +54,9 @@ const enums: Partial<Record<keyof Filters, readonly string[]>> = {
     engagement: ["none", "working", "revisit", "later", "ignored"],
 };
 const ranges: Partial<Record<keyof Filters, [number, number]>> = {
-    difficulty: DIFFICULTY_RANGE, quality: QUALITY_RANGE, year: [1, 9999],
+    difficulty: DIFFICULTY_RANGE,
+    quality: QUALITY_RANGE,
+    year: [1, 9999],
     problemNumbers: [1, Number.MAX_SAFE_INTEGER],
 };
 
@@ -55,7 +75,12 @@ export function normalizeView(input: { tab: string; filters: Filters }): Library
             if (typeof value === "boolean") next[key] = value;
         } else if (ranges[key]) {
             const [min, max] = ranges[key];
-            if (!Array.isArray(value) || value.length !== 2 || !value.every((n) => typeof n === "number" && Number.isSafeInteger(n))) continue;
+            if (
+                !Array.isArray(value) ||
+                value.length !== 2 ||
+                !value.every((n) => typeof n === "number" && Number.isSafeInteger(n))
+            )
+                continue;
             const [lo, hi] = value as [number, number];
             if (lo < min || hi > max || hi < lo) continue;
             // Full sliders mean Any, including rows with no stored value.
@@ -64,8 +89,14 @@ export function normalizeView(input: { tab: string; filters: Filters }): Library
             next[key] = [lo, hi];
         } else if (Array.isArray(value)) {
             const allowed = enums[key];
-            const values = [...new Set(value.filter((v): v is string => typeof v === "string")
-                .map((v) => v.trim()).filter((v) => v && (!allowed || allowed.includes(v))))].sort();
+            const values = [
+                ...new Set(
+                    value
+                        .filter((v): v is string => typeof v === "string")
+                        .map((v) => v.trim())
+                        .filter((v) => v && (!allowed || allowed.includes(v))),
+                ),
+            ].sort();
             if (values.length) next[key] = values;
         }
     }
@@ -94,11 +125,25 @@ export function transitionView(view: LibraryView, action: LibraryAction): Librar
         case "test":
             return normalizeView({ tab: "problems", filters: { seriesId: action.seriesId, testId: action.testId } });
         case "clear-filters":
-            return normalizeView({ tab: view.tab, filters: { search: f.search, seriesId: f.seriesId, testId: f.testId } });
+            return normalizeView({
+                tab: view.tab,
+                filters: { search: f.search, seriesId: f.seriesId, testId: f.testId },
+            });
         case "clear-scope":
-            return transitionView(view, { type: "patch", filters: action.scope === "series"
-                ? { seriesId: undefined, testId: undefined, divisions: undefined, formats: undefined, problemNumbers: undefined, year: undefined }
-                : { testId: undefined, problemNumbers: undefined } });
+            return transitionView(view, {
+                type: "patch",
+                filters:
+                    action.scope === "series"
+                        ? {
+                              seriesId: undefined,
+                              testId: undefined,
+                              divisions: undefined,
+                              formats: undefined,
+                              problemNumbers: undefined,
+                              year: undefined,
+                          }
+                        : { testId: undefined, problemNumbers: undefined },
+            });
         case "patch": {
             const patch = action.filters;
             const next = { ...f };

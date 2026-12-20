@@ -287,7 +287,10 @@ describe("practice prefetch queue", () => {
                 ...defaultPracticeSettings(),
                 adaptive: false,
                 seriesIds: new Proxy(["2"], {}),
-                seriesScopes: new Proxy({ "2": new Proxy({ divisions: [], formats: [], problemNumbers: [6, 10] as [number, number] }, {}) }, {}),
+                seriesScopes: new Proxy(
+                    { "2": new Proxy({ divisions: [], formats: [], problemNumbers: [6, 10] as [number, number] }, {}) },
+                    {},
+                ),
             },
             {},
         );

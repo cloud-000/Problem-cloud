@@ -55,7 +55,7 @@
         },
         get orientation() {
             return orientation;
-        }
+        },
     });
 </script>
 
@@ -64,11 +64,7 @@
     data-slot="subtabs-root"
     data-variant={variant}
     data-orientation={orientation}
-    class={cn(
-        "flex w-full",
-        orientation === "vertical" ? "flex-row gap-6" : "flex-col gap-4",
-        className
-    )}
+    class={cn("flex w-full", orientation === "vertical" ? "flex-row gap-6" : "flex-col gap-4", className)}
     {...restProps}
 >
     {@render children?.()}

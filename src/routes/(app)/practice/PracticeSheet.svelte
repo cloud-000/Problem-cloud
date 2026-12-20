@@ -76,10 +76,7 @@
             const left = Math.max(margin, Math.min(vw - clampedWidth - margin, Math.round(rect.left)));
             desktopStyle = `top: ${top}px; left: ${left}px; width: ${clampedWidth}px; max-height: ${maxHeight}px;`;
         } else {
-            const right = Math.max(
-                margin,
-                Math.min(vw - clampedWidth - margin, Math.round(vw - rect.right)),
-            );
+            const right = Math.max(margin, Math.min(vw - clampedWidth - margin, Math.round(vw - rect.right)));
             desktopStyle = `top: ${top}px; right: ${right}px; width: ${clampedWidth}px; max-height: ${maxHeight}px;`;
         }
     }
@@ -136,8 +133,7 @@
 
     $effect(() => {
         if (!open) return;
-        const previousFocus =
-            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dialogEl?.focus({ preventScroll: true });
         return () => {
             if (previousFocus && previousFocus.isConnected && activeSheetLocks === 0) {

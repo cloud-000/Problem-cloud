@@ -93,9 +93,7 @@ function emitPen(pen: Pen | undefined, ctx: Ctx): string | null {
         parts.push(pen.namedColor);
     } else if (pen.color) {
         const named = rgbToNamedColor(pen.color);
-        parts.push(
-            named ?? `rgb(${num(pen.color.r, ctx)},${num(pen.color.g, ctx)},${num(pen.color.b, ctx)})`
-        );
+        parts.push(named ?? `rgb(${num(pen.color.r, ctx)},${num(pen.color.g, ctx)},${num(pen.color.b, ctx)})`);
     }
 
     if (pen.lineWidth !== undefined) parts.push(`linewidth(${num(sceneUnitsToPt(pen.lineWidth), ctx)})`);
@@ -141,7 +139,8 @@ function emitDot(el: DotElement, ctx: Ctx): string {
 }
 
 function emitPath(el: PathElement, ctx: Ctx): string {
-    if (el.fillPen !== undefined) return emitFillDraw(emitPathGuide(el.path, ctx), el.fillPen, el.pen, ctx, el.strokeEnabled !== false);
+    if (el.fillPen !== undefined)
+        return emitFillDraw(emitPathGuide(el.path, ctx), el.fillPen, el.pen, ctx, el.strokeEnabled !== false);
     return `draw(${withPen(emitPathGuide(el.path, ctx), el.pen, ctx)});`;
 }
 
@@ -190,13 +189,7 @@ function emitFill(el: FillElement, ctx: Ctx): string {
     return `fill(${withPen(guide, el.pen, ctx)});`;
 }
 
-function emitFillDraw(
-    guide: string,
-    fillPen: Pen,
-    drawPen: Pen | undefined,
-    ctx: Ctx,
-    strokeEnabled: boolean,
-): string {
+function emitFillDraw(guide: string, fillPen: Pen, drawPen: Pen | undefined, ctx: Ctx, strokeEnabled: boolean): string {
     if (!strokeEnabled) return `fill(${withPen(guide, fillPen, ctx)});`;
     const fill = emitPen(fillPen, ctx) ?? "currentpen";
     const draw = emitPen(drawPen, ctx) ?? "currentpen";

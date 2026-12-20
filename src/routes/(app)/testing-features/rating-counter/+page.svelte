@@ -42,25 +42,47 @@
         <!-- Playground -->
         <div class="border border-border/80 rounded-xl p-6 bg-surface-container-lowest shadow-xs space-y-6">
             <h2 class="text-lg font-semibold text-foreground">Playground</h2>
-            
-            <div class="flex flex-col items-center justify-center py-10 bg-surface-container-low rounded-lg relative overflow-hidden">
-                <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">Live Counter</span>
+
+            <div
+                class="flex flex-col items-center justify-center py-10 bg-surface-container-low rounded-lg relative overflow-hidden"
+            >
+                <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4"
+                    >Live Counter</span
+                >
                 <RatingCounter value={rating} class="text-4xl text-foreground font-bold" />
             </div>
 
             <!-- Controls -->
             <div class="space-y-4">
-                <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">Simulate Outcome</span>
+                <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground block"
+                    >Simulate Outcome</span
+                >
                 <div class="flex flex-wrap gap-2">
-                    <Button variant="outline" class="text-correct border-correct/30 hover:bg-correct/10" onclick={() => adjust(12.5)}>+12.5 (Win)</Button>
-                    <Button variant="outline" class="text-correct border-correct/30 hover:bg-correct/10" onclick={() => adjust(24.2)}>+24.2 (Big Win)</Button>
-                    <Button variant="outline" class="text-destructive border-destructive/30 hover:bg-destructive/10" onclick={() => adjust(-8.4)}>-8.4 (Loss)</Button>
-                    <Button variant="outline" class="text-destructive border-destructive/30 hover:bg-destructive/10" onclick={() => adjust(-18.6)}>-18.6 (Big Loss)</Button>
+                    <Button
+                        variant="outline"
+                        class="text-correct border-correct/30 hover:bg-correct/10"
+                        onclick={() => adjust(12.5)}>+12.5 (Win)</Button
+                    >
+                    <Button
+                        variant="outline"
+                        class="text-correct border-correct/30 hover:bg-correct/10"
+                        onclick={() => adjust(24.2)}>+24.2 (Big Win)</Button
+                    >
+                    <Button
+                        variant="outline"
+                        class="text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onclick={() => adjust(-8.4)}>-8.4 (Loss)</Button
+                    >
+                    <Button
+                        variant="outline"
+                        class="text-destructive border-destructive/30 hover:bg-destructive/10"
+                        onclick={() => adjust(-18.6)}>-18.6 (Big Loss)</Button
+                    >
                 </div>
 
                 <div class="flex gap-2">
                     <Button variant="secondary" onclick={randomize}>Random Shift</Button>
-                    <Button variant="outline" onclick={() => rating = 1500}>Reset to 1500</Button>
+                    <Button variant="outline" onclick={() => (rating = 1500)}>Reset to 1500</Button>
                 </div>
             </div>
         </div>

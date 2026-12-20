@@ -1,16 +1,7 @@
 import type { ProblemRow } from "#lib/library.js";
 import { randomUUID } from "#lib/uuid.js";
-import {
-    defaultPracticeSettings,
-    normalizePracticeHistory,
-    type PracticeSettings,
-} from "#lib/trainer.js";
-import {
-    buildPresetSettings,
-    selectionKey,
-    type BuiltInPresetId,
-    type SeriesOption,
-} from "#lib/practice/presets.js";
+import { defaultPracticeSettings, normalizePracticeHistory, type PracticeSettings } from "#lib/trainer.js";
+import { buildPresetSettings, selectionKey, type BuiltInPresetId, type SeriesOption } from "#lib/practice/presets.js";
 
 export type SessionEntryStatus = "open" | "solved" | "incorrect" | "revealed";
 
@@ -92,14 +83,10 @@ export function generateClientKey(prefix = "entry"): string {
 }
 
 export function formatProblemSourceLabel(problem: Pick<ProblemRow, "tests" | "n">): string {
-    return problem.tests?.name
-        ? `${problem.tests.name} #${problem.n + 1}`
-        : `Problem #${problem.n + 1}`;
+    return problem.tests?.name ? `${problem.tests.name} #${problem.n + 1}` : `Problem #${problem.n + 1}`;
 }
 
-export function whiteboardKeyForEntry(
-    entry: Pick<SessionEntry, "id" | "clientKey">,
-): string {
+export function whiteboardKeyForEntry(entry: Pick<SessionEntry, "id" | "clientKey">): string {
     return `whiteboard:attempt:${entry.clientKey ?? entry.id}`;
 }
 
@@ -178,9 +165,7 @@ export function findSessionForPreset(
     sessions: readonly PracticeSessionModel[],
     presetKey: BuiltInPresetId,
 ): PracticeSessionModel | null {
-    return (
-        sessions.find((s) => s.status === "active" && s.presetKey === presetKey) ?? null
-    );
+    return sessions.find((s) => s.status === "active" && s.presetKey === presetKey) ?? null;
 }
 
 export function findSessionForGoal(
@@ -221,18 +206,13 @@ export function sessionUsesDefaultAimeMix(
     series: readonly SeriesOption[],
     year?: number,
 ): boolean {
-    return (
-        session.presetKey === "aime_10_plus" &&
-        !isPresetCustomized(session, series, year)
-    );
+    return session.presetKey === "aime_10_plus" && !isPresetCustomized(session, series, year);
 }
 
 export function recomputeSessionCounts(session: PracticeSessionModel): void {
     if (!session.entriesLoaded) return;
     session.entryCount = session.entries.length;
-    session.unfinishedCount = session.entries.filter(
-        (e) => e.status === "open" && !e.dismissed,
-    ).length;
+    session.unfinishedCount = session.entries.filter((e) => e.status === "open" && !e.dismissed).length;
 }
 
 export function clampSessionPosition(session: PracticeSessionModel): number {
@@ -262,9 +242,7 @@ export function getCurrentEntry(session: PracticeSessionModel): SessionEntry | n
 }
 
 export function getLatestEntry(session: PracticeSessionModel): SessionEntry | null {
-    return session.entries.length > 0
-        ? (session.entries[session.entries.length - 1] ?? null)
-        : null;
+    return session.entries.length > 0 ? (session.entries[session.entries.length - 1] ?? null) : null;
 }
 
 export function isAtLatest(session: PracticeSessionModel): boolean {
@@ -282,9 +260,7 @@ export function canGoForward(session: PracticeSessionModel): boolean {
     return idx >= 0 && idx < session.entries.length - 1;
 }
 
-export function getUnfinishedEntries(
-    session: PracticeSessionModel,
-): SessionEntry[] {
+export function getUnfinishedEntries(session: PracticeSessionModel): SessionEntry[] {
     return session.entries.filter((e) => e.status === "open" && !e.dismissed);
 }
 
@@ -292,31 +268,19 @@ export function getEntryDisplayPosition(
     session: PracticeSessionModel,
     entry: Pick<SessionEntry, "id" | "position">,
 ): { index: number; total: number } {
-    const idx = session.entries.findIndex(
-        (item) => item.id === entry.id || item.position === entry.position,
-    );
+    const idx = session.entries.findIndex((item) => item.id === entry.id || item.position === entry.position);
     return {
         index: idx >= 0 ? idx + 1 : 1,
         total: Math.max(1, session.entries.length),
     };
 }
 
-export function findEntryByPosition(
-    session: PracticeSessionModel,
-    position: number,
-): SessionEntry | null {
+export function findEntryByPosition(session: PracticeSessionModel, position: number): SessionEntry | null {
     return session.entries.find((e) => e.position === position) ?? null;
 }
 
-export function findOpenEntryForCanonical(
-    session: PracticeSessionModel,
-    canonicalId: number,
-): SessionEntry | null {
-    return (
-        session.entries.find(
-            (e) => e.canonicalId === canonicalId && e.status === "open",
-        ) ?? null
-    );
+export function findOpenEntryForCanonical(session: PracticeSessionModel, canonicalId: number): SessionEntry | null {
+    return session.entries.find((e) => e.canonicalId === canonicalId && e.status === "open") ?? null;
 }
 
 export function nextAppendPosition(session: PracticeSessionModel): number {
@@ -324,13 +288,8 @@ export function nextAppendPosition(session: PracticeSessionModel): number {
     return (last?.position ?? 0) + 1;
 }
 
-export function appendSessionEntry(
-    session: PracticeSessionModel,
-    entry: SessionEntry,
-): SessionEntry {
-    const existingIdx = session.entries.findIndex(
-        (item) => item.position === entry.position || item.id === entry.id,
-    );
+export function appendSessionEntry(session: PracticeSessionModel, entry: SessionEntry): SessionEntry {
+    const existingIdx = session.entries.findIndex((item) => item.position === entry.position || item.id === entry.id);
     if (existingIdx >= 0) {
         session.entries[existingIdx] = entry;
     } else {
@@ -361,10 +320,7 @@ export function stepForwardPosition(session: PracticeSessionModel): SessionEntry
     return next;
 }
 
-export function jumpToPosition(
-    session: PracticeSessionModel,
-    position: number,
-): SessionEntry | null {
+export function jumpToPosition(session: PracticeSessionModel, position: number): SessionEntry | null {
     const target = session.entries.find((e) => e.position === position) ?? null;
     if (!target) return null;
     session.currentPosition = target.position;
@@ -382,11 +338,7 @@ export function jumpToLatestPosition(session: PracticeSessionModel): SessionEntr
  * Update an open entry's draft/attempt state without altering `dismissed` or
  * session ordering.
  */
-export function applyDraftPatch(
-    entry: SessionEntry,
-    patch: SessionDraftPatch,
-    now = new Date().toISOString(),
-): void {
+export function applyDraftPatch(entry: SessionEntry, patch: SessionDraftPatch, now = new Date().toISOString()): void {
     if (entry.status !== "open") return;
     if (patch.draftAnswer !== undefined) entry.draftAnswer = patch.draftAnswer;
     if (patch.selectedChoice !== undefined) entry.selectedChoice = patch.selectedChoice;
@@ -442,10 +394,7 @@ export function dismissOpenEntry(
     return true;
 }
 
-export function clearUnfinishedInSession(
-    session: PracticeSessionModel,
-    now = new Date().toISOString(),
-): string[] {
+export function clearUnfinishedInSession(session: PracticeSessionModel, now = new Date().toISOString()): string[] {
     const clearedIds: string[] = [];
     for (const entry of session.entries) {
         if (entry.status === "open" && !entry.dismissed) {
@@ -515,20 +464,15 @@ export function updateSessionFilters(
 export function hasOpenDraftWork(entry: SessionEntry): boolean {
     return Boolean(
         entry.draftAnswer.trim() ||
-            entry.selectedChoice != null ||
-            entry.wrongAnswers.length > 0 ||
-            entry.hintsUsed > 0 ||
-            entry.assisted ||
-            entry.hasInk,
+        entry.selectedChoice != null ||
+        entry.wrongAnswers.length > 0 ||
+        entry.hintsUsed > 0 ||
+        entry.assisted ||
+        entry.hasInk,
     );
 }
 
-export type EntryStatusCategory =
-    | "solved"
-    | "incorrect"
-    | "revealed"
-    | "in_progress"
-    | "unanswered";
+export type EntryStatusCategory = "solved" | "incorrect" | "revealed" | "in_progress" | "unanswered";
 
 export type SessionEntrySummary = {
     total: number;
@@ -548,9 +492,7 @@ export function entryStatusCategory(entry: SessionEntry): EntryStatusCategory {
 }
 
 /** Count session entries across the five visual status categories. */
-export function summarizeSessionEntries(
-    entries: readonly SessionEntry[],
-): SessionEntrySummary {
+export function summarizeSessionEntries(entries: readonly SessionEntry[]): SessionEntrySummary {
     const summary: SessionEntrySummary = {
         total: entries.length,
         solved: 0,
@@ -634,17 +576,13 @@ export function createPracticeSessionModel(input: {
         goalId: input.goalId ?? null,
         isEphemeral: Boolean(input.isEphemeral),
         name: input.name,
-        settings: clonePracticeSettings(
-            normalizePracticeHistory(input.settings ?? defaultPracticeSettings()),
-        ),
+        settings: clonePracticeSettings(normalizePracticeHistory(input.settings ?? defaultPracticeSettings())),
         status: input.status ?? "active",
         currentPosition: input.currentPosition ?? 0,
         entries,
         entriesLoaded,
         entryCount: input.entryCount ?? entries.length,
-        unfinishedCount:
-            input.unfinishedCount ??
-            entries.filter((e) => e.status === "open" && !e.dismissed).length,
+        unfinishedCount: input.unfinishedCount ?? entries.filter((e) => e.status === "open" && !e.dismissed).length,
         createdAt: now,
         updatedAt: input.updatedAt ?? now,
         lastActiveAt: input.lastActiveAt ?? input.updatedAt ?? now,

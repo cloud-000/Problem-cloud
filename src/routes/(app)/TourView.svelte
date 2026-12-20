@@ -34,9 +34,7 @@
         onstartpractice?: (focusId: TourFocusId | null) => void;
     } = $props();
 
-    let step = $state(
-        untrack(() => Math.max(0, Math.min(initialStep, TOUR_STEPS.length - 1))),
-    );
+    let step = $state(untrack(() => Math.max(0, Math.min(initialStep, TOUR_STEPS.length - 1))));
     let selectedFocus = $state<TourFocusId | null>(null);
     let headingEl = $state<HTMLHeadingElement | null>(null);
 
@@ -46,9 +44,7 @@
     let stepLabel = $derived(`Step ${step + 1} of ${TOUR_STEPS.length}`);
     let heading = $derived(tourHeading(current, username));
     let workflowItems = $derived(tourWorkflowItems(aiCoachEnabled));
-    let selectedOption = $derived(
-        selectedFocus ? getTourFocusOption(selectedFocus) : null,
-    );
+    let selectedOption = $derived(selectedFocus ? getTourFocusOption(selectedFocus) : null);
     let startPracticeLabel = $derived(
         selectedOption && selectedOption.id !== "all_contests"
             ? `Start ${selectedOption.label} practice`
@@ -99,10 +95,7 @@
     <div class="flex flex-col gap-6">
         <div class="flex flex-col gap-2.5">
             <div class="flex items-center justify-between gap-3">
-                <p
-                    class="type-caption font-medium text-muted-foreground"
-                    aria-live="polite"
-                >
+                <p class="type-caption font-medium text-muted-foreground" aria-live="polite">
                     {stepLabel}
                 </p>
                 <Button
@@ -146,11 +139,7 @@
         </div>
 
         {#if current.id === "focus"}
-            <div
-                role="radiogroup"
-                aria-label="Starting focus"
-                class="grid gap-2.5 sm:grid-cols-2"
-            >
+            <div role="radiogroup" aria-label="Starting focus" class="grid gap-2.5 sm:grid-cols-2">
                 {#each TOUR_FOCUS_OPTIONS as option (option.id)}
                     {const selected = $derived(selectedFocus === option.id)}
                     <button
@@ -226,8 +215,8 @@
 
                 <p class="type-caption text-muted-foreground">
                     {#if selectedOption}
-                        Starting focus: <span class="font-medium text-foreground">{selectedOption.label}</span>.
-                        Browse any contest in Library or pin a target in Goals anytime.
+                        Starting focus: <span class="font-medium text-foreground">{selectedOption.label}</span>. Browse
+                        any contest in Library or pin a target in Goals anytime.
                     {:else}
                         Browse any contest in Library or pin a target in Goals anytime.
                     {/if}
@@ -235,17 +224,10 @@
             </div>
         {/if}
 
-        <div
-            class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4"
-        >
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
             <div>
                 {#if !isFirst}
-                    <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onclick={goBack}
-                        aria-label="Back to previous step"
-                    >
+                    <Button variant="ghost" disabled={busy} onclick={goBack} aria-label="Back to previous step">
                         <Icon name="arrow_back" fontsize={18} />
                         Back
                     </Button>
@@ -259,11 +241,7 @@
                         <Icon name="arrow_forward" fontsize={18} />
                     </Button>
                 {:else if onstartpractice}
-                    <Button
-                        variant="outline"
-                        disabled={busy}
-                        onclick={finishToHome}
-                    >
+                    <Button variant="outline" disabled={busy} onclick={finishToHome}>
                         {layout === "dialog" ? "Done" : "Go to Home"}
                     </Button>
                     <Button disabled={busy} onclick={startPracticing}>

@@ -29,9 +29,7 @@ describe("image dimension and proxying parser extensions", () => {
     });
 
     test("parseAsyAttributes extracts imageSrc and dimensions", () => {
-        expect(
-            parseAsyAttributes("https://latex.artofproblemsolving.com/diag.png width=500 height=400"),
-        ).toEqual({
+        expect(parseAsyAttributes("https://latex.artofproblemsolving.com/diag.png width=500 height=400")).toEqual({
             imageSrc: "https://latex.artofproblemsolving.com/diag.png",
             width: 500,
             height: 400,
@@ -64,12 +62,11 @@ describe("image dimension and proxying parser extensions", () => {
         expect(html).toContain('width="504"');
         expect(html).toContain('height="504"');
         expect(html).toContain('style="aspect-ratio: 504 / 504;"');
-        expect(html).toContain('/api/media?url=https%3A%2F%2Flatex.artofproblemsolving.com');
+        expect(html).toContain("/api/media?url=https%3A%2F%2Flatex.artofproblemsolving.com");
     });
 
     test("splitMarkdownImages preserves dimensions from alt text", () => {
-        const source =
-            "![Diagram|300x200](https://cdn.jsdelivr.net/gh/cloud-000/Math-Images@main/test.png)";
+        const source = "![Diagram|300x200](https://cdn.jsdelivr.net/gh/cloud-000/Math-Images@main/test.png)";
         const ast = parseMathStatement(source);
         const imgNode = ast.find((n) => n.type === "img");
         expect(imgNode).toMatchObject({

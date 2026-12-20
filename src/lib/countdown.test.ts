@@ -79,14 +79,8 @@ describe("rebaseCountdownBaseline", () => {
         const elapsedMs = 40_000;
         let baselineMs = 0;
         for (let seconds = 180; seconds >= 15; seconds -= 5) {
-            baselineMs = rebaseCountdownBaseline(
-                seconds * 1000,
-                elapsedMs,
-                baselineMs,
-            );
-            expect(
-                remaining(seconds * 1000, elapsedMs, baselineMs),
-            ).toBeGreaterThan(0);
+            baselineMs = rebaseCountdownBaseline(seconds * 1000, elapsedMs, baselineMs);
+            expect(remaining(seconds * 1000, elapsedMs, baselineMs)).toBeGreaterThan(0);
         }
         // Settling at the 15s floor: the drag dipped past the elapsed count on the
         // way down, so the window restarted and the full allotment is on the clock.

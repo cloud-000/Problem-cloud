@@ -232,8 +232,4 @@ export const kindleThemeConfig: ThemeConfig = {
     },
 };
 
-export const defaultThemeConfigs: ThemeConfig[] = [
-    lightThemeConfig,
-    darkThemeConfig,
-    kindleThemeConfig,
-];
+export const defaultThemeConfigs: ThemeConfig[] = [lightThemeConfig, darkThemeConfig, kindleThemeConfig];

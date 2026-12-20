@@ -62,9 +62,7 @@
     const primaryCtaClass =
         "h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-md px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
-    let isMobilePortrait = $derived(
-        deviceDetails.isMobile && portraitQuery.current,
-    );
+    let isMobilePortrait = $derived(deviceDetails.isMobile && portraitQuery.current);
     onMount(() => shell.suppressMobileNav());
 </script>
 
@@ -153,12 +151,7 @@
                 </Button>
             {/if}
         {:else if !isLatest}
-            <Button
-                variant="primary"
-                onclick={onForward}
-                disabled={paused}
-                class={primaryCtaClass}
-            >
+            <Button variant="primary" onclick={onForward} disabled={paused} class={primaryCtaClass}>
                 Next problem
                 <Icon name="arrow_forward" />
             </Button>

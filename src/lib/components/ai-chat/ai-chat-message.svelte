@@ -29,15 +29,11 @@
         showAssistantByline = true,
     }: AIChatMessageProps = $props();
 
-    let answered = $derived(
-        message.parts.some((part) => part.type === "text" && part.text.trim().length > 0),
-    );
+    let answered = $derived(message.parts.some((part) => part.type === "text" && part.text.trim().length > 0));
     // Before the first delta there is nothing to render but the byline, which reads
     // as a turn that arrived empty. The thinking row stands in for the answer until
     // one exists, and is replaced by it rather than pushed along by it.
-    let awaitingFirstToken = $derived(
-        message.status === "streaming" && !answered && !message.reasoning,
-    );
+    let awaitingFirstToken = $derived(message.status === "streaming" && !answered && !message.reasoning);
 </script>
 
 <article
@@ -51,7 +47,9 @@
 >
     {#if message.role === "assistant" && !continues && showAssistantByline}
         <div class="mb-1.5 flex items-center gap-2 text-[13px] md:text-xs font-medium text-muted-foreground">
-            <div class="flex size-5 items-center justify-center rounded-sm bg-primary-soft text-primary-soft-foreground">
+            <div
+                class="flex size-5 items-center justify-center rounded-sm bg-primary-soft text-primary-soft-foreground"
+            >
                 <Icon name="auto_awesome" fontsize={13} fill />
             </div>
             <span>{assistantLabel}</span>
@@ -73,26 +71,25 @@
     {#each message.parts as part, index (`${part.type}-${index}`)}
         {#if part.type === "text" && part.text.trim().length > 0}
             {#if message.role === "assistant"}
-                <MathStatement
-                    text={part.text}
-                    format="markdown"
-                    class="leading-[1.65] text-foreground"
-                />
+                <MathStatement text={part.text} format="markdown" class="leading-[1.65] text-foreground" />
             {:else}
-                <p class="whitespace-pre-wrap leading-relaxed text-foreground break-words [overflow-wrap:anywhere]">{part.text.trim()}</p>
+                <p class="whitespace-pre-wrap leading-relaxed text-foreground break-words [overflow-wrap:anywhere]">
+                    {part.text.trim()}
+                </p>
             {/if}
         {:else if part.type === "completion"}
             {#if completionNotice(part.reason)}
-                <p class="mt-2.5 rounded-xl border border-unsure/30 bg-unsure/10 px-3 py-2 text-[13px] md:text-xs text-foreground" role="status">
+                <p
+                    class="mt-2.5 rounded-xl border border-unsure/30 bg-unsure/10 px-3 py-2 text-[13px] md:text-xs text-foreground"
+                    role="status"
+                >
                     {completionNotice(part.reason)}
                 </p>
             {/if}
         {:else if part.type === "status"}
             <p class="mt-1.5 text-[13px] md:text-xs text-muted-foreground">{part.label}</p>
         {:else if part.type === "error"}
-            <p
-                class="mt-1.5 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] md:text-xs text-destructive"
-            >
+            <p class="mt-1.5 rounded-xl bg-destructive/10 px-3 py-2 text-[13px] md:text-xs text-destructive">
                 {part.message}
             </p>
         {:else if part.type === "tool"}

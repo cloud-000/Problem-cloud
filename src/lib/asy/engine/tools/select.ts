@@ -1,11 +1,7 @@
 import type { ArcElement, EllipticalArcElement, Pair, Scene, SceneElement } from "../../scene/types";
 import { elementBounds } from "../../scene/bounds";
 import { isStraightPathVertexEditable } from "../../scene/path-geometry";
-import {
-    arcPointAt,
-    positiveArcSweep,
-    principalEllipseGeometry,
-} from "../../scene/ellipse-geometry";
+import { arcPointAt, positiveArcSweep, principalEllipseGeometry } from "../../scene/ellipse-geometry";
 import { arcClosureSnapped } from "../arc-closure";
 import { hitTest } from "../hit-test";
 import {
@@ -130,16 +126,12 @@ export class SelectTool implements Tool {
             if (
                 selectionGesture.kind === "resize" ||
                 selectionGesture.kind === "vertex" ||
-                (selectionGesture.kind === "arc" && (
-                    selectionGesture.control === "center" ||
-                    selectionGesture.control === "focus1" ||
-                    selectionGesture.control === "focus2"
-                ))
+                (selectionGesture.kind === "arc" &&
+                    (selectionGesture.control === "center" ||
+                        selectionGesture.control === "focus1" ||
+                        selectionGesture.control === "focus2"))
             ) {
-                this.transformPointerOffset = [
-                    p[0] - selectionGesture.handle[0],
-                    p[1] - selectionGesture.handle[1],
-                ];
+                this.transformPointerOffset = [p[0] - selectionGesture.handle[0], p[1] - selectionGesture.handle[1]];
             }
             return {
                 selection: this.movingIds,
@@ -174,11 +166,7 @@ export class SelectTool implements Tool {
             const last = source.path.nodes.at(-1);
             if (!start || !first || !last) return { lineContinuation: null, preview: null };
 
-            const target = distance(first, p) <= ctx.tolerance
-                ? first
-                : distance(last, p) <= ctx.tolerance
-                  ? last
-                  : p;
+            const target = distance(first, p) <= ctx.tolerance ? first : distance(last, p) <= ctx.tolerance ? last : p;
             if (distance(start, target) === 0) return { preview: scene };
             return { preview: this.appendPathNode(scene, source.id, target) };
         }
@@ -220,7 +208,10 @@ export class SelectTool implements Tool {
             const moved = this.moved;
             this.reset();
             if (!moved) return { preview: null };
-            return { commit: { kind: "replace", elements: this.movedElements(this.translate(base, ids, dx, dy), ids) }, preview: null };
+            return {
+                commit: { kind: "replace", elements: this.movedElements(this.translate(base, ids, dx, dy), ids) },
+                preview: null,
+            };
         }
         if (this.marqueeStart && this.base) {
             const start = this.marqueeStart;
@@ -249,7 +240,7 @@ export class SelectTool implements Tool {
 
     private translate(scene: Scene, ids: string[], dx: number, dy: number): Scene {
         const selected = new Set(ids);
-        return mapElements(scene, (el) => selected.has(el.id) ? translateElement(el, dx, dy) : el);
+        return mapElements(scene, (el) => (selected.has(el.id) ? translateElement(el, dx, dy) : el));
     }
 
     /** The gesture's changed elements, in draw order — the `replace` commit delta. */
@@ -299,10 +290,7 @@ export class SelectTool implements Tool {
         if (this.transform.kind === "arc") {
             const { elementId, control, handle, minimumRadius } = this.transform;
             const element = scene.elements.find(({ id }) => id === elementId);
-            if (
-                !selected.has(elementId) ||
-                (element?.kind !== "arc" && element?.kind !== "elliptical-arc")
-            ) {
+            if (!selected.has(elementId) || (element?.kind !== "arc" && element?.kind !== "elliptical-arc")) {
                 return { scene, changed: false };
             }
 
@@ -328,11 +316,7 @@ export class SelectTool implements Tool {
             if (control === "radius") {
                 if (element.kind !== "arc") return { scene, changed: false };
                 const rawRadius = Math.max(minimumRadius, distance(element.center, pointer));
-                const snapped = snapConstructionScalar(
-                    rawRadius,
-                    this.previousRawScalar,
-                    this.scalarSnapTarget,
-                );
+                const snapped = snapConstructionScalar(rawRadius, this.previousRawScalar, this.scalarSnapTarget);
                 this.previousRawScalar = rawRadius;
                 this.scalarSnapTarget = snapped.target;
                 const radius = Math.max(minimumRadius, snapped.value);
@@ -359,39 +343,25 @@ export class SelectTool implements Tool {
                 const dx = focusPointer[0] - element.center[0];
                 const dy = focusPointer[1] - element.center[1];
                 const pointerDistance = Math.hypot(dx, dy);
-                const maxFocalDistance = Math.sqrt(Math.max(
-                    0,
-                    geometry.semiMajor ** 2 - Math.min(minimumRadius, geometry.semiMajor) ** 2,
-                ));
+                const maxFocalDistance = Math.sqrt(
+                    Math.max(0, geometry.semiMajor ** 2 - Math.min(minimumRadius, geometry.semiMajor) ** 2),
+                );
                 const focalDistance = Math.min(pointerDistance, maxFocalDistance);
                 const fallbackSign = control === "focus1" ? -1 : 1;
-                const majorDirection: Pair = pointerDistance > 1e-9
-                    ? [
-                          (dx / pointerDistance) * fallbackSign,
-                          (dy / pointerDistance) * fallbackSign,
-                      ]
-                    : geometry.majorDirection;
+                const majorDirection: Pair =
+                    pointerDistance > 1e-9
+                        ? [(dx / pointerDistance) * fallbackSign, (dy / pointerDistance) * fallbackSign]
+                        : geometry.majorDirection;
                 const orientation =
                     geometry.majorDirection[0] * geometry.minorDirection[1] -
-                    geometry.majorDirection[1] * geometry.minorDirection[0] < 0
+                        geometry.majorDirection[1] * geometry.minorDirection[0] <
+                    0
                         ? -1
                         : 1;
-                const minorDirection: Pair = [
-                    -majorDirection[1] * orientation,
-                    majorDirection[0] * orientation,
-                ];
-                const semiMinor = Math.sqrt(Math.max(
-                    0,
-                    geometry.semiMajor ** 2 - focalDistance ** 2,
-                ));
-                const axisX: Pair = [
-                    majorDirection[0] * geometry.semiMajor,
-                    majorDirection[1] * geometry.semiMajor,
-                ];
-                const axisY: Pair = [
-                    minorDirection[0] * semiMinor,
-                    minorDirection[1] * semiMinor,
-                ];
+                const minorDirection: Pair = [-majorDirection[1] * orientation, majorDirection[0] * orientation];
+                const semiMinor = Math.sqrt(Math.max(0, geometry.semiMajor ** 2 - focalDistance ** 2));
+                const axisX: Pair = [majorDirection[0] * geometry.semiMajor, majorDirection[1] * geometry.semiMajor];
+                const axisY: Pair = [minorDirection[0] * semiMinor, minorDirection[1] * semiMinor];
                 const changed = distance(focusPointer, handle) > 1e-9;
                 return {
                     scene: changed
@@ -419,10 +389,7 @@ export class SelectTool implements Tool {
             const nextStart = control === "start" ? element.angle1 + delta : fixedStart;
             const nextEnd = control === "end" ? fixedEnd + delta : fixedEnd;
             const normalizedSweep = normalizeDeg(nextEnd - nextStart);
-            const endpointGap = distance(
-                arcPointAt(element, nextStart),
-                arcPointAt(element, nextEnd),
-            );
+            const endpointGap = distance(arcPointAt(element, nextStart), arcPointAt(element, nextEnd));
             this.arcClosureSnapped = arcClosureSnapped({
                 endpointGap,
                 sceneUnitsPerPixel: ctx.sceneUnitsPerPixel,
@@ -433,8 +400,7 @@ export class SelectTool implements Tool {
 
             return {
                 scene: mapElements(scene, (candidate) =>
-                    candidate.id === elementId &&
-                    (candidate.kind === "arc" || candidate.kind === "elliptical-arc")
+                    candidate.id === elementId && (candidate.kind === "arc" || candidate.kind === "elliptical-arc")
                         ? {
                               ...candidate,
                               angle1: nextStart,
@@ -454,7 +420,8 @@ export class SelectTool implements Tool {
                 !isStraightPathVertexEditable(element.path) ||
                 nodeIndex < 0 ||
                 nodeIndex >= element.path.nodes.length
-            ) return { scene, changed: false };
+            )
+                return { scene, changed: false };
             const next: Pair = [
                 pointer[0] - this.transformPointerOffset[0],
                 pointer[1] - this.transformPointerOffset[1],
@@ -464,9 +431,7 @@ export class SelectTool implements Tool {
             return {
                 scene: mapElements(scene, (element) => {
                     if (element.id !== elementId || element.kind !== "path") return element;
-                    const nodes = element.path.nodes.map((node, index) =>
-                        index === nodeIndex ? next : node,
-                    );
+                    const nodes = element.path.nodes.map((node, index) => (index === nodeIndex ? next : node));
                     return { ...element, path: { ...element.path, nodes } };
                 }),
                 changed: true,
@@ -507,16 +472,12 @@ export class SelectTool implements Tool {
                 if (activeY) scaleY = Math.max(minimumScale[1], scaleY);
             }
             const factors: Pair = [scaleX, scaleY];
-            const frameAngle = Math.atan2(frame.x[1], frame.x[0]) * 180 / Math.PI;
+            const frameAngle = (Math.atan2(frame.x[1], frame.x[0]) * 180) / Math.PI;
             return {
                 scene: mapElements(scene, (element) =>
                     selected.has(element.id)
                         ? rotateElement(
-                              scaleElementBy(
-                                  rotateElement(element, anchor, -frameAngle),
-                                  anchor,
-                                  factors,
-                              ),
+                              scaleElementBy(rotateElement(element, anchor, -frameAngle), anchor, factors),
                               anchor,
                               frameAngle,
                           )
@@ -527,21 +488,13 @@ export class SelectTool implements Tool {
         }
 
         const pivot = this.transform.pivot;
-        const startAngle = Math.atan2(
-            this.dragStart[1] - pivot[1],
-            this.dragStart[0] - pivot[0],
-        );
-        const pointerAngle = Math.atan2(
-            pointer[1] - pivot[1],
-            pointer[0] - pivot[0],
-        );
+        const startAngle = Math.atan2(this.dragStart[1] - pivot[1], this.dragStart[0] - pivot[0]);
+        const pointerAngle = Math.atan2(pointer[1] - pivot[1], pointer[0] - pivot[0]);
         let degrees = ((pointerAngle - startAngle) * 180) / Math.PI;
         if (ctx.snapRotation) degrees = Math.round(degrees / 15) * 15;
         return {
             scene: mapElements(scene, (element) =>
-                selected.has(element.id)
-                    ? rotateElement(element, pivot, degrees)
-                    : element,
+                selected.has(element.id) ? rotateElement(element, pivot, degrees) : element,
             ),
             changed: Math.abs(degrees) > 1e-9,
         };
@@ -555,8 +508,10 @@ export class SelectTool implements Tool {
         return scene.elements.flatMap((element) => {
             const bounds = elementBounds(element);
             return bounds &&
-                bounds.min[0] >= minX && bounds.max[0] <= maxX &&
-                bounds.min[1] >= minY && bounds.max[1] <= maxY
+                bounds.min[0] >= minX &&
+                bounds.max[0] <= maxX &&
+                bounds.min[1] >= minY &&
+                bounds.max[1] <= maxY
                 ? [element.id]
                 : [];
         });

@@ -82,10 +82,7 @@ export class PracticeReviewController {
 
     get topbarDueCount(): number {
         const overlay = this.#deps.getTransientOverlay();
-        const currentCid =
-            overlay?.kind === "retry" && !overlay.state.submitted
-                ? overlay.canonicalId
-                : null;
+        const currentCid = overlay?.kind === "retry" && !overlay.state.submitted ? overlay.canonicalId : null;
         return this.reviewDueIds.filter((id) => id !== currentCid).length;
     }
 
@@ -102,9 +99,7 @@ export class PracticeReviewController {
         if (!iso) return null;
         const diffDays = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
         if (!Number.isFinite(diffDays) || diffDays <= 0) return 0;
-        return REQUEUE_PRESET_DAYS.reduce((best, d) =>
-            Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best,
-        );
+        return REQUEUE_PRESET_DAYS.reduce((best, d) => (Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best));
     }
 
     get reviewQueueItems(): ReviewQueueItem[] {
@@ -114,9 +109,7 @@ export class PracticeReviewController {
         return scheduled.map((d) => {
             const entryMatch = this.findEntryByCanonicalAnywhere(d.problem_id);
             const label =
-                entryMatch?.sourceLabel ??
-                this.reviewProblemLabels.get(d.problem_id) ??
-                `Problem #${d.problem_id}`;
+                entryMatch?.sourceLabel ?? this.reviewProblemLabels.get(d.problem_id) ?? `Problem #${d.problem_id}`;
             return {
                 problemId: entryMatch?.problemId ?? d.problem_id,
                 canonicalId: d.problem_id,
@@ -169,9 +162,7 @@ export class PracticeReviewController {
         }
         this.bookmarksLoading = true;
         try {
-            const rows = await this.#deps
-                .getSource()
-                .getProblemsByIds(missing.slice(0, 60));
+            const rows = await this.#deps.getSource().getProblemsByIds(missing.slice(0, 60));
             this.extraBookmarks = rows.map((p) => {
                 const cid = canonicalProblemId(p);
                 const otherEntry = this.findEntryByCanonicalAnywhere(cid);
@@ -200,12 +191,7 @@ export class PracticeReviewController {
         if (nextSaved) this.bookmarkedCanonicalIds.add(cid);
         else this.bookmarkedCanonicalIds.delete(cid);
         try {
-            const updated = await setProblemBookmark(
-                this.#deps.getSupabase(),
-                user.id,
-                cid,
-                nextSaved,
-            );
+            const updated = await setProblemBookmark(this.#deps.getSupabase(), user.id, cid, nextSaved);
             this.upsertSavedDebrief(updated);
             toasts.info(wasSaved ? "Bookmark removed" : "Bookmarked · Find it in Problems");
         } catch (e) {
@@ -260,14 +246,9 @@ export class PracticeReviewController {
                 )
                 .map((d) => d.problem_id);
             if (missingIds.length > 0) {
-                const rows = await this.#deps
-                    .getSource()
-                    .getProblemsByIds(missingIds.slice(0, 60));
+                const rows = await this.#deps.getSource().getProblemsByIds(missingIds.slice(0, 60));
                 for (const p of rows) {
-                    this.reviewProblemLabels.set(
-                        canonicalProblemId(p),
-                        formatProblemSourceLabel(p),
-                    );
+                    this.reviewProblemLabels.set(canonicalProblemId(p), formatProblemSourceLabel(p));
                 }
             }
         } finally {
@@ -279,36 +260,22 @@ export class PracticeReviewController {
         this.currentDebrief = saved;
         const idx = this.allDebriefs.findIndex((d) => d.problem_id === saved.problem_id);
         this.allDebriefs =
-            idx >= 0
-                ? this.allDebriefs.map((d, i) => (i === idx ? saved : d))
-                : [...this.allDebriefs, saved];
+            idx >= 0 ? this.allDebriefs.map((d, i) => (i === idx ? saved : d)) : [...this.allDebriefs, saved];
     }
 
-    async scheduleRetry(
-        canonicalId: number,
-        reason: RequeueReason | null,
-        days = DEFAULT_REQUEUE_DAYS,
-    ): Promise<void> {
+    async scheduleRetry(canonicalId: number, reason: RequeueReason | null, days = DEFAULT_REQUEUE_DAYS): Promise<void> {
         const user = this.#deps.getUser();
         if (!user || this.#deps.getSource().kind !== "online") return;
         this.reviewSaving = true;
         try {
-            const updated = await schedulePracticeRetry(
-                this.#deps.getSupabase(),
-                user.id,
-                canonicalId,
-                reason,
-                days,
-            );
+            const updated = await schedulePracticeRetry(this.#deps.getSupabase(), user.id, canonicalId, reason, days);
             const problem = this.#deps.getProblem();
             if (problem && canonicalProblemId(problem) === canonicalId) {
                 this.currentDebrief = updated;
             }
             const idx = this.allDebriefs.findIndex((d) => d.problem_id === canonicalId);
             if (idx >= 0) {
-                this.allDebriefs = this.allDebriefs.map((d, i) =>
-                    i === idx ? updated : d,
-                );
+                this.allDebriefs = this.allDebriefs.map((d, i) => (i === idx ? updated : d));
             } else {
                 this.allDebriefs = [updated, ...this.allDebriefs];
             }
@@ -334,9 +301,7 @@ export class PracticeReviewController {
                     };
                 }
                 this.allDebriefs = this.allDebriefs.map((d) =>
-                    d.problem_id === canonicalId
-                        ? { ...d, requeue_after: null, requeue_reason: null }
-                        : d,
+                    d.problem_id === canonicalId ? { ...d, requeue_after: null, requeue_reason: null } : d,
                 );
                 toasts.success("Cleared from review");
             })
@@ -364,14 +329,7 @@ export class PracticeReviewController {
         void this.scheduleRetry(cid, reason, days);
     }
 
-    toggleReviewForCurrent(status: {
-        gaveUp: boolean;
-        correct: boolean | null;
-        isSlow?: boolean;
-    }): void {
-        this.setReviewScheduleForCurrent(
-            this.isInReview ? null : DEFAULT_REQUEUE_DAYS,
-            status,
-        );
+    toggleReviewForCurrent(status: { gaveUp: boolean; correct: boolean | null; isSlow?: boolean }): void {
+        this.setReviewScheduleForCurrent(this.isInReview ? null : DEFAULT_REQUEUE_DAYS, status);
     }
 }

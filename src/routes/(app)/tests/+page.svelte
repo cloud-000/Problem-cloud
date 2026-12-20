@@ -13,23 +13,9 @@
     import { Select } from "#lib/components/select/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
-    import {
-        fetchAllSeries,
-        fetchPlayerRating,
-        fetchTestsForSeries,
-        type TestSummary,
-    } from "#lib/library.js";
-    import {
-        fetchSeriesReview,
-        summarizeSeriesTestCoverage,
-        type TestCoverageSummary,
-    } from "#lib/series-review.js";
-    import {
-        fetchSessions,
-        startSession,
-        deleteSession,
-        type PracticeSessionRow,
-    } from "#lib/sessions.js";
+    import { fetchAllSeries, fetchPlayerRating, fetchTestsForSeries, type TestSummary } from "#lib/library.js";
+    import { fetchSeriesReview, summarizeSeriesTestCoverage, type TestCoverageSummary } from "#lib/series-review.js";
+    import { fetchSessions, startSession, deleteSession, type PracticeSessionRow } from "#lib/sessions.js";
     import {
         resolveTimingRule,
         timingPacing,
@@ -66,10 +52,7 @@
     import { toasts } from "#lib/state/toast.svelte.js";
     import { onDestroy, onMount, untrack } from "svelte";
     import Track from "../practice/Track.svelte";
-    import {
-        createPracticeSettingsForm,
-        practiceSettingsFromForm,
-    } from "../practice/practice-settings";
+    import { createPracticeSettingsForm, practiceSettingsFromForm } from "../practice/practice-settings";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
@@ -154,15 +137,12 @@
         const seriesName = primarySeriesId
             ? (series.find((s) => String(s.id) === primarySeriesId)?.name ?? null)
             : null;
-        const problemNumbers = primarySeriesId
-            ? practiceForm.seriesScopes[primarySeriesId]?.problemNumbers
-            : undefined;
+        const problemNumbers = primarySeriesId ? practiceForm.seriesScopes[primarySeriesId]?.problemNumbers : undefined;
         setMinutes = estimateSetMinutes({
             seriesName,
             problemNumbers,
             count: setCount,
-            overridePerProblemSeconds:
-                setPaceMode === "custom" ? setPaceSeconds : null,
+            overridePerProblemSeconds: setPaceMode === "custom" ? setPaceSeconds : null,
         });
     });
 
@@ -170,14 +150,10 @@
         series.map((s) => ({ value: String(s.id), label: s.name })),
     );
     let seriesTests = $derived(
-        selectedSeriesId === ""
-            ? []
-            : tests.filter((t) => String(t.series_id) === selectedSeriesId),
+        selectedSeriesId === "" ? [] : tests.filter((t) => String(t.series_id) === selectedSeriesId),
     );
     let hasCoverageData = $derived(testCoverageById.size > 0);
-    let cleanMockCount = $derived(
-        seriesTests.filter((t) => testCoverageById.get(t.id)?.isClean).length,
-    );
+    let cleanMockCount = $derived(seriesTests.filter((t) => testCoverageById.get(t.id)?.isClean).length);
     let visibleMockTests = $derived.by(() => {
         const q = mockTestSearch.trim().toLowerCase();
         return seriesTests.filter((t) => {
@@ -189,15 +165,9 @@
             return label.toLowerCase().includes(q);
         });
     });
-    let selectedTest = $derived(
-        seriesTests.find((t) => String(t.id) === selectedTestId) ?? null,
-    );
-    let selectedTestCoverage = $derived(
-        selectedTest ? (testCoverageById.get(selectedTest.id) ?? null) : null,
-    );
-    let selectedSeriesName = $derived(
-        series.find((s) => String(s.id) === selectedSeriesId)?.name ?? null,
-    );
+    let selectedTest = $derived(seriesTests.find((t) => String(t.id) === selectedTestId) ?? null);
+    let selectedTestCoverage = $derived(selectedTest ? (testCoverageById.get(selectedTest.id) ?? null) : null);
+    let selectedSeriesName = $derived(series.find((s) => String(s.id) === selectedSeriesId)?.name ?? null);
     let rule = $derived<TimingRule | null>(
         selectedTest
             ? resolveTimingRule({
@@ -211,17 +181,13 @@
     function sliderFormat(v: number): string {
         return rule?.mode === "per-problem-seconds" ? `${v}s` : `${v}m`;
     }
-    let isSegmentedRule = $derived(
-        rule?.mode === "per-pair-minutes" || rule?.mode === "per-problem-seconds",
-    );
+    let isSegmentedRule = $derived(rule?.mode === "per-pair-minutes" || rule?.mode === "per-problem-seconds");
     let isCountdownRule = $derived(rule?.mode === "per-problem-seconds");
 
     let missingScope = $derived(
         seriesLoaded &&
             dialogFormat === "set" &&
-            practiceForm.seriesIds.some(
-                (id) => !seriesOptions.some((option) => option.value === id),
-            ),
+            practiceForm.seriesIds.some((id) => !seriesOptions.some((option) => option.value === id)),
     );
     let canCreate = $derived(
         !draftLoading &&
@@ -443,7 +409,7 @@
             pace,
             seriesId: selectedSeriesId ? Number(selectedSeriesId) : undefined,
             testId: selectedTestId ? Number(selectedTestId) : undefined,
-            time: unlimited ? "unlimited" : invalidMockTime ?? (mockTimeManual ? unitValue : undefined),
+            time: unlimited ? "unlimited" : (invalidMockTime ?? (mockTimeManual ? unitValue : undefined)),
         };
     });
 
@@ -451,10 +417,7 @@
     const needsAccount = $derived(!user);
     const signInHref = $derived.by(() => {
         const preset = writeSessionDraft(currentUrl(), currentDraft);
-        return withSessionPresetReturn(
-            resolve("auth/login"),
-            `${preset.pathname}${preset.search}${preset.hash}`,
-        );
+        return withSessionPresetReturn(resolve("auth/login"), `${preset.pathname}${preset.search}${preset.hash}`);
     });
 
     function closeDraft() {
@@ -517,12 +480,8 @@
 
     function defaultSetSessionName(count: number): string {
         const primarySeriesId = practiceForm.seriesIds[0];
-        const seriesName = primarySeriesId
-            ? series.find((s) => String(s.id) === primarySeriesId)?.name
-            : null;
-        const numbers = primarySeriesId
-            ? practiceForm.seriesScopes[primarySeriesId]?.problemNumbers
-            : undefined;
+        const seriesName = primarySeriesId ? series.find((s) => String(s.id) === primarySeriesId)?.name : null;
+        const numbers = primarySeriesId ? practiceForm.seriesScopes[primarySeriesId]?.problemNumbers : undefined;
         if (seriesName && numbers) {
             return `${seriesName} #${numbers[0]}–${numbers[1]} (${count})`;
         }
@@ -542,22 +501,12 @@
                 const drawSettings: PracticeSettings = {
                     ...practiceSettingsFromForm(createPracticeSettingsForm(draft.scope)),
                     adaptive: false,
-                    timesReviewed:
-                        setPool === "never"
-                            ? [0, 0]
-                            : setPool === "any"
-                              ? null
-                              : [1, MAX_HISTORY_COUNT],
+                    timesReviewed: setPool === "never" ? [0, 0] : setPool === "any" ? null : [1, MAX_HISTORY_COUNT],
                     lastOutcome: setPool === "missed" ? "incorrect" : "any",
                     historyOrder: setPool === "never" ? "random" : "oldest",
                 };
                 const playerRating = await fetchPlayerRating(supabase, user.id).catch(() => null);
-                const drawn = await drawProblemSet(
-                    supabase,
-                    drawSettings,
-                    setCount,
-                    playerRating?.rating ?? null,
-                );
+                const drawn = await drawProblemSet(supabase, drawSettings, setCount, playerRating?.rating ?? null);
                 if (drawn.length === 0) {
                     dialogError = "No matching problems in this scope.";
                     busy = false;
@@ -569,8 +518,7 @@
                     {
                         allowPause,
                         targetPaceMode: setPaceMode,
-                        targetPaceSeconds:
-                            setPaceMode === "custom" ? setPaceSeconds : null,
+                        targetPaceSeconds: setPaceMode === "custom" ? setPaceSeconds : null,
                         scope: {
                             seriesIds: drawSettings.seriesIds,
                             seriesScopes: drawSettings.seriesScopes,
@@ -581,28 +529,21 @@
                 if (!name) name = defaultSetSessionName(drawn.length);
             } else {
                 const testId = Number(selectedTestId);
-                const timeLimitSeconds =
-                    unlimited || !rule ? null : timingTotalSeconds(rule, unitValue);
+                const timeLimitSeconds = unlimited || !rule ? null : timingTotalSeconds(rule, unitValue);
                 const pacing: Pacing =
-                    unlimited || !rule
-                        ? { kind: "pooled", totalSeconds: null }
-                        : timingPacing(rule, unitValue);
+                    unlimited || !rule ? { kind: "pooled", totalSeconds: null } : timingPacing(rule, unitValue);
                 settings = defaultTestSettings(
                     testId,
                     timeLimitSeconds,
                     pacing,
                     strictTiming,
                     allowPause,
-                    pacing.kind === "segmented" && pacing.segmentSize === 1
-                        ? revealPerSegment
-                        : false,
+                    pacing.kind === "segmented" && pacing.segmentSize === 1 ? revealPerSegment : false,
                     setPaceMode,
                     setPaceMode === "custom" ? setPaceSeconds : null,
                 );
                 if (!name && selectedTest) {
-                    name = selectedTest.year
-                        ? `${selectedTest.name} (${selectedTest.year})`
-                        : selectedTest.name;
+                    name = selectedTest.year ? `${selectedTest.name} (${selectedTest.year})` : selectedTest.name;
                 }
             }
 
@@ -617,8 +558,7 @@
     async function removeTest(s: PracticeSessionRow) {
         const confirmed = await modal.confirm({
             title: "Delete test record",
-            message:
-                "Remove this test from your Tests list? Your individual problem submissions stay in your history.",
+            message: "Remove this test from your Tests list? Your individual problem submissions stay in your history.",
             confirmLabel: "Delete",
             confirmVariant: "destructive",
         });
@@ -650,7 +590,8 @@
         <div class="flex flex-col gap-4 rounded-xl border border-border bg-surface-container-lowest p-6 shadow-xs">
             <h2 class="type-section-title text-foreground">Sign in to take timed tests</h2>
             <p class="max-w-prose type-secondary text-muted-foreground">
-                Full mock exams, timed problem sets, and saved test results require an account. Your casual practice stays saved in this browser.
+                Full mock exams, timed problem sets, and saved test results require an account. Your casual practice
+                stays saved in this browser.
             </p>
             <div class="flex flex-wrap gap-2">
                 <Button href={resolve("auth/login")}>Sign in</Button>
@@ -668,9 +609,7 @@
     {:else if errorMsg}
         <div class="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
             <p>{errorMsg}</p>
-            <Button variant="ghost" size="sm" class="mt-2" onclick={loadTests}>
-                Retry
-            </Button>
+            <Button variant="ghost" size="sm" class="mt-2" onclick={loadTests}>Retry</Button>
         </div>
     {:else}
         <div class="flex flex-col gap-10 animate-fade-in">
@@ -679,7 +618,9 @@
                 <Page.Section title="In progress">
                     <div class="flex flex-col gap-2">
                         {#each activeTests as test (test.id)}
-                            <div class="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-soft/55 px-4 py-3 shadow-xs">
+                            <div
+                                class="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-soft/55 px-4 py-3 shadow-xs"
+                            >
                                 <a
                                     href={resolve(`practice?session=${test.id}`)}
                                     class="flex min-w-0 flex-1 items-center justify-between gap-3"
@@ -692,7 +633,9 @@
                                             In progress · {formatElapsed(test.current_elapsed_ms ?? 0)} elapsed
                                         </p>
                                     </div>
-                                    <span class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-soft-foreground">
+                                    <span
+                                        class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-soft-foreground"
+                                    >
                                         Resume
                                         <Icon name="arrow_forward" fontsize={15} />
                                     </span>
@@ -721,7 +664,9 @@
                         onclick={() => openDialog("test")}
                         class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-container-lowest p-4 text-left shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
-                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground">
+                        <span
+                            class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground"
+                        >
                             <Icon name="timer" fontsize={20} />
                         </span>
                         <div class="min-w-0 flex-1">
@@ -739,7 +684,9 @@
                         onclick={() => openDialog("set")}
                         class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-container-lowest p-4 text-left shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
-                        <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-container text-foreground">
+                        <span
+                            class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-container text-foreground"
+                        >
                             <Icon name="schedule" fontsize={20} />
                         </span>
                         <div class="min-w-0 flex-1">
@@ -772,11 +719,11 @@
             <!-- Past Results -->
             <Page.Section title="Past results">
                 {#if pastTests.length === 0}
-                    <p class="py-3 type-secondary text-muted-foreground">
-                        Your finished tests appear here.
-                    </p>
+                    <p class="py-3 type-secondary text-muted-foreground">Your finished tests appear here.</p>
                 {:else}
-                    <div class="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xs">
+                    <div
+                        class="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xs"
+                    >
                         {#each pastTests as test (test.id)}
                             <div class="flex items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/35">
                                 <a
@@ -794,7 +741,9 @@
                                             {/if}
                                         </p>
                                     </div>
-                                    <span class="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs font-medium text-foreground tabular-nums">
+                                    <span
+                                        class="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs font-medium text-foreground tabular-nums"
+                                    >
                                         {test.times_correct} / {test.times_seen}
                                         <Icon name="chevron_right" fontsize={16} class="text-muted-foreground" />
                                     </span>
@@ -818,7 +767,12 @@
 </Page.Root>
 
 <Modal
-    bind:open={() => dialogOpen, (open) => { if (!open) closeDraft(); }}
+    bind:open={
+        () => dialogOpen,
+        (open) => {
+            if (!open) closeDraft();
+        }
+    }
     title={dialogFormat === "test" ? "Start a mock exam" : "Start a timed set"}
     size="md"
     class="flex min-h-0 flex-col"
@@ -827,7 +781,10 @@
     <div class="flex h-full w-full flex-col gap-3">
         <div class="flex flex-col gap-1.5">
             <span class="text-xs font-medium text-muted-foreground">Name (optional)</span>
-            <Input bind:value={dialogName} placeholder={dialogFormat === "test" ? "e.g. 2024 AIME I mock" : "e.g. Friday timed set"} />
+            <Input
+                bind:value={dialogName}
+                placeholder={dialogFormat === "test" ? "e.g. 2024 AIME I mock" : "e.g. Friday timed set"}
+            />
         </div>
 
         <div
@@ -912,7 +869,13 @@
                         </div>
                         <RangeSlider
                             single
-                            bind:singleValue={() => setCount, (v) => { setCount = v; setMinutesManual = false; }}
+                            bind:singleValue={
+                                () => setCount,
+                                (v) => {
+                                    setCount = v;
+                                    setMinutesManual = false;
+                                }
+                            }
                             min={1}
                             max={25}
                             step={1}
@@ -942,7 +905,13 @@
                             </span>
                             <RangeSlider
                                 single
-                                bind:singleValue={() => setMinutes, (v) => { setMinutes = v; setMinutesManual = true; }}
+                                bind:singleValue={
+                                    () => setMinutes,
+                                    (v) => {
+                                        setMinutes = v;
+                                        setMinutesManual = true;
+                                    }
+                                }
                                 min={5}
                                 max={240}
                                 step={5}
@@ -966,7 +935,13 @@
                         {#if setPaceMode === "custom"}
                             <RangeSlider
                                 single
-                                bind:singleValue={() => setPaceSeconds, (v) => { setPaceSeconds = v; setMinutesManual = false; }}
+                                bind:singleValue={
+                                    () => setPaceSeconds,
+                                    (v) => {
+                                        setPaceSeconds = v;
+                                        setMinutesManual = false;
+                                    }
+                                }
                                 min={CUSTOM_PACE_MIN_SECONDS}
                                 max={CUSTOM_PACE_MAX_SECONDS}
                                 step={60}
@@ -1004,7 +979,8 @@
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-medium text-muted-foreground">
-                            Paper{#if selectedSeriesId && seriesTests.length > 0} ({visibleMockTests.length}){/if}
+                            Paper{#if selectedSeriesId && seriesTests.length > 0}
+                                ({visibleMockTests.length}){/if}
                         </span>
                         {#if selectedSeriesId && hasCoverageData}
                             <button
@@ -1025,7 +1001,9 @@
                     </div>
 
                     {#if selectedSeriesId === ""}
-                        <p class="rounded-lg border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted-foreground">
+                        <p
+                            class="rounded-lg border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted-foreground"
+                        >
                             Select a series to see clean & attempted papers.
                         </p>
                     {:else}
@@ -1039,7 +1017,9 @@
                         {/if}
 
                         {#if visibleMockTests.length === 0}
-                            <div class="flex flex-col items-center gap-1.5 rounded-lg border border-border/70 px-3 py-5 text-center text-xs text-muted-foreground">
+                            <div
+                                class="flex flex-col items-center gap-1.5 rounded-lg border border-border/70 px-3 py-5 text-center text-xs text-muted-foreground"
+                            >
                                 <span>
                                     {cleanMocksOnly
                                         ? "No completely untouched papers left in this series."
@@ -1087,20 +1067,28 @@
                                             </span>
                                             {#if cov}
                                                 {#if cov.isClean}
-                                                    <span class="shrink-0 rounded-full bg-correct/15 px-2 py-0.5 text-[10px] font-semibold text-correct">
+                                                    <span
+                                                        class="shrink-0 rounded-full bg-correct/15 px-2 py-0.5 text-[10px] font-semibold text-correct"
+                                                    >
                                                         Clean · 0/{cov.total}
                                                     </span>
                                                 {:else if cov.seen === cov.total}
-                                                    <span class="shrink-0 rounded-full bg-surface-container px-2 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                                                    <span
+                                                        class="shrink-0 rounded-full bg-surface-container px-2 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums"
+                                                    >
                                                         {cov.mastered}/{cov.total} mastered
                                                     </span>
                                                 {:else}
-                                                    <span class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                    <span
+                                                        class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums"
+                                                    >
                                                         {cov.seen}/{cov.total} seen
                                                     </span>
                                                 {/if}
                                             {:else}
-                                                <span class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                                <span
+                                                    class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums"
+                                                >
                                                     {t.problemCount} Qs
                                                 </span>
                                             {/if}
@@ -1130,9 +1118,12 @@
                         {/if}
 
                         {#if selectedTestCoverage && selectedTestCoverage.seen > 0}
-                            <p class="flex items-center justify-between gap-2 rounded-md border border-unsure/35 bg-unsure-container/25 px-2.5 py-1.5 text-[11px] text-foreground">
+                            <p
+                                class="flex items-center justify-between gap-2 rounded-md border border-unsure/35 bg-unsure-container/25 px-2.5 py-1.5 text-[11px] text-foreground"
+                            >
                                 <span>
-                                    You've already seen {selectedTestCoverage.seen} of {selectedTestCoverage.total} problems on this paper.
+                                    You've already seen {selectedTestCoverage.seen} of {selectedTestCoverage.total} problems
+                                    on this paper.
                                 </span>
                                 {#if cleanMockCount > 0 && !cleanMocksOnly}
                                     <button
@@ -1152,11 +1143,14 @@
             <div class="flex items-center justify-between gap-3">
                 <span class="text-xs font-medium text-muted-foreground">Unlimited time</span>
                 <Switch
-                    bind:checked={() => unlimited, (value) => {
-                        unlimited = value;
-                        if (invalidMockTime != null) dialogError = null;
-                        invalidMockTime = null;
-                    }}
+                    bind:checked={
+                        () => unlimited,
+                        (value) => {
+                            unlimited = value;
+                            if (invalidMockTime != null) dialogError = null;
+                            invalidMockTime = null;
+                        }
+                    }
                     size="sm"
                 />
             </div>
@@ -1168,12 +1162,15 @@
                     </span>
                     <RangeSlider
                         single
-                        bind:singleValue={() => unitValue, (value) => {
-                            unitValue = value;
-                            mockTimeManual = true;
-                            if (invalidMockTime != null) dialogError = null;
-                            invalidMockTime = null;
-                        }}
+                        bind:singleValue={
+                            () => unitValue,
+                            (value) => {
+                                unitValue = value;
+                                mockTimeManual = true;
+                                if (invalidMockTime != null) dialogError = null;
+                                invalidMockTime = null;
+                            }
+                        }
                         min={rule.unitMin}
                         max={rule.unitMax}
                         step={rule.unitStep}
@@ -1191,9 +1188,7 @@
                     <div class="flex flex-col gap-0.5">
                         <span class="text-xs font-medium text-muted-foreground">Strict timing</span>
                         <span class="type-caption text-muted-foreground">
-                            {strictTiming
-                                ? "Locks each segment at 0:00"
-                                : "Timer turns red; you may overrun"}
+                            {strictTiming ? "Locks each segment at 0:00" : "Timer turns red; you may overrun"}
                         </span>
                     </div>
                     <Switch bind:checked={strictTiming} size="sm" />
@@ -1203,9 +1198,7 @@
             {#if !unlimited && isCountdownRule}
                 <div class="flex items-center justify-between gap-3">
                     <div class="flex flex-col gap-0.5">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Reveal after each problem
-                        </span>
+                        <span class="text-xs font-medium text-muted-foreground"> Reveal after each problem </span>
                         <span class="type-caption text-muted-foreground">
                             {revealPerSegment
                                 ? "Show the answer before the next problem"
@@ -1226,9 +1219,7 @@
     {#snippet footer()}
         <Button variant="ghost" size="sm" onclick={closeDraft}>Cancel</Button>
         {#if needsAccount}
-            <Button size="sm" variant="primary" href={signInHref} disabled={draftLoading}>
-                Sign in
-            </Button>
+            <Button size="sm" variant="primary" href={signInHref} disabled={draftLoading}>Sign in</Button>
         {:else}
             <Button size="sm" variant="primary" onclick={confirmCreate} disabled={busy || !canCreate}>
                 Start test

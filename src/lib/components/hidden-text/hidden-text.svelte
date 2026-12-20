@@ -14,12 +14,7 @@
         class?: string;
     };
 
-    let {
-        blocked = $bindable(true),
-        revealLabel = "Reveal answer",
-        children,
-        class: className,
-    }: Props = $props();
+    let { blocked = $bindable(true), revealLabel = "Reveal answer", children, class: className }: Props = $props();
 </script>
 
 {#if blocked}

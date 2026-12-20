@@ -37,10 +37,7 @@ export function emptyScene(meta?: SceneMeta): Scene {
 }
 
 /** Build a Path from a node list. Defaults every join to straight (`--`). */
-export function makePath(
-    nodes: Pair[],
-    options: { cyclic?: boolean; joins?: Join[]; join?: Join } = {}
-): Path {
+export function makePath(nodes: Pair[], options: { cyclic?: boolean; joins?: Join[]; join?: Join } = {}): Path {
     const cyclic = options.cyclic ?? false;
     const expected = cyclic ? nodes.length : Math.max(0, nodes.length - 1);
     let joins = options.joins;
@@ -63,24 +60,20 @@ export function createCircle(center: Pair, radius: number, pen?: Pen, fillPen?: 
     return { id: newId(), kind: "circle", center, radius, ...(pen ? { pen } : {}), ...(fillPen ? { fillPen } : {}) };
 }
 
-export function createArc(
-    center: Pair,
-    radius: number,
-    angle1: number,
-    angle2: number,
-    pen?: Pen
-): ArcElement {
+export function createArc(center: Pair, radius: number, angle1: number, angle2: number, pen?: Pen): ArcElement {
     return { id: newId(), kind: "arc", center, radius, angle1, angle2, ...(pen ? { pen } : {}) };
 }
 
-export function createEllipse(
-    center: Pair,
-    axisX: Pair,
-    axisY: Pair,
-    pen?: Pen,
-    fillPen?: Pen,
-): EllipseElement {
-    return { id: newId(), kind: "ellipse", center, axisX, axisY, ...(pen ? { pen } : {}), ...(fillPen ? { fillPen } : {}) };
+export function createEllipse(center: Pair, axisX: Pair, axisY: Pair, pen?: Pen, fillPen?: Pen): EllipseElement {
+    return {
+        id: newId(),
+        kind: "ellipse",
+        center,
+        axisX,
+        axisY,
+        ...(pen ? { pen } : {}),
+        ...(fillPen ? { fillPen } : {}),
+    };
 }
 
 export function createEllipticalArc(

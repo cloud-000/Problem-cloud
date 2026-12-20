@@ -41,14 +41,8 @@
         seriesOptions: { value: string; label: string }[];
         supabase?: Supabase;
         loadSeriesDimensions?: (seriesId: number) => Promise<SeriesDimensionRow[]>;
-        loadSeriesNumberLine?: (
-            seriesId: number,
-            scope?: NumberLineScope,
-        ) => Promise<number>;
-        loadSeriesYearSpan?: (
-            seriesId: number,
-            scope?: NumberLineScope,
-        ) => Promise<SeriesYearSpan | null>;
+        loadSeriesNumberLine?: (seriesId: number, scope?: NumberLineScope) => Promise<number>;
+        loadSeriesYearSpan?: (seriesId: number, scope?: NumberLineScope) => Promise<SeriesYearSpan | null>;
     } = $props();
 
     // Per-series scope rows expand/collapse independently. A row defaults to open
@@ -63,9 +57,7 @@
     // slice keyed on the live selection — otherwise a just-removed series
     // still binds into `seriesScopes[id]` after that entry is deleted.
     let loadedScopeConfigs = $state<SeriesScopeConfig[]>([]);
-    const seriesScopeConfigs = $derived(
-        configsForSelectedSeries(loadedScopeConfigs, value.seriesIds),
-    );
+    const seriesScopeConfigs = $derived(configsForSelectedSeries(loadedScopeConfigs, value.seriesIds));
     let dimensionToken = 0;
     const dimensionCache = new SvelteMap<number, SeriesDimensionRow[]>();
 
@@ -112,9 +104,7 @@
                 }
                 configs.push({
                     id: idStr,
-                    name:
-                        names.find((o) => o.value === idStr)?.label ??
-                        `Series ${idStr}`,
+                    name: names.find((o) => o.value === idStr)?.label ?? `Series ${idStr}`,
                     divisionOptions: dimensionOptions(rows, "division"),
                     formatOptions: dimensionOptions(rows, "format"),
                 });
@@ -131,10 +121,7 @@
             (scope?.formats.length ?? 0) > 0 ||
             scope?.problemNumbers != null ||
             scope?.yearRange != null;
-        return (
-            expandedScopes[cfg.id] ??
-            (seriesScopeConfigs.length === 1 || hasSelection)
-        );
+        return expandedScopes[cfg.id] ?? (seriesScopeConfigs.length === 1 || hasSelection);
     }
 
     function scopeSummary(cfg: SeriesScopeConfig): string {
@@ -142,17 +129,11 @@
         const parts = [...(scope?.divisions ?? []), ...(scope?.formats ?? [])];
         const years = yearRange(scope);
         if (years) {
-            parts.push(
-                years[0] === years[1] ? `${years[0]}` : `${years[0]}–${years[1]}`,
-            );
+            parts.push(years[0] === years[1] ? `${years[0]}` : `${years[0]}–${years[1]}`);
         }
         const numbers = problemNumberRange(scope);
         if (numbers) {
-            parts.push(
-                numbers[0] === numbers[1]
-                    ? `#${numbers[0]}`
-                    : `#${numbers[0]}–${numbers[1]}`,
-            );
+            parts.push(numbers[0] === numbers[1] ? `#${numbers[0]}` : `#${numbers[0]}–${numbers[1]}`);
         }
         return parts.length ? parts.join(" · ") : "All";
     }
@@ -161,11 +142,7 @@
     let numberLineToken = 0;
     const numberLineCache = new SvelteMap<string, number>();
 
-    function numberLineCacheKey(
-        id: string,
-        divisions: string[],
-        formats: string[],
-    ): string {
+    function numberLineCacheKey(id: string, divisions: string[], formats: string[]): string {
         return `${id}|${[...divisions].sort().join(",")}|${[...formats].sort().join(",")}`;
     }
 
@@ -186,11 +163,7 @@
             for (const scope of scopes) {
                 const id = Number(scope.id);
                 if (!Number.isFinite(id)) continue;
-                const key = numberLineCacheKey(
-                    scope.id,
-                    scope.divisions,
-                    scope.formats,
-                );
+                const key = numberLineCacheKey(scope.id, scope.divisions, scope.formats);
                 let length = numberLineCache.get(key);
                 if (length == null) {
                     try {
@@ -220,17 +193,11 @@
                 if (length < 1) continue;
                 const scope = value.seriesScopes[id];
                 if (!scope) continue;
-                const next = clampProblemNumbers(
-                    scope.problemNumbers,
-                    length,
-                );
+                const next = clampProblemNumbers(scope.problemNumbers, length);
                 const current = scope.problemNumbers;
                 const same =
                     (next === undefined && current === undefined) ||
-                    (next != null &&
-                        current != null &&
-                        next[0] === current[0] &&
-                        next[1] === current[1]);
+                    (next != null && current != null && next[0] === current[0] && next[1] === current[1]);
                 if (same) continue;
                 if (next) scope.problemNumbers = next;
                 else delete scope.problemNumbers;
@@ -260,11 +227,7 @@
             for (const scope of scopes) {
                 const id = Number(scope.id);
                 if (!Number.isFinite(id)) continue;
-                const key = numberLineCacheKey(
-                    scope.id,
-                    scope.divisions,
-                    scope.formats,
-                );
+                const key = numberLineCacheKey(scope.id, scope.divisions, scope.formats);
                 let span: SeriesYearSpan | null;
                 if (yearSpanCache.has(key)) {
                     span = yearSpanCache.get(key) ?? null;
@@ -300,10 +263,7 @@
                 const current = scope.yearRange;
                 const same =
                     (next === undefined && current === undefined) ||
-                    (next != null &&
-                        current != null &&
-                        next[0] === current[0] &&
-                        next[1] === current[1]);
+                    (next != null && current != null && next[0] === current[0] && next[1] === current[1]);
                 if (same) continue;
                 if (next) scope.yearRange = next;
                 else delete scope.yearRange;
@@ -344,18 +304,11 @@
 
     const EMPTY_SCOPE_LIST: string[] = [];
 
-    function scopeField(
-        id: string,
-        key: "divisions" | "formats",
-    ): string[] {
+    function scopeField(id: string, key: "divisions" | "formats"): string[] {
         return value.seriesScopes[id]?.[key] ?? EMPTY_SCOPE_LIST;
     }
 
-    function setScopeField(
-        id: string,
-        key: "divisions" | "formats",
-        next: string[],
-    ) {
+    function setScopeField(id: string, key: "divisions" | "formats", next: string[]) {
         const scope = value.seriesScopes[id];
         if (!scope) return;
         scope[key] = next;
@@ -366,18 +319,11 @@
         return lo === hi ? `Problem ${lo}` : `Problems ${lo}–${hi}`;
     }
 
-    function seriesYears(
-        id: string,
-        span: SeriesYearSpan,
-    ): [number, number] {
+    function seriesYears(id: string, span: SeriesYearSpan): [number, number] {
         return yearRange(value.seriesScopes[id], span) ?? [span.min, span.max];
     }
 
-    function setSeriesYears(
-        id: string,
-        span: SeriesYearSpan,
-        next: [number, number],
-    ) {
+    function setSeriesYears(id: string, span: SeriesYearSpan, next: [number, number]) {
         const stored = clampYearRange(next, span);
         const scope = value.seriesScopes[id];
         if (!scope) return;
@@ -393,13 +339,7 @@
 
 <div class="flex flex-col gap-2 border-b border-border/30 pb-4">
     <span class="text-xs font-medium text-muted-foreground">Topic</span>
-    <Combobox
-        bind:value={value.topic}
-        options={TOPICS}
-        strict
-        placeholder="Any topic"
-        inputPlaceholder="Add topic"
-    />
+    <Combobox bind:value={value.topic} options={TOPICS} strict placeholder="Any topic" inputPlaceholder="Add topic" />
 </div>
 
 <div class="flex flex-col gap-2 border-b border-border/30 pb-4">
@@ -418,9 +358,7 @@
                     {const open = $derived(scopeOpen(cfg))}
                     {const length = $derived(seriesLength(cfg.id))}
                     {const span = $derived(seriesYearSpan(cfg.id))}
-                    <div
-                        class="rounded-lg border border-border/50 bg-surface-container-low/40"
-                    >
+                    <div class="rounded-lg border border-border/50 bg-surface-container-low/40">
                         <button
                             type="button"
                             class="flex w-full items-center gap-2 px-2.5 py-2 text-left"
@@ -434,14 +372,10 @@
                                     !open && "-rotate-90",
                                 )}
                             />
-                            <span
-                                class="min-w-0 flex-1 truncate text-xs font-medium"
-                            >
+                            <span class="min-w-0 flex-1 truncate text-xs font-medium">
                                 {cfg.name}
                             </span>
-                            <span
-                                class="max-w-[45%] shrink-0 truncate text-xxs text-muted-foreground"
-                            >
+                            <span class="max-w-[45%] shrink-0 truncate text-xxs text-muted-foreground">
                                 {scopeSummary(cfg)}
                             </span>
                         </button>
@@ -459,17 +393,8 @@
                                         </span>
                                         <Combobox
                                             bind:value={
-                                                () =>
-                                                    scopeField(
-                                                        cfg.id,
-                                                        "divisions",
-                                                    ),
-                                                (next) =>
-                                                    setScopeField(
-                                                        cfg.id,
-                                                        "divisions",
-                                                        next,
-                                                    )
+                                                () => scopeField(cfg.id, "divisions"),
+                                                (next) => setScopeField(cfg.id, "divisions", next)
                                             }
                                             options={cfg.divisionOptions}
                                             strict
@@ -487,17 +412,8 @@
                                         </span>
                                         <Combobox
                                             bind:value={
-                                                () =>
-                                                    scopeField(
-                                                        cfg.id,
-                                                        "formats",
-                                                    ),
-                                                (next) =>
-                                                    setScopeField(
-                                                        cfg.id,
-                                                        "formats",
-                                                        next,
-                                                    )
+                                                () => scopeField(cfg.id, "formats"),
+                                                (next) => setScopeField(cfg.id, "formats", next)
                                             }
                                             options={cfg.formatOptions}
                                             strict
@@ -516,12 +432,7 @@
                                         <RangeSlider
                                             bind:value={
                                                 () => seriesRange(cfg.id, length),
-                                                (next) =>
-                                                    setSeriesRange(
-                                                        cfg.id,
-                                                        length,
-                                                        next,
-                                                    )
+                                                (next) => setSeriesRange(cfg.id, length, next)
                                             }
                                             min={1}
                                             max={length}
@@ -529,9 +440,7 @@
                                             minGap={0}
                                             label="Problem numbers"
                                         />
-                                        <span
-                                            class="text-xs text-muted-foreground"
-                                        >
+                                        <span class="text-xs text-muted-foreground">
                                             {rangeCaption(cfg.id, length)}
                                         </span>
                                     </div>
@@ -546,12 +455,7 @@
                                         <RangeSlider
                                             bind:value={
                                                 () => seriesYears(cfg.id, span),
-                                                (next) =>
-                                                    setSeriesYears(
-                                                        cfg.id,
-                                                        span,
-                                                        next,
-                                                    )
+                                                (next) => setSeriesYears(cfg.id, span, next)
                                             }
                                             min={span.min}
                                             max={span.max}
@@ -559,9 +463,7 @@
                                             minGap={0}
                                             label="Years"
                                         />
-                                        <span
-                                            class="text-xs text-muted-foreground"
-                                        >
+                                        <span class="text-xs text-muted-foreground">
                                             {yearCaption(cfg.id, span)}
                                         </span>
                                     </div>

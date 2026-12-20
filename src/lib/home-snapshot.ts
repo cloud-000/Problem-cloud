@@ -94,9 +94,7 @@ export function writeHomeSnapshot(
     }
 }
 
-export function clearHomeSnapshot(
-    storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null,
-): void {
+export function clearHomeSnapshot(storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null): void {
     const target = getStorage(storage);
     if (!target) return;
     try {

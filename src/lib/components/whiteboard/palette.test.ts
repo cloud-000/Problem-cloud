@@ -1,13 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { hexToRGB } from "#lib/asy/editor-properties.js";
 import { penStroke } from "./render";
-import {
-    previewSwatchColor,
-    resolveInkColor,
-    themeInk,
-    themePalette,
-    type WhiteboardPalette,
-} from "./palette";
+import { previewSwatchColor, resolveInkColor, themeInk, themePalette, type WhiteboardPalette } from "./palette";
 
 const LIGHT: WhiteboardPalette = {
     background: "#ffffff",
@@ -44,9 +38,7 @@ describe("swatch previews match the canvas", () => {
         for (const hex of swatches) {
             test(`${hex} in ${palette.isDark ? "dark" : "light"} mode`, () => {
                 const pen = { color: hexToRGB(hex) };
-                expect(previewSwatchColor(hex, palette)).toBe(
-                    penStroke(pen, palette, 40).color,
-                );
+                expect(previewSwatchColor(hex, palette)).toBe(penStroke(pen, palette, 40).color);
             });
         }
     }

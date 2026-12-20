@@ -68,9 +68,7 @@ export async function fetchProgressBreakdown(
         p_source: filters.source ?? undefined,
         p_computational: filters.computational ?? undefined,
     };
-    const { data, error } = await supabase
-        .rpc("progress_breakdown", params)
-        .returns<BreakdownRow[]>();
+    const { data, error } = await supabase.rpc("progress_breakdown", params).returns<BreakdownRow[]>();
     if (error) throw error;
     return data ?? [];
 }
@@ -98,10 +96,7 @@ export function avgTimeMs(row: BreakdownRow): number | null {
  * low-volume buckets (default: fewer than 3 first attempts) so a 0/1 sample
  * can't top the list, and sorts ascending by first-attempt accuracy.
  */
-export function rankWeaknesses(
-    rows: BreakdownRow[],
-    minFirstGraded = 3,
-): BreakdownRow[] {
+export function rankWeaknesses(rows: BreakdownRow[], minFirstGraded = 3): BreakdownRow[] {
     return rows
         .filter((r) => r.first_graded >= minFirstGraded)
         .sort((a, b) => (firstAccuracy(a) ?? 1) - (firstAccuracy(b) ?? 1));

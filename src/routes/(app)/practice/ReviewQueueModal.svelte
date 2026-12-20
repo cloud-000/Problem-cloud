@@ -38,8 +38,7 @@
     let wasOpen = false;
     $effect(() => {
         if (open && !wasOpen) {
-            activeTab =
-                dueItems.length === 0 && upcomingItems.length > 0 ? "upcoming" : "due";
+            activeTab = dueItems.length === 0 && upcomingItems.length > 0 ? "upcoming" : "due";
         }
         wasOpen = open;
     });
@@ -52,15 +51,8 @@
 </script>
 
 {#snippet sheetSubheader()}
-    <div
-        class="grid w-full grid-cols-2 gap-0.5 rounded-lg bg-muted p-1"
-        role="tablist"
-        aria-label="Review queue views"
-    >
-        {#each [
-            { id: "due" as const, label: "Due", count: dueItems.length },
-            { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length },
-        ] as tab (tab.id)}
+    <div class="grid w-full grid-cols-2 gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label="Review queue views">
+        {#each [{ id: "due" as const, label: "Due", count: dueItems.length }, { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length }] as tab (tab.id)}
             {const selected = $derived(activeTab === tab.id)}
             <button
                 type="button"
@@ -116,14 +108,10 @@
     footer={sheetFooter}
 >
     {#if loading && items.length === 0}
-        <p class="py-8 text-center text-xs text-muted-foreground">
-            Loading…
-        </p>
+        <p class="py-8 text-center text-xs text-muted-foreground">Loading…</p>
     {:else if activeTab === "due"}
         {#if dueItems.length === 0}
-            <p class="py-8 text-center text-xs text-muted-foreground">
-                No reviews due.
-            </p>
+            <p class="py-8 text-center text-xs text-muted-foreground">No reviews due.</p>
         {:else}
             <div class="flex flex-col gap-0.5">
                 {#each dueItems as item, idx (item.canonicalId)}
@@ -153,9 +141,7 @@
             </div>
         {/if}
     {:else if upcomingItems.length === 0}
-        <p class="py-8 text-center text-xs text-muted-foreground">
-            No upcoming reviews.
-        </p>
+        <p class="py-8 text-center text-xs text-muted-foreground">No upcoming reviews.</p>
     {:else}
         <div class="flex flex-col gap-0.5">
             {#each upcomingItems as item, idx (item.canonicalId)}

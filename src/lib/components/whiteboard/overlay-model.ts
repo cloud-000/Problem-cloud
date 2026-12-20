@@ -44,15 +44,7 @@ export interface VertexRef {
     nodeIndex: number;
 }
 
-export type ArcControl =
-    | "center"
-    | "start"
-    | "end"
-    | "radius"
-    | "focus1"
-    | "focus2"
-    | "axis-x"
-    | "axis-y";
+export type ArcControl = "center" | "start" | "end" | "radius" | "focus1" | "focus2" | "axis-x" | "axis-y";
 
 export interface ArcControlRef {
     elementId: string;
@@ -237,9 +229,7 @@ export function buildOverlay(input: OverlayInput): WhiteboardOverlay {
             // exact string against that exact size makes the box match the ink
             // instead of approximating it.
             const text = element.text.replaceAll("$", "");
-            const fontPx = input.toScreenLength(
-                element.pen?.fontSize ?? DEFAULT_LABEL_FONT_SIZE,
-            );
+            const fontPx = input.toScreenLength(element.pen?.fontSize ?? DEFAULT_LABEL_FONT_SIZE);
             const labelWidth = Math.max(
                 MINIMUM_LABEL_WIDTH,
                 input.measureLabelWidth?.(text, fontPx) ?? estimateLabelWidth(text, fontPx),
@@ -302,15 +292,10 @@ export function buildOverlay(input: OverlayInput): WhiteboardOverlay {
         };
     })();
 
-    const selectedSegmentMarkers = input.selectedFeatureGeometry.segments.map(
-        (segment, index) => ({
-            label: index + 1,
-            screen: project([
-                (segment.a[0] + segment.b[0]) / 2,
-                (segment.a[1] + segment.b[1]) / 2,
-            ]),
-        }),
-    );
+    const selectedSegmentMarkers = input.selectedFeatureGeometry.segments.map((segment, index) => ({
+        label: index + 1,
+        screen: project([(segment.a[0] + segment.b[0]) / 2, (segment.a[1] + segment.b[1]) / 2]),
+    }));
 
     return {
         selectedIds,
@@ -343,9 +328,7 @@ export function buildOverlay(input: OverlayInput): WhiteboardOverlay {
         // A smart arc drag already has a live edit handle sourced from the
         // preview Scene. Its selected-feature marker still comes from the
         // committed Document, so drawing both leaves a stale "old endpoint".
-        featurePoints: input.activeArcPointer
-            ? []
-            : input.selectedFeatureGeometry.points.map(project),
+        featurePoints: input.activeArcPointer ? [] : input.selectedFeatureGeometry.points.map(project),
         featureSegments: input.selectedFeatureGeometry.segments.map((segment) => ({
             a: project(segment.a),
             b: project(segment.b),
@@ -353,13 +336,7 @@ export function buildOverlay(input: OverlayInput): WhiteboardOverlay {
         featureArcs: input.selectedFeatureGeometry.arcs.flatMap(({ elementId }) => {
             const element = input.displayScene.elements.find(({ id }) => id === elementId);
             return element?.kind === "arc"
-                ? [projectedArc(
-                    element.center,
-                    element.radius,
-                    element.angle1,
-                    element.angle2,
-                    project,
-                )]
+                ? [projectedArc(element.center, element.radius, element.angle1, element.angle2, project)]
                 : [];
         }),
         selectionGeometryBounds,

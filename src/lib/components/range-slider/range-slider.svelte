@@ -2,14 +2,7 @@
     import { cn, type WithElementRef } from "#lib/utils.js";
     import type { HTMLAttributes } from "svelte/elements";
     import { tv } from "tailwind-variants";
-    import {
-        applyPush,
-        clamp,
-        percentToValue,
-        type RangeValue,
-        snapToStep,
-        valueToPercent,
-    } from "./range-slider.js";
+    import { applyPush, clamp, percentToValue, type RangeValue, snapToStep, valueToPercent } from "./range-slider.js";
 
     export const rangeSliderVariants = tv({
         base: "w-full touch-none select-none",
@@ -24,10 +17,7 @@
         },
     });
 
-    export type RangeSliderProps = WithElementRef<
-        HTMLAttributes<HTMLDivElement>,
-        HTMLDivElement
-    > & {
+    export type RangeSliderProps = WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> & {
         /**
          * Single-value mode: render one handle and bind `singleValue` instead of
          * `value`. The fill runs from `min` to the handle (a plain slider). Bar
@@ -143,11 +133,7 @@
         e.preventDefault();
         onBegin?.();
         const v = clientXToValue(e.clientX);
-        const i: 0 | 1 = single
-            ? 1
-            : Math.abs(v - value[0]) <= Math.abs(v - value[1])
-              ? 0
-              : 1;
+        const i: 0 | 1 = single ? 1 : Math.abs(v - value[0]) <= Math.abs(v - value[1]) ? 0 : 1;
         setThumb(i, v);
         trackEl.setPointerCapture(e.pointerId);
         dragMode = "thumb";
@@ -190,11 +176,7 @@
         } else if (dragMode === "bar") {
             const delta = clientXToRawValue(e.clientX) - barStartValue;
             const width = barStartHigh - barStartLow;
-            const lo = clamp(
-                snapToStep(barStartLow + delta, min, max, step),
-                min,
-                max - width,
-            );
+            const lo = clamp(snapToStep(barStartLow + delta, min, max, step), min, max - width);
             value = [lo, lo + width];
         }
     }
@@ -261,9 +243,7 @@
         type="button"
         role="slider"
         tabindex={disabled ? -1 : 0}
-        aria-label={single
-            ? label
-            : `${label} ${i === 0 ? "minimum" : "maximum"}`}
+        aria-label={single ? label : `${label} ${i === 0 ? "minimum" : "maximum"}`}
         aria-orientation="horizontal"
         aria-valuemin={i === 0 || single ? min : pair[0]}
         aria-valuemax={i === 0 && !single ? pair[1] : max}
@@ -276,7 +256,7 @@
         onpointerdown={(e) => startThumbDrag(e, i)}
         onkeydown={(e) => onThumbKeyDown(e, i)}
         onfocus={() => (focusedThumb = i)}
-        onblur={() => (focusedThumb === i && (focusedThumb = null))}
+        onblur={() => focusedThumb === i && (focusedThumb = null)}
     >
         {#if tooltipVisible(i)}
             <span
@@ -288,12 +268,7 @@
     </button>
 {/snippet}
 
-<div
-    bind:this={ref}
-    data-slot="range-slider"
-    class={cn(rangeSliderVariants({ disabled }), className)}
-    {...restProps}
->
+<div bind:this={ref} data-slot="range-slider" class={cn(rangeSliderVariants({ disabled }), className)} {...restProps}>
     <div class="relative flex h-5 items-center">
         <div
             bind:this={trackEl}
@@ -308,9 +283,7 @@
                 role="presentation"
                 class={cn(
                     "absolute inset-y-0 rounded-full bg-primary",
-                    single
-                        ? "cursor-pointer"
-                        : "cursor-grab active:cursor-grabbing",
+                    single ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
                 )}
                 style="left: {single ? 0 : lowPct}%; right: {100 - highPct}%"
                 onpointerdown={startBarDrag}
@@ -321,10 +294,7 @@
             {@render thumb(1)}
         </div>
     </div>
-    <div
-        class="mt-xs flex justify-between text-label-caps text-muted-foreground"
-        hidden={!showBounds}
-    >
+    <div class="mt-xs flex justify-between text-label-caps text-muted-foreground" hidden={!showBounds}>
         <span>{formatValue(min)}</span>
         <span>{formatValue(max)}</span>
     </div>

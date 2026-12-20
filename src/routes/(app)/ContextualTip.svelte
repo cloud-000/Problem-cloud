@@ -11,10 +11,7 @@
     } = $props();
 </script>
 
-<aside
-    class="flex items-start gap-3 rounded-lg border border-border bg-surface-container-low px-4 py-3"
-    role="status"
->
+<aside class="flex items-start gap-3 rounded-lg border border-border bg-surface-container-low px-4 py-3" role="status">
     <Icon name="info" class="mt-0.5 shrink-0 text-muted-foreground" />
     <p class="min-w-0 flex-1 type-secondary text-muted-foreground">{body}</p>
     <Button

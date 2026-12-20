@@ -3,10 +3,24 @@ import { normalizeView, type LibraryView } from "./view.js";
 
 /** This is the URL vocabulary only; filter applicability belongs to normalizeView. */
 const fields = {
-    search: "search", seriesId: "series", testId: "test", topic: "topic", tags: "tag",
-    difficulty: "rating", quality: "quality", isComputational: "computational",
-    verified: "verified", reviewStatus: "status", mastery: "mastery", engagement: "plan", divisions: "division",
-    formats: "format", problemNumbers: "problemNumbers", year: "year", type: "type", isOfficial: "official",
+    search: "search",
+    seriesId: "series",
+    testId: "test",
+    topic: "topic",
+    tags: "tag",
+    difficulty: "rating",
+    quality: "quality",
+    isComputational: "computational",
+    verified: "verified",
+    reviewStatus: "status",
+    mastery: "mastery",
+    engagement: "plan",
+    divisions: "division",
+    formats: "format",
+    problemNumbers: "problemNumbers",
+    year: "year",
+    type: "type",
+    isOfficial: "official",
 } as const satisfies Partial<Record<keyof Filters, string>>;
 const numeric = new Set<keyof Filters>(["seriesId", "testId"]);
 const boolean = new Set<keyof Filters>(["isOfficial", "isComputational", "verified"]);

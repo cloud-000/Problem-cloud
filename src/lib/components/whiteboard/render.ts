@@ -17,10 +17,7 @@ import {
 
 export type Project = (point: Pair) => Pair;
 
-import {
-    resolveInkColor,
-    type WhiteboardPalette,
-} from "./palette";
+import { resolveInkColor, type WhiteboardPalette } from "./palette";
 
 export type { WhiteboardPalette } from "./palette";
 
@@ -47,9 +44,13 @@ export interface ScreenRect {
 }
 
 export function isScreenPointInRect(point: Pair, rect: ScreenRect | null): boolean {
-    return rect !== null &&
-        point[0] >= rect.x && point[0] <= rect.x + rect.width &&
-        point[1] >= rect.y && point[1] <= rect.y + rect.height;
+    return (
+        rect !== null &&
+        point[0] >= rect.x &&
+        point[0] <= rect.x + rect.width &&
+        point[1] >= rect.y &&
+        point[1] <= rect.y + rect.height
+    );
 }
 
 export interface RenderResizeHandle {
@@ -97,20 +98,20 @@ export function isArcGuideAt(
             const dx = b[0] - a[0];
             const dy = b[1] - a[1];
             const lengthSquared = dx * dx + dy * dy;
-            const t = lengthSquared <= 1e-12
-                ? 0
-                : Math.max(0, Math.min(1,
-                      ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / lengthSquared,
-                  ));
+            const t =
+                lengthSquared <= 1e-12
+                    ? 0
+                    : Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / lengthSquared));
             if (Math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy) <= tolerance) {
                 return true;
             }
         }
         return false;
     }
-    return guide.radius !== undefined && Math.abs(
-        Math.hypot(point[0] - guide.center[0], point[1] - guide.center[1]) - guide.radius,
-    ) <= tolerance;
+    return (
+        guide.radius !== undefined &&
+        Math.abs(Math.hypot(point[0] - guide.center[0], point[1] - guide.center[1]) - guide.radius) <= tolerance
+    );
 }
 
 export function resizeHandleAt<T extends RenderResizeHandle>(
@@ -118,21 +119,13 @@ export function resizeHandleAt<T extends RenderResizeHandle>(
     handles: readonly T[],
     radius = 10,
 ): T | undefined {
-    return handles.find((handle) =>
-        Math.abs(point[0] - handle.screen[0]) <= radius &&
-        Math.abs(point[1] - handle.screen[1]) <= radius
+    return handles.find(
+        (handle) => Math.abs(point[0] - handle.screen[0]) <= radius && Math.abs(point[1] - handle.screen[1]) <= radius,
     );
 }
 
-export function isRotationHandleAt(
-    point: Pair,
-    control: RenderRotationControl | null,
-    radius = 10,
-): boolean {
-    return control !== null && Math.hypot(
-        point[0] - control.screen[0],
-        point[1] - control.screen[1],
-    ) <= radius;
+export function isRotationHandleAt(point: Pair, control: RenderRotationControl | null, radius = 10): boolean {
+    return control !== null && Math.hypot(point[0] - control.screen[0], point[1] - control.screen[1]) <= radius;
 }
 
 export interface WhiteboardRenderOverlay {
@@ -193,10 +186,7 @@ export function canvasSnapshot(canvas: HTMLCanvasElement): WhiteboardRenderSnaps
 }
 
 export function projectPoint(point: Pair, viewport: WhiteboardViewport): Pair {
-    return [
-        viewport.origin[0] + point[0] * viewport.scale,
-        viewport.origin[1] - point[1] * viewport.scale,
-    ];
+    return [viewport.origin[0] + point[0] * viewport.scale, viewport.origin[1] - point[1] * viewport.scale];
 }
 
 export function projectedPath(path: Path, project: Project): ProjectedPathCommand[] {
@@ -243,12 +233,7 @@ export function projectedEllipseArc(
     const sweep = positiveArcSweep(angle1, angle2);
     const points: Pair[] = [];
     for (let index = 0; index <= steps; index++) {
-        points.push(project(ellipsePointAt(
-            center,
-            axisX,
-            axisY,
-            angle1 + (sweep * index) / steps,
-        )));
+        points.push(project(ellipsePointAt(center, axisX, axisY, angle1 + (sweep * index) / steps)));
     }
     return points;
 }
@@ -258,9 +243,10 @@ export function penStroke(pen: Pen | undefined, palette: WhiteboardPalette, scal
     // and the swatch previews share the one rule.
     const color = resolveInkColor(resolvePenColor(pen), palette);
 
-    const dash = typeof pen?.dash === "string" && pen.dash !== "solid"
-        ? (DASH[pen.dash] ?? []).map((segment) => unitsToScreenPx(segment, scale))
-        : [];
+    const dash =
+        typeof pen?.dash === "string" && pen.dash !== "solid"
+            ? (DASH[pen.dash] ?? []).map((segment) => unitsToScreenPx(segment, scale))
+            : [];
     return {
         color,
         width: unitsToScreenPx(pen?.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS, scale),
@@ -306,7 +292,12 @@ function appendPath(target: PathTarget, commands: ProjectedPathCommand[]): void 
         else if (command.kind === "line") target.lineTo(command.point[0], command.point[1]);
         else if (command.kind === "curve") {
             target.bezierCurveTo(
-                command.c1[0], command.c1[1], command.c2[0], command.c2[1], command.point[0], command.point[1],
+                command.c1[0],
+                command.c1[1],
+                command.c2[0],
+                command.c2[1],
+                command.point[0],
+                command.point[1],
             );
         } else target.closePath();
     }
@@ -330,21 +321,10 @@ function pathSignature(path: Path, viewport: WhiteboardViewport): string {
     }
     for (const join of path.joins) hash = mixHash(hash, join === ".." ? 2 : 1);
     hash = mixHash(hash, path.cyclic ? 1 : 0);
-    return [
-        hash >>> 0,
-        path.nodes.length,
-        viewport.scale,
-        viewport.origin[0],
-        viewport.origin[1],
-    ].join(":");
+    return [hash >>> 0, path.nodes.length, viewport.scale, viewport.origin[0], viewport.origin[1]].join(":");
 }
 
-function cachedPath(
-    id: string,
-    path: Path,
-    viewport: WhiteboardViewport,
-    project: Project,
-): Path2D | null {
+function cachedPath(id: string, path: Path, viewport: WhiteboardViewport, project: Project): Path2D | null {
     if (typeof Path2D === "undefined") return null;
     const signature = pathSignature(path, viewport);
     const cached = canvasPathCache.get(id);
@@ -438,21 +418,22 @@ export function drawSceneElement(
             context.stroke();
         }
     } else if (element.kind === "arc") {
-        drawPolyline(context, projectedArc(
-            element.center, element.radius, element.angle1, element.angle2, project,
-        ));
+        drawPolyline(context, projectedArc(element.center, element.radius, element.angle1, element.angle2, project));
         applyStroke(context, style);
         if (selected) context.strokeStyle = palette.primary;
         context.stroke();
     } else if (element.kind === "ellipse" || element.kind === "elliptical-arc") {
-        drawPolyline(context, projectedEllipseArc(
-            element.center,
-            element.axisX,
-            element.axisY,
-            element.kind === "ellipse" ? 0 : element.angle1,
-            element.kind === "ellipse" ? 360 : element.angle2,
-            project,
-        ));
+        drawPolyline(
+            context,
+            projectedEllipseArc(
+                element.center,
+                element.axisX,
+                element.axisY,
+                element.kind === "ellipse" ? 0 : element.angle1,
+                element.kind === "ellipse" ? 360 : element.angle2,
+                project,
+            ),
+        );
         if (element.kind === "ellipse" && element.fillPen) {
             const fill = penStroke(element.fillPen, palette, viewport.scale);
             context.fillStyle = fill.color;
@@ -513,7 +494,11 @@ function drawGrid(context: CanvasRenderingContext2D, snapshot: WhiteboardRenderS
     context.restore();
 }
 
-function drawOverlay(context: CanvasRenderingContext2D, overlay: WhiteboardRenderOverlay, palette: WhiteboardPalette): void {
+function drawOverlay(
+    context: CanvasRenderingContext2D,
+    overlay: WhiteboardRenderOverlay,
+    palette: WhiteboardPalette,
+): void {
     context.save();
     context.strokeStyle = palette.primary;
     context.fillStyle = palette.primary;
@@ -528,8 +513,10 @@ function drawOverlay(context: CanvasRenderingContext2D, overlay: WhiteboardRende
     if (overlay.marqueeRect) {
         context.globalAlpha = 0.08;
         context.fillRect(
-            overlay.marqueeRect.x, overlay.marqueeRect.y,
-            overlay.marqueeRect.width, overlay.marqueeRect.height,
+            overlay.marqueeRect.x,
+            overlay.marqueeRect.y,
+            overlay.marqueeRect.width,
+            overlay.marqueeRect.height,
         );
         context.globalAlpha = 1;
         context.setLineDash([5, 4]);
@@ -600,11 +587,7 @@ function drawOverlay(context: CanvasRenderingContext2D, overlay: WhiteboardRende
                 context.fillText(axis.label, axis.labelAt[0], axis.labelAt[1]);
             }
             if (measurements.angleLabel && measurements.angleLabelAt) {
-                context.fillText(
-                    measurements.angleLabel,
-                    measurements.angleLabelAt[0],
-                    measurements.angleLabelAt[1],
-                );
+                context.fillText(measurements.angleLabel, measurements.angleLabelAt[0], measurements.angleLabelAt[1]);
             }
             context.globalAlpha = 1;
         }
@@ -722,9 +705,10 @@ function drawOverlay(context: CanvasRenderingContext2D, overlay: WhiteboardRende
         const state = handle.state ?? "default";
         const radius = state === "selected" ? 6 : state === "hovered" ? 5.5 : 5;
         context.globalAlpha = state === "hovered" ? 0.2 : 1;
-        context.fillStyle = handle.control === "center" || handle.control.startsWith("focus") || state !== "default"
-            ? palette.primary
-            : palette.background;
+        context.fillStyle =
+            handle.control === "center" || handle.control.startsWith("focus") || state !== "default"
+                ? palette.primary
+                : palette.background;
         context.strokeStyle = palette.primary;
         context.beginPath();
         context.arc(handle.screen[0], handle.screen[1], radius, 0, Math.PI * 2);

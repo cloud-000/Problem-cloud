@@ -48,10 +48,7 @@ function isWhite(rgb: RGB): boolean {
  * foreground, paper-white maps to inverse ink in dark mode, and everything
  * else paints authored. Absent ink (the default pen) is foreground ink.
  */
-export function resolveInkColor(
-    rgb: RGB | undefined,
-    ink: WhiteboardInkTheme,
-): string {
+export function resolveInkColor(rgb: RGB | undefined, ink: WhiteboardInkTheme): string {
     if (rgb === undefined) return ink.foreground;
     if (isBlack(rgb)) return ink.foreground;
     if (isWhite(rgb) && ink.isDark) return ink.inverseInk;

@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    ALLOWED_ASSET_HOSTS,
-    extractImageDimensions,
-    getKnownImageDimensions,
-    toProxyMediaUrl,
-} from "./media";
+import { ALLOWED_ASSET_HOSTS, extractImageDimensions, getKnownImageDimensions, toProxyMediaUrl } from "./media";
 
 describe("media proxying and dimensions", () => {
     test("ALLOWED_ASSET_HOSTS covers known diagram origins", () => {
@@ -16,9 +11,7 @@ describe("media proxying and dimensions", () => {
 
     test("toProxyMediaUrl rewrites allowlisted origins to /api/media", () => {
         const raw = "https://latex.artofproblemsolving.com/5/6/6/56638188764158bdffa266bc933d11b6acd2fb76.png";
-        expect(toProxyMediaUrl(raw)).toBe(
-            `/api/media?url=${encodeURIComponent(raw)}`,
-        );
+        expect(toProxyMediaUrl(raw)).toBe(`/api/media?url=${encodeURIComponent(raw)}`);
     });
 
     test("toProxyMediaUrl ignores relative, data, and untrusted URLs", () => {
@@ -82,6 +75,8 @@ describe("media proxying and dimensions", () => {
 
     test("extractImageDimensions returns null on invalid or short buffer", () => {
         expect(extractImageDimensions(new ArrayBuffer(8))).toBeNull();
-        expect(extractImageDimensions(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]).buffer)).toBeNull();
+        expect(
+            extractImageDimensions(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]).buffer),
+        ).toBeNull();
     });
 });

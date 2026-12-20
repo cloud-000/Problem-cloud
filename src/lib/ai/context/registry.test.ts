@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    activeContextDescriptors,
-    activeQuickActions,
-    removeContextLayer,
-    upsertContextLayer,
-} from "./registry";
+import { activeContextDescriptors, activeQuickActions, removeContextLayer, upsertContextLayer } from "./registry";
 import type { CoachContextLayer } from "../types";
 
 const layer = (ownerId: string, priority: number, descriptorId: string): CoachContextLayer => ({
@@ -12,9 +7,7 @@ const layer = (ownerId: string, priority: number, descriptorId: string): CoachCo
     source: priority > 10 ? "modal" : "route",
     priority,
     policy: "assist",
-    descriptors: [
-        { id: descriptorId, label: descriptorId, ref: { kind: "selection", text: descriptorId } },
-    ],
+    descriptors: [{ id: descriptorId, label: descriptorId, ref: { kind: "selection", text: descriptorId } }],
     quickActions: [{ id: ownerId, label: ownerId, prompt: ownerId }],
 });
 

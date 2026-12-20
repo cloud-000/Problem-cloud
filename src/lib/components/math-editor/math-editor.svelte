@@ -37,7 +37,8 @@
     let activeFocusId = $state<string | null>(null);
     let activeCursorPos = $state<number | null>(null);
 
-    const MATH_REGEX = /(?<!\\)(\$\$(.*?)(?<!\\)\$\$)|(?<!\\)(\$(.*?)(?<!\\)\$)|(?<!\\)(\\\((.*?)(?<!\\)\\\))|(?<!\\)(\\\[(.*?)(?<!\\)\\\])|(?<!\\)(\\begin\{(align\*?|alignat\*?|gather\*?|equation\*?|CD)\}([\s\S]*?)(?<!\\)\\end\{\10\})/g;
+    const MATH_REGEX =
+        /(?<!\\)(\$\$(.*?)(?<!\\)\$\$)|(?<!\\)(\$(.*?)(?<!\\)\$)|(?<!\\)(\\\((.*?)(?<!\\)\\\))|(?<!\\)(\\\[(.*?)(?<!\\)\\\])|(?<!\\)(\\begin\{(align\*?|alignat\*?|gather\*?|equation\*?|CD)\}([\s\S]*?)(?<!\\)\\end\{\10\})/g;
     const PLACEHOLDER = "\u200b";
 
     function withoutPlaceholders(text: string) {
@@ -51,55 +52,70 @@
     function parseTextToSegments(text: string): DraftSegment[] {
         const result: DraftSegment[] = [];
         let lastIndex = 0;
-        
+
         MATH_REGEX.lastIndex = 0;
         let match;
         while ((match = MATH_REGEX.exec(text)) !== null) {
             const matchIndex = match.index;
-            
+
             if (matchIndex > lastIndex) {
                 result.push({
                     type: "text",
-                    value: text.slice(lastIndex, matchIndex)
+                    value: text.slice(lastIndex, matchIndex),
                 });
             }
-            
+
             let left = "";
             let right = "";
             let val = "";
             let display = false;
-            
+
             if (match[1] !== undefined) {
-                left = "$$"; right = "$$"; val = match[2]; display = true;
+                left = "$$";
+                right = "$$";
+                val = match[2];
+                display = true;
             } else if (match[3] !== undefined) {
-                left = "$"; right = "$"; val = match[4]; display = false;
+                left = "$";
+                right = "$";
+                val = match[4];
+                display = false;
             } else if (match[5] !== undefined) {
-                left = "\\("; right = "\\)"; val = match[6]; display = false;
+                left = "\\(";
+                right = "\\)";
+                val = match[6];
+                display = false;
             } else if (match[7] !== undefined) {
-                left = "\\["; right = "\\]"; val = match[8]; display = true;
+                left = "\\[";
+                right = "\\]";
+                val = match[8];
+                display = true;
             } else if (match[9] !== undefined) {
                 const env = match[10];
-                left = `\\begin{${env}}`; right = `\\end{${env}}`; val = match[11]; display = true;
+                left = `\\begin{${env}}`;
+                right = `\\end{${env}}`;
+                val = match[11];
+                display = true;
             }
-            
+
             result.push({
                 type: "math",
                 left,
                 right,
                 value: val,
-                display
+                display,
             });
-            
+
             lastIndex = MATH_REGEX.lastIndex;
         }
-        
+
         if (lastIndex < text.length) {
             result.push({
                 type: "text",
-                value: text.slice(lastIndex)
+                value: text.slice(lastIndex),
             });
         }
-        
+
         return result;
     }
 
@@ -147,20 +163,29 @@
         const currentVal = value;
 
         untrack(() => {
-            const currentStr = segments.map(s => {
-                if (s.type === "text") return withoutPlaceholders(s.value);
-                return s.left + s.value + s.right;
-            }).join("");
+            const currentStr = segments
+                .map((s) => {
+                    if (s.type === "text") return withoutPlaceholders(s.value);
+                    return s.left + s.value + s.right;
+                })
+                .join("");
 
             if (currentVal !== currentStr) {
                 segments = normalizeSegments(
-                    parseTextToSegments(currentVal).map(s => {
+                    parseTextToSegments(currentVal).map((s) => {
                         if (s.type === "text") {
                             return { id: randomUUID(), type: "text", value: s.value };
                         } else {
-                            return { id: randomUUID(), type: "math", left: s.left, right: s.right, value: s.value, display: s.display };
+                            return {
+                                id: randomUUID(),
+                                type: "math",
+                                left: s.left,
+                                right: s.right,
+                                value: s.value,
+                                display: s.display,
+                            };
                         }
-                    })
+                    }),
                 );
             }
         });
@@ -168,11 +193,13 @@
 
     // Synchronize internal segments back to external value reactively
     $effect(() => {
-        const str = segments.map(s => {
-            if (s.type === "text") return withoutPlaceholders(s.value);
-            return s.left + s.value + s.right;
-        }).join("");
-        
+        const str = segments
+            .map((s) => {
+                if (s.type === "text") return withoutPlaceholders(s.value);
+                return s.left + s.value + s.right;
+            })
+            .join("");
+
         if (value !== str) {
             value = str;
         }
@@ -189,15 +216,22 @@
 
         const parsed = parseTextToSegments(cleanVal);
         if (parsed.length > 1) {
-            const newSegments = parsed.map(p => {
+            const newSegments = parsed.map((p) => {
                 if (p.type === "text") {
                     return { id: randomUUID(), type: "text", value: p.value } as Segment;
                 } else {
-                    return { id: randomUUID(), type: "math", left: p.left, right: p.right, value: p.value, display: p.display } as Segment;
+                    return {
+                        id: randomUUID(),
+                        type: "math",
+                        left: p.left,
+                        right: p.right,
+                        value: p.value,
+                        display: p.display,
+                    } as Segment;
                 }
             });
 
-            const lastMathIndex = newSegments.findLastIndex(s => s.type === "math");
+            const lastMathIndex = newSegments.findLastIndex((s) => s.type === "math");
             const focusMathId = newSegments[lastMathIndex]?.id;
 
             segments.splice(i, 1, ...newSegments);
@@ -225,11 +259,11 @@
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return 0;
         const range = selection.getRangeAt(0);
-        
+
         const preCaretRange = range.cloneRange();
         preCaretRange.selectNodeContents(node);
         preCaretRange.setEnd(range.startContainer, range.startOffset);
-        
+
         return logicalLength(preCaretRange.toString());
     }
 
@@ -359,10 +393,10 @@
     function handleMathDelete(index: number, direction: "forward" | "backward") {
         const prevSeg = segments[index - 1];
         const nextSeg = segments[index + 1];
-        
+
         let targetId = null;
         let targetPos = 0;
-        
+
         if (prevSeg && prevSeg.type === "text") {
             targetId = prevSeg.id;
             targetPos = logicalLength(prevSeg.value);
@@ -370,10 +404,10 @@
             targetId = nextSeg.id;
             targetPos = 0;
         }
-        
+
         segments.splice(index, 1);
         segments = normalizeSegments(segments);
-        
+
         if (targetId) {
             activeFocusId = targetId;
             activeCursorPos = targetPos;
@@ -399,7 +433,7 @@
     // Dynamic focus target helper for container click
     function handleContainerClick(e: MouseEvent) {
         if (e.target === e.currentTarget) {
-            const lastTextSeg = segments.findLast(s => s.type === "text");
+            const lastTextSeg = segments.findLast((s) => s.type === "text");
             if (lastTextSeg) {
                 activeFocusId = lastTextSeg.id;
                 activeCursorPos = logicalLength(lastTextSeg.value);
@@ -428,7 +462,7 @@
     onclick={handleContainerClick}
     class={cn(
         "w-full rounded-lg border border-input p-3 bg-surface-container-low/30 text-foreground focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-all font-serif text-base leading-relaxed cursor-text min-h-[120px] whitespace-pre-wrap break-words block",
-        className
+        className,
     )}
 >
     {#each segments as segment, i (segment.id)}
@@ -442,7 +476,7 @@
                 bind:innerText={segment.value}
                 oninput={(e) => handleTextChange(i, e.currentTarget)}
                 onkeydown={(e) => handleTextKeyDown(e, i)}
-                onfocus={() => activeFocusId = segment.id}
+                onfocus={() => (activeFocusId = segment.id)}
                 class="outline-none focus:outline-none p-0 m-0 text-foreground whitespace-pre-wrap inline"
             ></span>
         {:else}
@@ -452,8 +486,8 @@
                 right={segment.right}
                 display={segment.display}
                 bind:value={segment.value}
-                bind:activeFocusId={activeFocusId}
-                bind:activeCursorPos={activeCursorPos}
+                bind:activeFocusId
+                bind:activeCursorPos
                 ondelete={(direction) => handleMathDelete(i, direction)}
                 onnavigate={(direction) => handleMathNavigate(i, direction)}
             />

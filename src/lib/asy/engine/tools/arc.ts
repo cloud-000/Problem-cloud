@@ -2,7 +2,15 @@ import type { Pair, Scene } from "../../scene/types";
 import { createArc } from "../../scene/factory";
 import { arcClosureSnapped } from "../arc-closure";
 import { distance, normalizeDeg, snapConstructionScalar } from "../geometry";
-import { addElement, NO_RESULT, pointerPoint, type PointerInput, type Tool, type ToolContext, type ToolResult } from "./types";
+import {
+    addElement,
+    NO_RESULT,
+    pointerPoint,
+    type PointerInput,
+    type Tool,
+    type ToolContext,
+    type ToolResult,
+} from "./types";
 
 function angleOf(center: Pair, p: Pair): number {
     return normalizeDeg((Math.atan2(p[1] - center[1], p[0] - center[0]) * 180) / Math.PI);
@@ -23,11 +31,7 @@ export class ArcTool implements Tool {
     private closureSnapped = false;
 
     private snappedRadius(rawRadius: number): number {
-        const snapped = snapConstructionScalar(
-            rawRadius,
-            this.previousRawRadius,
-            this.radiusSnapTarget,
-        );
+        const snapped = snapConstructionScalar(rawRadius, this.previousRawRadius, this.radiusSnapTarget);
         this.previousRawRadius = rawRadius;
         this.radiusSnapTarget = snapped.target;
         return snapped.value;
@@ -35,8 +39,7 @@ export class ArcTool implements Tool {
 
     private snappedEndAngle(pointerAngle: number, ctx: ToolContext): number {
         const sweep = normalizeDeg(pointerAngle - this.angle1);
-        const endpointGap = 2 * Math.abs(this.radius) *
-            Math.sin((Math.min(sweep, 360 - sweep) * Math.PI) / 360);
+        const endpointGap = 2 * Math.abs(this.radius) * Math.sin((Math.min(sweep, 360 - sweep) * Math.PI) / 360);
         this.closureSnapped = arcClosureSnapped({
             endpointGap,
             sceneUnitsPerPixel: ctx.sceneUnitsPerPixel,
@@ -105,9 +108,7 @@ export class ArcTool implements Tool {
         if (this.phase === 3) {
             const angle2 = this.snappedEndAngle(angleOf(this.center!, p), ctx);
             return {
-                preview: addElement(scene, createArc(
-                    this.center!, this.radius, this.angle1, angle2, ctx.pen,
-                )),
+                preview: addElement(scene, createArc(this.center!, this.radius, this.angle1, angle2, ctx.pen)),
                 arcGuide: {
                     center: this.center!,
                     radius: this.radius,

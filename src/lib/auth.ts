@@ -32,10 +32,7 @@ export function validateSignupFields(input: {
 }
 
 /** Map a GoTrue / supabase-js Auth error to a sentence the student can act on. */
-export function authFailureMessage(error: {
-    message?: string | null;
-    code?: string | null;
-}): string {
+export function authFailureMessage(error: { message?: string | null; code?: string | null }): string {
     const code = error.code ?? "";
     const message = (error.message ?? "").trim();
 

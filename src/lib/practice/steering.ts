@@ -19,10 +19,7 @@ function findAimeSeries(series: readonly SeriesOption[]): SeriesOption | null {
     return series.find((s) => s.label.trim().toUpperCase() === "AIME") ?? null;
 }
 
-export function isAimeProblem(
-    problem: Pick<ProblemRow, "tests" | "n">,
-    series: readonly SeriesOption[],
-): boolean {
+export function isAimeProblem(problem: Pick<ProblemRow, "tests" | "n">, series: readonly SeriesOption[]): boolean {
     const aimeSeries = findAimeSeries(series);
     if (
         aimeSeries != null &&
@@ -34,10 +31,7 @@ export function isAimeProblem(
     return Boolean(problem.tests?.name && /\bAIME\b/i.test(problem.tests.name));
 }
 
-function resolveRating(
-    problem: Pick<ProblemRow, "rating">,
-    problemRating?: number | null,
-): number | null {
+function resolveRating(problem: Pick<ProblemRow, "rating">, problemRating?: number | null): number | null {
     const raw = problemRating ?? problem.rating?.rating ?? null;
     return raw != null && Number.isFinite(raw) ? raw : null;
 }
@@ -62,32 +56,17 @@ export function canSteerDirection(input: {
     return true;
 }
 
-function aimeProblemRange(
-    n1: number,
-    direction: SteeringDirection,
-): [number, number] {
+function aimeProblemRange(n1: number, direction: SteeringDirection): [number, number] {
     if (direction === "easier") {
-        return [
-            Math.max(AIME_MIN_NUMBER, n1 - 3),
-            Math.max(AIME_MIN_NUMBER, n1 - 1),
-        ];
+        return [Math.max(AIME_MIN_NUMBER, n1 - 3), Math.max(AIME_MIN_NUMBER, n1 - 1)];
     }
     if (direction === "harder") {
-        return [
-            Math.min(AIME_MAX_NUMBER, n1 + 1),
-            Math.min(AIME_MAX_NUMBER, n1 + 3),
-        ];
+        return [Math.min(AIME_MAX_NUMBER, n1 + 1), Math.min(AIME_MAX_NUMBER, n1 + 3)];
     }
-    return [
-        Math.max(AIME_MIN_NUMBER, n1 - 1),
-        Math.min(AIME_MAX_NUMBER, n1 + 1),
-    ];
+    return [Math.max(AIME_MIN_NUMBER, n1 - 1), Math.min(AIME_MAX_NUMBER, n1 + 1)];
 }
 
-function ratingBandForDirection(
-    rating: number,
-    direction: SteeringDirection,
-): [number, number] {
+function ratingBandForDirection(rating: number, direction: SteeringDirection): [number, number] {
     const r = Math.round(rating);
     let lo: number;
     let hi: number;

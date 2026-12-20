@@ -5,11 +5,7 @@
     import { targetOf, type Goal, type GoalProgressData, type GoalProgressResult } from "#lib/goals/index.js";
     import { cn } from "#lib/utils.js";
     import { practiceActionLabel } from "#lib/goals/practice.js";
-    import {
-        consequentialStatus,
-        describeScope,
-        type SeriesNames,
-    } from "#lib/goals/presentation.js";
+    import { consequentialStatus, describeScope, type SeriesNames } from "#lib/goals/presentation.js";
 
     let {
         goal,
@@ -38,12 +34,7 @@
     let readable = $derived(Boolean(targetOf(goal.target)));
 </script>
 
-<div
-    class={cn(
-        "flex flex-col gap-3 border-b border-border/60 py-4",
-        goal.archivedAt && "opacity-60",
-    )}
->
+<div class={cn("flex flex-col gap-3 border-b border-border/60 py-4", goal.archivedAt && "opacity-60")}>
     <div class="flex items-start justify-between gap-3">
         <button
             type="button"
@@ -73,7 +64,7 @@
     </div>
 
     {#if result}
-        <GoalProgress goal={goal} {result} {data} {now} compact />
+        <GoalProgress {goal} {result} {data} {now} compact />
     {:else}
         <p class="type-secondary text-muted-foreground">
             {readable
@@ -84,18 +75,11 @@
 
     <div class="flex flex-wrap items-center justify-end gap-2">
         <div class="flex items-center gap-1">
-            <Button
-                variant="ghost"
-                size="xs"
-                onclick={() => onpractice(goal)}
-                disabled={busy}
-            >
+            <Button variant="ghost" size="xs" onclick={() => onpractice(goal)} disabled={busy}>
                 <Icon name="sprint" class="size-[1em]" />
                 {practiceActionLabel(goal)}
             </Button>
-            <Button variant="ghost" size="xs" onclick={() => onopen(goal)}>
-                Details
-            </Button>
+            <Button variant="ghost" size="xs" onclick={() => onopen(goal)}>Details</Button>
         </div>
     </div>
 </div>

@@ -5,13 +5,7 @@ const state = Object.assign(<T>(value: T): T => value, {
 });
 Object.assign(globalThis, { $state: state });
 
-const {
-    skeletonVariants,
-    Skeleton,
-    ProblemSkeleton,
-    ListRowSkeleton,
-    DeferredLoading,
-} = await import("./index");
+const { skeletonVariants, Skeleton, ProblemSkeleton, ListRowSkeleton, DeferredLoading } = await import("./index");
 const { cn } = await import("#lib/utils.js");
 
 describe("Skeleton component variants & exports", () => {

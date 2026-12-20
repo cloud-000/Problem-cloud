@@ -11,10 +11,7 @@ export function selectTimeEndpoint(selection: TimeRangeSelection, index: number)
     return { start: selection.start, end: index };
 }
 
-export function summarizeTimeRange(
-    history: readonly { elapsedMs?: number | null }[],
-    selection: TimeRangeSelection,
-) {
+export function summarizeTimeRange(history: readonly { elapsedMs?: number | null }[], selection: TimeRangeSelection) {
     if (!selection) return null;
     const from = Math.min(selection.start, selection.end);
     const to = Math.max(selection.start, selection.end);

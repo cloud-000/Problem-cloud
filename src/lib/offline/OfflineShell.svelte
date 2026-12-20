@@ -1,33 +1,23 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { dev } from '$app/env';
+    import { dev } from "$app/env";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { modal } from "#lib/state/modal.svelte.js";
     import { createBrowserClient } from "@supabase/ssr";
-    import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
+    import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from "$app/env/public";
     import type { SupabaseClient } from "@supabase/supabase-js";
     import type { Database } from "#lib/types/database.types.js";
     import { offlineRepository, offlineSupport } from "#lib/offline/browser.js";
     import { fetchAllSeries, topicLabel } from "#lib/library.js";
     import type { OfflinePackageManifestV1 } from "#lib/offline/types.js";
-    import {
-        downloadFailureMessage,
-        downloadOfflinePackage,
-        type DownloadProgress,
-    } from "#lib/offline/download.js";
+    import { downloadFailureMessage, downloadOfflinePackage, type DownloadProgress } from "#lib/offline/download.js";
     import { checkoutAction } from "#lib/offline/network.js";
-    import {
-        DOWNLOAD_DEFAULT_PROBLEMS,
-        PACKAGE_MAX_CANONICALS,
-    } from "#lib/offline/limits.js";
+    import { DOWNLOAD_DEFAULT_PROBLEMS, PACKAGE_MAX_CANONICALS } from "#lib/offline/limits.js";
     import { defaultPracticeSettings } from "#lib/trainer.js";
     import Track from "../../routes/(app)/practice/Track.svelte";
-    import {
-        createTrackValue,
-        type TrackValue,
-    } from "../../routes/(app)/practice/practice-settings";
+    import { createTrackValue, type TrackValue } from "../../routes/(app)/practice/practice-settings";
     import OfflinePracticeRoute from "../../routes/(app)/practice/OfflinePracticeRoute.svelte";
     import DownloadedPracticeRoute from "../../routes/(app)/practice/DownloadedPracticeRoute.svelte";
     import LibraryPage from "../../routes/(app)/library/+page.svelte";
@@ -62,11 +52,12 @@
         practiceSessionId = url.searchParams.get("session");
         const href = url.pathname + url.search + url.hash;
 
-        if (history === "push") goto(href, { shallow: true }); else if (history === "replace") goto(href, { shallow: true, replace: true });
+        if (history === "push") goto(href, { shallow: true });
+        else if (history === "replace") goto(href, { shallow: true, replace: true });
     }
 
     beforeNavigate((navigation) => {
-        if (navigation.shallow && navigation.type === 'goto') return;
+        if (navigation.shallow && navigation.type === "goto") return;
         if (embedded) return;
         const target = navigation.to?.url;
         if (!target || target.origin !== location.origin) return;
@@ -75,17 +66,17 @@
         selectPresentation(target, navigation.type === "popstate" ? "replace" : "push");
     });
 
-    type View = 
-        { kind: "loading" } |
-        { kind: "unsupported"; missing: string[] } |
-        { kind: "unavailable"; message: string } |
-        { kind: "signed-out" } |
-        { 
-            kind: "packages";
-            userId: string;
-            label: string | null;
+    type View =
+        | { kind: "loading" }
+        | { kind: "unsupported"; missing: string[] }
+        | { kind: "unavailable"; message: string }
+        | { kind: "signed-out" }
+        | {
+              kind: "packages";
+              userId: string;
+              label: string | null;
               packages: OfflinePackageManifestV1[];
-         };
+          };
 
     let view = $state<View>({ kind: "loading" });
     let action = $state<{ packageId: string; progress: DownloadProgress } | null>(null);
@@ -98,33 +89,26 @@
     let downloadAmount = $state<number | undefined>(DOWNLOAD_DEFAULT_PROBLEMS);
     let scopeError = $state<string | null>(null);
 
-    function plainSeriesScopes(
-        scopes: TrackValue["seriesScopes"],
-    ): TrackValue["seriesScopes"] {
+    function plainSeriesScopes(scopes: TrackValue["seriesScopes"]): TrackValue["seriesScopes"] {
         return Object.fromEntries(
             Object.entries(scopes).map(([seriesId, scope]) => [
-            seriesId,
-            {
-                divisions: [...scope.divisions],
-                formats: [...scope.formats],
-                ...scope.problemNumbers
-                    ? {
-                              problemNumbers: [
-                                  scope.problemNumbers[0],
-                                  scope.problemNumbers[1],
-                              ] as [number, number],
-                    }
-                    : {},
-                ...scope.yearRange
-                    ? {
-                              yearRange: [
-                                  scope.yearRange[0],
-                                  scope.yearRange[1],
-                              ] as [number, number],
-                    }
-                    : {}
-            }
-        ]));
+                seriesId,
+                {
+                    divisions: [...scope.divisions],
+                    formats: [...scope.formats],
+                    ...(scope.problemNumbers
+                        ? {
+                              problemNumbers: [scope.problemNumbers[0], scope.problemNumbers[1]] as [number, number],
+                          }
+                        : {}),
+                    ...(scope.yearRange
+                        ? {
+                              yearRange: [scope.yearRange[0], scope.yearRange[1]] as [number, number],
+                          }
+                        : {}),
+                },
+            ]),
+        );
     }
 
     async function refresh() {
@@ -150,10 +134,7 @@
             if (!marker && navigator.onLine && supabase) {
                 const { data, error: authError } = await supabase.auth.getUser();
                 if (!authError && data.user) {
-                    await repository.setActiveUser(
-                        data.user.id,
-                        data.user.email ?? null,
-                    );
+                    await repository.setActiveUser(data.user.id, data.user.email ?? null);
                     marker = await repository.getAccountMarker();
                 }
             }
@@ -179,13 +160,8 @@
     onMount(() => {
         const bootWindow = window as BootWindow;
         const isOfflineBoot = Boolean(bootWindow.__pcOfflineRequestedUrl);
-        const directHref = window.location.pathname === "/offline-shell"
-            ? "/offline"
-            : window.location.href;
-        const requestedUrl = new URL(
-            bootWindow.__pcOfflineRequestedUrl ?? directHref,
-            window.location.origin,
-        );
+        const directHref = window.location.pathname === "/offline-shell" ? "/offline" : window.location.href;
+        const requestedUrl = new URL(bootWindow.__pcOfflineRequestedUrl ?? directHref, window.location.origin);
         selectPresentation(requestedUrl);
         if (bootWindow.__pcOfflinePresentationAllowed === false) presentation = null;
         if (bootWindow.__pcOfflineRequestedUrl) {
@@ -195,13 +171,10 @@
         }
         if (isOfflineBoot || !navigator.onLine) offlineMode.noteRemoteFailure();
         online = navigator.onLine;
-        const updateOnline = () => online = navigator.onLine;
+        const updateOnline = () => (online = navigator.onLine);
         window.addEventListener("online", updateOnline);
         window.addEventListener("offline", updateOnline);
-        supabase = appSupabase ?? createBrowserClient<Database>(
-            PUBLIC_SUPABASE_URL,
-            PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-        );
+        supabase = appSupabase ?? createBrowserClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY);
         if ((presentation?.kind ?? "downloads") === "downloads") {
             void fetchAllSeries(supabase)
                 .then((rows) => {
@@ -338,9 +311,8 @@
 
     async function refreshPackage(manifest: OfflinePackageManifestV1) {
         const repository = await offlineRepository();
-        const session = manifest.sessionId != null
-            ? await repository.loadSession(manifest.userId, manifest.sessionId)
-            : null;
+        const session =
+            manifest.sessionId != null ? await repository.loadSession(manifest.userId, manifest.sessionId) : null;
         try {
             await downloadOfflinePackage({
                 repository,
@@ -355,10 +327,11 @@
                     },
                 },
                 packageId: manifest.packageId,
-                onProgress: (progress) => action = { packageId: manifest.packageId, progress },
-                confirm: async (created, bytes, persistent) => modal.confirm({
-                    title: "Refresh download",
-                    message: `Refresh ${created.problemCount} problems using about ${Math.ceil(bytes / 1024 / 1024)} MB? The current ready copy remains usable until the refresh commits.`,
+                onProgress: (progress) => (action = { packageId: manifest.packageId, progress }),
+                confirm: async (created, bytes, persistent) =>
+                    modal.confirm({
+                        title: "Refresh download",
+                        message: `Refresh ${created.problemCount} problems using about ${Math.ceil(bytes / 1024 / 1024)} MB? The current ready copy remains usable until the refresh commits.`,
                         confirmLabel: "Refresh",
                     }),
             });
@@ -372,21 +345,23 @@
             ? `Discard this download and its ${manifest.pendingOperations} pending change(s)? This cannot be undone.`
             : `Delete this ${manifest.problemCount}-problem download?`;
 
-        if (!await modal.confirm({
-            title: "Delete download",
-            message: warning,
-            confirmLabel: "Delete",
-            confirmVariant: "destructive"
-        })) return;
+        if (
+            !(await modal.confirm({
+                title: "Delete download",
+                message: warning,
+                confirmLabel: "Delete",
+                confirmVariant: "destructive",
+            }))
+        )
+            return;
 
         const repository = await offlineRepository();
         await repository.deletePackage(manifest.packageId, {
             discardPending: manifest.pendingOperations > 0,
         });
-        await checkoutAction(
-            manifest.checkoutId,
-            manifest.pendingOperations > 0 ? "abandon" : "close",
-        ).catch(() => undefined);
+        await checkoutAction(manifest.checkoutId, manifest.pendingOperations > 0 ? "abandon" : "close").catch(
+            () => undefined,
+        );
         await refresh();
     }
 
@@ -396,29 +371,24 @@
         // Client routing would ask for credentialed `__data.json` instead.
         // Packages that still have a leftover dedicated session keep the
         // explicit selector; new downloads open ordinary local Practice.
-        const href = manifest.sessionId != null
-            ? `/practice?offlinePackage=${encodeURIComponent(manifest.packageId)}` as const
-            : "/practice";
+        const href =
+            manifest.sessionId != null
+                ? (`/practice?offlinePackage=${encodeURIComponent(manifest.packageId)}` as const)
+                : "/practice";
         window.location.assign(href);
     }
 </script>
 
 {#snippet downloadForm()}
     {#if online && supabase}
-        <section
-            class="border-border bg-surface-container-lowest mt-lg rounded-lg border p-md"
-        >
+        <section class="border-border bg-surface-container-lowest mt-lg rounded-lg border p-md">
             <h2 class="text-base font-semibold">Download problems</h2>
             <p class="text-muted-foreground type-caption mt-1">
-                Choose how many problems to keep on this device. Topic and series
-                filters are optional; practice sessions themselves remain unlimited.
+                Choose how many problems to keep on this device. Topic and series filters are optional; practice
+                sessions themselves remain unlimited.
             </p>
             <div class="mt-md flex flex-col gap-3">
-                <Input
-                    bind:value={downloadName}
-                    placeholder="Download name (optional)"
-                    aria-label="Download name"
-                />
+                <Input bind:value={downloadName} placeholder="Download name (optional)" aria-label="Download name" />
                 <label class="type-caption flex flex-col gap-1">
                     <span class="font-medium">Problems to download</span>
                     <Input
@@ -430,33 +400,23 @@
                         aria-describedby="download-amount-help"
                     />
                     <span id="download-amount-help" class="text-muted-foreground">
-                        Defaults to {DOWNLOAD_DEFAULT_PROBLEMS}. This does not limit
-                        the online practice session.
+                        Defaults to {DOWNLOAD_DEFAULT_PROBLEMS}. This does not limit the online practice session.
                     </span>
                 </label>
-                <Track
-                    bind:value={downloadScope}
-                    seriesOptions={seriesOptions}
-                    supabase={supabase}
-                />
+                <Track bind:value={downloadScope} {seriesOptions} {supabase} />
             </div>
             <div aria-live="polite">
                 {#if scopeError}
                     <p class="text-destructive type-caption mt-sm">{scopeError}</p>
                 {/if}
                 {#if createProgress?.state === "estimating"}
-                    <p class="text-muted-foreground type-caption mt-sm">
-                        Preparing the download and checking storage…
-                    </p>
+                    <p class="text-muted-foreground type-caption mt-sm">Preparing the download and checking storage…</p>
                 {:else if createProgress?.state === "fetching-package"}
                     <p class="text-muted-foreground type-caption mt-sm">
                         Downloaded {createProgress.problems} of {createProgress.totalProblems}
                         problems.
                     </p>
-                    <progress
-                        class="mt-2 w-full"
-                        max={createProgress.totalProblems}
-                        value={createProgress.problems}
+                    <progress class="mt-2 w-full" max={createProgress.totalProblems} value={createProgress.problems}
                     ></progress>
                 {:else if createProgress?.state === "failed" || createProgress?.state === "storage-full"}
                     <p class="text-destructive type-caption mt-sm">
@@ -494,22 +454,20 @@
     {#if presentation?.kind === "practice" && practicePackageId}
         <OfflinePracticeRoute data={{} as never} packageId={practicePackageId} />
     {:else if presentation?.kind === "library" && supabase}
-    <div class="h-full overflow-y-auto bg-background text-foreground">
-        <LibraryPage data={{ supabase } as never} />
-    </div>
+        <div class="h-full overflow-y-auto bg-background text-foreground">
+            <LibraryPage data={{ supabase } as never} />
+        </div>
     {:else if presentation?.kind === "practice"}
-        <DownloadedPracticeRoute
-            data={{} as never}
-            requestedSessionId={practiceSessionId}
-        />
-    {:else if presentation?.kind === "unavailable" || presentation === null && requestedPath !== "/offline"}
-        <div
-            class="flex h-full items-center justify-center bg-background px-6 text-center text-foreground"
-        >
+        <DownloadedPracticeRoute data={{} as never} requestedSessionId={practiceSessionId} />
+    {:else if presentation?.kind === "unavailable" || (presentation === null && requestedPath !== "/offline")}
+        <div class="flex h-full items-center justify-center bg-background px-6 text-center text-foreground">
             <div class="max-w-lg">
                 <p class="type-caption text-muted-foreground">{presentation?.title ?? requestedPath}</p>
                 <h1 class="mt-2 text-xl font-semibold">This page needs a connection</h1>
-                <p class="mt-2 type-secondary text-muted-foreground">The ProblemCloud frame is available, but this page’s data is held by the server. Your downloaded problems and unsynced Practice work are still safe.</p>
+                <p class="mt-2 type-secondary text-muted-foreground">
+                    The ProblemCloud frame is available, but this page’s data is held by the server. Your downloaded
+                    problems and unsynced Practice work are still safe.
+                </p>
                 <div class="mt-4 flex justify-center gap-2">
                     <Button onclick={() => location.reload()}>Retry</Button>
                     <Button variant="outline" href="/offline">Open downloads</Button>
@@ -517,65 +475,56 @@
             </div>
         </div>
     {:else}
-        <div
-            class="bg-background text-foreground flex h-full flex-col overflow-y-auto"
-        >
+        <div class="bg-background text-foreground flex h-full flex-col overflow-y-auto">
             <header class="border-border/60 border-b">
-                <div
-                    class="mx-auto flex h-16 w-full max-w-[720px] items-center gap-2 px-md"
-                >
+                <div class="mx-auto flex h-16 w-full max-w-[720px] items-center gap-2 px-md">
                     <Icon
                         name="cloud"
                         fontsize="22px"
-                class={offlineMode.isLocal ? "text-muted-foreground transition-colors" : "text-primary-soft-foreground transition-colors"}
+                        class={offlineMode.isLocal
+                            ? "text-muted-foreground transition-colors"
+                            : "text-primary-soft-foreground transition-colors"}
                     />
-            <span class="text-base font-semibold tracking-[-0.01em]"
-                >ProblemCloud</span
-            >
-            <span class="ml-auto">
-                <OfflineModeChip floating={false} />
-            </span>
+                    <span class="text-base font-semibold tracking-[-0.01em]">ProblemCloud</span>
+                    <span class="ml-auto">
+                        <OfflineModeChip floating={false} />
+                    </span>
                 </div>
             </header>
 
-    <main class="mx-auto w-full max-w-[720px] flex-1 px-md py-lg">
+            <main class="mx-auto w-full max-w-[720px] flex-1 px-md py-lg">
                 {#if view.kind === "loading"}
-            <p class="text-muted-foreground type-secondary">
-                Looking for downloaded problems on this device…
-            </p>
+                    <p class="text-muted-foreground type-secondary">Looking for downloaded problems on this device…</p>
                 {:else if view.kind === "unsupported"}
                     <h1 class="text-xl font-semibold">Offline mode is not available here</h1>
                     <p class="text-muted-foreground type-secondary mt-sm">
-                This browser is missing {view.missing.join(", ")}, which
-                ProblemCloud needs to keep problems on your device. Nothing was
-                downloaded, so nothing is lost — reopen the app once you are back
-                online.
+                        This browser is missing {view.missing.join(", ")}, which ProblemCloud needs to keep problems on
+                        your device. Nothing was downloaded, so nothing is lost — reopen the app once you are back
+                        online.
                     </p>
                 {:else if view.kind === "unavailable"}
                     <h1 class="text-xl font-semibold">Local storage could not be opened</h1>
                     <p class="text-muted-foreground type-secondary mt-sm">
-                Your downloads and any unsynced work are still on this device.
-                Closing other ProblemCloud tabs and reloading usually fixes this.
+                        Your downloads and any unsynced work are still on this device. Closing other ProblemCloud tabs
+                        and reloading usually fixes this.
                     </p>
-            <p class="text-muted-foreground mt-sm font-mono text-xs">
-                {view.message}
-            </p>
+                    <p class="text-muted-foreground mt-sm font-mono text-xs">
+                        {view.message}
+                    </p>
                     <Button class="mt-md" onclick={refresh}>Try again</Button>
                 {:else if view.kind === "signed-out"}
                     <h1 class="text-xl font-semibold">No account is open on this device</h1>
                     <p class="text-muted-foreground type-secondary mt-sm">
-                Downloads belong to the account that made them, and signing out
-                hides them. Sign in as that account — while you are online — to
-                see them again. Nothing was deleted.
+                        Downloads belong to the account that made them, and signing out hides them. Sign in as that
+                        account — while you are online — to see them again. Nothing was deleted.
                     </p>
                     <Button class="mt-md" href="/auth/login">Go to sign in</Button>
                 {:else if view.packages.length === 0}
                     <h1 class="text-xl font-semibold">Nothing is downloaded yet</h1>
                     <p class="text-muted-foreground type-secondary mt-sm">
-                {online ? "You are online" : "You are offline"}{view.label
-                    ? `, signed in as ${view.label}`
-                    : ""}. Once a download finishes, it is available here without
-                a connection.
+                        {online ? "You are online" : "You are offline"}{view.label
+                            ? `, signed in as ${view.label}`
+                            : ""}. Once a download finishes, it is available here without a connection.
                     </p>
                     {@render downloadForm()}
                     {#if !online}
@@ -584,68 +533,65 @@
                 {:else}
                     <h1 class="text-xl font-semibold">Downloaded and ready</h1>
                     <p class="text-muted-foreground type-secondary mt-sm">
-                {online ? "You are online" : "You are offline"}{view.label
-                    ? `, signed in as ${view.label}`
-                    : ""}.
-                These problem sets are stored on this device.
+                        {online ? "You are online" : "You are offline"}{view.label
+                            ? `, signed in as ${view.label}`
+                            : ""}. These problem sets are stored on this device.
                     </p>
 
                     {@render downloadForm()}
 
                     <ul class="mt-lg flex flex-col gap-md">
                         {#each view.packages as manifest (manifest.packageId)}
-                            <li
-                                class="border-border bg-surface-container-lowest rounded-lg border p-md"
-                            >
+                            <li class="border-border bg-surface-container-lowest rounded-lg border p-md">
                                 <div class="flex items-start justify-between gap-md">
                                     <div>
                                         <p class="font-medium">{scopeSummary(manifest)}</p>
-                                <p class="text-muted-foreground type-caption mt-1">
-                                    {manifest.problemCount} problems · downloaded {downloadedOn(
-                                        manifest.downloadedAt,
-                                    )}
-                                </p>
+                                        <p class="text-muted-foreground type-caption mt-1">
+                                            {manifest.problemCount} problems · downloaded {downloadedOn(
+                                                manifest.downloadedAt,
+                                            )}
+                                        </p>
                                     </div>
                                     {#if manifest.state === "stale"}
                                         <span
                                             class="text-warning-foreground bg-warning/15 rounded-full px-2.5 py-1 text-xs whitespace-nowrap"
-                                >
-                                    Out of date
-                                </span>
+                                        >
+                                            Out of date
+                                        </span>
                                     {:else}
                                         <span
                                             class="text-primary bg-primary/10 rounded-full px-2.5 py-1 text-xs whitespace-nowrap"
-                                >
-                                    Downloaded
-                                </span>
+                                        >
+                                            Downloaded
+                                        </span>
                                     {/if}
                                 </div>
 
                                 {#if manifest.pendingOperations > 0}
                                     <p class="text-muted-foreground type-caption mt-sm">
-                                {manifest.pendingOperations} answer{manifest.pendingOperations ===
-                                1
-                                    ? ""
-                                    : "s"} waiting to sync. They are kept until this
-                                account is signed in and the sync succeeds.
+                                        {manifest.pendingOperations} answer{manifest.pendingOperations === 1 ? "" : "s"} waiting
+                                        to sync. They are kept until this account is signed in and the sync succeeds.
                                     </p>
                                 {/if}
                                 {#if action?.packageId === manifest.packageId && action.progress.state === "fetching-package"}
-                                    <p class="text-muted-foreground type-caption mt-sm">Refreshing: {action.progress.problems} / {action.progress.totalProblems} problems</p>
+                                    <p class="text-muted-foreground type-caption mt-sm">
+                                        Refreshing: {action.progress.problems} / {action.progress.totalProblems} problems
+                                    </p>
                                 {/if}
                                 <div class="mt-sm flex gap-2">
-                            <Button size="sm" onclick={() => launchPractice(manifest)}>
-                                Practice offline
-                            </Button>
+                                    <Button size="sm" onclick={() => launchPractice(manifest)}>Practice offline</Button>
                                     {#if typeof navigator !== "undefined" && navigator.onLine}
-                                <Button size="sm" variant="ghost" onclick={() => refreshPackage(manifest)}>Refresh</Button>
+                                        <Button size="sm" variant="ghost" onclick={() => refreshPackage(manifest)}
+                                            >Refresh</Button
+                                        >
                                     {/if}
-                            <Button size="sm" variant="ghost" onclick={() => deletePackage(manifest)}>Delete</Button>
+                                    <Button size="sm" variant="ghost" onclick={() => deletePackage(manifest)}
+                                        >Delete</Button
+                                    >
                                 </div>
                             </li>
                         {/each}
                     </ul>
-
                 {/if}
             </main>
         </div>
@@ -656,10 +602,21 @@
     {#if embedded}
         {@render presentationContent()}
     {:else}
-        <AppLayout data={{ supabase, session: null, user: null, profile: null, aiCoachEnabled: false, hostedAllowance: null } as never}>
+        <AppLayout
+            data={{
+                supabase,
+                session: null,
+                user: null,
+                profile: null,
+                aiCoachEnabled: false,
+                hostedAllowance: null,
+            } as never}
+        >
             {@render presentationContent()}
         </AppLayout>
     {/if}
 {:else}
-    <div class="fixed inset-0 flex items-center justify-center bg-background text-muted-foreground">Opening ProblemCloud…</div>
+    <div class="fixed inset-0 flex items-center justify-center bg-background text-muted-foreground">
+        Opening ProblemCloud…
+    </div>
 {/if}

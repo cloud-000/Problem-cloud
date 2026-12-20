@@ -14,13 +14,9 @@ export interface AIModelCatalog {
  * offers a real hosted connection or the user configures their own BYOK
  * connection, the mock steps aside so `auto` routing and pickers show real models.
  */
-export function mergeModelCatalog(
-    server: AIModelCatalog,
-    client: AIModelCatalog,
-): AIModelCatalog {
+export function mergeModelCatalog(server: AIModelCatalog, client: AIModelCatalog): AIModelCatalog {
     const standDownMock =
-        client.providers.length > 0 ||
-        server.providers.some((connection) => connection.id !== MOCK_PROVIDER_ID);
+        client.providers.length > 0 || server.providers.some((connection) => connection.id !== MOCK_PROVIDER_ID);
     const serverProviders = standDownMock
         ? server.providers.filter((connection) => connection.id !== MOCK_PROVIDER_ID)
         : server.providers;
@@ -45,10 +41,7 @@ export async function catalogFor(providers: AIProviderAdapter[]): Promise<AIMode
     const entries = await Promise.all(
         providers.map(async (provider): Promise<AIModelCatalog> => {
             try {
-                const [summary, models] = await Promise.all([
-                    provider.connectionSummary(),
-                    provider.listModels(),
-                ]);
+                const [summary, models] = await Promise.all([provider.connectionSummary(), provider.listModels()]);
                 return {
                     providers: [parseProviderSummary(summary)],
                     models: models.map(parseNormalizedModel),

@@ -83,8 +83,8 @@ export function liftCommit(
         case "extend-path": {
             // Continuation only ever follows a line-tool smart path; a baked
             // target has no smart continuation and is left untouched.
-            const item = document.items.find((candidate) =>
-                candidate.kind === "sketch-path" && candidate.id === commit.elementId
+            const item = document.items.find(
+                (candidate) => candidate.kind === "sketch-path" && candidate.id === commit.elementId,
             );
             if (item?.kind !== "sketch-path") return null;
             const appended = appendSmartPathNode(document, commit.elementId, commit.node);
@@ -102,14 +102,7 @@ export function liftAdd(
 ): WhiteboardDocument | null {
     const added = elements[0];
     if (ctx.toolKind === "line" && added?.kind === "path") {
-        const created = createSmartPath(
-            document,
-            [...added.path.nodes],
-            false,
-            added.pen,
-            added.fillPen,
-            added.id,
-        );
+        const created = createSmartPath(document, [...added.path.nodes], false, added.pen, added.fillPen, added.id);
         return conjoinCreatedFeatures(created.document, created.endpointFeatures, document, ctx);
     }
     if (ctx.toolKind === "rectangle" && added?.kind === "path") {
@@ -118,18 +111,13 @@ export function liftAdd(
         if (!rawStart || !rawEnd) return appendBaked(document, elements);
         const snappedStart = ctx.suppressSnap
             ? rawStart
-            : nearestPointFeature(document, rawStart, snapRadius(ctx))?.at ?? rawStart;
+            : (nearestPointFeature(document, rawStart, snapRadius(ctx))?.at ?? rawStart);
         const snappedEnd = ctx.suppressSnap
             ? rawEnd
-            : nearestPointFeature(document, rawEnd, snapRadius(ctx))?.at ?? rawEnd;
+            : (nearestPointFeature(document, rawEnd, snapRadius(ctx))?.at ?? rawEnd);
         const created = createSmartPath(
             document,
-            [
-                snappedStart,
-                [snappedEnd[0], snappedStart[1]],
-                snappedEnd,
-                [snappedStart[0], snappedEnd[1]],
-            ],
+            [snappedStart, [snappedEnd[0], snappedStart[1]], snappedEnd, [snappedStart[0], snappedEnd[1]]],
             true,
             added.pen,
             added.fillPen,
@@ -164,15 +152,7 @@ export function liftAdd(
             added.center[0] + added.radius * Math.cos(a2),
             added.center[1] + added.radius * Math.sin(a2),
         ];
-        const created = createSmartArc(
-            document,
-            added.center,
-            start,
-            end,
-            added.pen,
-            added.strokeEnabled,
-            added.id,
-        );
+        const created = createSmartArc(document, added.center, start, end, added.pen, added.strokeEnabled, added.id);
         if (sweep === 360) {
             const closed = addCoincidentConstraint(
                 created.document,
@@ -196,16 +176,10 @@ export function liftAdd(
 }
 
 /** Append raw geometry as baked items (pen · label · imported ink). */
-export function appendBaked(
-    document: WhiteboardDocument,
-    elements: readonly SceneElement[],
-): WhiteboardDocument {
+export function appendBaked(document: WhiteboardDocument, elements: readonly SceneElement[]): WhiteboardDocument {
     return {
         ...document,
-        items: [
-            ...document.items,
-            ...elements.map((element) => ({ kind: "baked" as const, element })),
-        ],
+        items: [...document.items, ...elements.map((element) => ({ kind: "baked" as const, element }))],
     };
 }
 
@@ -226,7 +200,7 @@ export function replaceBakedElements(
         items: document.items.map((item) =>
             item.kind === "baked" && byId.has(item.element.id)
                 ? { ...item, element: byId.get(item.element.id)! }
-                : item
+                : item,
         ),
     };
 }
@@ -287,11 +261,12 @@ export function snapCreationPreview(
     const currentIds = currentScene.elements.map(({ id }) => id);
     const added = scene.elements.findLast((element) => !currentIds.includes(element.id));
     if (!added) return { scene };
-    const at = added.kind === "dot"
-        ? added.at
-        : added.kind === "path"
-          ? added.path.nodes[toolKind === "rectangle" ? 2 : added.path.nodes.length - 1]
-          : undefined;
+    const at =
+        added.kind === "dot"
+            ? added.at
+            : added.kind === "path"
+              ? added.path.nodes[toolKind === "rectangle" ? 2 : added.path.nodes.length - 1]
+              : undefined;
     if (!at) return { scene, snapProposal: null };
     const candidate = nearestPointFeature(document, at, snapRadius(ctx));
     if (!candidate) return { scene, snapProposal: null };
@@ -305,16 +280,17 @@ export function snapCreationPreview(
                 if (element.kind === "dot") return { ...element, at: candidate.at };
                 if (element.kind === "path") {
                     const start = element.path.nodes[0];
-                    const nodes = toolKind === "rectangle" && start
-                        ? [
-                              start,
-                              [candidate.at[0], start[1]] as const,
-                              candidate.at,
-                              [start[0], candidate.at[1]] as const,
-                          ]
-                        : element.path.nodes.map((node, index) =>
-                              index === element.path.nodes.length - 1 ? candidate.at : node
-                          );
+                    const nodes =
+                        toolKind === "rectangle" && start
+                            ? [
+                                  start,
+                                  [candidate.at[0], start[1]] as const,
+                                  candidate.at,
+                                  [start[0], candidate.at[1]] as const,
+                              ]
+                            : element.path.nodes.map((node, index) =>
+                                  index === element.path.nodes.length - 1 ? candidate.at : node,
+                              );
                     return { ...element, path: { ...element.path, nodes } };
                 }
                 return element;

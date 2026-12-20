@@ -93,7 +93,7 @@
         md: "max-w-[32rem] w-full mx-4",
         lg: "max-w-[48rem] w-full mx-4",
         xl: "max-w-[64rem] w-full mx-4",
-        full: "w-full h-full max-w-none rounded-none"
+        full: "w-full h-full max-w-none rounded-none",
     };
 </script>
 
@@ -122,65 +122,74 @@
         {#if variant === "bare"}
             {@render children?.()}
         {:else}
-        <!-- Modal panel -->
-        <div
-            class={cn(
-                "flex flex-col bg-surface-container-lowest border border-border shadow-xl transition-all",
-                overflowVisible ? "overflow-visible" : "overflow-hidden",
-                size === "full" ? "h-full" : "rounded-xl max-h-[90vh]",
-                sizeClasses[size],
-                className
-            )}
-            transition:scale={{ duration: 150, start: 0.97, easing: cubicOut }}
-        >
-            <!-- Header -->
-            <div class={cn(
-                "flex shrink-0 items-center justify-between border-b border-border/70 px-5 py-3.5 md:px-md md:py-3",
-                size !== "full" && "rounded-t-xl"
-            )}>
-                <div class="flex flex-col gap-0.5">
-                    {#if title}
-                        <h2 id="modal-title" class="text-base md:text-[17px] font-semibold text-foreground leading-tight tracking-tight">
-                            {title}
-                        </h2>
-                    {/if}
-                    {#if description}
-                        <p id="modal-desc" class="text-sm md:text-xs text-muted-foreground">
-                            {description}
-                        </p>
-                    {/if}
-                </div>
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    class="text-muted-foreground hover:text-foreground animate-none"
-                    onclick={close}
-                    aria-label="Close dialog"
+            <!-- Modal panel -->
+            <div
+                class={cn(
+                    "flex flex-col bg-surface-container-lowest border border-border shadow-xl transition-all",
+                    overflowVisible ? "overflow-visible" : "overflow-hidden",
+                    size === "full" ? "h-full" : "rounded-xl max-h-[90vh]",
+                    sizeClasses[size],
+                    className,
+                )}
+                transition:scale={{ duration: 150, start: 0.97, easing: cubicOut }}
+            >
+                <!-- Header -->
+                <div
+                    class={cn(
+                        "flex shrink-0 items-center justify-between border-b border-border/70 px-5 py-3.5 md:px-md md:py-3",
+                        size !== "full" && "rounded-t-xl",
+                    )}
                 >
-                    <Icon name="close" fontsize={20} />
-                </Button>
-            </div>
-
-            <!-- Body -->
-            <div class={cn(
-                "min-h-0 min-w-0 flex-1 px-5 py-4 md:px-md md:py-md text-[15px] md:text-sm text-foreground",
-                overflowVisible
-                    ? "overflow-visible"
-                    : "overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]"
-            )}>
-                {@render children?.()}
-            </div>
-
-            <!-- Footer -->
-            {#if footer}
-                <div class={cn(
-                    "flex shrink-0 items-center justify-end gap-sm border-t border-border/60 px-md py-sm bg-surface-container-low/40",
-                    size !== "full" && "rounded-b-xl"
-                )}>
-                    {@render footer()}
+                    <div class="flex flex-col gap-0.5">
+                        {#if title}
+                            <h2
+                                id="modal-title"
+                                class="text-base md:text-[17px] font-semibold text-foreground leading-tight tracking-tight"
+                            >
+                                {title}
+                            </h2>
+                        {/if}
+                        {#if description}
+                            <p id="modal-desc" class="text-sm md:text-xs text-muted-foreground">
+                                {description}
+                            </p>
+                        {/if}
+                    </div>
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        class="text-muted-foreground hover:text-foreground animate-none"
+                        onclick={close}
+                        aria-label="Close dialog"
+                    >
+                        <Icon name="close" fontsize={20} />
+                    </Button>
                 </div>
-            {/if}
-        </div>
+
+                <!-- Body -->
+                <div
+                    class={cn(
+                        "min-h-0 min-w-0 flex-1 px-5 py-4 md:px-md md:py-md text-[15px] md:text-sm text-foreground",
+                        overflowVisible
+                            ? "overflow-visible"
+                            : "overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]",
+                    )}
+                >
+                    {@render children?.()}
+                </div>
+
+                <!-- Footer -->
+                {#if footer}
+                    <div
+                        class={cn(
+                            "flex shrink-0 items-center justify-end gap-sm border-t border-border/60 px-md py-sm bg-surface-container-low/40",
+                            size !== "full" && "rounded-b-xl",
+                        )}
+                    >
+                        {@render footer()}
+                    </div>
+                {/if}
+            </div>
         {/if}
     </div>
 {/if}

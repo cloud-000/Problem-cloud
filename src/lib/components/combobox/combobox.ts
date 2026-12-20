@@ -1,9 +1,7 @@
 // Pure logic + data-model types for the multi-select hybrid combobox.
 // Kept free of Svelte runtime so it stays simple to reason about and reuse.
 
-export type Option =
-    | string
-    | { value: string; label: string; disabled?: boolean };
+export type Option = string | { value: string; label: string; disabled?: boolean };
 
 export interface NormalizedOption {
     value: string;
@@ -11,10 +9,7 @@ export interface NormalizedOption {
     disabled: boolean;
 }
 
-export type ComboboxMatcher = (
-    option: NormalizedOption,
-    query: string,
-) => boolean;
+export type ComboboxMatcher = (option: NormalizedOption, query: string) => boolean;
 
 /** Coerce a single option (string shorthand or object) into a normalized shape. */
 export function normalizeOption(o: Option): NormalizedOption {

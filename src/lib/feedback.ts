@@ -17,10 +17,7 @@ export interface ProblemReportInput {
  * invariants as the declarative schema. Exported separately for inexpensive
  * unit testing; the database remains authoritative.
  */
-export function problemReportInsert(
-    userId: string,
-    input: ProblemReportInput,
-): FeedbackInsert {
+export function problemReportInsert(userId: string, input: ProblemReportInput): FeedbackInsert {
     const message = input.message?.trim() || null;
     const answerIndex = input.answerIndex ?? null;
     const answerText = input.answerText?.trim() || null;
@@ -54,8 +51,6 @@ export async function submitProblemReport(
     userId: string,
     input: ProblemReportInput,
 ): Promise<void> {
-    const { error } = await supabase
-        .from("user_submitted_feedback")
-        .insert(problemReportInsert(userId, input));
+    const { error } = await supabase.from("user_submitted_feedback").insert(problemReportInsert(userId, input));
     if (error) throw error;
 }

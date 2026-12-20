@@ -35,10 +35,7 @@ export function toProviderMessages(
             .join("\n")
             .trim();
         if (!text) continue;
-        push(
-            entry.role,
-            entry.role === "user" ? formatUserTurn(text, entry.renderedContext) : text,
-        );
+        push(entry.role, entry.role === "user" ? formatUserTurn(text, entry.renderedContext) : text);
     }
 
     push("user", formatUserTurn(message, currentContext));

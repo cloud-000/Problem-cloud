@@ -62,7 +62,11 @@ describe("geometry", () => {
     });
 
     test("pointToPolyline follows the nodes", () => {
-        const path = makePath([[0, 0], [2, 0], [2, 2]]);
+        const path = makePath([
+            [0, 0],
+            [2, 0],
+            [2, 2],
+        ]);
         expect(pointToPolyline([1, 0.5], path)).toBeCloseTo(0.5);
     });
 
@@ -84,7 +88,15 @@ describe("geometry", () => {
     });
 
     test("pointInPolygon (even-odd)", () => {
-        const square = makePath([[0, 0], [4, 0], [4, 4], [0, 4]], { cyclic: true });
+        const square = makePath(
+            [
+                [0, 0],
+                [4, 0],
+                [4, 4],
+                [0, 4],
+            ],
+            { cyclic: true },
+        );
         expect(pointInPolygon([2, 2], square)).toBe(true);
         expect(pointInPolygon([5, 2], square)).toBe(false);
     });
@@ -92,8 +104,20 @@ describe("geometry", () => {
     test("translateElement moves geometry, leaves raw untouched", () => {
         expect(translateElement(createDot([1, 1]), 2, 3)).toMatchObject({ at: [3, 4] });
         expect(translateElement(createCircle([0, 0], 2), 1, 1)).toMatchObject({ center: [1, 1] });
-        const path = translateElement(createPath(makePath([[0, 0], [1, 1]])), 1, 0);
-        expect(path.kind === "path" && path.path.nodes).toEqual([[1, 0], [2, 1]]);
+        const path = translateElement(
+            createPath(
+                makePath([
+                    [0, 0],
+                    [1, 1],
+                ]),
+            ),
+            1,
+            0,
+        );
+        expect(path.kind === "path" && path.path.nodes).toEqual([
+            [1, 0],
+            [2, 1],
+        ]);
         const raw = createRaw("size(200);");
         expect(translateElement(raw, 5, 5)).toBe(raw);
     });
@@ -101,11 +125,45 @@ describe("geometry", () => {
     test("scaleElement uniformly transforms every editable geometry kind", () => {
         const origin: [number, number] = [1, 1];
         expect(scaleElement(createDot([2, 1]), origin, 2)).toMatchObject({ at: [3, 1] });
-        expect(scaleElement(createPath(makePath([[1, 1], [2, 2]])), origin, 2)).toMatchObject({
-            path: { nodes: [[1, 1], [3, 3]] },
+        expect(
+            scaleElement(
+                createPath(
+                    makePath([
+                        [1, 1],
+                        [2, 2],
+                    ]),
+                ),
+                origin,
+                2,
+            ),
+        ).toMatchObject({
+            path: {
+                nodes: [
+                    [1, 1],
+                    [3, 3],
+                ],
+            },
         });
-        expect(scaleElement(createFill(makePath([[0, 0], [1, 0], [1, 1]])), origin, 2)).toMatchObject({
-            path: { nodes: [[-1, -1], [1, -1], [1, 1]] },
+        expect(
+            scaleElement(
+                createFill(
+                    makePath([
+                        [0, 0],
+                        [1, 0],
+                        [1, 1],
+                    ]),
+                ),
+                origin,
+                2,
+            ),
+        ).toMatchObject({
+            path: {
+                nodes: [
+                    [-1, -1],
+                    [1, -1],
+                    [1, 1],
+                ],
+            },
         });
         expect(scaleElement(createCircle([2, 1], 3), origin, 2)).toMatchObject({
             kind: "circle",
@@ -154,11 +212,30 @@ describe("geometry", () => {
         expect(dot.kind === "dot" && dot.at[0]).toBeCloseTo(1);
         expect(dot.kind === "dot" && dot.at[1]).toBeCloseTo(2);
 
-        const path = rotateElement(createPath(makePath([[1, 1], [3, 1]])), origin, 90);
+        const path = rotateElement(
+            createPath(
+                makePath([
+                    [1, 1],
+                    [3, 1],
+                ]),
+            ),
+            origin,
+            90,
+        );
         expect(path.kind === "path" && path.path.nodes[1][0]).toBeCloseTo(1);
         expect(path.kind === "path" && path.path.nodes[1][1]).toBeCloseTo(3);
 
-        const fill = rotateElement(createFill(makePath([[2, 1], [1, 2], [0, 1]])), origin, 90);
+        const fill = rotateElement(
+            createFill(
+                makePath([
+                    [2, 1],
+                    [1, 2],
+                    [0, 1],
+                ]),
+            ),
+            origin,
+            90,
+        );
         expect(fill.kind === "fill" && fill.path.nodes[0][0]).toBeCloseTo(1);
         expect(fill.kind === "fill" && fill.path.nodes[0][1]).toBeCloseTo(2);
 

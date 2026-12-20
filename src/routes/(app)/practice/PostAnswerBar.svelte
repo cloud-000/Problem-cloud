@@ -70,11 +70,7 @@
     let scheduleContainer = $state<HTMLDivElement | null>(null);
 
     function handleWindowPointerdown(event: PointerEvent) {
-        if (
-            scheduleMenuOpen &&
-            scheduleContainer &&
-            !scheduleContainer.contains(event.target as Node)
-        ) {
+        if (scheduleMenuOpen && scheduleContainer && !scheduleContainer.contains(event.target as Node)) {
             scheduleMenuOpen = false;
         }
     }
@@ -135,15 +131,10 @@
         };
     });
 
-    let showSteer = $derived(
-        Boolean(onSteer) && steerOptions.some((option) => option.enabled),
-    );
+    let showSteer = $derived(Boolean(onSteer) && steerOptions.some((option) => option.enabled));
 </script>
 
-<svelte:window
-    onpointerdown={handleWindowPointerdown}
-    onkeydown={handleWindowKeydown}
-/>
+<svelte:window onpointerdown={handleWindowPointerdown} onkeydown={handleWindowKeydown} />
 
 <section
     aria-label="Attempt outcome"
@@ -307,9 +298,7 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <span class="hidden text-xs font-medium text-muted-foreground sm:inline">
-                    Next:
-                </span>
+                <span class="hidden text-xs font-medium text-muted-foreground sm:inline"> Next: </span>
                 <div
                     class="inline-flex items-center rounded-md border border-border/70 bg-surface-container-low p-0.5"
                     role="group"

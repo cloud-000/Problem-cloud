@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    clampPanelSize,
-    mergePanelSize,
-    parsePersistedPanelSize,
-    resizePanel,
-    serializePanelSize,
-} from "./resize";
+import { clampPanelSize, mergePanelSize, parsePersistedPanelSize, resizePanel, serializePanelSize } from "./resize";
 
 const constraints = {
     minWidth: 280,
@@ -31,35 +25,12 @@ describe("resizable panel sizing", () => {
     });
 
     test("snaps a collapsible dimension to zero below its minimum", () => {
-        expect(
-            resizePanel(
-                { width: 300, height: 500 },
-                170,
-                0,
-                ["left"],
-                constraints,
-                { width: true },
-            ),
-        ).toEqual({ width: 0, height: 500 });
-        expect(
-            resizePanel(
-                { width: 300, height: 500 },
-                40,
-                0,
-                ["left"],
-                constraints,
-                { width: true },
-            ).width,
-        ).toBe(280);
-        expect(
-            resizePanel(
-                { width: 300, height: 500 },
-                40,
-                0,
-                ["left"],
-                constraints,
-            ).width,
-        ).toBe(280);
+        expect(resizePanel({ width: 300, height: 500 }, 170, 0, ["left"], constraints, { width: true })).toEqual({
+            width: 0,
+            height: 500,
+        });
+        expect(resizePanel({ width: 300, height: 500 }, 40, 0, ["left"], constraints, { width: true }).width).toBe(280);
+        expect(resizePanel({ width: 300, height: 500 }, 40, 0, ["left"], constraints).width).toBe(280);
     });
 
     test("clamps dragged and restored dimensions", () => {

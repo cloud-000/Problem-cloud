@@ -20,10 +20,7 @@
 <div
     bind:this={ref}
     data-slot="list-row-skeleton"
-    class={cn(
-        "flex flex-col gap-3 border-b border-border/60 py-4 sm:flex-row sm:items-center",
-        className,
-    )}
+    class={cn("flex flex-col gap-3 border-b border-border/60 py-4 sm:flex-row sm:items-center", className)}
     {...restProps}
 >
     <div class="flex min-w-0 flex-1 flex-col gap-2">

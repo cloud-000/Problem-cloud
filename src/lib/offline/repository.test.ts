@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createMemoryStorage } from "./memory";
 import { createMemoryMediaStore } from "./media";
-import {
-    OfflinePackageInconsistent,
-    OfflineRepository,
-    OfflineUserMismatch,
-} from "./repository";
+import { OfflinePackageInconsistent, OfflineRepository, OfflineUserMismatch } from "./repository";
 import {
     GEOMETRY_SCOPE,
     OVERLAP_SCOPE,
@@ -130,9 +126,9 @@ describe("package-independent local sessions", () => {
         expect((await repository.getPlayerRating(USER, session.id))?.rating).toBe(1200);
 
         await expect(repository.deleteLocalSession(USER, session.id)).rejects.toThrow(/unsynced/);
-        await expect(
-            repository.deleteLocalSession(USER, session.id, { discardPending: true }),
-        ).resolves.toEqual({ serverSessionId: null });
+        await expect(repository.deleteLocalSession(USER, session.id, { discardPending: true })).resolves.toEqual({
+            serverSessionId: null,
+        });
         expect(await repository.loadSession(USER, session.id)).toBeNull();
         expect(await repository.listLocalSessions(USER)).toEqual([]);
         expect(await repository.pendingOperations(USER, 10)).toEqual([]);
@@ -183,9 +179,7 @@ describe("staged installation", () => {
 
         // Every page is in, but nothing has committed.
         expect(await repository.listPackages(USER)).toEqual([]);
-        const result = await repository.queryProblems(
-            newQuery({ packageIds: [fixture.created.packageId] }),
-        );
+        const result = await repository.queryProblems(newQuery({ packageIds: [fixture.created.packageId] }));
         expect(result.status).toBe("package_unavailable");
         if (result.status === "package_unavailable") expect(result.reason).toBe("staging");
         expect(await repository.loadSession(USER, fixture.created.sessionId!)).toBeNull();
@@ -220,9 +214,7 @@ describe("staged installation", () => {
         tampered.records.problems[0].statement = "Something else entirely.";
         // Recomputed elsewhere it would checksum differently; here the checksum
         // is stale, which is the same corruption seen from the other side.
-        await expect(repository.stagePackagePage(tampered)).rejects.toThrow(
-            OfflinePackageInconsistent,
-        );
+        await expect(repository.stagePackagePage(tampered)).rejects.toThrow(OfflinePackageInconsistent);
     });
 
     test("a page whose checksum does not match its records is refused", async () => {
@@ -231,18 +223,14 @@ describe("staged installation", () => {
         await repository.beginPackage(fixture.created);
         const page = structuredClone(fixture.pages[0]);
         page.records.problems[0].verified = false;
-        await expect(repository.stagePackagePage(page)).rejects.toThrow(
-            /failed its checksum/,
-        );
+        await expect(repository.stagePackagePage(page)).rejects.toThrow(/failed its checksum/);
     });
 
     test("pages out of order are refused rather than silently reordered", async () => {
         const fixture = await geometryPackage();
         await repository.setActiveUser(USER);
         await repository.beginPackage(fixture.created);
-        await expect(repository.stagePackagePage(fixture.pages[1])).rejects.toThrow(
-            /expected page 0/,
-        );
+        await expect(repository.stagePackagePage(fixture.pages[1])).rejects.toThrow(/expected page 0/);
     });
 
     test("committing before the last page arrives is refused", async () => {
@@ -310,14 +298,8 @@ describe("staged installation", () => {
 
         const [manifest] = await repository.listPackages(USER);
         expect(manifest.packageRevision).toBe(refresh.created.packageRevision);
-        const memberships = storage.dump<{ packageRevision: string }>(
-            STORE.packageMembership,
-        );
-        expect(
-            memberships.every(
-                (row) => row.packageRevision === refresh.created.packageRevision,
-            ),
-        ).toBe(true);
+        const memberships = storage.dump<{ packageRevision: string }>(STORE.packageMembership);
+        expect(memberships.every((row) => row.packageRevision === refresh.created.packageRevision)).toBe(true);
     });
 });
 
@@ -336,14 +318,10 @@ describe("local queries", () => {
     test("narrow the package, and never expand past it", async () => {
         await installFixturePackage(repository, await geometryPackage(), USER);
 
-        const geometry = await repository.queryProblems(
-            newQuery({ filters: { ...newQuery().filters, topic: ["G"] } }),
-        );
+        const geometry = await repository.queryProblems(newQuery({ filters: { ...newQuery().filters, topic: ["G"] } }));
         expect(geometry.status).toBe("ok");
 
-        const algebra = await repository.queryProblems(
-            newQuery({ filters: { ...newQuery().filters, topic: ["A"] } }),
-        );
+        const algebra = await repository.queryProblems(newQuery({ filters: { ...newQuery().filters, topic: ["A"] } }));
         expect(algebra.status).toBe("not_downloaded");
         if (algebra.status === "not_downloaded") {
             expect(algebra.missing.topic).toEqual(["A"]);
@@ -356,16 +334,12 @@ describe("local queries", () => {
         expect(result.status).toBe("ok");
         if (result.status !== "ok") return;
         // 103 was attempted before the download; 104 is unrated but eligible.
-        expect(result.problems.map((entry) => entry.canonicalId).sort()).toEqual([
-            101, 102, 104,
-        ]);
+        expect(result.problems.map((entry) => entry.canonicalId).sort()).toEqual([101, 102, 104]);
     });
 
     test("report a package that was never downloaded, rather than guessing", async () => {
         await installFixturePackage(repository, await geometryPackage(), USER);
-        const result = await repository.queryProblems(
-            newQuery({ packageIds: [fixtureUuid("nope")] }),
-        );
+        const result = await repository.queryProblems(newQuery({ packageIds: [fixtureUuid("nope")] }));
         expect(result.status).toBe("package_unavailable");
         if (result.status === "package_unavailable") expect(result.reason).toBe("missing");
     });
@@ -656,9 +630,7 @@ describe("the outbox", () => {
                         },
                     },
                 ],
-                problemRatings: [
-                    { canonicalId: 101, rating: 1120, rd: 58, attempts: 41 },
-                ],
+                problemRatings: [{ canonicalId: 101, rating: 1120, rd: 58, attempts: 41 }],
             },
             syncedAt: "2026-08-13T12:00:02.000Z",
         };
@@ -711,9 +683,7 @@ describe("package deletion", () => {
             triesUsed: 1,
         });
 
-        await expect(
-            repository.deletePackage(fixture.created.packageId),
-        ).rejects.toThrow(/unsynced operation/);
+        await expect(repository.deletePackage(fixture.created.packageId)).rejects.toThrow(/unsynced operation/);
         expect(await repository.listPackages(USER)).toHaveLength(1);
 
         await repository.deletePackage(fixture.created.packageId, {

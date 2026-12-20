@@ -97,11 +97,6 @@
         </WhiteboardCommandCard>
     </div>
     {#if visiblePropertiesOpen}
-        <WhiteboardPropertyCard
-            {store}
-            docked
-            onClose={closeProperties}
-            class="hidden w-64 shrink-0 md:flex"
-        />
+        <WhiteboardPropertyCard {store} docked onClose={closeProperties} class="hidden w-64 shrink-0 md:flex" />
     {/if}
 </div>

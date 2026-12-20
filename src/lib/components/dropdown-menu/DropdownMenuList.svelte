@@ -18,17 +18,7 @@
         onClose: () => void;
     }
 
-    let {
-        options,
-        parentEl,
-        isRoot,
-        activePath,
-        depth,
-        pathPrefix,
-        onSelect,
-        onHover,
-        onClose,
-    }: Props = $props();
+    let { options, parentEl, isRoot, activePath, depth, pathPrefix, onSelect, onHover, onClose }: Props = $props();
 
     let menuEl = $state<HTMLUListElement | null>(null);
     let itemEls = $state<HTMLLIElement[]>([]);
@@ -97,7 +87,11 @@
     // Check if a tailwind color class is passed (vs standard hex/rgb color)
     function getTextColorClass(color: string | undefined): string {
         if (!color) return "text-foreground hover:bg-muted/80 data-[active=true]:bg-muted/80";
-        if (color.startsWith("text-") || color.startsWith("bg-") || (!color.includes("#") && !color.includes("rgb") && !color.includes("hsl") && !color.includes("("))) {
+        if (
+            color.startsWith("text-") ||
+            color.startsWith("bg-") ||
+            (!color.includes("#") && !color.includes("rgb") && !color.includes("hsl") && !color.includes("("))
+        ) {
             return color;
         }
         return "";
@@ -106,7 +100,11 @@
     function getCustomStyle(color: string | undefined): string | undefined {
         if (!color) return undefined;
         // If not a tailwind class, treat as raw CSS color
-        if (color.startsWith("text-") || color.startsWith("bg-") || (!color.includes("#") && !color.includes("rgb") && !color.includes("hsl") && !color.includes("("))) {
+        if (
+            color.startsWith("text-") ||
+            color.startsWith("bg-") ||
+            (!color.includes("#") && !color.includes("rgb") && !color.includes("hsl") && !color.includes("("))
+        ) {
             return undefined;
         }
         return `color: ${color}`;
@@ -144,7 +142,9 @@
         {#if option.type === "divider"}
             <li class="h-[1px] bg-border my-1" role="separator"></li>
         {:else if option.type === "header"}
-            <li class="px-3 md:px-2.5 py-1.5 md:py-1 text-[11px] font-bold tracking-wider text-muted-foreground uppercase select-none">
+            <li
+                class="px-3 md:px-2.5 py-1.5 md:py-1 text-[11px] font-bold tracking-wider text-muted-foreground uppercase select-none"
+            >
                 {option.label}
             </li>
         {:else}
@@ -167,7 +167,9 @@
                         "w-full min-h-11 md:min-h-0 flex items-center gap-2.5 md:gap-2 px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-sm rounded-md text-left transition-colors cursor-pointer outline-none select-none disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none group",
                         getTextColorClass(option.color),
                         // Add generic styling for items with custom style colors to ensure correct hover backgrounds
-                        option.color && !getTextColorClass(option.color) && "hover:bg-muted/80 data-[active=true]:bg-muted/80"
+                        option.color &&
+                            !getTextColorClass(option.color) &&
+                            "hover:bg-muted/80 data-[active=true]:bg-muted/80",
                     )}
                     style={getCustomStyle(option.color)}
                     onclick={(e) => {
@@ -187,18 +189,14 @@
                             fontsize={18}
                             class={cn(
                                 "text-muted-foreground shrink-0 transition-colors",
-                                isItemActive(i) ? "text-current" : "group-hover:text-foreground"
+                                isItemActive(i) ? "text-current" : "group-hover:text-foreground",
                             )}
                         />
                     {/if}
                     <span class="flex-1 truncate">{option.label}</span>
-                    
+
                     {#if option.submenu?.length}
-                        <Icon
-                            name="chevron_right"
-                            fontsize={16}
-                            class="text-muted-foreground/60 shrink-0 ml-auto"
-                        />
+                        <Icon name="chevron_right" fontsize={16} class="text-muted-foreground/60 shrink-0 ml-auto" />
                     {/if}
                 </button>
 

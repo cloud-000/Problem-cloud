@@ -14,46 +14,80 @@ describe("parse", () => {
 
     test("straight and cyclic paths", () => {
         expect(bare(parse("draw((0,0)--(1,1)--(2,0));").scene)).toEqual([
-            { kind: "path", path: { nodes: [[0, 0], [1, 1], [2, 0]], joins: ["--", "--"], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 1],
+                        [2, 0],
+                    ],
+                    joins: ["--", "--"],
+                    cyclic: false,
+                },
+            },
         ]);
         expect(bare(parse("draw((0,0)--(1,0)--(0,1)--cycle);").scene)).toEqual([
             {
                 kind: "path",
-                path: { nodes: [[0, 0], [1, 0], [0, 1]], joins: ["--", "--", "--"], cyclic: true },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 0],
+                        [0, 1],
+                    ],
+                    joins: ["--", "--", "--"],
+                    cyclic: true,
+                },
             },
         ]);
     });
 
     test("spline joins", () => {
         expect(bare(parse("draw((0,0)..(1,2)..(3,1));").scene)).toEqual([
-            { kind: "path", path: { nodes: [[0, 0], [1, 2], [3, 1]], joins: ["..", ".."], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 2],
+                        [3, 1],
+                    ],
+                    joins: ["..", ".."],
+                    cyclic: false,
+                },
+            },
         ]);
     });
 
     test("negative coordinates", () => {
         expect(bare(parse("draw((-1,-2)--(3,-4));").scene)).toEqual([
-            { kind: "path", path: { nodes: [[-1, -2], [3, -4]], joins: ["--"], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [-1, -2],
+                        [3, -4],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
+            },
         ]);
     });
 
     test("circle and arc stay first-class", () => {
-        expect(bare(parse("draw(circle((0,0), 5));").scene)).toEqual([
-            { kind: "circle", center: [0, 0], radius: 5 },
-        ]);
+        expect(bare(parse("draw(circle((0,0), 5));").scene)).toEqual([{ kind: "circle", center: [0, 0], radius: 5 }]);
         expect(bare(parse("draw(arc((1,1), 2, 0, 90));").scene)).toEqual([
             { kind: "arc", center: [1, 1], radius: 2, angle1: 0, angle2: 90 },
         ]);
     });
 
     test("canonical affine ellipses and arcs stay typed", () => {
-        expect(bare(parse(
-            "draw(shift((1,2))*transform(0,0,3,-2,4,1)*unitcircle);",
-        ).scene)).toEqual([
+        expect(bare(parse("draw(shift((1,2))*transform(0,0,3,-2,4,1)*unitcircle);").scene)).toEqual([
             { kind: "ellipse", center: [1, 2], axisX: [3, 4], axisY: [-2, 1] },
         ]);
-        expect(bare(parse(
-            "draw(shift((1,2))*transform(0,0,3,0,0,2)*arc((0,0), 1, 10, 80));",
-        ).scene)).toEqual([
+        expect(bare(parse("draw(shift((1,2))*transform(0,0,3,0,0,2)*arc((0,0), 1, 10, 80));").scene)).toEqual([
             {
                 kind: "elliptical-arc",
                 center: [1, 2],
@@ -70,7 +104,14 @@ describe("parse", () => {
         expect(bare(parse("draw((0,0)--(1,1), red+linewidth(1.5)+dashed);").scene)).toEqual([
             {
                 kind: "path",
-                path: { nodes: [[0, 0], [1, 1]], joins: ["--"], cyclic: false },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 1],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
                 pen: { namedColor: "red", lineWidth: 1.5 / 40, dash: "dashed" },
             },
         ]);
@@ -92,7 +133,15 @@ describe("parse", () => {
         expect(bare(parse("fill((0,0)--(1,0)--(0,1)--cycle, gray);").scene)).toEqual([
             {
                 kind: "fill",
-                path: { nodes: [[0, 0], [1, 0], [0, 1]], joins: ["--", "--", "--"], cyclic: true },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 0],
+                        [0, 1],
+                    ],
+                    joins: ["--", "--", "--"],
+                    cyclic: true,
+                },
                 pen: { namedColor: "gray" },
             },
         ]);
@@ -100,7 +149,15 @@ describe("parse", () => {
         expect(fd).toEqual([
             {
                 kind: "fill",
-                path: { nodes: [[0, 0], [1, 0], [0, 1]], joins: ["--", "--", "--"], cyclic: true },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 0],
+                        [0, 1],
+                    ],
+                    joins: ["--", "--", "--"],
+                    cyclic: true,
+                },
                 pen: { namedColor: "yellow" },
                 drawPen: { namedColor: "black" },
             },
@@ -108,20 +165,41 @@ describe("parse", () => {
     });
 
     test("fill and filldraw preserve circle and affine ellipse primitives", () => {
-        expect(bare(parse("fill(circle((0,0), 2), red);").scene)).toEqual([{
-            kind: "circle", center: [0, 0], radius: 2,
-            fillPen: { namedColor: "red" }, strokeEnabled: false,
-        }]);
-        expect(bare(parse("filldraw(circle((0,0), 2), yellow, black);").scene)).toEqual([{
-            kind: "circle", center: [0, 0], radius: 2, pen: { namedColor: "black" },
-            fillPen: { namedColor: "yellow" }, strokeEnabled: true,
-        }]);
+        expect(bare(parse("fill(circle((0,0), 2), red);").scene)).toEqual([
+            {
+                kind: "circle",
+                center: [0, 0],
+                radius: 2,
+                fillPen: { namedColor: "red" },
+                strokeEnabled: false,
+            },
+        ]);
+        expect(bare(parse("filldraw(circle((0,0), 2), yellow, black);").scene)).toEqual([
+            {
+                kind: "circle",
+                center: [0, 0],
+                radius: 2,
+                pen: { namedColor: "black" },
+                fillPen: { namedColor: "yellow" },
+                strokeEnabled: true,
+            },
+        ]);
     });
 
     test("symbol table: pair and path declarations resolve", () => {
         const asy = "pair A=(0,0); pair B=(4,0); draw(A--B);";
         expect(bare(parse(asy).scene)).toEqual([
-            { kind: "path", path: { nodes: [[0, 0], [4, 0]], joins: ["--"], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [4, 0],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
+            },
         ]);
     });
 
@@ -129,7 +207,17 @@ describe("parse", () => {
         const { scene, diagnostics } = parse("size(200);\ndraw((0,0)--(1,1));");
         expect(bare(scene)).toEqual([
             { kind: "raw", source: "size(200);" },
-            { kind: "path", path: { nodes: [[0, 0], [1, 1]], joins: ["--"], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 1],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
+            },
         ]);
         expect(diagnostics.length).toBe(1);
     });
@@ -149,7 +237,14 @@ describe("parse", () => {
         expect(bare(parse("draw((0,0)--(1,1), chartreuse);").scene)).toEqual([
             {
                 kind: "path",
-                path: { nodes: [[0, 0], [1, 1]], joins: ["--"], cyclic: false },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [1, 1],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
                 pen: { namedColor: "chartreuse" },
             },
         ]);

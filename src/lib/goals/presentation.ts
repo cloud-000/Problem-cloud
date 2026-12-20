@@ -119,10 +119,7 @@ export function progressSummary(result: GoalProgressResult): string {
             result.unit,
         )}`;
     }
-    return `${formatMetric(result.currentValue, result.unit)} of ${withNoun(
-        result.targetValue,
-        result.unit,
-    )}`;
+    return `${formatMetric(result.currentValue, result.unit)} of ${withNoun(result.targetValue, result.unit)}`;
 }
 
 /** What backed the number, for surfaces with room to say so. */
@@ -199,9 +196,7 @@ function calendarDate(value: Date, timeZone: string): string {
 }
 
 /** The student-facing period phrase used by volume commitments. */
-export function volumePeriodLabel(
-    period: Extract<GoalTargetData, { type: "volume" }>['period'],
-): string {
+export function volumePeriodLabel(period: Extract<GoalTargetData, { type: "volume" }>["period"]): string {
     switch (period.kind) {
         case "calendar":
             return `this ${period.unit}`;
@@ -213,18 +208,13 @@ export function volumePeriodLabel(
 }
 
 /** The reset/completion note that makes a volume period's lifecycle visible. */
-export function volumePeriodNote(
-    period: Extract<GoalTargetData, { type: "volume" }>['period'],
-    now: Date,
-): string {
+export function volumePeriodNote(period: Extract<GoalTargetData, { type: "volume" }>["period"], now: Date): string {
     if (period.kind === "calendar") {
         const current = calendarPeriodStart(period.unit, now, period.timeZone);
         // Move safely beyond the current period, then ask the timezone-aware
         // calendar helper for the next period's actual start. Adding one fixed
         // number of milliseconds directly would be wrong across DST changes.
-        const beyond = new Date(
-            current.getTime() + (period.unit === "week" ? 8 : 32) * MS_PER_DAY,
-        );
+        const beyond = new Date(current.getTime() + (period.unit === "week" ? 8 : 32) * MS_PER_DAY);
         const next = calendarPeriodStart(period.unit, beyond, period.timeZone);
         return `Resets ${calendarDate(next, period.timeZone)}`;
     }
@@ -288,9 +278,7 @@ export function goalProgressView(
                 showBar: true,
             };
         case "accuracy": {
-            const measured = rounded(
-                data.window?.freshSample ?? result.sampleSize ?? 0,
-            );
+            const measured = rounded(data.window?.freshSample ?? result.sampleSize ?? 0);
             const needed = target.sampleSize;
             return {
                 family: "accuracy",
@@ -307,9 +295,7 @@ export function goalProgressView(
             };
         }
         case "speed": {
-            const measured = rounded(
-                data.window?.timedSample ?? result.sampleSize ?? 0,
-            );
+            const measured = rounded(data.window?.timedSample ?? result.sampleSize ?? 0);
             const accuracy = data.window
                 ? data.window.gradedSample > 0
                     ? `${formatMetric(
@@ -415,9 +401,7 @@ export function consequentialStatus(
         case "attempted_percent":
         case "solved_percent": {
             if (data.set) {
-                const done = target.type.startsWith("solved")
-                    ? data.set.solved
-                    : data.set.attempted;
+                const done = target.type.startsWith("solved") ? data.set.solved : data.set.attempted;
                 const needed = Math.ceil((target.percentage / 100) * data.set.eligibleTotal);
                 const gap = Math.max(0, needed - done);
                 return {
@@ -440,9 +424,7 @@ export function consequentialStatus(
         }
         case "accuracy":
             if (result.status === "insufficient_data") {
-                const measured = rounded(
-                    data.window?.freshSample ?? result.sampleSize ?? 0,
-                );
+                const measured = rounded(data.window?.freshSample ?? result.sampleSize ?? 0);
                 const gap = Math.max(0, target.sampleSize - measured);
                 return {
                     label: `${gap} more fresh ${gap === 1 ? "problem" : "problems"} needed`,
@@ -455,9 +437,7 @@ export function consequentialStatus(
             };
         case "speed":
             if (result.status === "insufficient_data") {
-                const measured = rounded(
-                    data.window?.timedSample ?? result.sampleSize ?? 0,
-                );
+                const measured = rounded(data.window?.timedSample ?? result.sampleSize ?? 0);
                 const gap = Math.max(0, target.sampleSize - measured);
                 return {
                     label: `${gap} more ${gap === 1 ? "problem" : "problems"} needed`,
@@ -467,8 +447,7 @@ export function consequentialStatus(
             if (
                 data.window &&
                 data.window.gradedSample > 0 &&
-                (data.window.gradedCorrect / data.window.gradedSample) * 100 <
-                    target.minAccuracy
+                (data.window.gradedCorrect / data.window.gradedSample) * 100 < target.minAccuracy
             ) {
                 return {
                     label: `Accuracy below ${formatMetric(target.minAccuracy, "percent")}`,
@@ -507,17 +486,8 @@ export function describeScope(scope: GoalScope, names: SeriesNames): string {
         const entry = scope.seriesScopes?.[id];
         const tags = [...(entry?.divisions ?? []), ...(entry?.formats ?? [])];
         const years = entry?.yearRange;
-        if (
-            years &&
-            Number.isInteger(years[0]) &&
-            Number.isInteger(years[1]) &&
-            years[1] >= years[0]
-        ) {
-            tags.push(
-                years[0] === years[1]
-                    ? `${years[0]}`
-                    : `${years[0]}–${years[1]}`,
-            );
+        if (years && Number.isInteger(years[0]) && Number.isInteger(years[1]) && years[1] >= years[0]) {
+            tags.push(years[0] === years[1] ? `${years[0]}` : `${years[0]}–${years[1]}`);
         }
         const numbers = entry?.problemNumbers;
         if (
@@ -527,11 +497,7 @@ export function describeScope(scope: GoalScope, names: SeriesNames): string {
             numbers[0] >= 1 &&
             numbers[1] >= numbers[0]
         ) {
-            tags.push(
-                numbers[0] === numbers[1]
-                    ? `#${numbers[0]}`
-                    : `#${numbers[0]}–${numbers[1]}`,
-            );
+            tags.push(numbers[0] === numbers[1] ? `#${numbers[0]}` : `#${numbers[0]}–${numbers[1]}`);
         }
         return tags.length > 0 ? `${name} (${tags.join(", ")})` : name;
     });
@@ -544,10 +510,7 @@ export function describeScope(scope: GoalScope, names: SeriesNames): string {
 }
 
 /** The commitment in one line: what, over which slice. */
-export function goalSentence(
-    goal: Pick<Goal, "target" | "scope">,
-    names: SeriesNames,
-): string {
+export function goalSentence(goal: Pick<Goal, "target" | "scope">, names: SeriesNames): string {
     return `${describeTarget(goal.target)} in ${describeScope(goal.scope, names)}`;
 }
 
@@ -592,9 +555,7 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
 
 export function formatDate(value: string | null): string | null {
     if (!value) return null;
-    const date = new Date(
-        /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value,
-    );
+    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
     if (Number.isNaN(date.getTime())) return null;
     return DATE_FORMAT.format(date);
 }
@@ -628,10 +589,7 @@ export function deadlineLabel(
  * finish line. This is the second line that case needs; null when the two
  * facts agree and one line already tells the truth.
  */
-export function achievementNote(
-    goal: Pick<Goal, "achievedAt">,
-    result: GoalProgressResult | null,
-): string | null {
+export function achievementNote(goal: Pick<Goal, "achievedAt">, result: GoalProgressResult | null): string | null {
     if (!goal.achievedAt) return null;
     const on = formatDate(goal.achievedAt);
     const achieved = on ? `Achieved ${on}` : "Achieved";
@@ -654,9 +612,7 @@ export function promotionLine(entry: PromotedGoal): string | null {
             const more = entry.todayShortfall ?? 0;
             const run = Math.round(entry.result?.currentValue ?? 0);
             const problems = `${more} more ${more === 1 ? "problem" : "problems"} today`;
-            return run > 0
-                ? `${problems} to keep your ${run}-day streak`
-                : `${problems} to start your streak`;
+            return run > 0 ? `${problems} to keep your ${run}-day streak` : `${problems} to start your streak`;
         }
         case "deadline": {
             const days = entry.daysLeft ?? 0;
@@ -694,9 +650,7 @@ export function targetKey(target: unknown): string {
     return JSON.stringify(target, (_key, value) =>
         value && typeof value === "object" && !Array.isArray(value)
             ? Object.fromEntries(
-                  Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-                      a < b ? -1 : a > b ? 1 : 0,
-                  ),
+                  Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
               )
             : value,
     );
@@ -711,10 +665,7 @@ export function isMaterialEdit(
     goal: Pick<Goal, "scope" | "target">,
     next: { scope: GoalScope; target: unknown },
 ): boolean {
-    return (
-        scopeKey(next.scope) !== scopeKey(goal.scope) ||
-        targetKey(next.target) !== targetKey(goal.target)
-    );
+    return scopeKey(next.scope) !== scopeKey(goal.scope) || targetKey(next.target) !== targetKey(goal.target);
 }
 
 /** List order: unfinished work first, then achieved, then archived; newest

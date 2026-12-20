@@ -1,11 +1,6 @@
 <script lang="ts">
     import { Problem } from "#lib/components/problem/index.js";
-    import {
-        type Level,
-        type ProblemRow,
-        type SeriesRow,
-        type TestRow,
-    } from "#lib/library.js";
+    import { type Level, type ProblemRow, type SeriesRow, type TestRow } from "#lib/library.js";
 
     let {
         level,
@@ -23,9 +18,7 @@
 </script>
 
 {#snippet badge(text: string)}
-    <span
-        class="rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
-    >
+    <span class="rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">
         {text}
     </span>
 {/snippet}
@@ -62,9 +55,7 @@
                         {#if t.series?.name}{@render badge(t.series.name)}{/if}
                         {#if t.year}{@render badge(String(t.year))}{/if}
                         {#if t.type}{@render badge(t.type)}{/if}
-                        {#if t.is_computational}{@render badge(
-                                "computational",
-                            )}{/if}
+                        {#if t.is_computational}{@render badge("computational")}{/if}
                     </span>
                 </span>
                 {@render badge(`id ${t.id}`)}

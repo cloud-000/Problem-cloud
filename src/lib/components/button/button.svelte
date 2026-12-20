@@ -1,9 +1,6 @@
 <script lang="ts" module>
     import { cn, type WithElementRef } from "#lib/utils.js";
-    import type {
-        HTMLAnchorAttributes,
-        HTMLButtonAttributes,
-    } from "svelte/elements";
+    import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
     import { type VariantProps, tv } from "tailwind-variants";
 
     export const buttonVariants = tv({
@@ -14,8 +11,7 @@
                     "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:border-primary/90 focus-visible:border-ring focus-visible:ring-ring/35 active:shadow-none",
                 primary:
                     "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:border-primary/90 focus-visible:border-ring focus-visible:ring-ring/35 active:shadow-none",
-                soft:
-                    "border-transparent bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft/80 aria-expanded:bg-primary-soft/80",
+                soft: "border-transparent bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft/80 aria-expanded:bg-primary-soft/80",
                 outline:
                     "border-border bg-surface-container-lowest text-foreground hover:bg-muted/70 hover:border-input aria-expanded:bg-muted aria-expanded:text-foreground shadow-xs",
                 secondary:

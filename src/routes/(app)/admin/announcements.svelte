@@ -78,18 +78,16 @@
             const targets = recipientType === "everyone" ? null : selectedUserIds;
             const durationMs = duration === 0 ? 0 : duration * 1000;
 
-            const { error } = await supabase
-                .from("notifications")
-                .insert({
-                    title: title.trim(),
-                    message: message.trim(),
-                    targets,
-                    sender_id: user.id,
-                    payload: {
-                        type: severity,
-                        duration: durationMs,
-                    },
-                });
+            const { error } = await supabase.from("notifications").insert({
+                title: title.trim(),
+                message: message.trim(),
+                targets,
+                sender_id: user.id,
+                payload: {
+                    type: severity,
+                    duration: durationMs,
+                },
+            });
 
             if (error) throw error;
 
@@ -110,8 +108,7 @@
         if (
             !(await modal.confirm({
                 title: "Delete announcement",
-                message:
-                    "Are you sure you want to delete this announcement? It will be removed for all users.",
+                message: "Are you sure you want to delete this announcement? It will be removed for all users.",
                 confirmLabel: "Delete",
                 confirmVariant: "destructive",
             }))
@@ -120,10 +117,7 @@
         }
 
         try {
-            const { error } = await supabase
-                .from("notifications")
-                .delete()
-                .eq("id", id);
+            const { error } = await supabase.from("notifications").delete().eq("id", id);
 
             if (error) throw error;
 
@@ -208,9 +202,7 @@
 </script>
 
 <div class="grid w-full grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-    <div
-        class="flex flex-col gap-5 lg:col-span-5"
-    >
+    <div class="flex flex-col gap-5 lg:col-span-5">
         <div>
             <h2 class="type-section-title text-foreground">New announcement</h2>
             <p class="mt-1 type-secondary text-muted-foreground">
@@ -218,12 +210,16 @@
             </p>
         </div>
 
-        <form onsubmit={(e) => { e.preventDefault(); handleSend(); }} class="flex flex-col gap-4 border-t border-border pt-4">
+        <form
+            onsubmit={(e) => {
+                e.preventDefault();
+                handleSend();
+            }}
+            class="flex flex-col gap-4 border-t border-border pt-4"
+        >
             <!-- Title -->
             <div class="flex flex-col gap-1.5">
-                <label for="announcement-title" class="type-caption text-muted-foreground">
-                    Title
-                </label>
+                <label for="announcement-title" class="type-caption text-muted-foreground"> Title </label>
                 <Input
                     id="announcement-title"
                     bind:value={title}
@@ -234,9 +230,7 @@
 
             <!-- Message -->
             <div class="flex flex-col gap-1.5">
-                <label for="announcement-message" class="type-caption text-muted-foreground">
-                    Message
-                </label>
+                <label for="announcement-message" class="type-caption text-muted-foreground"> Message </label>
                 <textarea
                     id="announcement-message"
                     bind:value={message}
@@ -249,22 +243,26 @@
 
             <!-- Target Selection -->
             <div class="flex flex-col gap-2">
-                <span class="type-caption text-muted-foreground">
-                    Send To
-                </span>
+                <span class="type-caption text-muted-foreground"> Send To </span>
                 <div class="flex gap-2">
                     <button
                         type="button"
-                        onclick={() => recipientType = "everyone"}
-                        class="flex-1 py-1.5 px-3 rounded-lg border text-sm font-medium transition duration-150 outline-none select-none flex items-center justify-center gap-1.5 cursor-pointer {recipientType === 'everyone' ? 'bg-primary text-primary-foreground border-primary shadow-xs font-semibold' : 'bg-surface-container-low text-muted-foreground border-border hover:bg-surface-container'}"
+                        onclick={() => (recipientType = "everyone")}
+                        class="flex-1 py-1.5 px-3 rounded-lg border text-sm font-medium transition duration-150 outline-none select-none flex items-center justify-center gap-1.5 cursor-pointer {recipientType ===
+                        'everyone'
+                            ? 'bg-primary text-primary-foreground border-primary shadow-xs font-semibold'
+                            : 'bg-surface-container-low text-muted-foreground border-border hover:bg-surface-container'}"
                     >
                         <Icon name="groups" fontsize="1.1rem" />
                         Everyone
                     </button>
                     <button
                         type="button"
-                        onclick={() => recipientType = "specific"}
-                        class="flex-1 py-1.5 px-3 rounded-lg border text-sm font-medium transition duration-150 outline-none select-none flex items-center justify-center gap-1.5 cursor-pointer {recipientType === 'specific' ? 'bg-primary text-primary-foreground border-primary shadow-xs font-semibold' : 'bg-surface-container-low text-muted-foreground border-border hover:bg-surface-container'}"
+                        onclick={() => (recipientType = "specific")}
+                        class="flex-1 py-1.5 px-3 rounded-lg border text-sm font-medium transition duration-150 outline-none select-none flex items-center justify-center gap-1.5 cursor-pointer {recipientType ===
+                        'specific'
+                            ? 'bg-primary text-primary-foreground border-primary shadow-xs font-semibold'
+                            : 'bg-surface-container-low text-muted-foreground border-border hover:bg-surface-container'}"
                     >
                         <Icon name="person" fontsize="1.1rem" />
                         Specific Users
@@ -293,16 +291,16 @@
 
             <!-- Severity / Color Type -->
             <div class="flex flex-col gap-1.5">
-                <span class="type-caption text-muted-foreground">
-                    Severity
-                </span>
+                <span class="type-caption text-muted-foreground"> Severity </span>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {#each severityOptions as option (option.value)}
                         {const isActive = $derived(severity === option.value)}
                         <button
                             type="button"
-                            onclick={() => severity = option.value as any}
-                            class="py-1.5 px-2.5 rounded-lg border text-xs font-medium transition duration-150 outline-none select-none flex items-center justify-center gap-1 cursor-pointer {isActive ? option.activeClass : 'bg-surface-container-low text-muted-foreground border-border/80 hover:bg-surface-container'}"
+                            onclick={() => (severity = option.value as any)}
+                            class="py-1.5 px-2.5 rounded-lg border text-xs font-medium transition duration-150 outline-none select-none flex items-center justify-center gap-1 cursor-pointer {isActive
+                                ? option.activeClass
+                                : 'bg-surface-container-low text-muted-foreground border-border/80 hover:bg-surface-container'}"
                         >
                             <Icon name={option.icon} fontsize="1rem" />
                             {option.label}
@@ -314,9 +312,7 @@
             <!-- Duration Slider -->
             <div class="flex flex-col gap-1.5">
                 <div class="flex justify-between items-center">
-                    <label for="announcement-duration" class="type-caption text-muted-foreground">
-                        Duration
-                    </label>
+                    <label for="announcement-duration" class="type-caption text-muted-foreground"> Duration </label>
                     <span class="type-caption text-primary">
                         {duration === 0 ? "Sticky (Permanent)" : `${duration} seconds`}
                     </span>
@@ -339,11 +335,7 @@
             </div>
 
             <!-- Submit -->
-            <Button
-                type="submit"
-                disabled={sending}
-                class="mt-2 w-full"
-            >
+            <Button type="submit" disabled={sending} class="mt-2 w-full">
                 {#if sending}
                     <Icon name="progress_activity" class="animate-spin" fontsize="1.1rem" />
                     Broadcasting...
@@ -355,9 +347,7 @@
         </form>
     </div>
 
-    <div
-        class="flex flex-col gap-5 lg:col-span-7"
-    >
+    <div class="flex flex-col gap-5 lg:col-span-7">
         <div class="flex items-center justify-between">
             <div>
                 <h2 class="type-section-title text-foreground">Broadcast history</h2>
@@ -383,18 +373,16 @@
             </div>
         {:else if notificationsList.length === 0}
             <div class="flex flex-col items-start gap-1 border-y border-border py-8">
-                    <h3 class="type-section-title text-foreground">No announcements found</h3>
-                    <p class="type-secondary text-muted-foreground">
-                        Your sent notifications will appear here.
-                    </p>
+                <h3 class="type-section-title text-foreground">No announcements found</h3>
+                <p class="type-secondary text-muted-foreground">Your sent notifications will appear here.</p>
             </div>
         {:else}
             <div class="flex max-h-[600px] flex-col overflow-y-auto border-t border-border">
                 {#each notificationsList as item (item.id)}
-                    {const opt = $derived(severityOptions.find(o => o.value === (item.payload?.type || "info")) || severityOptions[0])}
-                    <div
-                        class="relative flex gap-4 border-b border-border py-4"
-                    >
+                    {const opt = $derived(
+                        severityOptions.find((o) => o.value === (item.payload?.type || "info")) || severityOptions[0],
+                    )}
+                    <div class="relative flex gap-4 border-b border-border py-4">
                         <!-- Status indicator / icon -->
                         <div class="flex size-8 shrink-0 items-center justify-center {opt.colorClass}">
                             <Icon name={opt.icon} fontsize="1.1rem" />
@@ -422,7 +410,9 @@
                             </p>
 
                             <!-- Footer details -->
-                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/40 pt-2 type-caption text-muted-foreground">
+                            <div
+                                class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/40 pt-2 type-caption text-muted-foreground"
+                            >
                                 <span class="flex items-center gap-1">
                                     <Icon name="person" fontsize="0.9rem" />
                                     By: {item.sender?.username || "Unknown Admin"}

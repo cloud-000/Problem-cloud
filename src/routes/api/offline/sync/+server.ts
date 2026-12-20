@@ -25,8 +25,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
         for (const operation of body.operations) {
             if (
                 operation.type === "submission" &&
-                new TextEncoder().encode(operation.payload.answer ?? "").byteLength >
-                    SYNC_MAX_ANSWER_BYTES
+                new TextEncoder().encode(operation.payload.answer ?? "").byteLength > SYNC_MAX_ANSWER_BYTES
             ) {
                 return offlineErrorResponse(
                     new Error(`OFFLINE_OPERATION_INVALID:${operation.id}:answer too large`),
@@ -36,9 +35,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
         }
     } catch (cause) {
         return offlineErrorResponse(
-            cause instanceof OfflineParseError
-                ? new Error(`OFFLINE_OPERATION_INVALID:${cause.message}`)
-                : cause,
+            cause instanceof OfflineParseError ? new Error(`OFFLINE_OPERATION_INVALID:${cause.message}`) : cause,
         );
     }
 

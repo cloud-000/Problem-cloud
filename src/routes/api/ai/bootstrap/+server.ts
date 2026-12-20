@@ -54,10 +54,6 @@ export const GET: RequestHandler = async ({ locals }) => {
         };
         return json(parseBootstrap(bootstrap), { headers: { "cache-control": "no-store" } });
     } catch {
-        return stableError(
-            "bootstrap_unavailable",
-            "Coach could not load its server configuration",
-            503,
-        );
+        return stableError("bootstrap_unavailable", "Coach could not load its server configuration", 503);
     }
 };

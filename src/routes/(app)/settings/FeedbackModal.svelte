@@ -53,14 +53,12 @@
             return;
         }
         submitting = true;
-        const { error } = await supabase
-            .from("user_submitted_feedback")
-            .insert({
-                user_id: user.id,
-                type: category,
-                message: message.trim(),
-                problem_id: null,
-            });
+        const { error } = await supabase.from("user_submitted_feedback").insert({
+            user_id: user.id,
+            type: category,
+            message: message.trim(),
+            problem_id: null,
+        });
         submitting = false;
         if (error) {
             toasts.error("Couldn't submit — please try again.");
@@ -70,16 +68,12 @@
         modal.close();
     }
 
-    let activeCategory = $derived(
-        categories.find((c) => c.value === category) ?? categories[0],
-    );
+    let activeCategory = $derived(categories.find((c) => c.value === category) ?? categories[0]);
 </script>
 
 <form onsubmit={handleSubmit} class="space-y-4">
     <fieldset class="space-y-2">
-        <legend class="mb-1.5 type-caption text-muted-foreground">
-            Category
-        </legend>
+        <legend class="mb-1.5 type-caption text-muted-foreground"> Category </legend>
         <div class="grid grid-cols-3 gap-2">
             {#each categories as option (option.value)}
                 {const isActive = $derived(category === option.value)}
@@ -105,9 +99,7 @@
     </fieldset>
 
     <div class="space-y-1.5">
-        <label for="feedback-message" class="block type-caption text-muted-foreground">
-            Message
-        </label>
+        <label for="feedback-message" class="block type-caption text-muted-foreground"> Message </label>
         <textarea
             id="feedback-message"
             bind:value={message}
@@ -119,9 +111,7 @@
     </div>
 
     <div class="flex justify-end gap-2 border-t border-border/60 pt-4">
-        <Button type="button" variant="outline" onclick={() => modal.close()}>
-            Cancel
-        </Button>
+        <Button type="button" variant="outline" onclick={() => modal.close()}>Cancel</Button>
         <Button type="submit" disabled={!message.trim() || submitting}>
             {#if submitting}
                 <Icon name="progress_activity" class="animate-spin" fontsize="16px" />

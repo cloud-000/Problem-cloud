@@ -33,7 +33,9 @@ export const actions: Actions = {
     google: async ({ locals: { supabase }, cookies, url }) => {
         clearOAuthSignupIntent(cookies);
         if (!setOAuthPresetReturn(cookies, url)) {
-            return fail(400, { message: "This preset link is too long for Google sign-in. Use email sign-in to open it." });
+            return fail(400, {
+                message: "This preset link is too long for Google sign-in. Use email sign-in to open it.",
+            });
         }
         const { data, error } = await supabase.auth.signInWithOAuth({
             provider: OAUTH_PROVIDER,

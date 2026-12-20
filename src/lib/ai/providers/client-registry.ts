@@ -10,9 +10,7 @@ import type { AIProviderAdapter } from "./types";
  * own machine (local Ollama, vLLM) just works. The server is only involved for
  * connections it owns (see `#lib/server/ai/providers/registry.js`) and for persistence.
  */
-export function clientProviderRegistry(
-    credentials: readonly AIConnectionCredential[],
-): AIProviderAdapter[] {
+export function clientProviderRegistry(credentials: readonly AIConnectionCredential[]): AIProviderAdapter[] {
     return credentials.map((credential) => new OpenAICompatAdapter({ credential }));
 }
 

@@ -10,11 +10,7 @@ import {
 export const RESERVE_MOCK_YEARS = 4;
 const AIME_FIRST_YEAR = 1983;
 
-export type BuiltInPresetId =
-    | "aime_10_plus"
-    | "warm_up"
-    | "stretch"
-    | "other_contests";
+export type BuiltInPresetId = "aime_10_plus" | "warm_up" | "stretch" | "other_contests";
 
 export type SeriesOption = { value: string; label: string };
 
@@ -55,11 +51,7 @@ const AIME_10_PLUS_WEIGHTS: Record<Aime10PlusSlot, number> = {
     stretch: 0.2,
 };
 
-const AIME_10_PLUS_FALLBACK_ORDER: readonly Aime10PlusSlot[] = [
-    "core",
-    "warm_up",
-    "stretch",
-];
+const AIME_10_PLUS_FALLBACK_ORDER: readonly Aime10PlusSlot[] = ["core", "warm_up", "stretch"];
 
 const AIME_SLOT_NUMBER_BANDS: Record<Aime10PlusSlot, [number, number]> = {
     warm_up: [1, 5],
@@ -79,9 +71,7 @@ function nonAimeSeriesIds(series: readonly SeriesOption[]): string[] {
     return series.filter((s) => !isAimeSeries(s)).map((s) => s.value);
 }
 
-function pickPreferences(
-    preferences?: Partial<PracticeSettings>,
-): Partial<PracticeSettings> {
+function pickPreferences(preferences?: Partial<PracticeSettings>): Partial<PracticeSettings> {
     if (!preferences) return {};
     const picked: Partial<PracticeSettings> = {};
     if (preferences.focusMode !== undefined) picked.focusMode = preferences.focusMode;
@@ -175,10 +165,7 @@ export function chooseAime10PlusSlot(input: {
         if (withoutRepeat.length > 0) candidates = withoutRepeat;
     }
 
-    const totalWeight = candidates.reduce(
-        (sum, slot) => sum + AIME_10_PLUS_WEIGHTS[slot],
-        0,
-    );
+    const totalWeight = candidates.reduce((sum, slot) => sum + AIME_10_PLUS_WEIGHTS[slot], 0);
     if (totalWeight <= 0) return candidates[0] ?? null;
 
     const roll = (input.random ?? Math.random)() * totalWeight;
@@ -196,12 +183,7 @@ export function buildAime10PlusSlotSettings(
     preferences?: Partial<PracticeSettings>,
     year = new Date().getFullYear(),
 ): PracticeSettings | null {
-    return buildAimeScopedSettings(
-        series,
-        AIME_SLOT_NUMBER_BANDS[slot],
-        preferences,
-        year,
-    );
+    return buildAimeScopedSettings(series, AIME_SLOT_NUMBER_BANDS[slot], preferences, year);
 }
 
 export function aime10PlusFallbackOrder(primary: Aime10PlusSlot): Aime10PlusSlot[] {
@@ -310,8 +292,7 @@ export function selectionKey(raw: Partial<PracticeSettings> | null | undefined):
         timesCorrect: normalizeRange(s.timesCorrect),
         timesSkipped: normalizeRange(s.timesSkipped),
         lastSubmissionDays: s.lastSubmissionDays ?? null,
-        lastSubmissionWindow:
-            s.lastSubmissionDays != null ? (s.lastSubmissionWindow ?? "outside") : "outside",
+        lastSubmissionWindow: s.lastSubmissionDays != null ? (s.lastSubmissionWindow ?? "outside") : "outside",
         lastOutcome: s.lastOutcome ?? "any",
         historyEngagement: s.historyEngagement ?? null,
         historyOrder: s.historyOrder ?? "random",
@@ -326,12 +307,7 @@ export function identifyPreset(
 ): BuiltInPresetId | null {
     const key = selectionKey(settings);
 
-    for (const preset of [
-        "aime_10_plus",
-        "warm_up",
-        "stretch",
-        "other_contests",
-    ] as const) {
+    for (const preset of ["aime_10_plus", "warm_up", "stretch", "other_contests"] as const) {
         const candidate = buildPresetSettings(preset, series, { year });
         if (candidate && selectionKey(candidate) === key) {
             return preset;
@@ -342,17 +318,10 @@ export function identifyPreset(
 }
 
 export function isBuiltInPresetId(id: string | null | undefined): id is BuiltInPresetId {
-    return (
-        id === "aime_10_plus" ||
-        id === "warm_up" ||
-        id === "stretch" ||
-        id === "other_contests"
-    );
+    return id === "aime_10_plus" || id === "warm_up" || id === "stretch" || id === "other_contests";
 }
 
-export function isDefaultUnconfiguredSettings(
-    settings: Partial<PracticeSettings> | null | undefined,
-): boolean {
+export function isDefaultUnconfiguredSettings(settings: Partial<PracticeSettings> | null | undefined): boolean {
     return selectionKey(settings) === selectionKey(defaultPracticeSettings());
 }
 
@@ -376,10 +345,7 @@ export function initialPracticeSettings(
 
     const preferences: Partial<PracticeSettings> = {
         ...hydrated,
-        targetPaceMode:
-            (hydrated.targetPaceMode ?? "auto") === "auto"
-                ? "off"
-                : hydrated.targetPaceMode,
+        targetPaceMode: (hydrated.targetPaceMode ?? "auto") === "auto" ? "off" : hydrated.targetPaceMode,
     };
 
     return (

@@ -27,7 +27,7 @@
     <div class={cn("flex flex-col gap-2", compact && "gap-1.5", className)}>
         {#if view.family === "set"}
             {#if view.showBar}
-                <GoalProgressBar result={result} met={result.isTargetMet} />
+                <GoalProgressBar {result} met={result.isTargetMet} />
             {/if}
             <div class="flex flex-col gap-0.5">
                 <p class="type-secondary text-foreground">{view.primary}</p>
@@ -36,7 +36,7 @@
                 {/if}
             </div>
         {:else if view.family === "volume"}
-            <GoalProgressBar result={result} met={result.isTargetMet} />
+            <GoalProgressBar {result} met={result.isTargetMet} />
             <p class="type-secondary text-foreground">{view.primary}</p>
             {#if view.note}
                 <p class="type-caption text-muted-foreground">{view.note}</p>
@@ -61,10 +61,7 @@
                 <p class="type-caption text-muted-foreground">{view.next}</p>
             {/if}
         {:else}
-            <div
-                class="flex flex-col gap-2"
-                aria-label={`${view.day}; ${view.today}`}
-            >
+            <div class="flex flex-col gap-2" aria-label={`${view.day}; ${view.today}`}>
                 <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <p class="type-secondary text-foreground">{view.day}</p>
                     <p class="type-caption text-muted-foreground">{view.today}</p>
@@ -74,9 +71,7 @@
                         <span
                             class={cn(
                                 "h-2 flex-1 rounded-full",
-                                index < view.filledDays
-                                    ? "bg-primary"
-                                    : "bg-surface-container-high",
+                                index < view.filledDays ? "bg-primary" : "bg-surface-container-high",
                             )}
                         ></span>
                     {/each}

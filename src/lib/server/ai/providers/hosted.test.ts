@@ -5,18 +5,14 @@ import type { FetchFunction } from "#lib/ai/providers/openai-models.js";
 import type { HostedConnectionConfig } from "../hosted-plan";
 
 function sseResponse(...chunks: unknown[]): Response {
-    const body =
-        chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+    const body = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
     return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
 function hostedFetch(completion: (init?: RequestInit) => Promise<Response>): FetchFunction {
     return async (input, init) => {
         if (String(input).endsWith("/models")) {
-            return new Response(
-                JSON.stringify({ data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }] }),
-                { status: 200 },
-            );
+            return new Response(JSON.stringify({ data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }] }), { status: 200 });
         }
         return completion(init);
     };
@@ -28,10 +24,7 @@ const offer = {
     description: "Picks a model and falls back if one is unavailable.",
 };
 
-const hosted = (
-    fetchImpl?: FetchFunction,
-    route: string[] = ["gpt-4o-mini", "gpt-4.1-mini"],
-) =>
+const hosted = (fetchImpl?: FetchFunction, route: string[] = ["gpt-4o-mini", "gpt-4.1-mini"]) =>
     new HostedProviderAdapter({
         preset: "openai",
         label: "ProblemCloud",
@@ -96,9 +89,7 @@ describe("hosted provider", () => {
         expect(headers?.get("HTTP-Referer")).toBe("https://problemcloud.app");
         expect(events[0]).toMatchObject({ type: "request.snapshot", model: "hosted:auto" });
         expect(events[1]).toMatchObject({ type: "message.start", model: "hosted:auto" });
-        expect(events.some((event) => event && typeof event === "object" && "delta" in event)).toBe(
-            true,
-        );
+        expect(events.some((event) => event && typeof event === "object" && "delta" in event)).toBe(true);
         expect(events.at(-1)).toMatchObject({ type: "message.done", status: "complete" });
     });
 
@@ -107,9 +98,7 @@ describe("hosted provider", () => {
         const provider = hosted(
             hostedFetch(async (init) => {
                 body = JSON.parse(String(init?.body));
-                return sseResponse(
-                    { choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: "stop" }] },
-                );
+                return sseResponse({ choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: "stop" }] });
             }),
             ["gpt-4o-mini"],
         );
@@ -136,9 +125,7 @@ describe("hosted provider", () => {
         const provider = hosted(
             hostedFetch(async (init) => {
                 body = JSON.parse(String(init?.body));
-                return sseResponse(
-                    { choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: "stop" }] },
-                );
+                return sseResponse({ choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: "stop" }] });
             }),
             ["a/one", "b/two", "c/three", "d/four", "e/five", "f/six"],
         );

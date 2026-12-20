@@ -4,10 +4,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { offlineRepository } from "#lib/offline/browser.js";
-    import {
-        bindOfflinePracticePackage,
-        type OfflinePracticeBinding,
-    } from "#lib/offline/practice-binding.js";
+    import { bindOfflinePracticePackage, type OfflinePracticeBinding } from "#lib/offline/practice-binding.js";
     import PracticeView from "./PracticeView.svelte";
 
     let { data, packageId }: { data: PageData; packageId: string } = $props();
@@ -16,11 +13,7 @@
 
     onMount(async () => {
         try {
-            binding = await bindOfflinePracticePackage(
-                await offlineRepository(),
-                packageId,
-                data.user?.id ?? null,
-            );
+            binding = await bindOfflinePracticePackage(await offlineRepository(), packageId, data.user?.id ?? null);
         } catch (cause) {
             error = cause instanceof Error ? cause.message : String(cause);
         }

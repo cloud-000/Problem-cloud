@@ -1,11 +1,7 @@
 import type { PlayerRating, ProblemRating, ProblemRow } from "#lib/library.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
 import { advanceShadowRating } from "#lib/offline/shadow.js";
-import {
-    invalidateCachedProblemRatings,
-    syncProblemRating,
-    type RatingCapableProblem,
-} from "./trainer-ratings";
+import { invalidateCachedProblemRatings, syncProblemRating, type RatingCapableProblem } from "./trainer-ratings";
 
 /**
  * Reactive controller for player & problem ratings shared across trainer views.
@@ -67,26 +63,13 @@ export class TrainerRatingsController {
     /** Advance offline shadow rating center after a local graded submission. */
     advanceOfflineShadow(isCorrect: boolean): void {
         const source = this.#source();
-        if (
-            source.kind !== "offline" ||
-            this.ratingCenter === null ||
-            !this.playerRating ||
-            !this.problemRating
-        ) {
+        if (source.kind !== "offline" || this.ratingCenter === null || !this.playerRating || !this.problemRating) {
             return;
         }
-        this.ratingCenter = advanceShadowRating(
-            this.ratingCenter,
-            this.playerRating,
-            this.problemRating,
-            isCorrect,
-        );
+        this.ratingCenter = advanceShadowRating(this.ratingCenter, this.playerRating, this.problemRating, isCorrect);
     }
 
-    invalidate(
-        problems: Iterable<ProblemRow | null | undefined>,
-        canonicalIds: readonly number[],
-    ): void {
+    invalidate(problems: Iterable<ProblemRow | null | undefined>, canonicalIds: readonly number[]): void {
         invalidateCachedProblemRatings(problems, canonicalIds, this.#source().kind);
     }
 

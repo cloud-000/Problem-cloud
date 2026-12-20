@@ -2,10 +2,7 @@
     import { resolve } from "$app/paths";
     import { MediaQuery } from "svelte/reactivity";
     import { Button } from "#lib/components/button/index.js";
-    import {
-        DropdownMenu,
-        type DropdownOption,
-    } from "#lib/components/dropdown-menu/index.js";
+    import { DropdownMenu, type DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { TopbarRegister } from "#lib/components/topbar/index.js";
     import { deviceDetails } from "#lib/mobile.svelte.js";
@@ -89,29 +86,18 @@
 
     const iconClass = "size-[1em] shrink-0 leading-none";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
-    let mobileNavHidden = $derived(
-        deviceDetails.isMobile && portraitQuery.current && !shell.mobileNavVisible,
-    );
+    let mobileNavHidden = $derived(deviceDetails.isMobile && portraitQuery.current && !shell.mobileNavVisible);
 
     let clockMs = $derived(problemRemainingMs ?? elapsedMs);
     let clockIsRemaining = $derived(problemRemainingMs != null);
-    let clockLabel = $derived(
-        clockIsRemaining ? "Time remaining on this problem" : "Time on this problem",
-    );
+    let clockLabel = $derived(clockIsRemaining ? "Time remaining on this problem" : "Time on this problem");
     let clockLow = $derived(clockIsRemaining && clockMs <= 10_000);
     let showSoftTarget = $derived(
-        !clockIsRemaining &&
-            targetPaceSeconds != null &&
-            targetPaceSeconds > 0 &&
-            !submitted,
+        !clockIsRemaining && targetPaceSeconds != null && targetPaceSeconds > 0 && !submitted,
     );
     let showClock = $derived(showTimer && !submitted && (loading || problemVisible));
-    let canTogglePause = $derived(
-        allowPause && problemVisible && !loading && !submitted,
-    );
-    let showDuePill = $derived(
-        !overlayMode && !focusModeActive && dueCount > 0 && Boolean(onOpenReview),
-    );
+    let canTogglePause = $derived(allowPause && problemVisible && !loading && !submitted);
+    let showDuePill = $derived(!overlayMode && !focusModeActive && dueCount > 0 && Boolean(onOpenReview));
 </script>
 
 <TopbarRegister left={contextLeft} right={contextRight} />
@@ -143,7 +129,9 @@
                 <span class="max-w-44 truncate">{overlayMode.backLabel}</span>
             </button>
             {#if overlayMode.badge}
-                <span class="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary-soft-foreground tabular-nums">
+                <span
+                    class="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary-soft-foreground tabular-nums"
+                >
                     {overlayMode.badge}
                 </span>
             {/if}

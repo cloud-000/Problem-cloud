@@ -29,10 +29,7 @@ export type SessionOpsHost = {
     hasOverlay: boolean;
     hasCurrentEntry: boolean;
     flushCurrent: () => void;
-    activateSession: (
-        target: PracticeSessionModel,
-        options?: { forceReloadQueue?: boolean },
-    ) => Promise<void>;
+    activateSession: (target: PracticeSessionModel, options?: { forceReloadQueue?: boolean }) => Promise<void>;
     startReviewQueuePass: (problemIds: readonly number[]) => Promise<void>;
 };
 
@@ -52,18 +49,11 @@ export async function ensureSessionEntriesLoaded(
     }
 }
 
-export async function selectOrCreatePresetSession(
-    host: SessionOpsHost,
-    presetKey: BuiltInPresetId,
-): Promise<void> {
+export async function selectOrCreatePresetSession(host: SessionOpsHost, presetKey: BuiltInPresetId): Promise<void> {
     if (!host.sessionStore) return;
     const existing = findSessionForPreset(host.storeState.sessions, presetKey);
     if (existing) {
-        if (
-            !host.hasOverlay &&
-            existing.id === host.storeState.activeSessionId &&
-            host.hasProblem
-        ) {
+        if (!host.hasOverlay && existing.id === host.storeState.activeSessionId && host.hasProblem) {
             return;
         }
         await host.activateSession(existing);
@@ -86,10 +76,7 @@ export async function selectOrCreatePresetSession(
         name: getPresetInfo(presetKey).label,
         settings: presetSettings,
     });
-    host.storeState.sessions = [
-        created,
-        ...host.storeState.sessions.filter((s) => s.id !== created.id),
-    ];
+    host.storeState.sessions = [created, ...host.storeState.sessions.filter((s) => s.id !== created.id)];
     await host.activateSession(created, { forceReloadQueue: true });
 }
 
@@ -129,31 +116,20 @@ export async function saveCustomSession(
     if (!host.sessionStore) return;
     host.flushCurrent();
 
-    const dup = findDuplicateSession(
-        host.storeState.sessions,
-        input.settings,
-        input.editSessionId,
-    );
-    if (
-        dup &&
-        !(dup.isEphemeral && input.editSessionId == null && input.mode === "persist")
-    ) {
+    const dup = findDuplicateSession(host.storeState.sessions, input.settings, input.editSessionId);
+    if (dup && !(dup.isEphemeral && input.editSessionId == null && input.mode === "persist")) {
         toasts.info(`Opened ${dup.name}`);
         await host.activateSession(dup);
         return;
     }
 
     if (input.editSessionId) {
-        const existing = host.storeState.sessions.find(
-            (s) => s.id === input.editSessionId,
-        );
+        const existing = host.storeState.sessions.find((s) => s.id === input.editSessionId);
         if (existing) {
-            const isEphemeral =
-                input.mode === "persist" ? false : existing.isEphemeral;
+            const isEphemeral = input.mode === "persist" ? false : existing.isEphemeral;
             const nextName =
                 input.mode === "persist"
-                    ? input.name ||
-                      (existing.isEphemeral ? "Custom session" : existing.name)
+                    ? input.name || (existing.isEphemeral ? "Custom session" : existing.name)
                     : input.name || existing.name || "Custom";
             updateSessionFilters(existing, input.settings, {
                 name: nextName,
@@ -190,9 +166,7 @@ export async function saveCustomSession(
     const created = await host.sessionStore.createSession({
         presetKey: null,
         isEphemeral: input.mode === "temporary",
-        name:
-            input.name ||
-            (input.mode === "temporary" ? "Custom" : "Custom session"),
+        name: input.name || (input.mode === "temporary" ? "Custom" : "Custom session"),
         settings: input.settings,
     });
     host.storeState.sessions = [created, ...host.storeState.sessions];
@@ -214,15 +188,11 @@ export async function removeCustomSession(
     } else {
         await host.sessionStore.deleteSession(sessionId);
     }
-    host.storeState.sessions = host.storeState.sessions.filter(
-        (s) => s.id !== sessionId,
-    );
+    host.storeState.sessions = host.storeState.sessions.filter((s) => s.id !== sessionId);
     toasts.info(action === "archive" ? "Session archived" : "Session deleted");
     if (wasActive) {
         const next =
-            findSessionForPreset(host.storeState.sessions, "aime_10_plus") ??
-            host.storeState.sessions[0] ??
-            null;
+            findSessionForPreset(host.storeState.sessions, "aime_10_plus") ?? host.storeState.sessions[0] ?? null;
         if (next) await host.activateSession(next);
         else await selectOrCreatePresetSession(host, "aime_10_plus");
     }
@@ -238,10 +208,7 @@ export async function openHandoffSession(
         return;
     }
     if (handoff.kind === "goal") {
-        let goalSession = findSessionForGoal(
-            host.storeState.sessions,
-            handoff.goalId,
-        );
+        let goalSession = findSessionForGoal(host.storeState.sessions, handoff.goalId);
         if (!goalSession) {
             goalSession = await host.sessionStore.createSession({
                 goalId: handoff.goalId,

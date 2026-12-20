@@ -20,12 +20,15 @@ describe("problemReportInsert", () => {
     });
 
     test("allows either a message or an answer suggestion", () => {
-        expect(
-            problemReportInsert("user-id", { problemId: 42, message: "Bad rendering" }),
-        ).toMatchObject({ answer_index: null, message: "Bad rendering" });
-        expect(
-            problemReportInsert("user-id", { problemId: 42, answerIndex: 1 }),
-        ).toMatchObject({ answer_index: 1, answer_text: null, message: null });
+        expect(problemReportInsert("user-id", { problemId: 42, message: "Bad rendering" })).toMatchObject({
+            answer_index: null,
+            message: "Bad rendering",
+        });
+        expect(problemReportInsert("user-id", { problemId: 42, answerIndex: 1 })).toMatchObject({
+            answer_index: 1,
+            answer_text: null,
+            message: null,
+        });
     });
 
     test("stores a custom answer separately from the report message", () => {
@@ -43,8 +46,8 @@ describe("problemReportInsert", () => {
     });
 
     test("rejects an empty report", () => {
-        expect(() =>
-            problemReportInsert("user-id", { problemId: 42, message: "   " }),
-        ).toThrow("Write a message or suggest an answer.");
+        expect(() => problemReportInsert("user-id", { problemId: 42, message: "   " })).toThrow(
+            "Write a message or suggest an answer.",
+        );
     });
 });

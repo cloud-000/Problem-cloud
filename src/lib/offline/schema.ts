@@ -13,13 +13,7 @@
  * error by deleting the database — that is unsynced user work.
  */
 
-import type {
-    OfflineOperationV1,
-    OfflinePackageBaseStateV1,
-    OfflineScope,
-    PackageState,
-    UUID,
-} from "./types";
+import type { OfflineOperationV1, OfflinePackageBaseStateV1, OfflineScope, PackageState, UUID } from "./types";
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { PlayerRating } from "#lib/library.js";

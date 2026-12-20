@@ -1,8 +1,4 @@
-import type {
-    PracticeResult,
-    PracticeSession,
-    PracticeSettings,
-} from "#lib/trainer.js";
+import type { PracticeResult, PracticeSession, PracticeSettings } from "#lib/trainer.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
 import {
     aime10PlusFallbackOrder,
@@ -30,11 +26,7 @@ export interface PracticeQueueOptions {
 }
 
 const MAX_RECENT_SLOTS = 8;
-const ALL_AIME_SLOTS: readonly Aime10PlusSlot[] = [
-    "warm_up",
-    "core",
-    "stretch",
-];
+const ALL_AIME_SLOTS: readonly Aime10PlusSlot[] = ["warm_up", "core", "stretch"];
 
 function cloneSettings(settings: PracticeSettings): PracticeSettings {
     // Plain-JSON clone safely unwraps Svelte 5 `$state` Proxies, which throw
@@ -46,10 +38,7 @@ function canonicalIdOf(problem: { id: number; canonical_id?: number | null }): n
     return problem.canonical_id ?? problem.id;
 }
 
-function selectionSignature(
-    settings: PracticeSettings,
-    preset: BuiltInPresetId | null,
-): string {
+function selectionSignature(settings: PracticeSettings, preset: BuiltInPresetId | null): string {
     return `${preset ?? ""}:${selectionKey(settings)}`;
 }
 
@@ -73,9 +62,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
     }
 
     function buildShadowSession(bypassSessionShown = false): PracticeSession {
-        const shownIds = bypassSessionShown
-            ? new Set<number>()
-            : new Set(options.session.shownIds);
+        const shownIds = bypassSessionShown ? new Set<number>() : new Set(options.session.shownIds);
         for (const id of takenIds) {
             shownIds.add(id);
         }
@@ -157,31 +144,22 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         }
 
         if (gen !== generation) return;
-        const remaining = ids.some(
-            (id) => !shadow.shownIds.has(id) && !attemptedFixedIds.has(id),
-        );
+        const remaining = ids.some((id) => !shadow.shownIds.has(id) && !attemptedFixedIds.has(id));
         if (!remaining && buffer.length < desiredBufferSize) {
             exhausted = true;
         }
     }
 
-    async function refillAime10Plus(
-        gen: number,
-        settings: PracticeSettings,
-        desiredBufferSize: number,
-    ): Promise<void> {
+    async function refillAime10Plus(gen: number, settings: PracticeSettings, desiredBufferSize: number): Promise<void> {
         const seriesList = options.series();
         const eligibleSlots = ALL_AIME_SLOTS.filter(
             (slot) =>
                 !exhaustedSlots.has(slot) &&
-                buildAime10PlusSlotSettings(slot, seriesList, settings, options.year) !=
-                    null,
+                buildAime10PlusSlotSettings(slot, seriesList, settings, options.year) != null,
         );
 
         while (gen === generation && buffer.length < desiredBufferSize) {
-            const availableSlots = eligibleSlots.filter(
-                (slot) => !exhaustedSlots.has(slot),
-            );
+            const availableSlots = eligibleSlots.filter((slot) => !exhaustedSlots.has(slot));
             if (availableSlots.length === 0) {
                 exhausted = true;
                 return;
@@ -204,12 +182,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
             for (const candidateSlot of aime10PlusFallbackOrder(primary)) {
                 if (gen !== generation) return;
                 if (!availableSlots.includes(candidateSlot)) continue;
-                const slotSettings = buildAime10PlusSlotSettings(
-                    candidateSlot,
-                    seriesList,
-                    settings,
-                    options.year,
-                );
+                const slotSettings = buildAime10PlusSlotSettings(candidateSlot, seriesList, settings, options.year);
                 if (!slotSettings) {
                     exhaustedSlots.add(candidateSlot);
                     continue;
@@ -247,11 +220,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
     ): Promise<void> {
         if (options.source.drawBatch && !settings.adaptive) {
             const shadow = buildShadowSession();
-            const batch = await options.source.drawBatch(
-                settings,
-                shadow,
-                targetBufferSize,
-            );
+            const batch = await options.source.drawBatch(settings, shadow, targetBufferSize);
             if (gen !== generation) return;
 
             let added = 0;
@@ -317,10 +286,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         return promise;
     }
 
-    function configure(
-        settings: PracticeSettings,
-        preset: BuiltInPresetId | null,
-    ): void {
+    function configure(settings: PracticeSettings, preset: BuiltInPresetId | null): void {
         const nextSignature = selectionSignature(settings, preset);
         if (currentSignature === nextSignature) {
             currentSettings = cloneSettings(settings);

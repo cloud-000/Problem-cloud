@@ -12,35 +12,21 @@ export interface PrincipalEllipseGeometry {
 }
 
 /** Evaluate a circle/ellipse basis at one parameter angle in degrees. */
-export function ellipsePointAt(
-    center: Pair,
-    axisX: Pair,
-    axisY: Pair,
-    angle: number,
-): Pair {
+export function ellipsePointAt(center: Pair, axisX: Pair, axisY: Pair, angle: number): Pair {
     const radians = (angle * Math.PI) / 180;
     const cos = Math.cos(radians);
     const sin = Math.sin(radians);
-    return [
-        center[0] + axisX[0] * cos + axisY[0] * sin,
-        center[1] + axisX[1] * cos + axisY[1] * sin,
-    ];
+    return [center[0] + axisX[0] * cos + axisY[0] * sin, center[1] + axisX[1] * cos + axisY[1] * sin];
 }
 
 /** Evaluate a circle at one parameter angle in degrees. */
 export function circlePointAt(center: Pair, radius: number, angle: number): Pair {
     const radians = (angle * Math.PI) / 180;
-    return [
-        center[0] + radius * Math.cos(radians),
-        center[1] + radius * Math.sin(radians),
-    ];
+    return [center[0] + radius * Math.cos(radians), center[1] + radius * Math.sin(radians)];
 }
 
 /** Evaluate a Scene arc or elliptical arc at one parameter angle in degrees. */
-export function arcPointAt(
-    element: ArcElement | EllipticalArcElement,
-    angle: number,
-): Pair {
+export function arcPointAt(element: ArcElement | EllipticalArcElement, angle: number): Pair {
     return element.kind === "arc"
         ? circlePointAt(element.center, element.radius, angle)
         : ellipsePointAt(element.center, element.axisX, element.axisY, angle);
@@ -48,15 +34,11 @@ export function arcPointAt(
 
 function normalize(vector: Pair, fallback: Pair): Pair {
     const length = Math.hypot(vector[0], vector[1]);
-    return length > EPSILON
-        ? [vector[0] / length, vector[1] / length]
-        : fallback;
+    return length > EPSILON ? [vector[0] / length, vector[1] / length] : fallback;
 }
 
 /** Resolve the true principal axes of an affine image of the unit circle. */
-export function principalEllipseGeometry(
-    element: ArcElement | EllipticalArcElement,
-): PrincipalEllipseGeometry {
+export function principalEllipseGeometry(element: ArcElement | EllipticalArcElement): PrincipalEllipseGeometry {
     if (element.kind === "arc") {
         const radius = Math.abs(element.radius);
         return {
@@ -81,11 +63,7 @@ export function principalEllipseGeometry(
     const semiMajor = Math.sqrt(majorSquared);
     const semiMinor = Math.sqrt(minorSquared);
 
-    const candidate: Pair = Math.abs(xy) > EPSILON
-        ? [xy, majorSquared - xx]
-        : xx >= yy
-          ? [1, 0]
-          : [0, 1];
+    const candidate: Pair = Math.abs(xy) > EPSILON ? [xy, majorSquared - xx] : xx >= yy ? [1, 0] : [0, 1];
     let majorDirection = normalize(candidate, [1, 0]);
     // Keep the axis orientation stable relative to the stored x basis.
     if (majorDirection[0] * x + majorDirection[1] * y < 0) {
@@ -93,16 +71,10 @@ export function principalEllipseGeometry(
     }
     const determinant = x * v - y * u;
     const orientation = determinant < 0 ? -1 : 1;
-    const minorDirection: Pair = [
-        -majorDirection[1] * orientation,
-        majorDirection[0] * orientation,
-    ];
+    const minorDirection: Pair = [-majorDirection[1] * orientation, majorDirection[0] * orientation];
     const focalDistance = Math.sqrt(Math.max(0, majorSquared - minorSquared));
     const eccentricity = semiMajor > EPSILON ? focalDistance / semiMajor : 0;
-    const focusOffset: Pair = [
-        majorDirection[0] * focalDistance,
-        majorDirection[1] * focalDistance,
-    ];
+    const focusOffset: Pair = [majorDirection[0] * focalDistance, majorDirection[1] * focalDistance];
 
     return {
         semiMajor,

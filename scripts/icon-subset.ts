@@ -6,15 +6,7 @@
  * Run `bun scripts/icon-subset.ts --write` after adding icons or axis instances.
  */
 import { createHash } from "node:crypto";
-import {
-    existsSync,
-    mkdirSync,
-    readdirSync,
-    readFileSync,
-    rmSync,
-    statSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "svelte/compiler";
@@ -32,9 +24,7 @@ export const ICON_SOURCE = `https://raw.githubusercontent.com/google/material-de
 
 let cachedKnownIconNames: Set<string> | undefined;
 export function knownIconNames(): Set<string> {
-    return (cachedKnownIconNames ??= new Set(
-        readFileSync(NAMES_FILE, "utf8").split(/\s+/).filter(Boolean),
-    ));
+    return (cachedKnownIconNames ??= new Set(readFileSync(NAMES_FILE, "utf8").split(/\s+/).filter(Boolean)));
 }
 function sourceFiles(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -229,8 +219,7 @@ export function iconRequirements(): Map<string, IconAxes[]> {
             variants = [DEFAULT_ICON_AXES, { ...DEFAULT_ICON_AXES, fill: true }];
             found.set(name, variants);
         }
-        if (axes && !variants.some((v) => iconVariantId(v) === iconVariantId(axes)))
-            variants.push(axes);
+        if (axes && !variants.some((v) => iconVariantId(v) === iconVariantId(axes))) variants.push(axes);
     };
     for (const file of sourceFiles(join(root, "src"))) {
         const source = readFileSync(file, "utf8");
@@ -249,16 +238,13 @@ export function iconRequirements(): Map<string, IconAxes[]> {
             const attrs = node.attributes.filter((a: any) => a.type === "Attribute");
             const attr = (name: string) => attrs.find((a: any) => a.name === name);
             const value = (a: any) =>
-                a?.value?.expression?.value ??
-                a?.value?.[0]?.expression?.value ??
-                a?.value?.[0]?.data;
+                a?.value?.expression?.value ?? a?.value?.[0]?.expression?.value ?? a?.value?.[0]?.data;
             const axes = { ...DEFAULT_ICON_AXES };
             let custom = false;
             for (const key of ["weight", "grade", "opticalSize"] as const) {
                 if (!attr(key)) continue;
                 const number = Number(value(attr(key)));
-                if (!Number.isFinite(number))
-                    throw new Error(`${file}: SVG icon ${key} must be a static number`);
+                if (!Number.isFinite(number)) throw new Error(`${file}: SVG icon ${key} must be a static number`);
                 axes[key] = number;
                 custom = true;
             }
@@ -310,9 +296,7 @@ export function upstreamIconUrl(name: string, axes: IconAxes): string {
     const grade = axes.grade === 0 ? "" : `_grad${axes.grade < 0 ? `N${-axes.grade}` : axes.grade}`;
     const fill = axes.fill ? "fill1" : "";
     const suffix =
-        weight +
-        (weight ? grade.replace("_", "") : grade) +
-        (fill ? `${weight || grade ? "" : "_"}${fill}` : "");
+        weight + (weight ? grade.replace("_", "") : grade) + (fill ? `${weight || grade ? "" : "_"}${fill}` : "");
     return `${ICON_SOURCE}/symbols/web/${name}/materialsymbolsrounded/${name}${suffix}_${axes.opticalSize}px.svg`;
 }
 export function svgSymbol(source: string, id: string): string {
@@ -321,12 +305,7 @@ export function svgSymbol(source: string, id: string): string {
         `0 0 ${source.match(/width="(\d+)"/)?.[1]} ${source.match(/height="(\d+)"/)?.[1]}`;
     const paths = [...source.matchAll(/<path\s+d="([^"]+)"\s*\/>/g)].map((m) => m[1]);
     // Only trusted, pinned upstream path data is emitted, never arbitrary SVG markup.
-    if (
-        !viewBox ||
-        !/^[\d .-]+$/.test(viewBox) ||
-        !paths.length ||
-        paths.some((p) => !/^[a-zA-Z\d .,\-+]+$/.test(p))
-    )
+    if (!viewBox || !/^[\d .-]+$/.test(viewBox) || !paths.length || paths.some((p) => !/^[a-zA-Z\d .,\-+]+$/.test(p)))
         throw new Error(`Unexpected upstream SVG: ${id}`);
     return `<symbol id="${id}" viewBox="${viewBox}">${paths.map((d) => `<path d="${d}"/>`).join("")}</symbol>`;
 }
@@ -357,9 +336,7 @@ export async function vendorMaterialSymbols(): Promise<SubsetManifest> {
                 const path = join(ICON_DIRECTORY, `${name}.svg`);
                 const ids = axes.map(iconVariantId);
                 const cached =
-                    previous?.source === ICON_SOURCE
-                        ? previous.files?.find((f) => f.name === name)
-                        : undefined;
+                    previous?.source === ICON_SOURCE ? previous.files?.find((f) => f.name === name) : undefined;
                 if (
                     cached &&
                     ids.join() === cached.variants.join() &&
@@ -373,9 +350,7 @@ export async function vendorMaterialSymbols(): Promise<SubsetManifest> {
                 for (const variant of axes) {
                     const candidates = [
                         name,
-                        ...(aliases.get(pointFor.get(name) ?? "") ?? []).filter(
-                            (alias) => alias !== name,
-                        ),
+                        ...(aliases.get(pointFor.get(name) ?? "") ?? []).filter((alias) => alias !== name),
                     ];
                     let symbol: string | undefined;
                     for (const candidate of candidates) {
@@ -390,8 +365,7 @@ export async function vendorMaterialSymbols(): Promise<SubsetManifest> {
                         }
                         break;
                     }
-                    if (!symbol)
-                        throw new Error(`No upstream SVG for ${name}, ${iconVariantId(variant)}`);
+                    if (!symbol) throw new Error(`No upstream SVG for ${name}, ${iconVariantId(variant)}`);
                     symbols.push(symbol);
                 }
                 const svg = `<svg xmlns="http://www.w3.org/2000/svg">${symbols.join("")}</svg>\n`;
@@ -408,8 +382,7 @@ export async function vendorMaterialSymbols(): Promise<SubsetManifest> {
     files.sort((a, b) => a.name.localeCompare(b.name));
     const names = files.map((f) => f.name);
     for (const file of readdirSync(ICON_DIRECTORY)) {
-        if (file.endsWith(".svg") && !names.includes(file.slice(0, -4)))
-            rmSync(join(ICON_DIRECTORY, file));
+        if (file.endsWith(".svg") && !names.includes(file.slice(0, -4))) rmSync(join(ICON_DIRECTORY, file));
     }
     const license = await fetch(`${ICON_SOURCE}/LICENSE`);
     if (!license.ok) throw new Error(`Material Symbols license download failed: ${license.status}`);

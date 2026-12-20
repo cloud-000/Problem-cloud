@@ -1,8 +1,4 @@
-import {
-    glickoMatchPreview,
-    type PlayerRating,
-    type ProblemRating,
-} from "#lib/library.js";
+import { glickoMatchPreview, type PlayerRating, type ProblemRating } from "#lib/library.js";
 
 /**
  * Advance the runtime-only selector center after one graded offline answer.
@@ -15,9 +11,6 @@ export function advanceShadowRating(
     problem: ProblemRating,
     correct: boolean,
 ): number {
-    const preview = glickoMatchPreview(
-        { ...downloadedPlayer, rating: shadow },
-        problem,
-    );
+    const preview = glickoMatchPreview({ ...downloadedPlayer, rating: shadow }, problem);
     return shadow + (correct ? preview.deltaWin : preview.deltaLoss);
 }

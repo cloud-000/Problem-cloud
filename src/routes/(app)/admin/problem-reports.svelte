@@ -59,11 +59,7 @@
         }));
     });
 
-    async function review(
-        row: ProblemReportRow,
-        status: "resolved" | "dismissed",
-        applyAnswer = false,
-    ) {
+    async function review(row: ProblemReportRow, status: "resolved" | "dismissed", applyAnswer = false) {
         if (busyIds.has(row.id)) return;
         busyIds.add(row.id);
         try {
@@ -78,9 +74,7 @@
             // Reflect the new state without a refetch: drop it from a scoped
             // view, or update its status in the "all" view.
             if (statusFilter === "all") {
-                reports = reports.map((report) =>
-                    report.id === row.id ? { ...report, status } : report,
-                );
+                reports = reports.map((report) => (report.id === row.id ? { ...report, status } : report));
             } else {
                 reports = reports.filter((report) => report.id !== row.id);
             }
@@ -117,22 +111,14 @@
 
 <div class="flex w-full flex-col gap-8">
     <div class="flex w-full flex-col gap-1.5 sm:w-52">
-            <span class="type-caption text-muted-foreground">Status</span>
-            <Select
-                options={statusOptions}
-                bind:value={statusFilter}
-                placeholder="Filter status..."
-            />
+        <span class="type-caption text-muted-foreground">Status</span>
+        <Select options={statusOptions} bind:value={statusFilter} placeholder="Filter status..." />
     </div>
 
     <!-- Feed -->
     {#if loading && reports.length === 0}
         <div class="flex items-center gap-2 py-16 type-secondary text-muted-foreground">
-            <Icon
-                name="progress_activity"
-                class="animate-spin text-muted-foreground"
-                fontsize="1.8rem"
-            />
+            <Icon name="progress_activity" class="animate-spin text-muted-foreground" fontsize="1.8rem" />
             Loading problem reports…
         </div>
     {:else if errorMsg}
@@ -141,12 +127,10 @@
         </div>
     {:else if groups.length === 0}
         <div class="flex flex-col items-start gap-1 border-y border-border/60 py-8">
-                <h2 class="type-section-title text-foreground">No problem reports found</h2>
-                <p class="type-secondary text-muted-foreground">
-                    {statusFilter === "pending"
-                        ? "Nothing waiting for review."
-                        : "No reports match this filter."}
-                </p>
+            <h2 class="type-section-title text-foreground">No problem reports found</h2>
+            <p class="type-secondary text-muted-foreground">
+                {statusFilter === "pending" ? "Nothing waiting for review." : "No reports match this filter."}
+            </p>
         </div>
     {:else}
         <div class="border-t border-border">
@@ -156,11 +140,7 @@
                         {#if group.problem}
                             <!-- Solutions on: triaging a report about a wrong
                                  answer key needs the worked solution to hand. -->
-                            <Problem
-                                problem={group.problem}
-                                solution="collapsed"
-                                disabled={true}
-                            />
+                            <Problem problem={group.problem} solution="collapsed" disabled={true} />
                         {:else}
                             <p class="type-secondary italic text-muted-foreground">
                                 Problem #{group.problemId} could not be loaded.
@@ -170,43 +150,28 @@
 
                     <div class="border-t border-border/60 divide-y divide-border/60">
                         {#each group.items as row (row.id)}
-                            {const choice =
-                                $derived(row.answer_index != null &&
-                                group.problem?.choices?.[row.answer_index])}
+                            {const choice = $derived(
+                                row.answer_index != null && group.problem?.choices?.[row.answer_index],
+                            )}
                             <div class="flex flex-col gap-3 py-4">
-                                <div
-                                    class="flex items-start justify-between gap-3"
-                                >
+                                <div class="flex items-start justify-between gap-3">
                                     <div class="flex flex-col gap-1 min-w-0">
-                                        <span
-                                            class="type-caption text-muted-foreground"
-                                        >
-                                            {row.profiles?.username ??
-                                                "Unknown"}
+                                        <span class="type-caption text-muted-foreground">
+                                            {row.profiles?.username ?? "Unknown"}
                                             • {formatDate(row.created_at)}
                                         </span>
                                         {#if row.answer_index != null}
-                                            <div
-                                                class="flex items-center gap-2 type-body text-foreground"
-                                            >
-                                                <span
-                                                    class="type-caption shrink-0 text-muted-foreground"
+                                            <div class="flex items-center gap-2 type-body text-foreground">
+                                                <span class="type-caption shrink-0 text-muted-foreground"
                                                     >Suggested answer</span
                                                 >
                                                 {#if choice}
-                                                <span
-                                                    class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft type-caption text-primary-soft-foreground"
-                                                >
-                                                    {String.fromCharCode(
-                                                        65 +
-                                                            (row.answer_index ??
-                                                                0),
-                                                    )}
-                                                </span>
-                                                <MathStatement
-                                                    text={`$${choice}$`}
-                                                    class="min-w-0"
-                                                />
+                                                    <span
+                                                        class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft type-caption text-primary-soft-foreground"
+                                                    >
+                                                        {String.fromCharCode(65 + (row.answer_index ?? 0))}
+                                                    </span>
+                                                    <MathStatement text={`$${choice}$`} class="min-w-0" />
                                                 {:else}
                                                     <span class="text-muted-foreground italic">
                                                         choice #{row.answer_index}
@@ -214,18 +179,11 @@
                                                 {/if}
                                             </div>
                                         {:else if row.answer_text}
-                                            <div
-                                                class="flex items-start gap-2 type-body text-foreground"
-                                            >
-                                                <span
-                                                    class="type-caption shrink-0 text-muted-foreground"
-                                                >
+                                            <div class="flex items-start gap-2 type-body text-foreground">
+                                                <span class="type-caption shrink-0 text-muted-foreground">
                                                     Custom answer
                                                 </span>
-                                                <MathStatement
-                                                    text={row.answer_text}
-                                                    class="min-w-0"
-                                                />
+                                                <MathStatement text={row.answer_text} class="min-w-0" />
                                             </div>
                                         {/if}
                                     </div>
@@ -253,10 +211,7 @@
                                             disabled={busyIds.has(row.id)}
                                             onclick={() => review(row, "dismissed")}
                                         >
-                                            <Icon
-                                                name="close"
-                                                class="size-[1.1em]"
-                                            />
+                                            <Icon name="close" class="size-[1.1em]" />
                                             Dismiss
                                         </Button>
                                         <Button
@@ -265,10 +220,7 @@
                                             disabled={busyIds.has(row.id)}
                                             onclick={() => review(row, "resolved")}
                                         >
-                                            <Icon
-                                                name="check"
-                                                class="size-[1.1em]"
-                                            />
+                                            <Icon name="check" class="size-[1.1em]" />
                                             Resolve
                                         </Button>
                                         {#if row.answer_index != null}

@@ -1,6 +1,10 @@
 <script lang="ts">
     import { onDestroy } from "svelte";
-    import type { ProblemGridCell, ProblemGridCellState, ProblemGridVariant } from "#lib/components/problem-grid/index.js";
+    import type {
+        ProblemGridCell,
+        ProblemGridCellState,
+        ProblemGridVariant,
+    } from "#lib/components/problem-grid/index.js";
     import { TIME_RANGE_HOLD_MS, timeRangeGesture } from "./test-time-range-gesture";
     import type { TimeRangeSelection } from "./test-time-range";
     import { Icon } from "#lib/components/icon/index.js";
@@ -24,7 +28,10 @@
     } = $props();
 
     let holding = $state<number | null>(null);
-    const gesture = timeRangeGesture((index) => onEndpoint(index), (index) => holding = index);
+    const gesture = timeRangeGesture(
+        (index) => onEndpoint(index),
+        (index) => (holding = index),
+    );
     onDestroy(gesture.cancel);
 
     function click(event: MouseEvent, index: number) {
@@ -95,7 +102,9 @@
     }
 </script>
 
-<span id="test-time-range-hint" class="sr-only">Shift-click, hold, or Shift+Enter/Space to toggle a time range. Escape clears.</span>
+<span id="test-time-range-hint" class="sr-only"
+    >Shift-click, hold, or Shift+Enter/Space to toggle a time range. Escape clears.</span
+>
 
 <div
     class={cn(
@@ -107,7 +116,11 @@
     onwheel={handleWheel}
 >
     {#each cells as cell, index (index)}
-        {const selected = $derived(selection !== null && index >= Math.min(selection.start, selection.end) && index <= Math.max(selection.start, selection.end))}
+        {const selected = $derived(
+            selection !== null &&
+                index >= Math.min(selection.start, selection.end) &&
+                index <= Math.max(selection.start, selection.end),
+        )}
         {const endpoint = $derived(selection !== null && (index === selection.start || index === selection.end))}
         <button
             {@attach autoScrollCell(cell.current)}
@@ -123,7 +136,9 @@
             onpointerup={gesture.cancel}
             onpointercancel={gesture.cancel}
             onpointerleave={gesture.cancel}
-            oncontextmenu={(event) => { if (gesture.preventContextMenu(index)) event.preventDefault(); }}
+            oncontextmenu={(event) => {
+                if (gesture.preventContextMenu(index)) event.preventDefault();
+            }}
             style={`-webkit-touch-callout: none; -webkit-user-select: none; --hold-duration: ${TIME_RANGE_HOLD_MS}ms;`}
             class={cn(
                 "relative flex select-none aspect-square min-w-0 items-center justify-center rounded-md border text-xs font-medium tabular-nums transition-colors",
@@ -139,11 +154,7 @@
         >
             {cell.label}
             {#if cell.flagged}
-                <Icon
-                    name="flag"
-                    class="absolute -right-0.5 -top-0.5 size-[0.85em] text-unsure"
-                    fill
-                />
+                <Icon name="flag" class="absolute -right-0.5 -top-0.5 size-[0.85em] text-unsure" fill />
             {/if}
         </button>
     {/each}
@@ -190,9 +201,15 @@
         pointer-events: none;
     }
 
-    .hold-progress { animation: hold-confirm var(--hold-duration) linear forwards; }
+    .hold-progress {
+        animation: hold-confirm var(--hold-duration) linear forwards;
+    }
     @keyframes hold-confirm {
-        from { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary) 15%, transparent); }
-        to { box-shadow: inset 0 0 0 3px var(--color-primary); }
+        from {
+            box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary) 15%, transparent);
+        }
+        to {
+            box-shadow: inset 0 0 0 3px var(--color-primary);
+        }
     }
 </style>

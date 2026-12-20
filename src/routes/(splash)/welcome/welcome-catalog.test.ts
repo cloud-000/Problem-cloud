@@ -30,15 +30,17 @@ function json(value: unknown, status = 200): Response {
 
 describe("Welcome catalog", () => {
     test("preserves real count, series, and eligible preview data", async () => {
-        const catalog = await loadWelcomeCatalog(catalogClient((request) => {
-            if (request.method === "HEAD") {
-                return new Response(null, { headers: { "content-range": "*/42" } });
-            }
-            if (new URL(request.url).pathname.endsWith("/series")) {
-                return json([{ id: 3, name: "AMC 10" }]);
-            }
-            return json([preview, { ...preview, id: 43, choices: ["2"], answer_index: 0 }]);
-        }));
+        const catalog = await loadWelcomeCatalog(
+            catalogClient((request) => {
+                if (request.method === "HEAD") {
+                    return new Response(null, { headers: { "content-range": "*/42" } });
+                }
+                if (new URL(request.url).pathname.endsWith("/series")) {
+                    return json([{ id: 3, name: "AMC 10" }]);
+                }
+                return json([preview, { ...preview, id: 43, choices: ["2"], answer_index: 0 }]);
+            }),
+        );
 
         expect(catalog.problemCount).toBe(42);
         expect(catalog.series).toEqual([{ id: 3, name: "AMC 10" }]);
@@ -46,13 +48,15 @@ describe("Welcome catalog", () => {
     });
 
     test("keeps a fallback preview when count and series are unavailable", async () => {
-        const catalog = await loadWelcomeCatalog(catalogClient((request) => {
-            const url = new URL(request.url);
-            if (request.method === "HEAD" || url.pathname.endsWith("/series")) {
-                return json({ message: "Unavailable" }, 403);
-            }
-            return json(url.searchParams.has("tests.series.name") ? [] : [preview]);
-        }));
+        const catalog = await loadWelcomeCatalog(
+            catalogClient((request) => {
+                const url = new URL(request.url);
+                if (request.method === "HEAD" || url.pathname.endsWith("/series")) {
+                    return json({ message: "Unavailable" }, 403);
+                }
+                return json(url.searchParams.has("tests.series.name") ? [] : [preview]);
+            }),
+        );
 
         expect(catalog.problemCount).toBeNull();
         expect(catalog.series).toEqual([]);

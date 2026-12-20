@@ -90,12 +90,7 @@ function fits(
     }
 }
 
-function mainAxisOffset(
-    side: FloatingSide,
-    anchor: FloatingRect,
-    size: FloatingSize,
-    gap: number,
-): number {
+function mainAxisOffset(side: FloatingSide, anchor: FloatingRect, size: FloatingSize, gap: number): number {
     switch (side) {
         case "top":
             return anchor.top - gap - size.height;
@@ -108,12 +103,7 @@ function mainAxisOffset(
     }
 }
 
-function alignedOffset(
-    align: FloatingAlign,
-    anchorStart: number,
-    anchorExtent: number,
-    surfaceExtent: number,
-): number {
+function alignedOffset(align: FloatingAlign, anchorStart: number, anchorExtent: number, surfaceExtent: number): number {
     if (align === "center") return anchorStart + (anchorExtent - surfaceExtent) / 2;
     if (align === "end") return anchorStart + anchorExtent - surfaceExtent;
     return anchorStart;
@@ -153,29 +143,19 @@ export function placeFloating(
     viewport: FloatingViewport,
     options: PlaceFloatingOptions = {},
 ): FloatingPosition {
-    const {
-        side: preferred = "bottom",
-        align = "start",
-        gap = 4,
-        padding = 4,
-        flip = true,
-        topRatio = 0.5,
-    } = options;
+    const { side: preferred = "bottom", align = "start", gap = 4, padding = 4, flip = true, topRatio = 0.5 } = options;
 
     if (!anchor) {
         return {
-            top: Math.round(
-                clamp((viewport.height - size.height) * topRatio, size.height, viewport.height, padding),
-            ),
-            left: Math.round(
-                clamp((viewport.width - size.width) / 2, size.width, viewport.width, padding),
-            ),
+            top: Math.round(clamp((viewport.height - size.height) * topRatio, size.height, viewport.height, padding)),
+            left: Math.round(clamp((viewport.width - size.width) / 2, size.width, viewport.width, padding)),
             side: null,
         };
     }
 
     const side =
-        flip && !fits(preferred, anchor, size, viewport, gap, padding) &&
+        flip &&
+        !fits(preferred, anchor, size, viewport, gap, padding) &&
         fits(OPPOSITE[preferred], anchor, size, viewport, gap, padding)
             ? OPPOSITE[preferred]
             : preferred;

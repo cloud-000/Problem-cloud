@@ -125,7 +125,7 @@ export class DeferredLoading {
  */
 export function createDeferredLoading(
     getLoading: () => boolean,
-    options: DeferredLoadingOptions = {}
+    options: DeferredLoadingOptions = {},
 ): DeferredLoading {
     const tracker = new DeferredLoading(getLoading(), options);
 

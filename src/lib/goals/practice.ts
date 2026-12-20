@@ -22,14 +22,9 @@ function cloneScopes(scope: GoalScope): PracticeSettings["seriesScopes"] {
     const out: NonNullable<PracticeSettings["seriesScopes"]> = {};
     for (const [id, entry] of Object.entries(scope.seriesScopes ?? {})) {
         const problemNumbers = entry?.problemNumbers
-            ? ([entry.problemNumbers[0], entry.problemNumbers[1]] as [
-                  number,
-                  number,
-              ])
+            ? ([entry.problemNumbers[0], entry.problemNumbers[1]] as [number, number])
             : undefined;
-        const years = entry?.yearRange
-            ? ([entry.yearRange[0], entry.yearRange[1]] as [number, number])
-            : undefined;
+        const years = entry?.yearRange ? ([entry.yearRange[0], entry.yearRange[1]] as [number, number]) : undefined;
         out[id] = {
             divisions: [...(entry?.divisions ?? [])],
             formats: [...(entry?.formats ?? [])],
@@ -57,9 +52,7 @@ function cloneScopes(scope: GoalScope): PracticeSettings["seriesScopes"] {
  * An unreadable target (a hand-edited `type`) falls through to the last case:
  * practising the scope is always defensible, inventing a filter is not.
  */
-export function practiceSettingsForGoal(
-    goal: Pick<Goal, "scope" | "target">,
-): PracticeSettings {
+export function practiceSettingsForGoal(goal: Pick<Goal, "scope" | "target">): PracticeSettings {
     const base: PracticeSettings = {
         ...defaultPracticeSettings(),
         topic: [...(goal.scope.topic ?? [])],

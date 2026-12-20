@@ -17,14 +17,8 @@
         type PracticeStoreState,
     } from "#lib/practice/session-model.js";
     import type { SeriesDimensionRow, SeriesYearSpan } from "#lib/series-review.js";
-    import {
-        defaultPracticeSettings,
-        type PracticeSettings,
-    } from "#lib/trainer.js";
-    import {
-        createPracticeSettingsForm,
-        type PracticeSettingsForm,
-    } from "./practice-settings";
+    import { defaultPracticeSettings, type PracticeSettings } from "#lib/trainer.js";
+    import { createPracticeSettingsForm, type PracticeSettingsForm } from "./practice-settings";
     import SessionListView from "./SessionListView.svelte";
     import SessionEditorView from "./SessionEditorView.svelte";
 
@@ -93,9 +87,7 @@
     $effect(() => {
         if (open && !wasOpen) {
             if (initialView === "activeEditor") {
-                const active =
-                    storeState.sessions.find((s) => s.id === storeState.activeSessionId) ??
-                    null;
+                const active = storeState.sessions.find((s) => s.id === storeState.activeSessionId) ?? null;
                 if (active?.presetKey) {
                     openPresetEditor(active.presetKey);
                 } else if (active) {
@@ -121,10 +113,7 @@
         editPresetKey = presetKey;
         editSessionId = existing?.id ?? null;
         sessionNameDraft = getPresetInfo(presetKey).label;
-        const base =
-            existing?.settings ??
-            buildPresetSettings(presetKey, seriesOptions) ??
-            defaultPracticeSettings();
+        const base = existing?.settings ?? buildPresetSettings(presetKey, seriesOptions) ?? defaultPracticeSettings();
         const nextForm = untrack(() => createPracticeSettingsForm(base));
         nextForm.problemIds = null;
         customForm = nextForm;
@@ -182,10 +171,7 @@
         onSavePreset({ presetKey, settings });
     }
 
-    function handleSaveCustom(
-        mode: "temporary" | "persist",
-        settings: PracticeSettings,
-    ) {
+    function handleSaveCustom(mode: "temporary" | "persist", settings: PracticeSettings) {
         open = false;
         onSaveCustomSession({
             mode,
@@ -223,11 +209,7 @@
 </script>
 
 {#snippet listFooter()}
-    <Button
-        variant="outline"
-        class="w-full justify-center gap-1.5"
-        onclick={() => openCustomEditor(null)}
-    >
+    <Button variant="outline" class="w-full justify-center gap-1.5" onclick={() => openCustomEditor(null)}>
         <Icon name="add" fontsize={17} aria-hidden="true" />
         <span>New session</span>
     </Button>
@@ -281,7 +263,8 @@
     {:else}
         <div class="flex flex-col gap-4">
             <p class="text-sm text-muted-foreground">
-                Archiving hides this session from the switcher while keeping all entries intact. Deleting removes the session record while keeping submitted answers in History.
+                Archiving hides this session from the switcher while keeping all entries intact. Deleting removes the
+                session record while keeping submitted answers in History.
             </p>
             <div class="flex flex-wrap items-center justify-end gap-2">
                 <Button
@@ -293,21 +276,11 @@
                 >
                     Cancel
                 </Button>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    class="gap-1.5"
-                    onclick={handleConfirmArchive}
-                >
+                <Button variant="outline" size="sm" class="gap-1.5" onclick={handleConfirmArchive}>
                     <Icon name="archive" fontsize={15} />
                     <span>Archive</span>
                 </Button>
-                <Button
-                    variant="destructive"
-                    size="sm"
-                    class="gap-1.5"
-                    onclick={handleConfirmDelete}
-                >
+                <Button variant="destructive" size="sm" class="gap-1.5" onclick={handleConfirmDelete}>
                     <Icon name="delete" fontsize={15} />
                     <span>Delete</span>
                 </Button>

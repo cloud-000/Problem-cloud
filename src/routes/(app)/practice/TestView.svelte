@@ -18,19 +18,10 @@
     import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
     import DebugInfo from "./DebugInfo.svelte";
     import type { ProblemRow } from "#lib/library.js";
-    import {
-        FORMAT_BEHAVIOR,
-        type PracticeSettings,
-        type ProblemProgress,
-    } from "#lib/trainer.js";
+    import { FORMAT_BEHAVIOR, type PracticeSettings, type ProblemProgress } from "#lib/trainer.js";
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
     import { countdownRemainingMs } from "#lib/countdown.js";
-    import {
-        isLastSegment,
-        segmentCount,
-        segmentElapsedMs,
-        segmentRange,
-    } from "#lib/segment-timing.js";
+    import { isLastSegment, segmentCount, segmentElapsedMs, segmentRange } from "#lib/segment-timing.js";
     import type { PracticeSessionRow } from "#lib/sessions.js";
     import { cn, formatProblemText } from "#lib/utils.js";
     import {
@@ -94,22 +85,14 @@
     let activeSession = $derived(initialSession);
     let currentSessionId = $derived(activeSession.id);
     let settingsForm = $state<PracticeSettingsForm>(
-        untrack(() =>
-            createPracticeSettingsForm(
-                initialSession.settings as unknown as PracticeSettings,
-            ),
-        ),
+        untrack(() => createPracticeSettingsForm(initialSession.settings as unknown as PracticeSettings)),
     );
-    let settingsAutosave = $state.raw<
-        ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null
-    >(null);
+    let settingsAutosave = $state.raw<ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null>(null);
 
     let showWhiteboard = $derived(utilityPanel.activeView === "whiteboard");
     const whiteboardPersistKey = "whiteboard:scratch";
     const restoredWhiteboard = WhiteboardStore.restore(whiteboardPersistKey);
-    const whiteboardStore = restoredWhiteboard
-        ? new WhiteboardStore(restoredWhiteboard)
-        : new WhiteboardStore();
+    const whiteboardStore = restoredWhiteboard ? new WhiteboardStore(restoredWhiteboard) : new WhiteboardStore();
 
     let paused = $state(false);
     let sessionBusy = $state(false);
@@ -127,19 +110,11 @@
     let submittingTest = $state(false);
 
     // ---- Segmented Test pacing (MATHCOUNTS Target / Countdown) -----------------
-    let segmentSize = $derived(
-        settingsForm.pacing?.kind === "segmented"
-            ? settingsForm.pacing.segmentSize
-            : 0,
-    );
+    let segmentSize = $derived(settingsForm.pacing?.kind === "segmented" ? settingsForm.pacing.segmentSize : 0);
     let isSegmented = $derived(segmentSize > 0);
-    let revealPerSegment = $derived(
-        isSegmented && segmentSize === 1 && (settingsForm.revealPerSegment ?? false),
-    );
+    let revealPerSegment = $derived(isSegmented && segmentSize === 1 && (settingsForm.revealPerSegment ?? false));
     let secondsPerSegment = $derived(
-        settingsForm.pacing?.kind === "segmented"
-            ? settingsForm.pacing.secondsPerSegment
-            : null,
+        settingsForm.pacing?.kind === "segmented" ? settingsForm.pacing.secondsPerSegment : null,
     );
     let strictTiming = $derived(settingsForm.strictTiming ?? true);
     let currentSegment = $state(0);
@@ -168,36 +143,20 @@
     let timerNow = $state(Date.now());
 
     let isLatest = $derived(historyIndex === history.length - 1);
-    let segTotal = $derived(
-        isSegmented ? segmentCount(history.length, segmentSize) : 1,
-    );
+    let segTotal = $derived(isSegmented ? segmentCount(history.length, segmentSize) : 1);
     let segBounds = $derived<[number, number]>(
-        isSegmented
-            ? segmentRange(currentSegment, segmentSize, history.length)
-            : [0, history.length],
+        isSegmented ? segmentRange(currentSegment, segmentSize, history.length) : [0, history.length],
     );
-    let onLastSegment = $derived(
-        isSegmented
-            ? isLastSegment(currentSegment, history.length, segmentSize)
-            : true,
-    );
-    let canSegmentForward = $derived(
-        isSegmented && historyIndex < segBounds[1] - 1,
-    );
-    let canGoBack = $derived(
-        isSegmented ? historyIndex > segBounds[0] : historyIndex > 0,
-    );
+    let onLastSegment = $derived(isSegmented ? isLastSegment(currentSegment, history.length, segmentSize) : true);
+    let canSegmentForward = $derived(isSegmented && historyIndex < segBounds[1] - 1);
+    let canGoBack = $derived(isSegmented ? historyIndex > segBounds[0] : historyIndex > 0);
 
     let responseKind = $derived(problem ? resolveResponseKind(problem) : "unknown");
     let responseMode = $derived(inputModeFor(responseKind));
     let isProblemMcq = $derived(responseMode === "choice");
     let hasAnswer = $derived(!!problem && hasComparableAnswer(problem));
-    let answerContributionAvailable = $derived(
-        !!problem && isReferenceAnswerMissing(problem),
-    );
-    let solutionShown = $derived(
-        answerState.submitted && (problem?.official_solutions?.length ?? 0) > 0,
-    );
+    let answerContributionAvailable = $derived(!!problem && isReferenceAnswerMissing(problem));
+    let solutionShown = $derived(answerState.submitted && (problem?.official_solutions?.length ?? 0) > 0);
 
     // ---- Draft persistence -----------------------------------------------------
     function writeTestDraft() {
@@ -338,17 +297,10 @@
             interstitial == null &&
             !testFinished &&
             !segmentRevealed &&
-            (modal.activeModal != null ||
-                utilityPanel.activeView === "practice-settings"),
+            (modal.activeModal != null || utilityPanel.activeView === "practice-settings"),
     );
     let timerRunning = $derived(
-        !!problem &&
-            !loading &&
-            !paused &&
-            !autoPaused &&
-            interstitial == null &&
-            !testFinished &&
-            !segmentRevealed,
+        !!problem && !loading && !paused && !autoPaused && interstitial == null && !testFinished && !segmentRevealed,
     );
 
     let wasTimerRunning = false;
@@ -359,13 +311,7 @@
                 const now = Date.now();
                 timerNow = now;
                 startedAt = now - answerState.elapsedMs;
-            } else if (
-                !running &&
-                wasTimerRunning &&
-                !testFinished &&
-                !loading &&
-                (paused || autoPaused)
-            ) {
+            } else if (!running && wasTimerRunning && !testFinished && !loading && (paused || autoPaused)) {
                 answerState.elapsedMs = Math.max(0, Date.now() - startedAt);
             }
             wasTimerRunning = running;
@@ -373,9 +319,7 @@
     });
 
     function elapsedAt(now: number) {
-        return timerRunning
-            ? Math.max(0, now - startedAt)
-            : answerState.elapsedMs;
+        return timerRunning ? Math.max(0, now - startedAt) : answerState.elapsedMs;
     }
 
     function liveElapsed() {
@@ -385,29 +329,19 @@
     let elapsedMs = $derived(elapsedAt(timerNow));
 
     let totalElapsedMs = $derived(
-        history.reduce(
-            (sum, entry, i) =>
-                sum + (i === historyIndex ? elapsedMs : entry.elapsedMs),
-            0,
-        ),
+        history.reduce((sum, entry, i) => sum + (i === historyIndex ? elapsedMs : entry.elapsedMs), 0),
     );
 
     let remainingMs = $derived(
         settingsForm.timeLimitSeconds == null
             ? null
-            : Math.max(
-                  0,
-                  settingsForm.timeLimitSeconds * 1000 - totalElapsedMs,
-              ),
+            : Math.max(0, settingsForm.timeLimitSeconds * 1000 - totalElapsedMs),
     );
 
     let segmentElapsed = $derived(
         isSegmented
-            ? segmentElapsedMs(
-                  currentSegment,
-                  segmentSize,
-                  history.length,
-                  (i) => (i === historyIndex ? elapsedMs : history[i]?.elapsedMs ?? 0),
+            ? segmentElapsedMs(currentSegment, segmentSize, history.length, (i) =>
+                  i === historyIndex ? elapsedMs : (history[i]?.elapsedMs ?? 0),
               )
             : 0,
     );
@@ -426,18 +360,12 @@
               : (remainingMs ?? 0),
     );
 
-    let testElapsedTotalMs = $derived(
-        history.reduce((sum, e) => sum + e.elapsedMs, 0),
-    );
+    let testElapsedTotalMs = $derived(history.reduce((sum, e) => sum + e.elapsedMs, 0));
 
-    let isCustomSet = $derived(
-        settingsForm.testId == null && (settingsForm.problemIds?.length ?? 0) > 0,
-    );
+    let isCustomSet = $derived(settingsForm.testId == null && (settingsForm.problemIds?.length ?? 0) > 0);
 
     let testName = $derived(
-        isCustomSet
-            ? (activeSession.name ?? "Timed set")
-            : (history[0]?.problem.tests?.name ?? null),
+        isCustomSet ? (activeSession.name ?? "Timed set") : (history[0]?.problem.tests?.name ?? null),
     );
 
     let testSummary = $derived(summarizeTestResults(history));
@@ -447,26 +375,18 @@
 
     function isAnsweredAt(index: number): boolean {
         if (index === historyIndex) {
-            return isProblemMcq
-                ? answerState.selectedChoice != null
-                : !!answerState.answer.trim();
+            return isProblemMcq ? answerState.selectedChoice != null : !!answerState.answer.trim();
         }
         const entry = history[index];
         if (!entry) return false;
         const mode = inputModeFor(resolveResponseKind(entry.problem));
         if (mode === "unsupported") return false;
-        return mode === "choice"
-            ? entry.selectedChoice != null
-            : !!entry.answer.trim();
+        return mode === "choice" ? entry.selectedChoice != null : !!entry.answer.trim();
     }
 
-    let answeredCount = $derived(
-        history.reduce((n, _entry, i) => n + (isAnsweredAt(i) ? 1 : 0), 0),
-    );
+    let answeredCount = $derived(history.reduce((n, _entry, i) => n + (isAnsweredAt(i) ? 1 : 0), 0));
 
-    let unansweredCount = $derived(
-        history.reduce((n, _entry, i) => n + (isAnsweredAt(i) ? 0 : 1), 0),
-    );
+    let unansweredCount = $derived(history.reduce((n, _entry, i) => n + (isAnsweredAt(i) ? 0 : 1), 0));
 
     let overviewCells = $derived.by<ProblemGridCell[]>(() => {
         return history.map((entry, i) => {
@@ -482,10 +402,7 @@
             } else {
                 state = isAnsweredAt(i) ? "answered" : "unanswered";
             }
-            const disabled =
-                isSegmented && !testFinished
-                    ? i < segBounds[0] || i >= segBounds[1]
-                    : false;
+            const disabled = isSegmented && !testFinished ? i < segBounds[0] || i >= segBounds[1] : false;
             return { label: entry.problem.n + 1, state, current, flagged, disabled };
         });
     });
@@ -494,12 +411,7 @@
         overviewOpen = false;
         if (loading || index === historyIndex) return;
         if (index < 0 || index >= history.length) return;
-        if (
-            isSegmented &&
-            !testFinished &&
-            (index < segBounds[0] || index >= segBounds[1])
-        )
-            return;
+        if (isSegmented && !testFinished && (index < segBounds[0] || index >= segBounds[1])) return;
         commitCurrent();
         restore(index);
     }
@@ -688,9 +600,7 @@
         { type: "divider" },
         {
             label: settingsForm.focusMode ? "Disable Focus Mode" : "Focus Mode",
-            icon: settingsForm.focusMode
-                ? "center_focus_strong"
-                : "center_focus_weak",
+            icon: settingsForm.focusMode ? "center_focus_strong" : "center_focus_weak",
             iconFill: settingsForm.focusMode,
             onclick: () => setFocusMode(!settingsForm.focusMode),
         },
@@ -750,8 +660,7 @@
         void modal
             .confirm({
                 title: "Leave test?",
-                message:
-                    "Your answers are saved on this device, and you can resume from Tests. Leave this test now?",
+                message: "Your answers are saved on this device, and you can resume from Tests. Leave this test now?",
                 confirmLabel: "Leave test",
                 cancelLabel: "Stay",
             })
@@ -846,8 +755,7 @@
     // ---- Keyboard shortcuts ----------------------------------------------------
     function handleKeydown(event: KeyboardEvent) {
         if (testFinished || loading || !problem) return;
-        if (overviewOpen || confirmOpen || interstitial != null || modal.activeModal != null)
-            return;
+        if (overviewOpen || confirmOpen || interstitial != null || modal.activeModal != null) return;
         if (event.metaKey || event.ctrlKey || event.altKey) return;
 
         const target = event.target as HTMLElement | null;
@@ -883,9 +791,7 @@
             event.preventDefault();
             toggleFlag();
         } else if (event.key === "Enter") {
-            const isInteractive =
-                target != null &&
-                (target.tagName === "BUTTON" || target.tagName === "A");
+            const isInteractive = target != null && (target.tagName === "BUTTON" || target.tagName === "A");
             if (isInteractive) return;
             if (isSegmented) {
                 event.preventDefault();
@@ -929,18 +835,10 @@
         onTogglePause={togglePause}
     />
 
-    <div
-        class="flex flex-1 flex-col lg:flex-row gap-0 items-stretch justify-center w-full min-h-0"
-    >
-        <main
-            class="flex-1 w-full min-w-0 flex flex-col justify-between pt-0 min-h-0 overflow-hidden"
-        >
+    <div class="flex flex-1 flex-col lg:flex-row gap-0 items-stretch justify-center w-full min-h-0">
+        <main class="flex-1 w-full min-w-0 flex flex-col justify-between pt-0 min-h-0 overflow-hidden">
             {#if loading}
-                <div
-                    class="mx-auto flex min-h-0 w-full flex-1 flex-col"
-                    role="status"
-                    aria-label="Loading test..."
-                >
+                <div class="mx-auto flex min-h-0 w-full flex-1 flex-col" role="status" aria-label="Loading test...">
                     <div class="relative flex-1 flex flex-col min-h-0 w-full">
                         <div
                             class="flex h-full w-full shrink-0 flex-col items-center gap-5 overflow-y-auto px-4 pb-6 sm:px-6"
@@ -976,9 +874,7 @@
                     </div>
                 </div>
             {:else if error !== null}
-                <div
-                    class="flex-1 flex flex-col items-center justify-center gap-4 text-center"
-                >
+                <div class="flex-1 flex flex-col items-center justify-center gap-4 text-center">
                     <div
                         class="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive"
                     >
@@ -990,9 +886,7 @@
                             <p class="text-xs text-muted-foreground">{error}</p>
                         {/if}
                     </div>
-                    <Button size="sm" onclick={() => window.location.reload()}>
-                        Retry
-                    </Button>
+                    <Button size="sm" onclick={() => window.location.reload()}>Retry</Button>
                 </div>
             {:else if testFinished}
                 <TestResults
@@ -1007,25 +901,19 @@
                     userId={user?.id ?? null}
                 />
             {:else if history.length === 0 || !problem}
-                <div
-                    class="flex-1 flex flex-col items-center justify-center gap-4 text-center"
-                >
+                <div class="flex-1 flex flex-col items-center justify-center gap-4 text-center">
                     <div
                         class="flex size-10 items-center justify-center rounded-full bg-surface-container text-muted-foreground"
                     >
                         <Icon name="quiz" fontsize={20} />
                     </div>
                     <div class="flex max-w-3xl flex-col gap-1">
-                        <h2 class="text-sm font-semibold">
-                            This test has no answerable problems
-                        </h2>
+                        <h2 class="text-sm font-semibold">This test has no answerable problems</h2>
                     </div>
                     <Button
                         size="sm"
                         variant="outline"
-                        href={resolve(
-                            (backHref === "practice" ? "tests" : backHref) as "",
-                        )}
+                        href={resolve((backHref === "practice" ? "tests" : backHref) as "")}
                     >
                         Back to Tests
                     </Button>
@@ -1061,19 +949,14 @@
                                 />
                             {/if}
 
-                            <div
-                                class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center"
-                            >
+                            <div class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center">
                                 {#if debugMode && showRawLatex && !focusModeActive}
                                     <pre
                                         class="font-mono text-sm text-foreground leading-relaxed text-left w-full max-w-[48rem] py-4 bg-surface-container/50 px-4 rounded-lg overflow-x-auto whitespace-pre-wrap break-words border border-border/80">{problem.statement ??
                                             ""}</pre>
                                 {:else}
                                     <MathStatement
-                                        text={formatProblemText(
-                                            problem.statement ?? "",
-                                            isProblemMcq,
-                                        )}
+                                        text={formatProblemText(problem.statement ?? "", isProblemMcq)}
                                         class="type-problem w-full max-w-[48rem] py-4 text-left font-serif text-foreground"
                                     />
                                 {/if}
@@ -1089,9 +972,7 @@
                                         bind:answer={answerState.answer}
                                         bind:selectedChoice={answerState.selectedChoice}
                                         bind:eliminated={answerState.eliminatedChoices}
-                                        showAnswerState={revealActive &&
-                                            answerState.submitted &&
-                                            hasAnswer}
+                                        showAnswerState={revealActive && answerState.submitted && hasAnswer}
                                         disabled={revealActive || paused}
                                         onEnter={isSegmented
                                             ? () => requestAdvanceSegment()
@@ -1136,10 +1017,7 @@
                                 <div
                                     class="flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground"
                                 >
-                                    <Icon
-                                        name={segmentSize === 1 ? "bolt" : "layers"}
-                                        fontsize={24}
-                                    />
+                                    <Icon name={segmentSize === 1 ? "bolt" : "layers"} fontsize={24} />
                                 </div>
                                 <div class="flex flex-col gap-1">
                                     <h2 class="text-lg font-semibold">
@@ -1158,11 +1036,7 @@
                                     </p>
                                 </div>
                                 {#if segmentSize > 1}
-                                    <Button
-                                        size="sm"
-                                        class="gap-1.5"
-                                        onclick={dismissInterstitial}
-                                    >
+                                    <Button size="sm" class="gap-1.5" onclick={dismissInterstitial}>
                                         Start pair
                                         <Icon name="arrow_forward" />
                                     </Button>
@@ -1184,8 +1058,7 @@
                         {segmentRevealed}
                         onAdvanceSegment={requestAdvanceSegment}
                         {submittingTest}
-                        answerContributionAvailable={capabilities.problemReports &&
-                            answerContributionAvailable}
+                        answerContributionAvailable={capabilities.problemReports && answerContributionAvailable}
                         onReport={() => openProblemReport(true)}
                         onBack={goBack}
                         onForward={goForward}
@@ -1229,9 +1102,7 @@
                 />
             {:else}
                 <div class="flex h-full flex-col gap-3 bg-surface-container-lowest p-5">
-                    <div
-                        class="flex items-center justify-between gap-3 border-b border-border/50 pb-3"
-                    >
+                    <div class="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
                         <h2 class="text-sm font-semibold">Downloaded session</h2>
                         <Button
                             variant="ghost"
@@ -1243,8 +1114,8 @@
                         </Button>
                     </div>
                     <p class="text-xs text-muted-foreground">
-                        This package keeps the settings chosen when it was downloaded.
-                        History filtering and tests are not available in downloaded practice yet.
+                        This package keeps the settings chosen when it was downloaded. History filtering and tests are
+                        not available in downloaded practice yet.
                     </p>
                 </div>
             {/if}
@@ -1267,10 +1138,7 @@
                 },
             }}
         >
-            <WhiteboardPanel
-                store={whiteboardStore}
-                persistKey={whiteboardPersistKey}
-            />
+            <WhiteboardPanel store={whiteboardStore} persistKey={whiteboardPersistKey} />
         </UtilityPanelRegister>
 
         <Modal
@@ -1281,19 +1149,14 @@
             onClose={() => (overviewOpen = false)}
         >
             <ProblemGrid cells={overviewCells} onSelect={jumpToIndex} />
-            <div
-                class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground"
-            >
+            <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
                 {#if testFinished || revealPerSegment}
                     {@render swatch("bg-correct/60", "Correct")}
                     {@render swatch("bg-destructive/60", "Incorrect")}
                     {@render swatch("bg-unsure/60", "Skipped")}
                 {:else}
                     {@render swatch("bg-primary", "Answered")}
-                    {@render swatch(
-                        "bg-surface-container border border-border/60",
-                        "Not answered",
-                    )}
+                    {@render swatch("bg-surface-container border border-border/60", "Not answered")}
                 {/if}
                 <span class="inline-flex items-center gap-1.5">
                     <Icon name="flag" class="size-[1em] text-unsure" fill />
@@ -1326,8 +1189,7 @@
         >
             <p class="text-sm text-muted-foreground">
                 {#if confirmKind === "advance"}
-                    You haven't answered anything in this round. Continuing locks it
-                    — you won't be able to come back.
+                    You haven't answered anything in this round. Continuing locks it — you won't be able to come back.
                 {:else}
                     {#if unansweredCount > 0}
                         {unansweredCount}
@@ -1340,19 +1202,9 @@
                 {/if}
             </p>
             {#snippet footer()}
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onclick={() => (confirmOpen = false)}
-                >
-                    Keep working
-                </Button>
+                <Button variant="outline" size="sm" onclick={() => (confirmOpen = false)}>Keep working</Button>
                 <Button size="sm" variant="primary" onclick={confirmProceed}>
-                    {confirmKind === "advance"
-                        ? "Continue"
-                        : unansweredCount > 0
-                          ? "Submit anyway"
-                          : "Submit test"}
+                    {confirmKind === "advance" ? "Continue" : unansweredCount > 0 ? "Submit anyway" : "Submit test"}
                 </Button>
             {/snippet}
         </Modal>

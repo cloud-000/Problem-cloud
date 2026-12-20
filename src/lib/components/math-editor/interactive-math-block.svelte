@@ -38,7 +38,13 @@
             }
             if (cursorPos !== null) {
                 node.focus();
-                const pos = Math.max(0, Math.min(untrack(() => value.length), cursorPos));
+                const pos = Math.max(
+                    0,
+                    Math.min(
+                        untrack(() => value.length),
+                        cursorPos,
+                    ),
+                );
                 node.setSelectionRange(pos, pos);
                 untrack(() => {
                     activeCursorPos = null;
@@ -70,7 +76,7 @@
 
         if (e.key === "Enter") {
             if (display) {
-                // In display (multiline) mode, normal Enter inserts a newline, 
+                // In display (multiline) mode, normal Enter inserts a newline,
                 // while Ctrl+Enter or Cmd+Enter finishes the edit.
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
@@ -148,20 +154,28 @@
     </span>
 {:else}
     {#if display}
-        <span class="flex flex-col items-center relative w-full my-3 py-2 px-3 rounded bg-surface-container-low border border-primary/50 ring-1 ring-primary/30 min-h-9 gap-1.5">
+        <span
+            class="flex flex-col items-center relative w-full my-3 py-2 px-3 rounded bg-surface-container-low border border-primary/50 ring-1 ring-primary/30 min-h-9 gap-1.5"
+        >
             <!-- Floating live rendered preview popover -->
             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 pointer-events-none select-none">
-                <div class="relative bg-surface-container-lowest border border-border rounded-lg shadow-lg p-2.5 min-h-8 min-w-[70px] flex items-center justify-center">
+                <div
+                    class="relative bg-surface-container-lowest border border-border rounded-lg shadow-lg p-2.5 min-h-8 min-w-[70px] flex items-center justify-center"
+                >
                     <LaTeX class="text-center">{left}{value}{right}</LaTeX>
                     <!-- Small pointer arrow -->
-                    <div class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"></div>
+                    <div
+                        class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"
+                    ></div>
                 </div>
             </div>
 
             <span class="select-none text-muted-foreground/80 font-mono text-[11px] self-start">{left}</span>
-            
+
             <span class="inline-grid items-center relative w-full" style="grid-template-columns: minmax(1ch, 100%);">
-                <span class="invisible whitespace-pre-wrap col-start-1 row-start-1 pointer-events-none font-mono text-sm px-0.5 w-full break-all">
+                <span
+                    class="invisible whitespace-pre-wrap col-start-1 row-start-1 pointer-events-none font-mono text-sm px-0.5 w-full break-all"
+                >
                     {(value || "") + "\u200b"}
                 </span>
                 <textarea
@@ -178,20 +192,31 @@
             <span class="select-none text-muted-foreground/80 font-mono text-[11px] self-end">{right}</span>
         </span>
     {:else}
-        <span class="inline-flex items-center align-middle relative mx-0.5 px-1 py-0 rounded bg-surface-container-low border border-primary/50 ring-1 ring-primary/30">
+        <span
+            class="inline-flex items-center align-middle relative mx-0.5 px-1 py-0 rounded bg-surface-container-low border border-primary/50 ring-1 ring-primary/30"
+        >
             <!-- Floating live rendered preview popover -->
             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-50 pointer-events-none select-none">
-                <div class="relative bg-surface-container-lowest border border-border rounded-lg shadow-lg p-2 min-h-7 min-w-[60px] flex items-center justify-center">
+                <div
+                    class="relative bg-surface-container-lowest border border-border rounded-lg shadow-lg p-2 min-h-7 min-w-[60px] flex items-center justify-center"
+                >
                     <LaTeX>{left}{value}{right}</LaTeX>
                     <!-- Small pointer arrow -->
-                    <div class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-2.5 h-2.5 bg-surface-container-lowest border-r border-b border-border rotate-45"></div>
+                    <div
+                        class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-2.5 h-2.5 bg-surface-container-lowest border-r border-b border-border rotate-45"
+                    ></div>
                 </div>
             </div>
 
             <span class="select-none text-muted-foreground/80 font-mono text-[11px] mr-1">{left}</span>
-            
-            <span class="inline-grid items-center relative" style="grid-template-columns: minmax(1ch, max-content); min-width: 1ch;">
-                <span class="invisible whitespace-pre-wrap col-start-1 row-start-1 pointer-events-none font-mono text-sm px-0.5">
+
+            <span
+                class="inline-grid items-center relative"
+                style="grid-template-columns: minmax(1ch, max-content); min-width: 1ch;"
+            >
+                <span
+                    class="invisible whitespace-pre-wrap col-start-1 row-start-1 pointer-events-none font-mono text-sm px-0.5"
+                >
                     {(value || "") + "\u200b"}
                 </span>
                 <textarea

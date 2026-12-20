@@ -1,9 +1,4 @@
-import type {
-    AIErrorPart,
-    AIModelReference,
-    NormalizedAIMessage,
-    NormalizedAIModel,
-} from "#lib/ai/types.js";
+import type { AIErrorPart, AIModelReference, NormalizedAIMessage, NormalizedAIModel } from "#lib/ai/types.js";
 
 export interface AIChatController {
     messages: NormalizedAIMessage[];

@@ -3,9 +3,7 @@
     import type { HTMLAttributes } from "svelte/elements";
     import type { Toast as ToastData } from "#lib/state/toast.svelte.js";
 
-    export type ToastContainerProps = WithElementRef<
-        HTMLAttributes<HTMLDivElement>
-    > & {
+    export type ToastContainerProps = WithElementRef<HTMLAttributes<HTMLDivElement>> & {
         /** Called when a toast's close button is pressed (e.g. to mark it read). */
         onDismiss?: (toast: ToastData) => void;
     };
@@ -18,12 +16,7 @@
     import { flip } from "svelte/animate";
     import { cubicOut } from "svelte/easing";
 
-    let {
-        class: className,
-        onDismiss,
-        ref = $bindable(null),
-        ...restProps
-    }: ToastContainerProps = $props();
+    let { class: className, onDismiss, ref = $bindable(null), ...restProps }: ToastContainerProps = $props();
 
     function dismiss(toast: ToastData) {
         onDismiss?.(toast);
@@ -34,10 +27,7 @@
 <div
     bind:this={ref}
     data-slot="toast-container"
-    class={cn(
-        "pointer-events-none fixed bottom-4 right-4 z-100 flex flex-col gap-2",
-        className,
-    )}
+    class={cn("pointer-events-none fixed bottom-4 right-4 z-100 flex flex-col gap-2", className)}
     {...restProps}
 >
     {#each toasts.toasts as toast (toast.id)}

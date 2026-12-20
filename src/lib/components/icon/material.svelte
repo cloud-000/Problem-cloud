@@ -30,17 +30,24 @@
     }: IconProps = $props();
 
     let href = $derived(name ? iconHref(name, { fill, weight, grade, opticalSize }) : "");
-    let computedStyle = $derived([
-        color ? `color: ${color}` : "",
-        fontsize !== undefined ? `font-size: ${typeof fontsize === "number" ? `${fontsize}px` : fontsize}` : "",
-        style,
-    ].filter(Boolean).join("; "));
+    let computedStyle = $derived(
+        [
+            color ? `color: ${color}` : "",
+            fontsize !== undefined ? `font-size: ${typeof fontsize === "number" ? `${fontsize}px` : fontsize}` : "",
+            style,
+        ]
+            .filter(Boolean)
+            .join("; "),
+    );
 </script>
 
 <span
     bind:this={ref}
     data-slot="icon"
-    class={cn("relative inline-flex items-center justify-center align-middle leading-none size-[1em] select-none", className)}
+    class={cn(
+        "relative inline-flex items-center justify-center align-middle leading-none size-[1em] select-none",
+        className,
+    )}
     style={computedStyle || undefined}
     {...restProps}
 >

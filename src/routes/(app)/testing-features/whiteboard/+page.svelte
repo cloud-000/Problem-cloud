@@ -1,5 +1,10 @@
 <script lang="ts">
-    import { Whiteboard, WhiteboardToolbar, WhiteboardPropertyCard, WhiteboardCommandCard } from "#lib/components/whiteboard/index.js";
+    import {
+        Whiteboard,
+        WhiteboardToolbar,
+        WhiteboardPropertyCard,
+        WhiteboardCommandCard,
+    } from "#lib/components/whiteboard/index.js";
     import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
 
     const store = new WhiteboardStore();
@@ -35,9 +40,8 @@ draw(circle((0,0), 1), red+dashed);`;
             </p>
         </div>
         <div class="flex gap-2">
-            <button
-                class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted"
-                onclick={loadSample}>Load sample asy</button
+            <button class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted" onclick={loadSample}
+                >Load sample asy</button
             >
             <button
                 class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted"
@@ -45,7 +49,8 @@ draw(circle((0,0), 1), red+dashed);`;
             >
             <button
                 class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted"
-                onclick={() => store.loadAsy("draw(arc((0,0), 2, 0, 90));\ndraw((-2,2)--(2,2));")}>Load Arc + Line</button
+                onclick={() => store.loadAsy("draw(arc((0,0), 2, 0, 90));\ndraw((-2,2)--(2,2));")}
+                >Load Arc + Line</button
             >
             <button
                 class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted"
@@ -89,9 +94,8 @@ draw(circle((0,0), 1), red+dashed);`;
                 class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted"
                 onclick={() => store.applyRelation("point-on-curve")}>Apply Point-on-curve</button
             >
-            <button
-                class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted"
-                onclick={dumpAsy}>Show asy →</button
+            <button class="rounded-md border border-border/60 px-3 py-1.5 text-sm hover:bg-muted" onclick={dumpAsy}
+                >Show asy →</button
             >
         </div>
     </div>

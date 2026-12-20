@@ -13,12 +13,7 @@
     function handleWindowClick(event: MouseEvent) {
         if (!moreOpen) return;
         const target = event.target as Node | null;
-        if (
-            menuRef &&
-            !menuRef.contains(target) &&
-            moreButtonRef &&
-            !moreButtonRef.contains(target)
-        ) {
+        if (menuRef && !menuRef.contains(target) && moreButtonRef && !moreButtonRef.contains(target)) {
             moreOpen = false;
         }
     }
@@ -41,14 +36,13 @@
     }
 </script>
 
-<svelte:window
-    onkeydown={handleKeydown}
-    onclick={handleWindowClick}
-></svelte:window>
+<svelte:window onkeydown={handleKeydown} onclick={handleWindowClick} />
 
 <header class="relative flex h-14 md:h-12 shrink-0 items-center gap-1 border-b border-border/40 px-4 md:px-3">
     <div class="mr-auto flex items-center gap-2.5 md:gap-2">
-        <div class="flex size-7 md:size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground">
+        <div
+            class="flex size-7 md:size-6 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground"
+        >
             <Icon name="auto_awesome" fontsize={16} fill />
         </div>
         <h2 class="text-base md:text-sm font-semibold tracking-tight text-foreground">Coach</h2>
@@ -69,12 +63,12 @@
         <Button
             variant="ghost"
             size="icon-sm"
-            onclick={() => coach.historyViewOpen
-                ? coach.closeConversationList()
-                : coach.openConversationList()}
+            onclick={() => (coach.historyViewOpen ? coach.closeConversationList() : coach.openConversationList())}
             aria-label="Conversation history"
             aria-expanded={coach.historyViewOpen}
-            class={coach.historyViewOpen ? "bg-surface-container text-foreground" : "text-muted-foreground hover:text-foreground"}
+            class={coach.historyViewOpen
+                ? "bg-surface-container text-foreground"
+                : "text-muted-foreground hover:text-foreground"}
             title="Conversation history"
         >
             <Icon name="history" fontsize={19} />
@@ -96,7 +90,7 @@
             variant="ghost"
             size="icon-sm"
             class="text-muted-foreground hover:text-foreground"
-            onclick={() => moreOpen = !moreOpen}
+            onclick={() => (moreOpen = !moreOpen)}
             aria-label="More Coach options"
             aria-expanded={moreOpen}
         >
@@ -130,14 +124,16 @@
                 />
                 <span>
                     <span class="block font-medium text-foreground">Save conversations</span>
-                    <span class="mt-0.5 block leading-5 md:leading-4 text-muted-foreground">Stored server-side according to your retention setting.</span>
+                    <span class="mt-0.5 block leading-5 md:leading-4 text-muted-foreground"
+                        >Stored server-side according to your retention setting.</span
+                    >
                 </span>
             </label>
             <div class="mt-3 border-t border-border/40 pt-2.5 text-right">
                 <a
                     class="inline-flex text-sm md:text-xs font-medium text-primary-soft-foreground hover:underline"
-                    href={resolve('settings#ai')}
-                >AI settings →</a>
+                    href={resolve("settings#ai")}>AI settings →</a
+                >
             </div>
         </div>
     {/if}

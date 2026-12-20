@@ -18,28 +18,55 @@ describe("hitTest", () => {
     });
 
     test("hits a path along its polyline", () => {
-        const path = createPath(makePath([[0, 0], [4, 0]]));
+        const path = createPath(
+            makePath([
+                [0, 0],
+                [4, 0],
+            ]),
+        );
         expect(hitTest(scene(path), [2, 0.1], 0.5)?.id).toBe(path.id);
     });
 
     test("hits inside a closed path polygon even when it is not filled", () => {
         const path = createPath(
-            makePath([[0, 0], [4, 0], [4, 4], [0, 4]], { cyclic: true }),
+            makePath(
+                [
+                    [0, 0],
+                    [4, 0],
+                    [4, 4],
+                    [0, 4],
+                ],
+                { cyclic: true },
+            ),
         );
         expect(hitTest(scene(path), [2, 2], 0.1)?.id).toBe(path.id);
         expect(hitTest(scene(path), [5, 2], 0.1)).toBeNull();
     });
 
     test("does not treat an open path as a polygon", () => {
-        const path = createPath(makePath([[0, 0], [4, 0], [4, 4], [0, 4]]));
+        const path = createPath(
+            makePath([
+                [0, 0],
+                [4, 0],
+                [4, 4],
+                [0, 4],
+            ]),
+        );
         expect(hitTest(scene(path), [2, 2], 0.1)).toBeNull();
     });
 
     test("hits the visible cubic away from its chord without hitting the chord gap", () => {
-        const path = createPath(makePath(
-            [[0, 0], [1, 1], [2, 1], [3, 0]],
-            { join: ".." },
-        ));
+        const path = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 1],
+                    [2, 1],
+                    [3, 0],
+                ],
+                { join: ".." },
+            ),
+        );
         expect(hitTest(scene(path), [1.5, 1.125], 0.03)?.id).toBe(path.id);
         expect(hitTest(scene(path), [1.5, 1], 0.03)).toBeNull();
     });
@@ -57,13 +84,31 @@ describe("hitTest", () => {
     });
 
     test("hits inside a filled region", () => {
-        const fill = createFill(makePath([[0, 0], [4, 0], [4, 4], [0, 4]], { cyclic: true }));
+        const fill = createFill(
+            makePath(
+                [
+                    [0, 0],
+                    [4, 0],
+                    [4, 4],
+                    [0, 4],
+                ],
+                { cyclic: true },
+            ),
+        );
         expect(hitTest(scene(fill), [2, 2], 0.5)?.id).toBe(fill.id);
     });
 
     test("hits interiors painted through fillPen", () => {
         const path = createPath(
-            makePath([[0, 0], [2, 0], [2, 2], [0, 2]], { cyclic: true }),
+            makePath(
+                [
+                    [0, 0],
+                    [2, 0],
+                    [2, 2],
+                    [0, 2],
+                ],
+                { cyclic: true },
+            ),
             undefined,
             { namedColor: "red" },
         );

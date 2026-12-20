@@ -26,9 +26,7 @@ describe("GET /api/media proxy endpoint", () => {
     });
 
     test("rejects untrusted domains with 403", async () => {
-        const event = createMockEvent(
-            "http://localhost:5173/api/media?url=https://evil.com/pic.png",
-        );
+        const event = createMockEvent("http://localhost:5173/api/media?url=https://evil.com/pic.png");
         await expect(GET(event)).rejects.toMatchObject({ status: 403 });
     });
 
@@ -71,10 +69,7 @@ describe("GET /api/media proxy endpoint", () => {
             });
         }) as typeof fetch;
 
-        const event = createMockEvent(
-            `http://localhost:5173/api/media?url=${encodeURIComponent(target)}`,
-            mockFetcher,
-        );
+        const event = createMockEvent(`http://localhost:5173/api/media?url=${encodeURIComponent(target)}`, mockFetcher);
 
         const response = await GET(event);
         expect(response.status).toBe(200);

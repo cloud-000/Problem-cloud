@@ -79,7 +79,9 @@
                 <span>Review</span>
                 <span class="flex shrink-0 items-center gap-1.5">
                     {#if dueCount > 0}
-                        <span class="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary-soft-foreground tabular-nums">
+                        <span
+                            class="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary-soft-foreground tabular-nums"
+                        >
                             {dueCount} due
                         </span>
                     {/if}
@@ -157,12 +159,7 @@
         <div class="my-1.5 border-t border-border/60"></div>
 
         {#if onReport}
-            <button
-                type="button"
-                disabled={!canReport}
-                onclick={() => run(onReport)}
-                class={rowCls}
-            >
+            <button type="button" disabled={!canReport} onclick={() => run(onReport)} class={rowCls}>
                 <span>{canReport ? "Report problem" : "Report (online only)"}</span>
                 <Icon name="report" fontsize={18} class="shrink-0 text-muted-foreground" />
             </button>

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { ProblemRow } from "#lib/library.js";
 import { RATING_RANGE, defaultPracticeSettings } from "#lib/trainer.js";
-import { RESERVE_MOCK_YEARS, buildReviewSettings, buildPresetSettings, type SeriesOption } from "#lib/practice/presets.js";
 import {
-    STEERING_DIRECTIONS,
-    buildSteeredSettings,
-    canSteerDirection,
-    isAimeProblem,
-} from "#lib/practice/steering.js";
+    RESERVE_MOCK_YEARS,
+    buildReviewSettings,
+    buildPresetSettings,
+    type SeriesOption,
+} from "#lib/practice/presets.js";
+import { STEERING_DIRECTIONS, buildSteeredSettings, canSteerDirection, isAimeProblem } from "#lib/practice/steering.js";
 
 const SERIES: SeriesOption[] = [
     { value: "1", label: "AMC 10" },
@@ -34,10 +34,7 @@ function makeProblem(overrides: {
                       format: null,
                   }
                 : null,
-        rating:
-            overrides.rating != null
-                ? { rating: overrides.rating, rd: 60, attempts: 10 }
-                : null,
+        rating: overrides.rating != null ? { rating: overrides.rating, rd: 60, attempts: 10 } : null,
     };
 }
 
@@ -45,18 +42,10 @@ describe("practice difficulty steering", () => {
     test("defines steering directions and identifies AIME problems", () => {
         expect(STEERING_DIRECTIONS.map((d) => d.id)).toEqual(["easier", "similar", "harder"]);
 
-        expect(
-            isAimeProblem(makeProblem({ n: 4, seriesId: 2, testName: "Contest" }), SERIES),
-        ).toBe(true);
-        expect(
-            isAimeProblem(makeProblem({ n: 4, seriesId: 99, testName: "2019 aime II" }), SERIES),
-        ).toBe(true);
-        expect(
-            isAimeProblem(makeProblem({ n: 4, seriesId: 1, testName: "2022 AMC 10A" }), SERIES),
-        ).toBe(false);
-        expect(
-            isAimeProblem(makeProblem({ n: 4, seriesId: 1, testName: "AIMED Cup" }), SERIES),
-        ).toBe(false);
+        expect(isAimeProblem(makeProblem({ n: 4, seriesId: 2, testName: "Contest" }), SERIES)).toBe(true);
+        expect(isAimeProblem(makeProblem({ n: 4, seriesId: 99, testName: "2019 aime II" }), SERIES)).toBe(true);
+        expect(isAimeProblem(makeProblem({ n: 4, seriesId: 1, testName: "2022 AMC 10A" }), SERIES)).toBe(false);
+        expect(isAimeProblem(makeProblem({ n: 4, seriesId: 1, testName: "AIMED Cup" }), SERIES)).toBe(false);
     });
 
     test("canSteerDirection enforces AIME number bounds and non-AIME rating bounds", () => {

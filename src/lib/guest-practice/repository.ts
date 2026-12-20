@@ -82,14 +82,14 @@ export class GuestPracticeRepository {
 
     async sessions(): Promise<GuestSession[]> {
         const tx = this.#db.transaction("sessions", "readonly");
-        const rows = await request(tx.objectStore("sessions").getAll()) as GuestSession[];
+        const rows = (await request(tx.objectStore("sessions").getAll())) as GuestSession[];
         await complete(tx);
         return rows.sort((a, b) => b.started_at.localeCompare(a.started_at));
     }
 
     async session(id: number): Promise<GuestSession | null> {
         const tx = this.#db.transaction("sessions", "readonly");
-        const row = await request(tx.objectStore("sessions").get(id)) as GuestSession | undefined;
+        const row = (await request(tx.objectStore("sessions").get(id))) as GuestSession | undefined;
         await complete(tx);
         return row ?? null;
     }
@@ -117,14 +117,26 @@ export class GuestPracticeRepository {
         return { ...row, id: id as number };
     }
 
-    async update(id: number, changes: Partial<Omit<
-        GuestSession, "id" | "started_at" | "times_seen" | "times_reviewed" | "times_correct" | "times_skipped" | "total_time_ms"
-    >>): Promise<void> {
+    async update(
+        id: number,
+        changes: Partial<
+            Omit<
+                GuestSession,
+                | "id"
+                | "started_at"
+                | "times_seen"
+                | "times_reviewed"
+                | "times_correct"
+                | "times_skipped"
+                | "total_time_ms"
+            >
+        >,
+    ): Promise<void> {
         // Read and merge in one transaction so timer, attempt and settings writes
         // cannot overwrite each other's fields with an older session snapshot.
         const tx = this.#db.transaction("sessions", "readwrite");
         const store = tx.objectStore("sessions");
-        const session = await request(store.get(id)) as GuestSession | undefined;
+        const session = (await request(store.get(id))) as GuestSession | undefined;
         if (!session) throw new Error("This guest practice session no longer exists.");
         await request(store.put({ ...session, ...changes }));
         await complete(tx);
@@ -146,7 +158,7 @@ export class GuestPracticeRepository {
 
     async attempts(sessionId: number): Promise<GuestAttempt[]> {
         const tx = this.#db.transaction("attempts", "readonly");
-        const rows = await request(tx.objectStore("attempts").index("sessionId").getAll(sessionId)) as GuestAttempt[];
+        const rows = (await request(tx.objectStore("attempts").index("sessionId").getAll(sessionId))) as GuestAttempt[];
         await complete(tx);
         return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     }
@@ -154,7 +166,7 @@ export class GuestPracticeRepository {
     async record(attempt: GuestAttempt): Promise<void> {
         const tx = this.#db.transaction(["sessions", "attempts"], "readwrite");
         await request(tx.objectStore("attempts").add(attempt));
-        const session = await request(tx.objectStore("sessions").get(attempt.sessionId)) as GuestSession | undefined;
+        const session = (await request(tx.objectStore("sessions").get(attempt.sessionId))) as GuestSession | undefined;
         if (!session) throw new Error("This guest practice session no longer exists.");
         session.current_problem_id = null;
         session.current_elapsed_ms = 0;

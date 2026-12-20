@@ -2,7 +2,7 @@
     import { untrack } from "svelte";
     import { scale } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
-    import { browser } from '$app/env';
+    import { browser } from "$app/env";
     import { cn } from "#lib/utils.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
@@ -32,11 +32,7 @@
     let expanded = $state(false);
 
     let renderedSrc = $derived(toProxyMediaUrl(imageSrc));
-    let dims = $derived(
-        width && height
-            ? { width, height }
-            : getKnownImageDimensions(imageSrc),
-    );
+    let dims = $derived(width && height ? { width, height } : getKnownImageDimensions(imageSrc));
 
     // An error stays visible until a load succeeds or the source changes.
     let imageFailed = $state(false);
@@ -61,10 +57,10 @@
             if (url.protocol !== "https:" && url.protocol !== "http:") return null;
             return {
                 href: url.href,
-                label: url.hostname === "artofproblemsolving.com" ||
-                    url.hostname.endsWith(".artofproblemsolving.com")
-                    ? "Open image on AoPS"
-                    : "Open image",
+                label:
+                    url.hostname === "artofproblemsolving.com" || url.hostname.endsWith(".artofproblemsolving.com")
+                        ? "Open image on AoPS"
+                        : "Open image",
             };
         } catch {
             return null;
@@ -155,9 +151,7 @@
 
     let containerStyle = $derived.by(() => {
         if (!dims) return "";
-        const maxDisplayWidth = Math.round(
-            Math.min(dims.width, (300 * dims.width) / dims.height),
-        );
+        const maxDisplayWidth = Math.round(Math.min(dims.width, (300 * dims.width) / dims.height));
         return `aspect-ratio: ${dims.width} / ${dims.height}; width: min(100%, ${maxDisplayWidth}px); max-height: 300px;`;
     });
 
@@ -172,7 +166,7 @@
         const prevBase = prevLightboxBaseScale;
         prevLightboxBaseScale = currentBase;
         if (expanded && prevBase > 0 && currentBase !== prevBase) {
-            lightboxScale = lightboxScale / prevBase * currentBase;
+            lightboxScale = (lightboxScale / prevBase) * currentBase;
         }
     });
 
@@ -277,12 +271,22 @@
                 <div class="mt-3 flex flex-wrap justify-center gap-2">
                     <Button variant="outline" size="sm" disabled={retrying} onclick={retryImage}>
                         <span class="grid">
-                            <span class={["col-start-1 row-start-1", { invisible: retrying }]} aria-hidden={retrying}>Retry</span>
-                            <span class={["col-start-1 row-start-1", { invisible: !retrying }]} aria-hidden={!retrying}>Retrying…</span>
+                            <span class={["col-start-1 row-start-1", { invisible: retrying }]} aria-hidden={retrying}
+                                >Retry</span
+                            >
+                            <span class={["col-start-1 row-start-1", { invisible: !retrying }]} aria-hidden={!retrying}
+                                >Retrying…</span
+                            >
                         </span>
                     </Button>
                     {#if externalImage}
-                        <Button variant="outline" size="sm" href={externalImage.href} target="_blank" rel="noopener noreferrer">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            href={externalImage.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
                             {externalImage.label}
                         </Button>
                     {/if}
@@ -291,7 +295,9 @@
         {/if}
         <button
             type="button"
-            class={imageFailed ? "invisible absolute inset-0 w-full pointer-events-none" : "block w-full cursor-zoom-in"}
+            class={imageFailed
+                ? "invisible absolute inset-0 w-full pointer-events-none"
+                : "block w-full cursor-zoom-in"}
             disabled={imageFailed}
             aria-hidden={imageFailed}
             title="Click to expand"
@@ -309,7 +315,7 @@
                         src={renderedSrc}
                         onerror={handleImageError}
                         onload={handleImageLoad}
-                        alt={alt}
+                        {alt}
                         width={dims?.width}
                         height={dims?.height}
                         style={inverted ? INVERT_STYLE : ""}
@@ -348,23 +354,19 @@
                 variant="ghost"
                 size="icon-xs"
                 title={view === "image" ? "Show code" : "Show image"}
-                onclick={() => view = view === "image" ? "code" : "image"}
-            ><Icon name={view === "image" ? "code" : "image"} /></Button>
+                onclick={() => (view = view === "image" ? "code" : "image")}
+                ><Icon name={view === "image" ? "code" : "image"} /></Button
+            >
         {/if}
         {#if view === "image" && !imageFailed}
             <Button
                 variant="ghost"
                 size="icon-xs"
                 title={inverted ? "Light" : "Dark"}
-                onclick={() => userInverted = !inverted}
-            ><Icon name="invert_colors" fill={inverted} /></Button>
-
-            <Button
-                variant="ghost"
-                size="icon-xs"
-                title="Expand"
-                onclick={openLightbox}
+                onclick={() => (userInverted = !inverted)}><Icon name="invert_colors" fill={inverted} /></Button
             >
+
+            <Button variant="ghost" size="icon-xs" title="Expand" onclick={openLightbox}>
                 <Icon name="open_in_full" />
             </Button>
         {/if}
@@ -373,12 +375,7 @@
 
 <!-- Fullscreen lightbox: a chromeless (bare) Modal that owns the backdrop,
      Escape handling, scroll-lock, and backdrop-click close. -->
-<Modal
-    bind:open={expanded}
-    variant="bare"
-    class="p-0"
-    aria-label="Annotate expanded image"
->
+<Modal bind:open={expanded} variant="bare" class="p-0" aria-label="Annotate expanded image">
     <div
         class="relative h-full w-full overflow-hidden"
         bind:clientWidth={lightboxWidth}
@@ -392,7 +389,7 @@
                 src={renderedSrc}
                 onerror={handleImageError}
                 onload={handleImageLoad}
-                alt={alt}
+                {alt}
                 width={dims?.width}
                 height={dims?.height}
                 style={`${inverted ? `${INVERT_STYLE};` : ""} transform: translate(${lightboxPanX}px, ${lightboxPanY}px) scale(${lightboxBaseScale > 0 ? lightboxScale / lightboxBaseScale : 1});`}

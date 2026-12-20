@@ -42,11 +42,7 @@ export interface OfflineStorage {
      * writes that follow throw. Asset downloads happen before the transaction
      * opens, which is why the contract sequences them that way.
      */
-    transaction<T>(
-        stores: string[],
-        mode: "readonly" | "readwrite",
-        body: (tx: OfflineTx) => Promise<T>,
-    ): Promise<T>;
+    transaction<T>(stores: string[], mode: "readonly" | "readwrite", body: (tx: OfflineTx) => Promise<T>): Promise<T>;
     close(): void;
 }
 

@@ -40,10 +40,7 @@ export type ConnectivityEvent =
  * cases — losing the network mid-sync, an auth failure that must not be
  * overwritten by a successful probe — are testable without a browser.
  */
-export function nextConnectivity(
-    state: ConnectivityState,
-    event: ConnectivityEvent,
-): ConnectivityState {
+export function nextConnectivity(state: ConnectivityState, event: ConnectivityEvent): ConnectivityState {
     switch (event.type) {
         case "browser-offline":
         case "probe-failed":

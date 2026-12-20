@@ -21,7 +21,7 @@ interface PreparedSample extends PointerSample {
 }
 
 const MIN_DIAMETER_RATIO = 0.6;
-const PRESSURE_CARRY = 0.90;
+const PRESSURE_CARRY = 0.9;
 const VELOCITY_FLOOR_PX_PER_MS = 1.25;
 const CAP_STEPS = 6;
 const OUTLINE_SIMPLIFY_PX = 0.35;
@@ -43,15 +43,13 @@ function easePressure(value: number): number {
 }
 
 function interpolateSample(a: PointerSample, b: PointerSample, t: number): PointerSample {
-    const pressure = a.pressure === undefined && b.pressure === undefined
-        ? undefined
-        : (a.pressure ?? b.pressure ?? 0.5) +
-            ((b.pressure ?? a.pressure ?? 0.5) - (a.pressure ?? b.pressure ?? 0.5)) * t;
+    const pressure =
+        a.pressure === undefined && b.pressure === undefined
+            ? undefined
+            : (a.pressure ?? b.pressure ?? 0.5) +
+              ((b.pressure ?? a.pressure ?? 0.5) - (a.pressure ?? b.pressure ?? 0.5)) * t;
     return {
-        point: [
-            a.point[0] + (b.point[0] - a.point[0]) * t,
-            a.point[1] + (b.point[1] - a.point[1]) * t,
-        ],
+        point: [a.point[0] + (b.point[0] - a.point[0]) * t, a.point[1] + (b.point[1] - a.point[1]) * t],
         timestamp: a.timestamp + (b.timestamp - a.timestamp) * t,
         pointerType: b.pointerType || a.pointerType,
         ...(pressure === undefined ? {} : { pressure: clamp01(pressure) }),
@@ -95,7 +93,9 @@ export function smoothRawWithCorners(points: readonly Pair[], radius = 2): Pair[
 
         const start = Math.max(leftLimit, i - radius);
         const end = Math.min(rightLimit, i + radius);
-        let sumX = 0, sumY = 0, sumW = 0;
+        let sumX = 0,
+            sumY = 0,
+            sumW = 0;
         for (let j = start; j <= end; j++) {
             const dist = Math.abs(i - j);
             const w = Math.exp(-(dist * dist) / (2 * sigma * sigma));
@@ -113,24 +113,29 @@ function prepareSamples(inputs: readonly PointerInput[], spacing: number, smooth
     const clean: PointerSample[] = [];
     for (const sample of raw) {
         const previous = clean[clean.length - 1];
-        if (!previous || Math.hypot(
-            sample.point[0] - previous.point[0],
-            sample.point[1] - previous.point[1],
-        ) > 1e-9) clean.push(sample);
+        if (!previous || Math.hypot(sample.point[0] - previous.point[0], sample.point[1] - previous.point[1]) > 1e-9)
+            clean.push(sample);
     }
     if (clean.length < 2) return [];
 
     // Eliminate hand tremor and digitizer stepping before resampling
-    const rawSmoothed = smoothRawWithCorners(clean.map(({ point }) => point), 2);
+    const rawSmoothed = smoothRawWithCorners(
+        clean.map(({ point }) => point),
+        2,
+    );
     const cleanPoints = smoothPointsAdaptive(rawSmoothed, smoothing);
     const smoothedClean = clean.map((sample, index) => ({
         ...sample,
         point: cleanPoints[index],
     }));
 
-    const resampledPoints = spacing > 0
-        ? resamplePoints(smoothedClean.map(({ point }) => point), spacing)
-        : dedupePoints(smoothedClean.map(({ point }) => point));
+    const resampledPoints =
+        spacing > 0
+            ? resamplePoints(
+                  smoothedClean.map(({ point }) => point),
+                  spacing,
+              )
+            : dedupePoints(smoothedClean.map(({ point }) => point));
     const resampled: PointerSample[] = [];
     let sourceIndex = 1;
     const sourceDistances = [0];
@@ -144,17 +149,21 @@ function prepareSamples(inputs: readonly PointerInput[], spacing: number, smooth
     }
     let targetDistance = 0;
     for (let index = 0; index < resampledPoints.length; index++) {
-        if (index > 0) targetDistance += Math.hypot(
-            resampledPoints[index][0] - resampledPoints[index - 1][0],
-            resampledPoints[index][1] - resampledPoints[index - 1][1],
-        );
+        if (index > 0)
+            targetDistance += Math.hypot(
+                resampledPoints[index][0] - resampledPoints[index - 1][0],
+                resampledPoints[index][1] - resampledPoints[index - 1][1],
+            );
         while (sourceIndex < sourceDistances.length - 1 && sourceDistances[sourceIndex] < targetDistance) {
             sourceIndex++;
         }
         const beforeIndex = Math.max(0, sourceIndex - 1);
         const span = sourceDistances[sourceIndex] - sourceDistances[beforeIndex];
         const t = span <= 1e-9 ? 0 : (targetDistance - sourceDistances[beforeIndex]) / span;
-        resampled.push({ ...interpolateSample(smoothedClean[beforeIndex], smoothedClean[sourceIndex], clamp01(t)), point: resampledPoints[index] });
+        resampled.push({
+            ...interpolateSample(smoothedClean[beforeIndex], smoothedClean[sourceIndex], clamp01(t)),
+            point: resampledPoints[index],
+        });
     }
 
     let points = resampled.map(({ point }) => point);
@@ -164,10 +173,8 @@ function prepareSamples(inputs: readonly PointerInput[], spacing: number, smooth
 
     let distance = 0;
     return resampled.map((sample, index) => {
-        if (index > 0) distance += Math.hypot(
-            points[index][0] - points[index - 1][0],
-            points[index][1] - points[index - 1][1],
-        );
+        if (index > 0)
+            distance += Math.hypot(points[index][0] - points[index - 1][0], points[index][1] - points[index - 1][1]);
         return { ...sample, point: points[index], distance };
     });
 }
@@ -200,9 +207,11 @@ function velocityAt(samples: readonly PreparedSample[], index: number, sceneUnit
 
 function smoothWidths(values: readonly number[]): number[] {
     if (values.length < 3) return [...values];
-    return values.map((value, index) => index === 0 || index === values.length - 1
-        ? value
-        : values[index - 1] * 0.25 + value * 0.5 + values[index + 1] * 0.25);
+    return values.map((value, index) =>
+        index === 0 || index === values.length - 1
+            ? value
+            : values[index - 1] * 0.25 + value * 0.5 + values[index + 1] * 0.25,
+    );
 }
 
 function smoothNormals(normals: readonly Pair[]): Pair[] {
@@ -246,26 +255,24 @@ export function brushOutline(inputs: readonly PointerInput[], options: BrushOpti
     if (samples.length < 2) return null;
 
     const totalLength = samples[samples.length - 1].distance;
-    const taperLength = Math.min(
-        totalLength / 2,
-        Math.max(8 * sceneUnitsPerPixel, Math.max(0, options.size) * 2),
-    );
+    const taperLength = Math.min(totalLength / 2, Math.max(8 * sceneUnitsPerPixel, Math.max(0, options.size) * 2));
     const radii: number[] = [];
     let filteredPressure = 0.5;
     for (let index = 0; index < samples.length; index++) {
         const velocityPressure = velocityAt(samples, index, sceneUnitsPerPixel);
         const hardwarePressure = samples[index].pointerType === "pen" ? samples[index].pressure : undefined;
-        const target = hardwarePressure === undefined
-            ? velocityPressure
-            : 0.75 * clamp01(hardwarePressure) + 0.25 * velocityPressure;
-        filteredPressure = index === 0
-            ? (hardwarePressure ?? 0.5)
-            : PRESSURE_CARRY * filteredPressure + (1 - PRESSURE_CARRY) * target;
+        const target =
+            hardwarePressure === undefined
+                ? velocityPressure
+                : 0.75 * clamp01(hardwarePressure) + 0.25 * velocityPressure;
+        filteredPressure =
+            index === 0 ? (hardwarePressure ?? 0.5) : PRESSURE_CARRY * filteredPressure + (1 - PRESSURE_CARRY) * target;
         const diameterRatio = MIN_DIAMETER_RATIO + (1 - MIN_DIAMETER_RATIO) * easePressure(filteredPressure);
         let taper = 1;
         if (options.taper) {
             const startTaper = taperLength <= 1e-9 ? 1 : smoothstep(samples[index].distance / taperLength);
-            const endTaper = taperLength <= 1e-9 ? 1 : smoothstep((totalLength - samples[index].distance) / taperLength);
+            const endTaper =
+                taperLength <= 1e-9 ? 1 : smoothstep((totalLength - samples[index].distance) / taperLength);
             taper = 0.15 + 0.85 * Math.min(startTaper, endTaper);
         }
         radii.push(Math.max(1e-6, (options.size * diameterRatio * taper) / 2));
@@ -278,14 +285,20 @@ export function brushOutline(inputs: readonly PointerInput[], options: BrushOpti
     const tangents = samples.map((_, index) => tangentAt(samples, index));
     const rawNormals = tangents.map(([x, y]) => [-y, x] as Pair);
     const normals = smoothNormals(rawNormals);
-    const left = samples.map((sample, index) => [
-        sample.point[0] + normals[index][0] * smoothedRadii[index],
-        sample.point[1] + normals[index][1] * smoothedRadii[index],
-    ] as Pair);
-    const right = samples.map((sample, index) => [
-        sample.point[0] - normals[index][0] * smoothedRadii[index],
-        sample.point[1] - normals[index][1] * smoothedRadii[index],
-    ] as Pair);
+    const left = samples.map(
+        (sample, index) =>
+            [
+                sample.point[0] + normals[index][0] * smoothedRadii[index],
+                sample.point[1] + normals[index][1] * smoothedRadii[index],
+            ] as Pair,
+    );
+    const right = samples.map(
+        (sample, index) =>
+            [
+                sample.point[0] - normals[index][0] * smoothedRadii[index],
+                sample.point[1] - normals[index][1] * smoothedRadii[index],
+            ] as Pair,
+    );
     const last = samples.length - 1;
     // Each side is a smooth open contour, so simplify it independently before
     // adding the caps. This avoids storing two points every 1.5 px forever

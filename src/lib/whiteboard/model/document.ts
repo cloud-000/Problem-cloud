@@ -1,11 +1,6 @@
 import type { Pen, Scene, SceneElement } from "../../asy/scene/types";
 import { ptToSceneUnits } from "../../asy/scene/pen";
-import {
-    WHITEBOARD_SCHEMA_VERSION,
-    type SketchGraph,
-    type WhiteboardDocument,
-    type WhiteboardItem,
-} from "./types";
+import { WHITEBOARD_SCHEMA_VERSION, type SketchGraph, type WhiteboardDocument, type WhiteboardItem } from "./types";
 
 export function emptySketchGraph(): SketchGraph {
     return { points: {}, parameters: {}, curves: {}, constraints: {} };

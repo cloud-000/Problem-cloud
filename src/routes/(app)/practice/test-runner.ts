@@ -13,10 +13,7 @@ import {
     type RequeueReason,
 } from "#lib/debrief.js";
 import { segmentCount, segmentRange } from "#lib/segment-timing.js";
-import {
-    createPracticeHistoryEntry,
-    type PracticeHistoryEntry,
-} from "./practice-state";
+import { createPracticeHistoryEntry, type PracticeHistoryEntry } from "./practice-state";
 import {
     applyTestOutcome,
     clearTestDraft,
@@ -53,27 +50,13 @@ export async function initializeTestSession(input: {
     segmentSize: number;
     trainerSource: Pick<
         TrainerDataSource,
-        | "kind"
-        | "getSessionHistory"
-        | "getTestProblems"
-        | "getProblemsByIds"
-        | "finishSession"
+        "kind" | "getSessionHistory" | "getTestProblems" | "getProblemsByIds" | "finishSession"
     >;
     storage: DraftStorage | null;
     onErrorLog?: (label: string, err: unknown) => void;
 }): Promise<TestInitResult> {
-    const {
-        session,
-        testId,
-        problemIds,
-        isSegmented,
-        segmentSize,
-        trainerSource,
-        storage,
-    } = input;
-    const logError =
-        input.onErrorLog ??
-        ((label: string, err: unknown) => console.error(label, err));
+    const { session, testId, problemIds, isSegmented, segmentSize, trainerSource, storage } = input;
+    const logError = input.onErrorLog ?? ((label: string, err: unknown) => console.error(label, err));
 
     if (testId == null && !problemIds?.length) {
         return { kind: "empty" };
@@ -81,9 +64,7 @@ export async function initializeTestSession(input: {
 
     const [graded, problems] = await Promise.all([
         trainerSource.getSessionHistory(),
-        testId != null
-            ? trainerSource.getTestProblems(testId)
-            : trainerSource.getProblemsByIds(problemIds ?? []),
+        testId != null ? trainerSource.getTestProblems(testId) : trainerSource.getProblemsByIds(problemIds ?? []),
     ]);
 
     if (session.status === "ended" || graded.length > 0) {
@@ -96,9 +77,7 @@ export async function initializeTestSession(input: {
             trainerSource.kind,
         );
         if (session.status !== "ended") {
-            trainerSource
-                .finishSession()
-                .catch((e) => logError("Failed to reconcile test session:", e));
+            trainerSource.finishSession().catch((e) => logError("Failed to reconcile test session:", e));
         }
         return {
             kind: "finished",
@@ -124,15 +103,9 @@ export async function initializeTestSession(input: {
     if (isSegmented) {
         const maxSeg = Math.max(0, segmentCount(history.length, segmentSize) - 1);
         const initialSegment = Math.min(place.segmentIndex, maxSeg);
-        const [segStart, segEnd] = segmentRange(
-            initialSegment,
-            segmentSize,
-            history.length,
-        );
+        const [segStart, segEnd] = segmentRange(initialSegment, segmentSize, history.length);
         const initialIndex =
-            place.historyIndex >= segStart && place.historyIndex < segEnd
-                ? place.historyIndex
-                : segStart;
+            place.historyIndex >= segStart && place.historyIndex < segEnd ? place.historyIndex : segStart;
         return { kind: "active", history, initialSegment, initialIndex };
     }
 
@@ -157,40 +130,22 @@ export async function executeTestSubmission(input: {
     supabase: SupabaseClient<Database>;
     targetPaceMode: TargetPaceMode;
     targetPaceSeconds: number | null;
-    trainerSource: Pick<
-        TrainerDataSource,
-        "kind" | "recordTestSubmissions" | "finishSession"
-    >;
+    trainerSource: Pick<TrainerDataSource, "kind" | "recordTestSubmissions" | "finishSession">;
     storage: DraftStorage | null;
     graduateProblem?: typeof graduateRequeuedProblem;
     scheduleRetries?: typeof scheduleMultipleRetries;
     onErrorLog?: (label: string, err: unknown) => void;
 }): Promise<void> {
-    const {
-        history,
-        user,
-        sessionId,
-        supabase,
-        targetPaceMode,
-        targetPaceSeconds,
-        trainerSource,
-        storage,
-    } = input;
+    const { history, user, sessionId, supabase, targetPaceMode, targetPaceSeconds, trainerSource, storage } = input;
     if (!user || sessionId == null) return;
 
     const graduate = input.graduateProblem ?? graduateRequeuedProblem;
     const scheduleBatch = input.scheduleRetries ?? scheduleMultipleRetries;
-    const logError =
-        input.onErrorLog ??
-        ((label: string, err: unknown) => console.error(label, err));
+    const logError = input.onErrorLog ?? ((label: string, err: unknown) => console.error(label, err));
 
     const rows = history.map((e) => {
         const outcome = applyTestOutcome(e);
-        const target = resolveSessionTargetPace(
-            e.problem,
-            targetPaceMode,
-            targetPaceSeconds,
-        );
+        const target = resolveSessionTargetPace(e.problem, targetPaceMode, targetPaceSeconds);
         return {
             problemId: e.problem.id,
             selectedChoice: e.selectedChoice,
@@ -242,17 +197,12 @@ export async function executeTestSubmission(input: {
             }
         }
         if (toQueue.length > 0) {
-            void scheduleBatch(
-                supabase,
-                user.id,
-                toQueue,
-                DEFAULT_REQUEUE_DAYS,
-            ).catch((err) => logError("Failed to auto-queue test misses:", err));
+            void scheduleBatch(supabase, user.id, toQueue, DEFAULT_REQUEUE_DAYS).catch((err) =>
+                logError("Failed to auto-queue test misses:", err),
+            );
         }
     }
 
     clearTestDraft(storage, sessionId);
-    trainerSource
-        .finishSession()
-        .catch((e) => logError("Failed to end test session:", e));
+    trainerSource.finishSession().catch((e) => logError("Failed to end test session:", e));
 }

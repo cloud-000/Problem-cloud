@@ -4,14 +4,7 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { Select } from "#lib/components/select/index.js";
-    import {
-        fetchByIds,
-        LEVELS,
-        type Level,
-        type ProblemRow,
-        type SeriesRow,
-        type TestRow,
-    } from "#lib/library.js";
+    import { fetchByIds, LEVELS, type Level, type ProblemRow, type SeriesRow, type TestRow } from "#lib/library.js";
     import FindResults from "./FindResults.svelte";
 
     let { data }: { data: PageData } = $props();
@@ -84,29 +77,13 @@
 
 <div class="flex flex-col gap-4 p-6">
     <div class="flex items-center gap-2">
-        <Select
-            class="w-32"
-            options={selectOptions}
-            value={level}
-            onchange={(val) => (level = val as Level)}
-        />
-        <Input
-            class="flex-1"
-            bind:value={idsInput}
-            placeholder="1, 2, 3"
-            {onkeydown}
-        />
+        <Select class="w-32" options={selectOptions} value={level} onchange={(val) => (level = val as Level)} />
+        <Input class="flex-1" bind:value={idsInput} placeholder="1, 2, 3" {onkeydown} />
         <Button onclick={search} disabled={loading}>
             <Icon name="search" />
             Search
         </Button>
     </div>
 
-    <FindResults
-        level={resultLevel}
-        {results}
-        {loading}
-        error={errorMsg}
-        {notFound}
-    />
+    <FindResults level={resultLevel} {results} {loading} error={errorMsg} {notFound} />
 </div>

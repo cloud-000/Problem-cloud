@@ -33,7 +33,13 @@ function verticalExtent(path: NonNullable<ReturnType<typeof brushOutline>>, near
 
 describe("brushOutline", () => {
     test("is deterministic, cyclic, finite, and has full round caps by default", () => {
-        const input = samples([[0, 0], [5, 0], [10, 0], [15, 0], [20, 0]]);
+        const input = samples([
+            [0, 0],
+            [5, 0],
+            [10, 0],
+            [15, 0],
+            [20, 0],
+        ]);
         const first = brushOutline(input, options)!;
         const second = brushOutline(input, options)!;
         expect(first).toEqual(second);
@@ -46,29 +52,63 @@ describe("brushOutline", () => {
     });
 
     test("supports optional taper when configured", () => {
-        const input = samples([[0, 0], [5, 0], [10, 0], [15, 0], [20, 0]]);
+        const input = samples([
+            [0, 0],
+            [5, 0],
+            [10, 0],
+            [15, 0],
+            [20, 0],
+        ]);
         const tapered = brushOutline(input, { ...options, taper: true })!;
         expect(verticalExtent(tapered, 10)).toBeGreaterThan(verticalExtent(tapered, 0));
         expect(verticalExtent(tapered, 10)).toBeGreaterThan(verticalExtent(tapered, 20));
     });
 
     test("pen pressure changes width", () => {
-        const points = [[0, 0], [5, 0], [10, 0], [15, 0], [20, 0]] as const;
+        const points = [
+            [0, 0],
+            [5, 0],
+            [10, 0],
+            [15, 0],
+            [20, 0],
+        ] as const;
         const light = brushOutline(samples(points, { pointerType: "pen", pressure: 0.1 }), options)!;
         const heavy = brushOutline(samples(points, { pointerType: "pen", pressure: 1 }), options)!;
         expect(strokeHeight(heavy)).toBeGreaterThan(strokeHeight(light));
     });
 
     test("mouse width responds to speed and ignores constant browser pressure", () => {
-        const points = [[0, 0], [5, 0], [10, 0], [15, 0], [20, 0]] as const;
+        const points = [
+            [0, 0],
+            [5, 0],
+            [10, 0],
+            [15, 0],
+            [20, 0],
+        ] as const;
         const slow = brushOutline(samples(points, { pressure: 0.5, stepMs: 20 }), options)!;
         const fast = brushOutline(samples(points, { pressure: 0.5, stepMs: 1 }), options)!;
         expect(strokeHeight(slow)).toBeGreaterThan(strokeHeight(fast));
     });
 
     test("handles duplicates, stationary input, and sharp reversals", () => {
-        expect(brushOutline(samples([[1, 1], [1, 1]]), options)).toBeNull();
-        const reversal = brushOutline(samples([[0, 0], [4, 0], [0, 0], [0, 4]]), options)!;
+        expect(
+            brushOutline(
+                samples([
+                    [1, 1],
+                    [1, 1],
+                ]),
+                options,
+            ),
+        ).toBeNull();
+        const reversal = brushOutline(
+            samples([
+                [0, 0],
+                [4, 0],
+                [0, 0],
+                [0, 4],
+            ]),
+            options,
+        )!;
         expect(reversal.nodes.length).toBeGreaterThan(4);
         expect(reversal.nodes.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
     });

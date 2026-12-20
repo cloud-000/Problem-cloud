@@ -41,18 +41,10 @@ export const GUEST_ONLY_ACCOUNT_ROUTES: readonly string[] = [
     "/testing-features",
 ];
 
-const PROFILE_ROUTES: readonly string[] = [
-    "/settings",
-    "/help",
-    "/offline",
-    "/usage",
-    "/admin",
-    "/testing-features",
-];
+const PROFILE_ROUTES: readonly string[] = ["/settings", "/help", "/offline", "/usage", "/admin", "/testing-features"];
 
 export function routeMatches(pathname: string, href: string): boolean {
-    const normalizedHref =
-        href === "" ? "/" : href.startsWith("/") ? href : `/${href}`;
+    const normalizedHref = href === "" ? "/" : href.startsWith("/") ? href : `/${href}`;
     return normalizedHref === "/"
         ? pathname === "/"
         : pathname === normalizedHref || pathname.startsWith(`${normalizedHref}/`);
@@ -60,9 +52,7 @@ export function routeMatches(pathname: string, href: string): boolean {
 
 export function primaryTabActive(pathname: string, href: string): boolean {
     if (href === "progress" || href === "/progress") {
-        return (
-            routeMatches(pathname, href) || routeMatches(pathname, "/history")
-        );
+        return routeMatches(pathname, href) || routeMatches(pathname, "/history");
     }
     if (href === "library" || href === "/library") {
         return routeMatches(pathname, href) || routeMatches(pathname, "/find");
@@ -84,16 +74,7 @@ export function buildAccountOptions(input: {
     onFeedback: () => void;
     onLogout: () => void;
 }): DropdownOption[] {
-    const {
-        profile,
-        session,
-        user,
-        hostedAllowance,
-        showBetaFeatures,
-        navigate,
-        onFeedback,
-        onLogout,
-    } = input;
+    const { profile, session, user, hostedAllowance, showBetaFeatures, navigate, onFeedback, onLogout } = input;
     const list: DropdownOption[] = [];
 
     if (profile) {
@@ -113,10 +94,7 @@ export function buildAccountOptions(input: {
         list.push({
             label: hostedUsageMenuLabel(hostedAllowance.remainingPct),
             icon: "data_usage",
-            color:
-                hostedAllowance.remainingPct === 0
-                    ? "text-destructive"
-                    : undefined,
+            color: hostedAllowance.remainingPct === 0 ? "text-destructive" : undefined,
             onclick: () => navigate("usage"),
         });
     }

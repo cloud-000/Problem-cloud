@@ -43,9 +43,7 @@
             : null,
     );
 
-    let displayedTime = $derived(
-        clockMs == null ? "--:--" : formatElapsed(clockMs),
-    );
+    let displayedTime = $derived(clockMs == null ? "--:--" : formatElapsed(clockMs));
 
     let ariaLabel = $derived(
         `${paused || autoPaused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? ". Resume practice" : ". Pause practice") : ""}`,

@@ -10,9 +10,7 @@ import {
 
 describe("canonical JSON", () => {
     test("sorts object keys by code unit, at every depth", () => {
-        expect(canonicalJson({ b: 1, a: { d: 2, c: 3 } })).toBe(
-            '{"a":{"c":3,"d":2},"b":1}',
-        );
+        expect(canonicalJson({ b: 1, a: { d: 2, c: 3 } })).toBe('{"a":{"c":3,"d":2},"b":1}');
     });
 
     test("preserves array order", () => {
@@ -54,9 +52,7 @@ describe("page checksums", () => {
             packageId: "p",
             records: {
                 problems: [],
-                memberships: [
-                    { canonicalId: 2, packageRevision: "r", packageId: "p" },
-                ],
+                memberships: [{ canonicalId: 2, packageRevision: "r", packageId: "p" }],
             },
         });
         expect(a).toBe(b);
@@ -107,12 +103,8 @@ describe("page checksums", () => {
 
 describe("asset keys", () => {
     test("normalize away a fragment, so one image is one asset", async () => {
-        expect(normalizeAssetUrl("https://cdn.test/a.png#frag")).toBe(
-            "https://cdn.test/a.png",
-        );
-        expect(await assetKey("https://cdn.test/a.png#one")).toBe(
-            await assetKey("https://cdn.test/a.png#two"),
-        );
+        expect(normalizeAssetUrl("https://cdn.test/a.png#frag")).toBe("https://cdn.test/a.png");
+        expect(await assetKey("https://cdn.test/a.png#one")).toBe(await assetKey("https://cdn.test/a.png#two"));
     });
 
     test("keep an unparseable reference verbatim rather than dropping it", () => {

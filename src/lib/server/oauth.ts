@@ -16,7 +16,11 @@ export function setOAuthPresetReturn(cookies: Cookies, url: URL): boolean {
     // Leave room for the cookie name and attributes under the browser's 4 KiB limit.
     if (encodeURIComponent(next).length > 3900) return false;
     cookies.set(OAUTH_PRESET_COOKIE, next, {
-        path, httpOnly: true, sameSite: "lax", secure: url.protocol === "https:", maxAge: 10 * 60,
+        path,
+        httpOnly: true,
+        sameSite: "lax",
+        secure: url.protocol === "https:",
+        maxAge: 10 * 60,
     });
     return true;
 }
@@ -66,7 +70,10 @@ export function oauthCallbackURL(url: URL): string {
     return new URL("/auth/callback", url.origin).toString();
 }
 
-export function redirectToOAuth(data: { url: string | null }, error: { message?: string | null; code?: string | null } | null) {
+export function redirectToOAuth(
+    data: { url: string | null },
+    error: { message?: string | null; code?: string | null } | null,
+) {
     if (error || !data.url) {
         return authFailureMessage(error ?? {});
     }

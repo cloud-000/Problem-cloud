@@ -20,10 +20,7 @@
  * code change while the rule still defines the slider's *shape*.
  */
 
-export type TimingSliderMode =
-    | "per-problem-seconds"
-    | "per-pair-minutes"
-    | "total-minutes";
+export type TimingSliderMode = "per-problem-seconds" | "per-pair-minutes" | "total-minutes";
 
 export type TimingRule = {
     mode: TimingSliderMode;
@@ -45,11 +42,9 @@ const TOTAL_MIN_BOUNDS = { unitMin: 5, unitMax: 240, unitStep: 5 };
 const PAIR_MIN_BOUNDS = { unitMin: 1, unitMax: 15, unitStep: 1 };
 const PROBLEM_SEC_BOUNDS = { unitMin: 15, unitMax: 120, unitStep: 5 };
 
-const clamp = (value: number, min: number, max: number): number =>
-    Math.min(max, Math.max(min, value));
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-const norm = (value: string | null | undefined): string =>
-    (value ?? "").trim().toLowerCase();
+const norm = (value: string | null | undefined): string => (value ?? "").trim().toLowerCase();
 
 export type ResolveTimingInput = {
     seriesName: string | null;
@@ -101,10 +96,7 @@ export function resolveTimingRule(input: ResolveTimingInput): TimingRule {
     if (dbTimeLimitSeconds != null && dbTimeLimitSeconds > 0) {
         rule.unitDefault = totalSecondsToUnit(rule, dbTimeLimitSeconds);
     }
-    rule.unitDefault = snap(
-        clamp(rule.unitDefault, rule.unitMin, rule.unitMax),
-        rule.unitStep,
-    );
+    rule.unitDefault = snap(clamp(rule.unitDefault, rule.unitMin, rule.unitMax), rule.unitStep);
     return rule;
 }
 

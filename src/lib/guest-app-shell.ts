@@ -3,9 +3,7 @@ export const GUEST_APP_SHELL_COOKIE = "pc_guest_app_shell";
 
 type CookieReader = { get: (name: string) => string | undefined };
 
-export function hasGuestSeenAppShell(
-    cookies: CookieReader | null | undefined,
-): boolean {
+export function hasGuestSeenAppShell(cookies: CookieReader | null | undefined): boolean {
     return cookies?.get(GUEST_APP_SHELL_COOKIE) === "1";
 }
 

@@ -1,6 +1,12 @@
 import { TOPIC_LABELS } from "#lib/library.js";
 import { CUSTOM_PACE_DEFAULT_SECONDS, CUSTOM_PACE_MAX_SECONDS, CUSTOM_PACE_MIN_SECONDS } from "#lib/pacing.js";
-import { ADAPTIVE_RANGE_BOUNDS, ADAPTIVE_RANGE_DEFAULT, MAX_HISTORY_COUNT, RATING_RANGE, type PracticeSettings } from "#lib/trainer.js";
+import {
+    ADAPTIVE_RANGE_BOUNDS,
+    ADAPTIVE_RANGE_DEFAULT,
+    MAX_HISTORY_COUNT,
+    RATING_RANGE,
+    type PracticeSettings,
+} from "#lib/trainer.js";
 
 /**
  * Shareable commands that land on the Practice sessions hub and configure UI.
@@ -34,10 +40,7 @@ function positiveInteger(value: string | null): number | null {
 }
 
 /** Build a relative, shareable Practice URL for a launch intent. */
-export function practiceLaunchHref(
-    intent: PracticeLaunchIntent,
-    practicePath = "/practice",
-): string {
+export function practiceLaunchHref(intent: PracticeLaunchIntent, practicePath = "/practice"): string {
     const params = new URLSearchParams();
     switch (intent.kind) {
         case "mock-test":
@@ -55,9 +58,7 @@ export function practiceLaunchHref(
  */
 export function parsePracticeLaunch(url: URL): ParsedPracticeLaunch {
     const cleanedUrl = new URL(url);
-    const hadLaunchParams = PRACTICE_LAUNCH_PARAMS.some((param) =>
-        cleanedUrl.searchParams.has(param),
-    );
+    const hadLaunchParams = PRACTICE_LAUNCH_PARAMS.some((param) => cleanedUrl.searchParams.has(param));
     const testId = positiveInteger(cleanedUrl.searchParams.get(MOCK_TEST_PARAM));
     const seriesId = positiveInteger(cleanedUrl.searchParams.get(SERIES_ID_PARAM));
 
@@ -66,10 +67,7 @@ export function parsePracticeLaunch(url: URL): ParsedPracticeLaunch {
     }
 
     return {
-        intent:
-            testId != null && seriesId != null
-                ? { kind: "mock-test", testId, seriesId }
-                : null,
+        intent: testId != null && seriesId != null ? { kind: "mock-test", testId, seriesId } : null,
         cleanedUrl,
         hadLaunchParams,
     };
@@ -77,44 +75,54 @@ export function parsePracticeLaunch(url: URL): ParsedPracticeLaunch {
 
 type DraftScope = Pick<PracticeSettings, "topic" | "seriesIds" | "seriesScopes">;
 type DraftPace = Pick<PracticeSettings, "targetPaceMode" | "targetPaceSeconds">;
-type PracticeDraftSettings = Partial<Pick<PracticeSettings, keyof typeof practiceFields | "mastery"> & DraftScope & DraftPace>;
+type PracticeDraftSettings = Partial<
+    Pick<PracticeSettings, keyof typeof practiceFields | "mastery"> & DraftScope & DraftPace
+>;
 type Pool = "never" | "any" | "missed" | "attempted";
 
 export type SessionDraft =
     | { kind: "practice"; name?: string; settings: PracticeDraftSettings }
     | {
-        kind: "timed";
-        name?: string;
-        scope: DraftScope;
-        count: number;
-        pool: Pool;
-        minutes?: number | "unlimited";
-        allowPause: boolean;
-        pace: DraftPace;
-    }
+          kind: "timed";
+          name?: string;
+          scope: DraftScope;
+          count: number;
+          pool: Pool;
+          minutes?: number | "unlimited";
+          allowPause: boolean;
+          pace: DraftPace;
+      }
     | {
-        kind: "mock";
-        name?: string;
-        seriesId?: number;
-        testId?: number;
-        time?: number | "unlimited";
-        allowPause: boolean;
-        strictTiming: boolean;
-        revealPerSegment: boolean;
-        pace: DraftPace;
-    };
+          kind: "mock";
+          name?: string;
+          seriesId?: number;
+          testId?: number;
+          time?: number | "unlimited";
+          allowPause: boolean;
+          strictTiming: boolean;
+          revealPerSegment: boolean;
+          pace: DraftPace;
+      };
 
 export function draftRequiresAccount(draft: SessionDraft): boolean {
     if (draft.kind !== "practice") return true;
     const settings = draft.settings;
-    return settings.timesSeen != null || settings.timesReviewed != null ||
-        settings.timesCorrect != null || settings.timesSkipped != null ||
-        settings.lastSubmissionDays != null || settings.historyEngagement != null ||
+    return (
+        settings.timesSeen != null ||
+        settings.timesReviewed != null ||
+        settings.timesCorrect != null ||
+        settings.timesSkipped != null ||
+        settings.lastSubmissionDays != null ||
+        settings.historyEngagement != null ||
         settings.historyOrder === "oldest" ||
         (settings.lastOutcome != null && settings.lastOutcome !== "any") ||
         Boolean(settings.mastery?.length) ||
-        Boolean(settings.difficulty && (settings.difficulty[0] !== RATING_RANGE[0] || settings.difficulty[1] !== RATING_RANGE[1])) ||
-        (settings.adaptiveRange != null && settings.adaptiveRange !== ADAPTIVE_RANGE_DEFAULT);
+        Boolean(
+            settings.difficulty &&
+            (settings.difficulty[0] !== RATING_RANGE[0] || settings.difficulty[1] !== RATING_RANGE[1]),
+        ) ||
+        (settings.adaptiveRange != null && settings.adaptiveRange !== ADAPTIVE_RANGE_DEFAULT)
+    );
 }
 
 type QueryValue = string | number | boolean | readonly string[] | undefined | null;
@@ -122,30 +130,39 @@ type Parser<T> = (value: string) => T | undefined;
 type Range = [number, number];
 
 const version = "1";
-const integer = (min: number, max: number): Parser<number> => (value) => {
-    if (!/^\d+$/.test(value)) return undefined;
-    const n = Number(value);
-    return Number.isSafeInteger(n) && n >= min && n <= max ? n : undefined;
-};
+const integer =
+    (min: number, max: number): Parser<number> =>
+    (value) => {
+        if (!/^\d+$/.test(value)) return undefined;
+        const n = Number(value);
+        return Number.isSafeInteger(n) && n >= min && n <= max ? n : undefined;
+    };
 const id = integer(1, Number.MAX_SAFE_INTEGER);
-const choice = <const T extends string>(...values: T[]): Parser<T> =>
-    (value) => values.find((candidate) => candidate === value);
-const flag: Parser<boolean> = (value) => value === "1" ? true : value === "0" ? false : undefined;
-const range = (min: number, max: number): Parser<Range> => (value) => {
-    const match = /^(\d+)\.\.(\d+)$/.exec(value);
-    if (!match) return undefined;
-    const parse = integer(min, max);
-    const lo = parse(match[1]);
-    const hi = parse(match[2]);
-    return lo != null && hi != null && lo <= hi ? [lo, hi] : undefined;
-};
-const boundedText: Parser<string> = (value) => value.trim() && value.length <= 200 ? value : undefined;
-const clock = (min: number, max: number): Parser<number | "unlimited"> =>
-    (value) => value === "unlimited" ? value : integer(min, max)(value);
+const choice =
+    <const T extends string>(...values: T[]): Parser<T> =>
+    (value) =>
+        values.find((candidate) => candidate === value);
+const flag: Parser<boolean> = (value) => (value === "1" ? true : value === "0" ? false : undefined);
+const range =
+    (min: number, max: number): Parser<Range> =>
+    (value) => {
+        const match = /^(\d+)\.\.(\d+)$/.exec(value);
+        if (!match) return undefined;
+        const parse = integer(min, max);
+        const lo = parse(match[1]);
+        const hi = parse(match[2]);
+        return lo != null && hi != null && lo <= hi ? [lo, hi] : undefined;
+    };
+const boundedText: Parser<string> = (value) => (value.trim() && value.length <= 200 ? value : undefined);
+const clock =
+    (min: number, max: number): Parser<number | "unlimited"> =>
+    (value) =>
+        value === "unlimited" ? value : integer(min, max)(value);
 const codeForTopic: Parser<string> = (value) => {
     const query = value.toLowerCase().replaceAll("-", " ");
-    return Object.entries(TOPIC_LABELS).find(([code, label]) =>
-        code.toLowerCase() === query || label.toLowerCase() === query)?.[0];
+    return Object.entries(TOPIC_LABELS).find(
+        ([code, label]) => code.toLowerCase() === query || label.toLowerCase() === query,
+    )?.[0];
 };
 
 const practiceFields = {
@@ -164,7 +181,11 @@ const practiceFields = {
     historyOrder: ["order", choice("random", "oldest"), "random"],
     lastOutcome: ["outcome", choice("any", "correct", "incorrect"), "any"],
     adaptive: ["adaptive", flag, true],
-    adaptiveRange: ["adaptiveRange", integer(ADAPTIVE_RANGE_BOUNDS[0], ADAPTIVE_RANGE_BOUNDS[1]), ADAPTIVE_RANGE_DEFAULT],
+    adaptiveRange: [
+        "adaptiveRange",
+        integer(ADAPTIVE_RANGE_BOUNDS[0], ADAPTIVE_RANGE_BOUNDS[1]),
+        ADAPTIVE_RANGE_DEFAULT,
+    ],
     triesPerProblem: ["tries", integer(1, 5), 2],
     perProblemSeconds: ["problemSeconds", integer(15, 3600), null],
     focusMode: ["focus", flag, false],
@@ -174,8 +195,22 @@ const practiceFields = {
 
 const practiceKeys = Object.keys(practiceFields) as (keyof typeof practiceFields)[];
 const draftOnlyKeys = new Set<string>([
-    "create", "v", "name", "topic", "series", "test", "count", "problemPool",
-    "minutes", "time", "pause", "strict", "reveal", "targetPace", "targetPaceSeconds", "mastery",
+    "create",
+    "v",
+    "name",
+    "topic",
+    "series",
+    "test",
+    "count",
+    "problemPool",
+    "minutes",
+    "time",
+    "pause",
+    "strict",
+    "reveal",
+    "targetPace",
+    "targetPaceSeconds",
+    "mastery",
     ...Object.values(practiceFields).map(([param]) => param),
 ]);
 const scopedKey = /^(?:division|format|numbers|years)\.(.+)$/;
@@ -186,7 +221,8 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
     if (params.has("session") || params.has("offlinePackage")) return { draft: null };
     if (format == null) {
         const { intent, hadLaunchParams, cleanedUrl } = parsePracticeLaunch(url);
-        if (!intent) return hadLaunchParams ? { draft: null, error: "This mock test link is incomplete." } : { draft: null };
+        if (!intent)
+            return hadLaunchParams ? { draft: null, error: "This mock test link is incomplete." } : { draft: null };
         cleanedUrl.searchParams.set("create", "mock");
         cleanedUrl.searchParams.set("v", version);
         cleanedUrl.searchParams.set("series", String(intent.seriesId));
@@ -235,9 +271,11 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
     const targetPaceMode = read("targetPace", choice("auto", "custom", "off")) ?? "auto";
     const pace: DraftPace = {
         targetPaceMode,
-        targetPaceSeconds: targetPaceMode === "custom"
-            ? read("targetPaceSeconds", integer(CUSTOM_PACE_MIN_SECONDS, CUSTOM_PACE_MAX_SECONDS)) ?? CUSTOM_PACE_DEFAULT_SECONDS
-            : null,
+        targetPaceSeconds:
+            targetPaceMode === "custom"
+                ? (read("targetPaceSeconds", integer(CUSTOM_PACE_MIN_SECONDS, CUSTOM_PACE_MAX_SECONDS)) ??
+                  CUSTOM_PACE_DEFAULT_SECONDS)
+                : null,
     };
     let draft: SessionDraft;
     switch (format) {
@@ -254,7 +292,10 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
         }
         case "timed":
             draft = {
-                kind: format, name, scope: scope(), pace,
+                kind: format,
+                name,
+                scope: scope(),
+                pace,
                 count: read("count", integer(1, 25)) ?? 5,
                 pool: read("problemPool", choice("never", "any", "missed", "attempted")) ?? "never",
                 minutes: read("minutes", clock(5, 240)),
@@ -266,7 +307,11 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
             const testId = read("test", id);
             if (testId != null && seriesId == null) invalid = true;
             draft = {
-                kind: format, name, seriesId, testId, pace,
+                kind: format,
+                name,
+                seriesId,
+                testId,
+                pace,
                 time: read("time", clock(1, 240)),
                 allowPause: read("pause", flag) ?? false,
                 strictTiming: read("strict", flag) ?? true,
@@ -317,7 +362,10 @@ export function writeSessionDraft(current: URL, draft: SessionDraft): URL {
         } else params.set(key, String(value));
     }
     function writeScope(scope: DraftScope) {
-        write("topic", scope.topic.map((code) => TOPIC_LABELS[code]?.toLowerCase().replaceAll(" ", "-") ?? code));
+        write(
+            "topic",
+            scope.topic.map((code) => TOPIC_LABELS[code]?.toLowerCase().replaceAll(" ", "-") ?? code),
+        );
         write("series", scope.seriesIds);
         for (const seriesId of scope.seriesIds ?? []) {
             const item = scope.seriesScopes?.[seriesId];

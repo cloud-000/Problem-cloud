@@ -16,20 +16,22 @@
     let { data }: { data: PageData } = $props();
     const emptyCatalog: WelcomeCatalog = { problemCount: null, series: [], problems: [] };
     let catalogState = $state<
-        { status: "loading" } |
-        { status: "ready"; value: WelcomeCatalog } |
-        { status: "unavailable" }
+        { status: "loading" } | { status: "ready"; value: WelcomeCatalog } | { status: "unavailable" }
     >({ status: "loading" });
     let catalog = $derived(catalogState.status === "ready" ? catalogState.value : emptyCatalog);
 
     onMount(() => {
         let current = true;
-        loadWelcomeCatalog(data.supabase).then((value) => {
-            if (current) catalogState = { status: "ready", value };
-        }).catch(() => {
-            if (current) catalogState = { status: "unavailable" };
-        });
-        return () => { current = false; };
+        loadWelcomeCatalog(data.supabase)
+            .then((value) => {
+                if (current) catalogState = { status: "ready", value };
+            })
+            .catch(() => {
+                if (current) catalogState = { status: "unavailable" };
+            });
+        return () => {
+            current = false;
+        };
     });
     // The public shell is told only whether someone is signed in, never the
     // session itself (see `(splash)/+layout.server.ts`).
@@ -50,17 +52,13 @@
         a: { mastery: "unassessed", mark: "close" },
         s: { mastery: "unassessed", mark: "remove" },
         ".": { mastery: "unassessed", mark: null },
-    } as const satisfies Record<
-        string,
-        { mastery: string; mark: string | null; due?: boolean }
-    >;
+    } as const satisfies Record<string, { mastery: string; mark: string | null; due?: boolean }>;
 
     const MASTERY_CLASS: Record<string, string> = {
         confident: "border-correct/25 bg-correct/15 text-correct",
         learning: "border-unsure/25 bg-unsure/15 text-unsure",
         needs_work: "border-destructive/25 bg-destructive/15 text-destructive",
-        unassessed:
-            "border-border bg-surface-container-lowest text-muted-foreground",
+        unassessed: "border-border bg-surface-container-lowest text-muted-foreground",
     };
 
     const matrixRows = [
@@ -71,9 +69,7 @@
         { label: "2024 AMC 10A", cells: "cccccclcnna.............." },
     ].map((row) => ({
         label: row.label,
-        cells: [...row.cells].map(
-            (c) => MATRIX_LEGEND[c as keyof typeof MATRIX_LEGEND],
-        ),
+        cells: [...row.cells].map((c) => MATRIX_LEGEND[c as keyof typeof MATRIX_LEGEND]),
     }));
 
     const matrixColumns = Array.from({ length: 25 }, (_, i) => i + 1);
@@ -107,9 +103,7 @@
     let motion = $derived(prefersReducedMotion.current ? 0 : 1);
 
     const number = new Intl.NumberFormat();
-    let problemLabel = $derived(
-        catalog.problemCount === null ? null : number.format(catalog.problemCount),
-    );
+    let problemLabel = $derived(catalog.problemCount === null ? null : number.format(catalog.problemCount));
 
     type SeriesChip = (typeof catalog.series)[number];
 
@@ -134,10 +128,7 @@
             const offset = Math.floor((i * series.length) / 5);
             const ordered = [...series.slice(offset), ...series.slice(0, offset)];
             // Repeat only complete passes, preserving variety at the seam.
-            return Array.from(
-                { length: Math.ceil(16 / series.length) },
-                () => ordered,
-            ).flat();
+            return Array.from({ length: Math.ceil(16 / series.length) }, () => ordered).flat();
         });
     }
 
@@ -157,7 +148,13 @@
 </script>
 
 <svelte:head>
-    <link rel="preload" href="/fonts/source-serif-4-200-900-normal-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+    <link
+        rel="preload"
+        href="/fonts/source-serif-4-200-900-normal-latin.woff2"
+        as="font"
+        type="font/woff2"
+        crossorigin="anonymous"
+    />
     <title>ProblemCloud — contest math practice with free AI</title>
     <meta
         name="description"
@@ -202,13 +199,9 @@
     {/if}
     <div class="hero-content relative mx-auto w-full min-w-0 max-w-[1040px] px-sm sm:px-md md:px-xl">
         <!-- Hero -->
-        <section
-            class="grid min-w-0 items-center gap-lg sm:gap-xl lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
-        >
+        <section class="grid min-w-0 items-center gap-lg sm:gap-xl lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
             <div class="rise min-w-0">
-                <p class="type-caption text-muted-foreground mb-sm">
-                    Contest math.
-                </p>
+                <p class="type-caption text-muted-foreground mb-sm">Contest math.</p>
                 <h1 class="type-hero text-foreground text-balance">
                     <span class="block">Every problem in one place.</span>
                     <span class="text-primary-soft-foreground block">With free AI.</span>
@@ -229,12 +222,7 @@
                 </p>
 
                 <div class="mt-lg flex flex-wrap items-center gap-sm">
-                    <Button
-                        href={signedIn ? "/" : "/auth/signup"}
-                        size="lg"
-                        class="px-lg"
-                        id="hero-get-started-btn"
-                    >
+                    <Button href={signedIn ? "/" : "/auth/signup"} size="lg" class="px-lg" id="hero-get-started-btn">
                         {signedIn ? "Go!" : "Start practicing"}
                     </Button>
                     {#if signedIn}
@@ -264,13 +252,8 @@
 
                 {#if problemLabel}
                     <p class="mt-lg flex flex-wrap items-baseline gap-x-sm gap-y-1">
-                        <span
-                            class="type-display text-foreground font-mono tabular-nums"
-                            >{problemLabel}</span
-                        >
-                        <span class="type-secondary text-muted-foreground"
-                            >problems</span
-                        >
+                        <span class="type-display text-foreground font-mono tabular-nums">{problemLabel}</span>
+                        <span class="type-secondary text-muted-foreground">problems</span>
                     </p>
                 {/if}
             </div>
@@ -285,56 +268,39 @@
                         aria-live="polite"
                     >
                         <p class="type-secondary text-muted-foreground text-center">
-                            {catalogState.status === "loading" ? "Loading a practice problem…" : "The preview is unavailable. You can still start practicing."}
+                            {catalogState.status === "loading"
+                                ? "Loading a practice problem…"
+                                : "The preview is unavailable. You can still start practicing."}
                         </p>
                     </div>
                 {/if}
             </div>
         </section>
-
     </div>
 </div>
 
 <div class="mx-auto w-full min-w-0 max-w-[1040px] px-sm sm:px-md md:px-xl">
     <section class="pb-xl" aria-labelledby="tools-heading">
-        <h2
-            id="tools-heading"
-            class="type-display text-foreground max-w-[24ch] text-balance"
-        >
+        <h2 id="tools-heading" class="type-display text-foreground max-w-[24ch] text-balance">
             Free AI coach and review grid.
         </h2>
 
         <div class="mt-xl grid gap-lg lg:grid-cols-2">
             <figure class="min-w-0">
-                <div
-                    class="border-border bg-surface-container-lowest overflow-hidden rounded-xl border"
-                >
-                    <div
-                        class="border-border/60 flex items-center gap-2 border-b px-md py-sm"
-                    >
-                        <Icon
-                            name="auto_awesome"
-                            fontsize="16px"
-                            class="text-muted-foreground"
-                        />
+                <div class="border-border bg-surface-container-lowest overflow-hidden rounded-xl border">
+                    <div class="border-border/60 flex items-center gap-2 border-b px-md py-sm">
+                        <Icon name="auto_awesome" fontsize="16px" class="text-muted-foreground" />
                         <span class="type-caption text-foreground">Coach</span>
-                        <span class="type-caption text-muted-foreground"
-                            >Free</span
-                        >
+                        <span class="type-caption text-muted-foreground">Free</span>
                     </div>
                     <div class="flex flex-col gap-3 p-md">
-                        <div
-                            class="bg-muted/70 ml-auto max-w-[85%] rounded-lg px-3 py-2 text-sm text-foreground"
-                        >
+                        <div class="bg-muted/70 ml-auto max-w-[85%] rounded-lg px-3 py-2 text-sm text-foreground">
                             I don’t see a way in.
                         </div>
-                        <div
-                            class="border-border max-w-[92%] rounded-lg border px-3 py-2 text-sm"
-                        >
+                        <div class="border-border max-w-[92%] rounded-lg border px-3 py-2 text-sm">
                             <LaTeX class="text-foreground font-serif">
-                                Look at $a^2 - b^2$ on its own for a moment. Do
-                                the coefficients remind you of a factorization
-                                you already know?
+                                Look at $a^2 - b^2$ on its own for a moment. Do the coefficients remind you of a
+                                factorization you already know?
                             </LaTeX>
                         </div>
                     </div>
@@ -359,8 +325,7 @@
 
                         {#each matrixRows as row (row.label)}
                             <div class="mt-1 flex items-center gap-1">
-                                <span
-                                    class="type-caption text-muted-foreground w-28 shrink-0 truncate"
+                                <span class="type-caption text-muted-foreground w-28 shrink-0 truncate"
                                     >{row.label}</span
                                 >
                                 {#each row.cells as cell, i (i)}
@@ -374,14 +339,9 @@
                                         )}
                                     >
                                         {#if cell.mark}
-                                            <Icon
-                                                name={cell.mark}
-                                                fontsize="0.7rem"
-                                            />
+                                            <Icon name={cell.mark} fontsize="0.7rem" />
                                         {:else}
-                                            <span
-                                                class="size-1 rounded-full bg-current opacity-25"
-                                            ></span>
+                                            <span class="size-1 rounded-full bg-current opacity-25"></span>
                                         {/if}
                                     </span>
                                 {/each}
@@ -395,12 +355,7 @@
                 >
                     {#each matrixKey as key (key.mastery)}
                         <span class="flex items-center gap-1.5">
-                            <span
-                                class={cn(
-                                    "size-3.5 rounded border",
-                                    MASTERY_CLASS[key.mastery],
-                                )}
-                            ></span>
+                            <span class={cn("size-3.5 rounded border", MASTERY_CLASS[key.mastery])}></span>
                             {key.label}
                         </span>
                     {/each}
@@ -410,18 +365,10 @@
     </section>
 </div>
 
-
 <div class="mx-auto w-full min-w-0 max-w-[1040px] px-sm pb-xl sm:px-md md:px-xl">
     <section aria-labelledby="filters-heading" class="pt-xl pb-xl">
-        <h2
-            id="filters-heading"
-            class="type-display text-foreground max-w-[22ch] text-balance"
-        >
-            Custom filters.
-        </h2>
-        <p class="type-secondary text-muted-foreground mt-md max-w-[48ch]">
-            Practice the slice you want.
-        </p>
+        <h2 id="filters-heading" class="type-display text-foreground max-w-[22ch] text-balance">Custom filters.</h2>
+        <p class="type-secondary text-muted-foreground mt-md max-w-[48ch]">Practice the slice you want.</p>
         <figure class="mt-xl min-w-0">
             <WelcomeFilters />
         </figure>
@@ -429,9 +376,7 @@
 
     {#if catalog.series.length}
         <section class="border-border/60 border-t py-xl" aria-labelledby="contests-heading">
-            <h2 id="contests-heading" class="type-display text-foreground">
-                Complete contests.
-            </h2>
+            <h2 id="contests-heading" class="type-display text-foreground">Complete contests.</h2>
             <ul class="mt-lg grid gap-x-lg gap-y-sm sm:grid-cols-2 lg:grid-cols-3">
                 {#each catalog.series as series (series.id)}
                     <li class="type-secondary text-muted-foreground">{series.name}</li>
@@ -449,15 +394,9 @@
                         class="type-body text-foreground hover:text-primary-soft-foreground flex cursor-pointer items-center justify-between gap-md py-md transition-colors"
                     >
                         {item.q}
-                        <Icon
-                            name="expand_more"
-                            fontsize="20px"
-                            class="chevron text-muted-foreground shrink-0"
-                        />
+                        <Icon name="expand_more" fontsize="20px" class="chevron text-muted-foreground shrink-0" />
                     </summary>
-                    <p
-                        class="type-secondary text-muted-foreground max-w-[70ch] pb-md"
-                    >
+                    <p class="type-secondary text-muted-foreground max-w-[70ch] pb-md">
                         {item.a}
                     </p>
                 </details>
@@ -469,20 +408,13 @@
         class="border-border/60 flex flex-col items-start gap-md border-t py-xl sm:flex-row sm:items-center sm:justify-between"
     >
         <div>
-            <h2 class="type-display text-foreground text-balance">
-                Start with free AI.
-            </h2>
+            <h2 class="type-display text-foreground text-balance">Start with free AI.</h2>
             <p class="type-secondary text-muted-foreground mt-1.5">
                 One problem is enough. History starts with your first answer.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-sm">
-            <Button
-                href={signedIn ? "/" : "/auth/signup"}
-                size="lg"
-                class="px-lg"
-                id="bottom-cta-btn"
-            >
+            <Button href={signedIn ? "/" : "/auth/signup"} size="lg" class="px-lg" id="bottom-cta-btn">
                 {signedIn ? "Go!" : "Create free account"}
             </Button>
             {#if !signedIn}
@@ -582,20 +514,8 @@
     .ticker {
         overflow: hidden;
         overscroll-behavior: none;
-        mask-image: linear-gradient(
-            90deg,
-            transparent,
-            #000 4rem,
-            #000 calc(100% - 4rem),
-            transparent
-        );
-        -webkit-mask-image: linear-gradient(
-            90deg,
-            transparent,
-            #000 4rem,
-            #000 calc(100% - 4rem),
-            transparent
-        );
+        mask-image: linear-gradient(90deg, transparent, #000 4rem, #000 calc(100% - 4rem), transparent);
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 4rem, #000 calc(100% - 4rem), transparent);
     }
 
     .ticker-track {
@@ -608,8 +528,12 @@
 
     .contest-chip {
         opacity: 0.5;
-        transition: opacity 180ms ease, background-color 180ms ease,
-            border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+        transition:
+            opacity 180ms ease,
+            background-color 180ms ease,
+            border-color 180ms ease,
+            color 180ms ease,
+            box-shadow 180ms ease;
     }
 
     .contest-chip.featured {

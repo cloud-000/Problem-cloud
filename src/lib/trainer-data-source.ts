@@ -82,10 +82,7 @@ export type TrainerSubmissionResult = {
     operationId: string | null;
 };
 
-export type TrainerTestSubmissionInput = Omit<
-    SubmissionInput,
-    "source" | "sessionId"
->;
+export type TrainerTestSubmissionInput = Omit<SubmissionInput, "source" | "sessionId">;
 
 export type TrainerCapabilities = Readonly<{
     modes: Readonly<Record<PracticeMode, boolean>>;
@@ -184,26 +181,15 @@ export interface TrainerDataSource {
         session: PracticeSession;
         ratingCenter: number | null;
     }): Promise<PracticeResult>;
-    drawBatch?(
-        settings: PracticeSettings,
-        session: PracticeSession,
-        batchSize?: number,
-    ): Promise<PracticeResult[]>;
-    countMatches?(
-        settings: PracticeSettings,
-        session: PracticeSession,
-        rating: number | null,
-    ): Promise<number>;
+    drawBatch?(settings: PracticeSettings, session: PracticeSession, batchSize?: number): Promise<PracticeResult[]>;
+    countMatches?(settings: PracticeSettings, session: PracticeSession, rating: number | null): Promise<number>;
     getProblem(problemId: number): Promise<TrainerProblem | null>;
     getEffectiveProgress(problemId: number): Promise<ProblemProgress | null>;
     getPlayerRating(): Promise<PlayerRating | null>;
     loadSession(): Promise<TrainerLoadedSession | null>;
     getSeriesOptions(): Promise<{ value: string; label: string }[]>;
     getSeriesDimensions(seriesId: number): Promise<SeriesDimensionRow[]>;
-    getSeriesNumberLine(
-        seriesId: number,
-        scope?: { divisions: string[]; formats: string[] },
-    ): Promise<number>;
+    getSeriesNumberLine(seriesId: number, scope?: { divisions: string[]; formats: string[] }): Promise<number>;
     getSeriesYearSpan(
         seriesId: number,
         scope?: { divisions: string[]; formats: string[] },
@@ -217,11 +203,7 @@ export interface TrainerDataSource {
     updateSettings(settings: PracticeSettings): Promise<void>;
     recordSubmission(input: SubmissionInput): Promise<TrainerSubmissionResult>;
     setMastery(problemId: number, mastery: Mastery | null, dependsOn?: string[]): Promise<void>;
-    setEngagement(
-        problemId: number,
-        engagement: Engagement | null,
-        dependsOn?: string[],
-    ): Promise<void>;
+    setEngagement(problemId: number, engagement: Engagement | null, dependsOn?: string[]): Promise<void>;
     setCurrentProblem(problemId: number | null, elapsedMs: number): Promise<void>;
     saveAnswerDraft?(draft: { problemId: number; answer: string; selectedChoice: number | null } | null): Promise<void>;
     finishSession(): Promise<void>;
@@ -229,10 +211,7 @@ export interface TrainerDataSource {
     syncVersion(): Promise<string | null>;
 }
 
-async function fetchGuestTrainerProblem(
-    supabase: Supabase,
-    problemId: number,
-): Promise<TrainerProblem | null> {
+async function fetchGuestTrainerProblem(supabase: Supabase, problemId: number): Promise<TrainerProblem | null> {
     const { data, error } = await supabase
         .from("problems")
         .select(`*, ${TESTS_EMBED}`)
@@ -255,9 +234,10 @@ export function createOnlineTrainerDataSource(input: {
     async function requireSession(): Promise<PracticeSessionRow> {
         if (loadedSession) return loadedSession;
         if (!userId) throw new Error("A signed-in user is required for a saved session");
-        const row = sessionParam === "root"
-            ? await getOrCreateRootSession(supabase, userId)
-            : await fetchSession(supabase, Number(sessionParam));
+        const row =
+            sessionParam === "root"
+                ? await getOrCreateRootSession(supabase, userId)
+                : await fetchSession(supabase, Number(sessionParam));
         if (!row) throw new Error("Practice session not found");
         loadedSession = row;
         return row;
@@ -267,9 +247,7 @@ export function createOnlineTrainerDataSource(input: {
         if (userId === null) return fetchGuestTrainerProblem(supabase, problemId);
         const rows = await fetchByIds(supabase, "problems", [problemId]);
         const row = rows[0] as ProblemRow | undefined;
-        return row
-            ? { problem: row, progress: row.progress ?? null, rating: row.rating ?? null }
-            : null;
+        return row ? { problem: row, progress: row.progress ?? null, rating: row.rating ?? null } : null;
     }
 
     return {
@@ -298,7 +276,7 @@ export function createOnlineTrainerDataSource(input: {
         async getEffectiveProgress(problemId) {
             return (await problem(problemId))?.progress ?? null;
         },
-        getPlayerRating: () => userId ? fetchPlayerRating(supabase, userId) : Promise.resolve(null),
+        getPlayerRating: () => (userId ? fetchPlayerRating(supabase, userId) : Promise.resolve(null)),
         async loadSession() {
             if (!userId) return null;
             return { row: await requireSession(), localSubmissions: [] };
@@ -310,10 +288,8 @@ export function createOnlineTrainerDataSource(input: {
             }));
         },
         getSeriesDimensions: (seriesId) => fetchSeriesDimensions(supabase, seriesId),
-        getSeriesNumberLine: (seriesId, scope) =>
-            fetchSeriesNumberLine(supabase, seriesId, scope),
-        getSeriesYearSpan: (seriesId, scope) =>
-            fetchSeriesYearSpan(supabase, seriesId, scope),
+        getSeriesNumberLine: (seriesId, scope) => fetchSeriesNumberLine(supabase, seriesId, scope),
+        getSeriesYearSpan: (seriesId, scope) => fetchSeriesYearSpan(supabase, seriesId, scope),
         async getSessionProblemIds() {
             if (!userId) return [];
             return fetchSessionProblemIds(supabase, (await requireSession()).id);
@@ -409,10 +385,7 @@ function guestSessionRow(session: GuestSession): PracticeSessionRow {
 }
 
 /** Public catalog reads with browser-local guest persistence; never writes Supabase. */
-export function createGuestTrainerDataSource(input: {
-    supabase: Supabase;
-    sessionId: number;
-}): TrainerDataSource {
+export function createGuestTrainerDataSource(input: { supabase: Supabase; sessionId: number }): TrainerDataSource {
     const repository = guestPracticeRepository();
     const { supabase, sessionId } = input;
     const session = async () => {
@@ -425,8 +398,12 @@ export function createGuestTrainerDataSource(input: {
         capabilities: GUEST_TRAINER_CAPABILITIES,
         queryProblems: ({ settings, session }) => nextGuestPracticeProblem(supabase, settings, session),
         getProblem: (problemId) => fetchGuestTrainerProblem(supabase, problemId),
-        async getEffectiveProgress() { return null; },
-        async getPlayerRating() { return null; },
+        async getEffectiveProgress() {
+            return null;
+        },
+        async getPlayerRating() {
+            return null;
+        },
         async loadSession() {
             const attempts = await (await repository).attempts(sessionId);
             const saved = await session();
@@ -442,15 +419,31 @@ export function createGuestTrainerDataSource(input: {
         getSeriesDimensions: (id) => fetchSeriesDimensions(supabase, id),
         getSeriesNumberLine: (id, scope) => fetchSeriesNumberLine(supabase, id, scope),
         getSeriesYearSpan: (id, scope) => fetchSeriesYearSpan(supabase, id, scope),
-        async getSessionProblemIds() { return (await (await repository).attempts(sessionId)).map((entry) => entry.canonicalId); },
-        async getOlderSubmission() { return null; },
-        async getSessionHistory() { return []; },
-        async getTestProblems() { throw new Error("Mock tests require an account."); },
-        async getProblemsByIds() { throw new Error("Timed sets require an account."); },
-        async recordTestSubmissions() { throw new Error("Mock tests require an account."); },
-        async updateSettings(settings) { await (await repository).update(sessionId, { settings }); },
+        async getSessionProblemIds() {
+            return (await (await repository).attempts(sessionId)).map((entry) => entry.canonicalId);
+        },
+        async getOlderSubmission() {
+            return null;
+        },
+        async getSessionHistory() {
+            return [];
+        },
+        async getTestProblems() {
+            throw new Error("Mock tests require an account.");
+        },
+        async getProblemsByIds() {
+            throw new Error("Timed sets require an account.");
+        },
+        async recordTestSubmissions() {
+            throw new Error("Mock tests require an account.");
+        },
+        async updateSettings(settings) {
+            await (await repository).update(sessionId, { settings });
+        },
         async recordSubmission(input) {
-            await (await repository).record({
+            await (
+                await repository
+            ).record({
                 sessionId,
                 canonicalId: input.problemId,
                 selectedChoice: input.selectedChoice,
@@ -467,7 +460,9 @@ export function createGuestTrainerDataSource(input: {
         async setMastery() {},
         async setEngagement() {},
         async setCurrentProblem(problemId, elapsedMs) {
-            await (await repository).update(sessionId, {
+            await (
+                await repository
+            ).update(sessionId, {
                 current_problem_id: problemId,
                 current_elapsed_ms: Math.max(0, Math.round(elapsedMs)),
             });
@@ -478,7 +473,9 @@ export function createGuestTrainerDataSource(input: {
         async finishSession() {
             await (await repository).update(sessionId, { status: "ended", ended_at: new Date().toISOString() });
         },
-        async syncVersion() { return null; },
+        async syncVersion() {
+            return null;
+        },
     };
 }
 
@@ -569,9 +566,7 @@ export function createDownloadedTrainerDataSource(input: {
             offset: 0,
             limit: Number.MAX_SAFE_INTEGER,
         });
-        catalogPlacements = result.status === "ok"
-            ? result.problems.map((item) => item.placement)
-            : [];
+        catalogPlacements = result.status === "ok" ? result.problems.map((item) => item.placement) : [];
         return catalogPlacements;
     }
 
@@ -630,20 +625,21 @@ export function createDownloadedTrainerDataSource(input: {
                                 formats: [...scope.formats],
                                 ...(scope.problemNumbers
                                     ? {
-                                          problemNumbers: [
-                                              scope.problemNumbers[0],
-                                              scope.problemNumbers[1],
-                                          ] as [number, number],
+                                          problemNumbers: [scope.problemNumbers[0], scope.problemNumbers[1]] as [
+                                              number,
+                                              number,
+                                          ],
                                       }
                                     : {}),
                             },
                         ]),
                     ),
-                    ratingBand: adaptive && ratingCenter != null
-                        ? [ratingCenter - range, ratingCenter + range] as [number, number]
-                        : adaptive
-                          ? null
-                          : manualRatingBand(settings.difficulty),
+                    ratingBand:
+                        adaptive && ratingCenter != null
+                            ? ([ratingCenter - range, ratingCenter + range] as [number, number])
+                            : adaptive
+                              ? null
+                              : manualRatingBand(settings.difficulty),
                     verifiedOnly: settings.verifiedOnly,
                     computational: settings.computational,
                     answerAvailability: settings.answerAvailability ?? "with",
@@ -711,7 +707,8 @@ export function createDownloadedTrainerDataSource(input: {
                     found.set(String(placement.series.id), placement.series.name);
                 }
             }
-            return [...found].map(([value, label]) => ({ value, label }))
+            return [...found]
+                .map(([value, label]) => ({ value, label }))
                 .sort((a, b) => a.label.localeCompare(b.label));
         },
         async getSeriesDimensions(seriesId) {
@@ -730,15 +727,13 @@ export function createDownloadedTrainerDataSource(input: {
                 if (placement.series?.id !== seriesId) continue;
                 if (
                     scope?.divisions.length &&
-                    (!placement.test?.division ||
-                        !scope.divisions.includes(placement.test.division))
+                    (!placement.test?.division || !scope.divisions.includes(placement.test.division))
                 ) {
                     continue;
                 }
                 if (
                     scope?.formats.length &&
-                    (!placement.test?.format ||
-                        !scope.formats.includes(placement.test.format))
+                    (!placement.test?.format || !scope.formats.includes(placement.test.format))
                 ) {
                     continue;
                 }
@@ -753,15 +748,13 @@ export function createDownloadedTrainerDataSource(input: {
                 if (placement.series?.id !== seriesId) continue;
                 if (
                     scope?.divisions.length &&
-                    (!placement.test?.division ||
-                        !scope.divisions.includes(placement.test.division))
+                    (!placement.test?.division || !scope.divisions.includes(placement.test.division))
                 ) {
                     continue;
                 }
                 if (
                     scope?.formats.length &&
-                    (!placement.test?.format ||
-                        !scope.formats.includes(placement.test.format))
+                    (!placement.test?.format || !scope.formats.includes(placement.test.format))
                 ) {
                     continue;
                 }
@@ -840,11 +833,13 @@ export function createDownloadedTrainerDataSource(input: {
             await repository.finishSession(await identity());
         },
         async syncVersion() {
-            return (await repository.listPackages(manifest.userId))
-                .map((item) => item.lastSyncedAt)
-                .filter((value): value is string => value != null)
-                .sort()
-                .at(-1) ?? null;
+            return (
+                (await repository.listPackages(manifest.userId))
+                    .map((item) => item.lastSyncedAt)
+                    .filter((value): value is string => value != null)
+                    .sort()
+                    .at(-1) ?? null
+            );
         },
     };
 }

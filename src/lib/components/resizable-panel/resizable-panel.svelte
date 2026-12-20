@@ -4,8 +4,7 @@
     import { type WithElementRef } from "#lib/utils.js";
     import type { PanelSize, ResizeEdge } from "./resize";
 
-    export interface ResizablePanelProps
-        extends WithElementRef<HTMLAttributes<HTMLDivElement>> {
+    export interface ResizablePanelProps extends WithElementRef<HTMLAttributes<HTMLDivElement>> {
         children?: Snippet;
         edges?: ResizeEdge[];
         initialWidth?: number;
@@ -33,13 +32,7 @@
     import { cubicOut } from "svelte/easing";
     import type { TransitionConfig } from "svelte/transition";
     import { cn } from "#lib/utils.js";
-    import {
-        clampPanelSize,
-        mergePanelSize,
-        parsePersistedPanelSize,
-        resizePanel,
-        serializePanelSize,
-    } from "./resize";
+    import { clampPanelSize, mergePanelSize, parsePersistedPanelSize, resizePanel, serializePanelSize } from "./resize";
 
     let {
         children,
@@ -94,16 +87,12 @@
         if (typeof window === "undefined" || !storageKey) return {};
         try {
             const fallback = { width: initialWidth, height: initialHeight };
-            return parsePersistedPanelSize(
-                localStorage.getItem(storageKey),
-                fallback,
-                {
-                    minWidth: edges.some((e) => e === "left" || e === "right") ? minWidth : undefined,
-                    maxWidth: edges.some((e) => e === "left" || e === "right") ? maxWidth : undefined,
-                    minHeight: edges.some((e) => e === "top" || e === "bottom") ? minHeight : undefined,
-                    maxHeight: edges.some((e) => e === "top" || e === "bottom") ? maxHeight : undefined,
-                },
-            );
+            return parsePersistedPanelSize(localStorage.getItem(storageKey), fallback, {
+                minWidth: edges.some((e) => e === "left" || e === "right") ? minWidth : undefined,
+                maxWidth: edges.some((e) => e === "left" || e === "right") ? maxWidth : undefined,
+                minHeight: edges.some((e) => e === "top" || e === "bottom") ? minHeight : undefined,
+                maxHeight: edges.some((e) => e === "top" || e === "bottom") ? maxHeight : undefined,
+            });
         } catch {
             return {};
         }
@@ -118,14 +107,8 @@
         };
         const clamped = clampPanelSize(requested, constraints);
         return {
-            width:
-                collapseWidthBelowMin && requested.width === 0
-                    ? 0
-                    : clamped.width,
-            height:
-                collapseHeightBelowMin && requested.height === 0
-                    ? 0
-                    : clamped.height,
+            width: collapseWidthBelowMin && requested.width === 0 ? 0 : clamped.width,
+            height: collapseHeightBelowMin && requested.height === 0 ? 0 : clamped.height,
         };
     });
     let dragging = $derived(activeEdges.length > 0);
@@ -135,11 +118,7 @@
         const fallback = { width: initialWidth, height: initialHeight };
         if (storageKey) {
             try {
-                storedSize = parsePersistedPanelSize(
-                    localStorage.getItem(storageKey),
-                    fallback,
-                    activeConstraints,
-                );
+                storedSize = parsePersistedPanelSize(localStorage.getItem(storageKey), fallback, activeConstraints);
             } catch {
                 storedSize = clampPanelSize(fallback, activeConstraints);
             }
@@ -158,10 +137,7 @@
         return cleanupDrag;
     });
 
-    function resizeReveal(
-        node: HTMLElement,
-        { axis }: { axis?: "horizontal" | "vertical" },
-    ): TransitionConfig {
+    function resizeReveal(node: HTMLElement, { axis }: { axis?: "horizontal" | "vertical" }): TransitionConfig {
         if (!axis) return { duration: 0 };
         const bounds = node.getBoundingClientRect();
         const dimension = axis === "horizontal" ? bounds.width : bounds.height;
@@ -239,14 +215,8 @@
             if (serialized) {
                 localStorage.setItem(storageKey, serialized);
                 if (typeof document !== "undefined" && size.width !== undefined) {
-                    document.documentElement.style.setProperty(
-                        "--sidebar-initial-width",
-                        `${size.width}px`,
-                    );
-                    document.documentElement.setAttribute(
-                        "data-sidebar-width",
-                        String(size.width),
-                    );
+                    document.documentElement.style.setProperty("--sidebar-initial-width", `${size.width}px`);
+                    document.documentElement.setAttribute("data-sidebar-width", String(size.width));
                 }
             } else {
                 localStorage.removeItem(storageKey);
@@ -268,11 +238,7 @@
             const fallback = { width: initialWidth, height: initialHeight };
             if (storageKey) {
                 try {
-                    storedSize = parsePersistedPanelSize(
-                        localStorage.getItem(storageKey),
-                        fallback,
-                        activeConstraints,
-                    );
+                    storedSize = parsePersistedPanelSize(localStorage.getItem(storageKey), fallback, activeConstraints);
                 } catch {
                     storedSize = clampPanelSize(fallback, activeConstraints);
                 }
@@ -338,14 +304,7 @@
         event.preventDefault();
         storedSize = mergePanelSize(
             storedSize,
-            resizePanel(
-                size,
-                deltaX,
-                deltaY,
-                handleEdges,
-                constraints,
-                collapsible,
-            ),
+            resizePanel(size, deltaX, deltaY, handleEdges, constraints, collapsible),
         );
         if (size.width === 0 || size.height === 0) {
             onCollapse?.();

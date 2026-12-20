@@ -10,9 +10,7 @@
      */
     function measureLabelWidth(text: string, fontSize: number): number | undefined {
         if (metricsContext === undefined) {
-            metricsContext = typeof document === "undefined"
-                ? null
-                : document.createElement("canvas").getContext("2d");
+            metricsContext = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
         }
         if (!metricsContext) return undefined;
         metricsContext.font = `${fontSize}px sans-serif`;
@@ -33,12 +31,7 @@
         type WhiteboardPalette,
         type WhiteboardRenderSnapshot,
     } from "./render";
-    import {
-        activeSelectedVertexOf,
-        buildOverlay,
-        type VertexRef,
-        type WhiteboardOverlay,
-    } from "./overlay-model";
+    import { activeSelectedVertexOf, buildOverlay, type VertexRef, type WhiteboardOverlay } from "./overlay-model";
     import { hasConstraintToolbarTarget } from "./constraint-toolbar";
     import { Camera } from "./camera.svelte";
     import { PointerInputController } from "./pointer-input.svelte";
@@ -212,8 +205,7 @@
 
     const attachSurface: Attachment<HTMLCanvasElement> = (node) => {
         const attachedStore = store;
-        const promptLabel = () =>
-            typeof window !== "undefined" ? window.prompt("Label (LaTeX, e.g. $A$):") : null;
+        const promptLabel = () => (typeof window !== "undefined" ? window.prompt("Label (LaTeX, e.g. $A$):") : null);
 
         surface = node;
         camera.syncPixelRatio();
@@ -246,11 +238,7 @@
     function currentPalette(): WhiteboardPalette {
         // The Theme → palette token mapping lives in `palette.ts` so the
         // canvas, swatches, and previews share it.
-        return themePalette(
-            Theme.currentTheme?.theme,
-            Theme.themes.get("light")?.theme,
-            Theme.isDark,
-        );
+        return themePalette(Theme.currentTheme?.theme, Theme.themes.get("light")?.theme, Theme.isDark);
     }
 
     $effect(() => {
@@ -334,7 +322,7 @@
                     ? "cursor-default"
                     : store.toolKind === "eraser"
                       ? "cursor-none"
-                    : "cursor-crosshair",
+                      : "cursor-crosshair",
         )}
         style:cursor={pointer.transformCursor}
         onpointerdown={(e) => pointer.pointerDown(e)}
@@ -350,8 +338,8 @@
             class="pointer-events-none absolute z-20 flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-surface-container-lowest bg-primary text-[10px] font-bold text-primary-foreground shadow-sm"
             style:left={`${marker.screen[0]}px`}
             style:top={`${marker.screen[1]}px`}
-            aria-hidden="true"
-        >{marker.label}</span>
+            aria-hidden="true">{marker.label}</span
+        >
     {/each}
     <ConstraintToolbar
         {store}
@@ -380,7 +368,9 @@
         />
     {/if}
     {#if store.solverDiagnostic && store.conflictingConstraintIds.length > 0 && !constraintToolbarVisible}
-        <div class="pointer-events-none absolute bottom-3 left-1/2 z-30 max-w-sm -translate-x-1/2 rounded-lg border border-destructive/40 bg-background/95 px-3 py-2 text-xs text-destructive shadow-sm">
+        <div
+            class="pointer-events-none absolute bottom-3 left-1/2 z-30 max-w-sm -translate-x-1/2 rounded-lg border border-destructive/40 bg-background/95 px-3 py-2 text-xs text-destructive shadow-sm"
+        >
             {store.solverDiagnostic}
         </div>
     {/if}

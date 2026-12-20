@@ -62,9 +62,7 @@ function providerContract(name: string, factories: ContractFactories) {
         });
 
         test("emits a finalized request snapshot only when requested", async () => {
-            const events = await collect(
-                await create().stream(request({ model: modelReference, debug: true })),
-            );
+            const events = await collect(await create().stream(request({ model: modelReference, debug: true })));
             expect(events[0]).toMatchObject({
                 type: "request.snapshot",
                 requestId: "request-1",
@@ -83,9 +81,7 @@ function providerContract(name: string, factories: ContractFactories) {
         test("propagates abort", async () => {
             const controller = new AbortController();
             const provider = createSlow();
-            const stream = await provider.stream(
-                request({ model: modelReference, signal: controller.signal }),
-            );
+            const stream = await provider.stream(request({ model: modelReference, signal: controller.signal }));
             const reader = stream.getReader();
             await reader.read();
             controller.abort();
@@ -105,8 +101,7 @@ function providerContract(name: string, factories: ContractFactories) {
 
 providerContract("mock", {
     create: () => new MockProviderAdapter({ chunkDelayMs: 0 }),
-    createMidStreamError: () =>
-        new MockProviderAdapter({ scenario: "mid_stream_error", chunkDelayMs: 0 }),
+    createMidStreamError: () => new MockProviderAdapter({ scenario: "mid_stream_error", chunkDelayMs: 0 }),
     createSlow: () => new MockProviderAdapter({ scenario: "slow", chunkDelayMs: 250 }),
     modelReference: "mock:coach-standard",
 });
@@ -120,8 +115,7 @@ const anyModelCredential: AIConnectionCredential = {
 };
 
 function sseResponse(...chunks: unknown[]): Response {
-    const body =
-        chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+    const body = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
     return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
@@ -161,8 +155,8 @@ providerContract("any-model", {
     createMidStreamError: () =>
         new OpenAICompatAdapter({
             credential: anyModelCredential,
-            fetchImpl: anyModelFetch(async () =>
-                new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }),
+            fetchImpl: anyModelFetch(
+                async () => new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }),
             ),
         }),
     createSlow: () =>

@@ -15,9 +15,7 @@ export type PathCommand =
  */
 export function isStraightPathVertexEditable(path: Path): boolean {
     const expectedJoins = path.cyclic ? path.nodes.length : Math.max(0, path.nodes.length - 1);
-    return path.nodes.length >= 2 &&
-        path.joins.length === expectedJoins &&
-        path.joins.every((join) => join === "--");
+    return path.nodes.length >= 2 && path.joins.length === expectedJoins && path.joins.every((join) => join === "--");
 }
 
 /**
@@ -63,27 +61,15 @@ function pointLineDistance(point: Pair, start: Pair, end: Pair): number {
     const dy = end[1] - start[1];
     const lengthSquared = dx * dx + dy * dy;
     if (lengthSquared === 0) return Math.hypot(point[0] - start[0], point[1] - start[1]);
-    return Math.abs(dy * point[0] - dx * point[1] + end[0] * start[1] - end[1] * start[0]) /
-        Math.sqrt(lengthSquared);
+    return Math.abs(dy * point[0] - dx * point[1] + end[0] * start[1] - end[1] * start[0]) / Math.sqrt(lengthSquared);
 }
 
 function midpoint(a: Pair, b: Pair): Pair {
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 }
 
-function flattenCubic(
-    start: Pair,
-    c1: Pair,
-    c2: Pair,
-    end: Pair,
-    tolerance: number,
-    output: Pair[],
-    depth = 0,
-): void {
-    if (
-        depth >= 16 ||
-        Math.max(pointLineDistance(c1, start, end), pointLineDistance(c2, start, end)) <= tolerance
-    ) {
+function flattenCubic(start: Pair, c1: Pair, c2: Pair, end: Pair, tolerance: number, output: Pair[], depth = 0): void {
+    if (depth >= 16 || Math.max(pointLineDistance(c1, start, end), pointLineDistance(c2, start, end)) <= tolerance) {
         output.push(end);
         return;
     }

@@ -21,19 +21,38 @@ import {
 
 describe("whiteboard editor properties", () => {
     test("advertises only properties meaningful to each element and tool", () => {
-        const open = createPath(makePath([[0, 0], [1, 1]]));
-        const closed = createPath(makePath([[0, 0], [1, 0], [0, 1]], { cyclic: true }));
+        const open = createPath(
+            makePath([
+                [0, 0],
+                [1, 1],
+            ]),
+        );
+        const closed = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 0],
+                    [0, 1],
+                ],
+                { cyclic: true },
+            ),
+        );
         expect(elementPropertyIds(open)).not.toContain("fillEnabled");
         expect(elementPropertyIds(closed)).toContain("fillEnabled");
         expect(elementPropertyIds(createLabel("A", [0, 0]))).toEqual([
-            "strokeColor", "strokeOpacity", "labelText", "fontSize",
+            "strokeColor",
+            "strokeOpacity",
+            "labelText",
+            "fontSize",
         ]);
         expect(toolPropertyIds("rectangle")).toContain("fillColor");
         expect(toolPropertyIds("eraser")).toEqual(["eraserSize"]);
-        expect(elementPropertyIds({
-            ...createCircle([0, 0], 1, undefined, { namedColor: "red" }),
-            strokeEnabled: false,
-        })).toEqual(["fillColor", "fillOpacity"]);
+        expect(
+            elementPropertyIds({
+                ...createCircle([0, 0], 1, undefined, { namedColor: "red" }),
+                strokeEnabled: false,
+            }),
+        ).toEqual(["fillColor", "fillOpacity"]);
     });
 
     test("multi-selection exposes the intersection and resolves mixed values", () => {
@@ -55,7 +74,17 @@ describe("whiteboard editor properties", () => {
         const label = createLabel("A", [0, 0]);
         expect(writeElementProperty(label, "labelText", "$B$")).toMatchObject({ text: "$B$" });
 
-        const silhouette = createFill(makePath([[0, 0], [1, 0], [0, 1]], { cyclic: true }), { namedColor: "blue" });
+        const silhouette = createFill(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 0],
+                    [0, 1],
+                ],
+                { cyclic: true },
+            ),
+            { namedColor: "blue" },
+        );
         expect(elementPropertyIds(silhouette)).not.toContain("lineWidth");
         expect(writeElementProperty(silhouette, "fillOpacity", 0.4)).toMatchObject({ pen: { opacity: 0.4 } });
     });

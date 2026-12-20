@@ -74,9 +74,7 @@ export function createTurnAccumulator(initialModel = "") {
  * matching the exact `ReadableStream<NormalizedAIEvent>` produced by direct BYOK
  * provider adapters. Uses a reader rather than `for await` for Safari compatibility.
  */
-export function decodeNDJSONEvents(
-    stream: ReadableStream<Uint8Array>,
-): ReadableStream<NormalizedAIEvent> {
+export function decodeNDJSONEvents(stream: ReadableStream<Uint8Array>): ReadableStream<NormalizedAIEvent> {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -122,10 +120,7 @@ export interface StreamEventEffects {
  * Mutates `messages` in place for fine-grained reactive updates and returns any
  * side-channel UI state changes (debug snapshot, error banner, live announcement).
  */
-export function applyStreamEvent(
-    messages: NormalizedAIMessage[],
-    event: NormalizedAIEvent,
-): StreamEventEffects {
+export function applyStreamEvent(messages: NormalizedAIMessage[], event: NormalizedAIEvent): StreamEventEffects {
     if (event.type === "request.snapshot") {
         return {
             requestSnapshot: {
@@ -187,16 +182,12 @@ export function applyStreamEvent(
             return { liveAnnouncement: "Coach activity requires attention" };
         }
         case "tool.started": {
-            const tool = message?.parts.find(
-                (part) => part.type === "tool" && part.runId === event.runId,
-            );
+            const tool = message?.parts.find((part) => part.type === "tool" && part.runId === event.runId);
             if (tool?.type === "tool") tool.status = "running";
             return {};
         }
         case "tool.result": {
-            const tool = message?.parts.find(
-                (part) => part.type === "tool" && part.runId === event.runId,
-            );
+            const tool = message?.parts.find((part) => part.type === "tool" && part.runId === event.runId);
             if (tool?.type === "tool") {
                 tool.status = "succeeded";
                 tool.summary = event.summary;
@@ -225,9 +216,7 @@ export function applyStreamEvent(
             return {
                 liveAnnouncement:
                     completionNotice(event.finishReason) ??
-                    (event.status === "complete"
-                        ? "Coach response complete"
-                        : "Coach response ended"),
+                    (event.status === "complete" ? "Coach response complete" : "Coach response ended"),
             };
         }
         case "usage":

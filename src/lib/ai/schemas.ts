@@ -216,24 +216,16 @@ export function parseEphemeralHistory(value: unknown): AIEphemeralMessage[] {
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) throw new AISchemaError("ephemeral history must be an array");
     if (value.length > EPHEMERAL_HISTORY_MAX_MESSAGES) {
-        throw new AISchemaError(
-            `ephemeral history cannot exceed ${EPHEMERAL_HISTORY_MAX_MESSAGES} messages`,
-        );
+        throw new AISchemaError(`ephemeral history cannot exceed ${EPHEMERAL_HISTORY_MAX_MESSAGES} messages`);
     }
     let total = 0;
     return value.map((item) => {
         const entry = record(item, "ephemeral history message");
-        const text = string(
-            entry.text,
-            "ephemeral history text",
-            EPHEMERAL_HISTORY_MAX_MESSAGE_CHARS,
-        ).trim();
+        const text = string(entry.text, "ephemeral history text", EPHEMERAL_HISTORY_MAX_MESSAGE_CHARS).trim();
         if (!text) throw new AISchemaError("ephemeral history text cannot be blank");
         total += text.length;
         if (total > EPHEMERAL_HISTORY_MAX_TOTAL_CHARS) {
-            throw new AISchemaError(
-                `ephemeral history cannot exceed ${EPHEMERAL_HISTORY_MAX_TOTAL_CHARS} characters`,
-            );
+            throw new AISchemaError(`ephemeral history cannot exceed ${EPHEMERAL_HISTORY_MAX_TOTAL_CHARS} characters`);
         }
         return {
             role: oneOf(entry.role, "ephemeral history role", ["user", "assistant"] as const),
@@ -313,13 +305,8 @@ export function parseChatRequest(value: unknown): AIChatRequestBody {
     // V2 snapshots own the turn policy. The top-level field is read only as a
     // compatibility fallback for legacy ref-array or absent snapshots.
     const legacySnapshot =
-        input.contextSnapshot === undefined ||
-        input.contextSnapshot === null ||
-        Array.isArray(input.contextSnapshot);
-    const snapshot = parseContextSnapshot(
-        input.contextSnapshot,
-        legacySnapshot ? parsePolicy(input.policy) : "assist",
-    );
+        input.contextSnapshot === undefined || input.contextSnapshot === null || Array.isArray(input.contextSnapshot);
+    const snapshot = parseContextSnapshot(input.contextSnapshot, legacySnapshot ? parsePolicy(input.policy) : "assist");
     const debug = input.debug === undefined ? undefined : boolean(input.debug, "debug");
     return {
         conversationId: optionalUuid(input.conversationId, "conversation id"),
@@ -402,8 +389,7 @@ export function parseUsage(value: unknown): AIUsage {
     return {
         inputTokens: number(usage.inputTokens, "input tokens"),
         outputTokens: number(usage.outputTokens, "output tokens"),
-        cachedTokens:
-            usage.cachedTokens === undefined ? undefined : number(usage.cachedTokens, "cached tokens"),
+        cachedTokens: usage.cachedTokens === undefined ? undefined : number(usage.cachedTokens, "cached tokens"),
     };
 }
 
@@ -609,12 +595,7 @@ export function parseNormalizedMessage(value: unknown): NormalizedAIMessage {
         id: string(input.id, "message id", 80),
         role: oneOf(input.role, "message role", ["user", "assistant", "system", "tool"] as const),
         parts: input.parts.map(parseMessagePart),
-        status: oneOf(input.status, "message status", [
-            "streaming",
-            "complete",
-            "failed",
-            "cancelled",
-        ] as const),
+        status: oneOf(input.status, "message status", ["streaming", "complete", "failed", "cancelled"] as const),
         createdAt: string(input.createdAt, "created at", 80),
         resolvedModel: optionalString(input.resolvedModel, "resolved model", 200),
         contextSnapshot: parseContextSnapshot(input.contextSnapshot),
@@ -708,11 +689,7 @@ export function parseAIEvent(value: unknown): NormalizedAIEvent {
                 ...(input.finishReason === undefined ? {} : { finishReason: parseFinishReason(input.finishReason) }),
                 type,
                 messageId: string(input.messageId, "message id", 80),
-                status: oneOf(input.status, "message status", [
-                    "complete",
-                    "failed",
-                    "cancelled",
-                ] as const),
+                status: oneOf(input.status, "message status", ["complete", "failed", "cancelled"] as const),
             };
         default:
             throw new AISchemaError("stream event type is invalid");

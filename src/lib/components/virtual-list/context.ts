@@ -4,8 +4,7 @@ export type AppScrollViewport = {
     getElement: () => HTMLElement | null;
 };
 
-export const [getAppScrollViewport, setAppScrollViewport] =
-    createContext<AppScrollViewport>();
+export const [getAppScrollViewport, setAppScrollViewport] = createContext<AppScrollViewport>();
 
 /** The element's content offset inside the app scroll viewport. */
 export function elementScrollOffset(

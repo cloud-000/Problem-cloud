@@ -85,24 +85,14 @@
 <!-- The wrapper's padding is click-through so a composer floating over the
      transcript never eats scroll gestures around its edges; the card and the
      error banner opt back in. -->
-<div
-    class={cn(
-        "pointer-events-none shrink-0 bg-transparent px-4",
-        compact ? "pb-3 pt-1.5" : "pb-3.5 pt-2",
-        className,
-    )}
->
+<div class={cn("pointer-events-none shrink-0 bg-transparent px-4", compact ? "pb-3 pt-1.5" : "pb-3.5 pt-2", className)}>
     {#if controller.error}
         <div
             class="pointer-events-auto mb-2 flex items-start justify-between gap-2 rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] md:text-xs text-destructive"
         >
             <span>{controller.error.message}</span>
             {#if controller.error.retryable}
-                <button
-                    class="shrink-0 font-medium hover:underline"
-                    type="button"
-                    onclick={() => controller.retry()}
-                >
+                <button class="shrink-0 font-medium hover:underline" type="button" onclick={() => controller.retry()}>
                     Retry
                 </button>
             {/if}
@@ -131,8 +121,7 @@
             aria-label={`Message ${assistantLabel}`}
             onkeydown={keydown}
             {@attach trackWidth}
-            {@attach trackDraft}
-        ></textarea>
+            {@attach trackDraft}></textarea>
         {#if compact}
             <div class="flex h-10 md:h-9 shrink-0 items-center gap-1.5">
                 <AIChatModelPicker {controller} compact />
@@ -152,15 +141,10 @@
         variant="primary"
         size="icon-sm"
         class="size-10 md:size-8 shrink-0 rounded-full shadow-none"
-        onclick={() =>
-            controller.streaming ? controller.stop() : controller.send()}
+        onclick={() => (controller.streaming ? controller.stop() : controller.send())}
         disabled={!controller.streaming && !controller.draft.trim()}
         aria-label={controller.streaming ? "Stop response" : "Send message"}
     >
-        <Icon
-            name={controller.streaming ? "stop" : "arrow_upward"}
-            fontsize={19}
-            fill
-        />
+        <Icon name={controller.streaming ? "stop" : "arrow_upward"} fontsize={19} fill />
     </Button>
 {/snippet}

@@ -38,9 +38,7 @@
             { at: "2026-06-13T00:00:00Z", rating: 1606, rd: 42 },
             { at: "2026-06-15T00:00:00Z", rating: 1599, rd: 41 },
         ],
-        single: [
-            { at: "2026-07-01T12:00:00Z", rating: 1550, rd: 120 },
-        ],
+        single: [{ at: "2026-07-01T12:00:00Z", rating: 1550, rd: 120 }],
         empty: [],
     };
 
@@ -86,11 +84,14 @@
         const nextRating = Math.max(100, lastRating + ratingChange);
         const nextRd = Math.max(30, Math.round(lastRd * 0.96)); // decay uncertainty
 
-        points = [...points, {
-            at: nextDate.toISOString(),
-            rating: nextRating,
-            rd: nextRd,
-        }];
+        points = [
+            ...points,
+            {
+                at: nextDate.toISOString(),
+                rating: nextRating,
+                rd: nextRd,
+            },
+        ];
     }
 
     function clearAll() {
@@ -110,53 +111,54 @@
             Rating Chart Test Bench
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
-            Tests the responsive <code>&lt;RatingChart&gt;</code> SVG line graph with its Glicko RD confidence band, starting baseline, gridlines, and hover tracking.
+            Tests the responsive <code>&lt;RatingChart&gt;</code> SVG line graph with its Glicko RD confidence band, starting
+            baseline, gridlines, and hover tracking.
         </p>
     </div>
 
     <!-- Layout Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
         <!-- Controls Column -->
         <div class="lg:col-span-5 space-y-6">
-            
             <!-- Preset Selector -->
             <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-4">
-                <h3 class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5">
+                <h3
+                    class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5"
+                >
                     <Icon name="settings_backup_restore" fontsize="1.25rem" />
                     Data Presets
                 </h3>
                 <div class="flex flex-wrap gap-2">
-                    <Button 
-                        variant={selectedPreset === "climb" ? "default" : "outline"} 
+                    <Button
+                        variant={selectedPreset === "climb" ? "default" : "outline"}
                         size="sm"
                         onclick={() => loadPreset("climb")}
                     >
                         Steady Climb
                     </Button>
-                    <Button 
-                        variant={selectedPreset === "volatile" ? "default" : "outline"} 
+                    <Button
+                        variant={selectedPreset === "volatile" ? "default" : "outline"}
                         size="sm"
                         onclick={() => loadPreset("volatile")}
                     >
                         Volatile Swings
                     </Button>
-                    <Button 
-                        variant={selectedPreset === "plateau" ? "default" : "outline"} 
+                    <Button
+                        variant={selectedPreset === "plateau" ? "default" : "outline"}
                         size="sm"
                         onclick={() => loadPreset("plateau")}
                     >
                         Stable Plateau
                     </Button>
-                    <Button 
-                        variant={selectedPreset === "single" ? "default" : "outline"} 
+                    <Button
+                        variant={selectedPreset === "single" ? "default" : "outline"}
                         size="sm"
                         onclick={() => loadPreset("single")}
                     >
                         Single Point
                     </Button>
-                    <Button 
-                        variant={selectedPreset === "empty" ? "default" : "outline"} 
+                    <Button
+                        variant={selectedPreset === "empty" ? "default" : "outline"}
                         size="sm"
                         onclick={() => loadPreset("empty")}
                     >
@@ -167,11 +169,13 @@
 
             <!-- Configuration Parameters -->
             <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-4">
-                <h3 class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5">
+                <h3
+                    class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5"
+                >
                     <Icon name="tune" fontsize="1.25rem" />
                     Chart Props
                 </h3>
-                
+
                 <!-- Height Control -->
                 <div class="space-y-1.5">
                     <span class="text-sm font-medium text-foreground">Chart Height</span>
@@ -189,10 +193,10 @@
                 <!-- Baseline Control -->
                 <div class="space-y-3 pt-2">
                     <label class="flex items-center gap-2 cursor-pointer text-sm text-foreground font-medium">
-                        <input 
-                            type="checkbox" 
+                        <input
+                            type="checkbox"
                             bind:checked={enableBaseline}
-                            class="rounded border-border text-primary focus:ring-primary size-4" 
+                            class="rounded border-border text-primary focus:ring-primary size-4"
                         />
                         Show Baseline Reference Line
                     </label>
@@ -215,7 +219,9 @@
 
             <!-- Add New Point Form -->
             <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-4">
-                <h3 class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5">
+                <h3
+                    class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5"
+                >
                     <Icon name="add" fontsize="1.25rem" />
                     Add Rating Point
                 </h3>
@@ -238,17 +244,13 @@
                         <Icon name="casino" fontsize="1.1rem" class="mr-1" />
                         Generate Point
                     </Button>
-                    <Button variant="default" size="sm" onclick={addPoint} class="flex-1">
-                        Add Point
-                    </Button>
+                    <Button variant="default" size="sm" onclick={addPoint} class="flex-1">Add Point</Button>
                 </div>
             </div>
-
         </div>
 
         <!-- Chart & Data Table Column -->
         <div class="lg:col-span-7 space-y-6">
-            
             <!-- Live Preview Card -->
             <div class="border border-border/80 rounded-xl p-6 bg-surface-container-lowest shadow-xs space-y-6">
                 <div class="flex justify-between items-center border-b border-border/50 pb-3">
@@ -262,7 +264,9 @@
                 </div>
 
                 <!-- Chart Box -->
-                <div class="bg-surface-container-low border border-border/40 rounded-xl p-4 min-h-[160px] flex flex-col justify-center">
+                <div
+                    class="bg-surface-container-low border border-border/40 rounded-xl p-4 min-h-[160px] flex flex-col justify-center"
+                >
                     {#if points.length > 0}
                         <RatingChart {points} {height} {baseline} />
                     {:else}
@@ -283,7 +287,12 @@
                         Manage Data Points
                     </h3>
                     {#if points.length > 0}
-                        <Button variant="ghost" size="xs" onclick={clearAll} class="text-destructive hover:bg-destructive/10">
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            onclick={clearAll}
+                            class="text-destructive hover:bg-destructive/10"
+                        >
                             Clear All
                         </Button>
                     {/if}
@@ -293,7 +302,9 @@
                     <div class="max-h-[300px] overflow-y-auto border border-border/60 rounded-lg">
                         <table class="w-full text-left border-collapse text-sm">
                             <thead>
-                                <tr class="bg-surface-container-low border-b border-border/80 font-semibold text-muted-foreground">
+                                <tr
+                                    class="bg-surface-container-low border-b border-border/80 font-semibold text-muted-foreground"
+                                >
                                     <th class="p-2.5 pl-4 w-12 text-center">#</th>
                                     <th class="p-2.5">Date</th>
                                     <th class="p-2.5 w-28">Rating</th>
@@ -303,7 +314,9 @@
                             </thead>
                             <tbody>
                                 {#each points as _, i (i)}
-                                    <tr class="border-b border-border/40 last:border-0 hover:bg-surface-container-lowest/50">
+                                    <tr
+                                        class="border-b border-border/40 last:border-0 hover:bg-surface-container-lowest/50"
+                                    >
                                         <td class="p-2 text-center font-mono text-muted-foreground text-xs">{i + 1}</td>
                                         <td class="p-2 text-xs truncate max-w-[120px]" title={points[i].at}>
                                             {new Date(points[i].at).toLocaleDateString(undefined, {
@@ -311,27 +324,27 @@
                                                 day: "numeric",
                                                 year: "2-digit",
                                                 hour: "2-digit",
-                                                minute: "2-digit"
+                                                minute: "2-digit",
                                             })}
                                         </td>
                                         <td class="p-2">
-                                            <Input 
-                                                type="number" 
+                                            <Input
+                                                type="number"
                                                 class="h-8 py-1 px-2 font-mono text-xs w-24"
-                                                bind:value={points[i].rating} 
+                                                bind:value={points[i].rating}
                                             />
                                         </td>
                                         <td class="p-2">
-                                            <Input 
-                                                type="number" 
+                                            <Input
+                                                type="number"
                                                 class="h-8 py-1 px-2 font-mono text-xs w-24"
-                                                bind:value={points[i].rd} 
+                                                bind:value={points[i].rd}
                                             />
                                         </td>
                                         <td class="p-2 text-center">
-                                            <Button 
-                                                variant="ghost" 
-                                                size="icon-xs" 
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-xs"
                                                 onclick={() => removePoint(i)}
                                                 class="text-destructive hover:bg-destructive/10"
                                                 title="Remove Point"
@@ -350,8 +363,6 @@
                     </p>
                 {/if}
             </div>
-
         </div>
-
     </div>
 </div>

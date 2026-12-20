@@ -14,13 +14,7 @@
  * does for finite numbers).
  */
 
-export type JsonValue =
-    | null
-    | boolean
-    | number
-    | string
-    | JsonValue[]
-    | { [key: string]: JsonValue };
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 /**
  * Serialize `value` per RFC 8785. Throws on values JSON cannot canonicalize —
@@ -57,9 +51,7 @@ export function canonicalJson(value: unknown): string {
     const keys = Object.keys(record)
         .filter((key) => record[key] !== undefined)
         .sort();
-    const body = keys
-        .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
-        .join(",");
+    const body = keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",");
     return `{${body}}`;
 }
 

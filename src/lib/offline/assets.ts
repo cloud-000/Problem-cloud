@@ -66,11 +66,7 @@ export function problemImageUrls(problem: {
     choices?: string[] | null;
     officialSolutions?: string[] | null;
 }): string[] {
-    const sources = [
-        problem.statement ?? "",
-        ...(problem.choices ?? []),
-        ...(problem.officialSolutions ?? []),
-    ];
+    const sources = [problem.statement ?? "", ...(problem.choices ?? []), ...(problem.officialSolutions ?? [])];
 
     const urls: string[] = [];
     for (const source of sources) {
@@ -128,7 +124,5 @@ export async function assetKeysAgree(problem: OfflineProblemV1): Promise<boolean
         officialSolutions: problem.officialSolutions,
     });
     const declared = new Set(problem.assetKeys);
-    return (
-        derived.length === declared.size && derived.every((key) => declared.has(key))
-    );
+    return derived.length === declared.size && derived.every((key) => declared.has(key));
 }

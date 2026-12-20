@@ -23,15 +23,9 @@
     role="region"
     aria-label="Sample catalog filters"
 >
-    <div
-        class="border-border/60 flex items-center justify-between gap-sm border-b px-md py-sm"
-    >
+    <div class="border-border/60 flex items-center justify-between gap-sm border-b px-md py-sm">
         <div class="flex items-center gap-2">
-            <Icon
-                name="tune"
-                fontsize="16px"
-                class="text-muted-foreground"
-            />
+            <Icon name="tune" fontsize="16px" class="text-muted-foreground" />
             <span class="type-caption text-foreground">Filters</span>
         </div>
         <span class="type-caption text-muted-foreground">Sample</span>

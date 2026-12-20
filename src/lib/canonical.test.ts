@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    CANONICAL_STATE_SELECT,
-    normalizeEmbeds,
-    type ProblemRating,
-} from "./library";
+import { CANONICAL_STATE_SELECT, normalizeEmbeds, type ProblemRating } from "./library";
 import type { ProblemProgress } from "./progress";
 
 describe("canonical & duplicate problem resolution", () => {

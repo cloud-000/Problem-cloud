@@ -92,10 +92,7 @@ class AICredentialStore {
 
     add(input: Omit<StoredAIConnection, "id" | "createdAt">): string {
         const id = this.#allocateId(input.preset, input.label);
-        this.#connections = [
-            ...this.#connections,
-            { ...input, id, createdAt: new Date().toISOString() },
-        ];
+        this.#connections = [...this.#connections, { ...input, id, createdAt: new Date().toISOString() }];
         this.#persist();
         return id;
     }
@@ -117,9 +114,7 @@ class AICredentialStore {
         const key = this.get(id)?.apiKey ?? "";
         if (!key) return "No key";
 
-        return key.length <= 8
-            ? ("•").repeat(key.length)
-            : `${key.slice(0, 3)}…${key.slice(-4)}`;
+        return key.length <= 8 ? "•".repeat(key.length) : `${key.slice(0, 3)}…${key.slice(-4)}`;
     }
 }
 

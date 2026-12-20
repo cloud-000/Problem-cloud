@@ -16,11 +16,7 @@ import {
 } from "./schemas";
 import type { ConversationSummary, NormalizedAIMessage } from "./types";
 
-function message(
-    role: NormalizedAIMessage["role"],
-    text: string,
-    id = crypto.randomUUID(),
-): NormalizedAIMessage {
+function message(role: NormalizedAIMessage["role"], text: string, id = crypto.randomUUID()): NormalizedAIMessage {
     return {
         id,
         role,
@@ -150,9 +146,9 @@ describe("flushableTranscript", () => {
     test("drops what the flush validator would reject", () => {
         const streaming: NormalizedAIMessage = { ...message("assistant", "half"), status: "streaming" };
         const kept = message("user", "kept");
-        expect(
-            flushableTranscript([message("system", "hidden"), streaming, message("user", ""), kept]),
-        ).toEqual([kept]);
+        expect(flushableTranscript([message("system", "hidden"), streaming, message("user", ""), kept])).toEqual([
+            kept,
+        ]);
     });
 
     test("truncation drops the oldest turns and stays within the validator's bounds", () => {
@@ -162,8 +158,6 @@ describe("flushableTranscript", () => {
         const flushed = flushableTranscript(messages);
         expect(flushed).toHaveLength(FLUSH_MAX_MESSAGES);
         expect(flushed.at(-1)).toEqual(messages.at(-1)!);
-        expect(() =>
-            parseConversationFlushRequest({ messages: flushed }),
-        ).not.toThrow();
+        expect(() => parseConversationFlushRequest({ messages: flushed })).not.toThrow();
     });
 });

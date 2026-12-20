@@ -2,20 +2,12 @@ import { SUPABASE_SECRET_KEY, SUPABASE_DEV_SECRET_KEY } from "$app/env/private";
 import { PUBLIC_SUPABASE_URL } from "$app/env/public";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AIModelCatalog } from "#lib/ai/catalog.js";
-import {
-    hostedAllowanceSnapshot,
-    type HostedAllowance,
-} from "#lib/ai/hosted-allowance.js";
+import { hostedAllowanceSnapshot, type HostedAllowance } from "#lib/ai/hosted-allowance.js";
 import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
 import type { Database } from "#lib/types/database.types.js";
 import { hostedProviderEnabled } from "./config";
 import { hostedLimits } from "./hosted-plan";
-import {
-    hostedPeriodStart,
-    hostedQuotaExhausted,
-    overlayHostedQuota,
-    type HostedUsage,
-} from "./hosted-quota";
+import { hostedPeriodStart, hostedQuotaExhausted, overlayHostedQuota, type HostedUsage } from "./hosted-quota";
 import { AIPersistenceError } from "./persistence";
 
 export {
@@ -33,10 +25,7 @@ function admin(): SupabaseClient<Database> {
     if (adminClient) return adminClient;
     const secret = SUPABASE_SECRET_KEY || SUPABASE_DEV_SECRET_KEY;
     if (!secret) {
-        throw new AIPersistenceError(
-            "persistence_unavailable",
-            "Server-owned AI persistence is not configured",
-        );
+        throw new AIPersistenceError("persistence_unavailable", "Server-owned AI persistence is not configured");
     }
     adminClient = createClient<Database>(PUBLIC_SUPABASE_URL, secret, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -96,10 +85,7 @@ export async function addAiHostedCredits(userId: string, credits: number): Promi
     if (error) throw error;
 }
 
-export async function catalogWithHostedQuota(
-    userId: string,
-    catalog: AIModelCatalog,
-): Promise<AIModelCatalog> {
+export async function catalogWithHostedQuota(userId: string, catalog: AIModelCatalog): Promise<AIModelCatalog> {
     if (!catalog.providers.some((provider) => provider.id === HOSTED_PROVIDER_ID)) return catalog;
     const usage = await hostedUsageFor(userId);
     return overlayHostedQuota(catalog, hostedQuotaExhausted(usage, hostedLimits()));

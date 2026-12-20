@@ -30,17 +30,14 @@
     let activePreset = $derived(presetFor(preset));
     let isCustom = $derived(preset === "custom");
     let keyRequired = $derived(activePreset.requiresKey && !existing);
-    let canSave = $derived(
-        label.trim().length > 0 && baseURL.trim().length > 0 && (!keyRequired || apiKey.length > 0),
-    );
+    let canSave = $derived(label.trim().length > 0 && baseURL.trim().length > 0 && (!keyRequired || apiKey.length > 0));
 
     const presetOptions = AI_PRESET_IDS.map((id) => ({ value: id, label: presetFor(id).label }));
 
     function selectPreset(value: string) {
         const next = value as AIPresetId;
         // Keep a name the user actually typed; replace one that is still a preset default.
-        const untouched =
-            !label.trim() || AI_PRESET_IDS.some((id) => label === presetFor(id).label);
+        const untouched = !label.trim() || AI_PRESET_IDS.some((id) => label === presetFor(id).label);
         preset = next;
         if (untouched) label = presetFor(next).label;
         baseURL = presetFor(next).baseURL;
@@ -79,9 +76,7 @@
 </script>
 
 <form onsubmit={handleSubmit} class="space-y-4">
-    <div
-        class="flex items-start gap-2.5 rounded-lg border border-border/70 bg-surface-container-low p-3"
-    >
+    <div class="flex items-start gap-2.5 rounded-lg border border-border/70 bg-surface-container-low p-3">
         <Icon name="shield" fontsize="16px" class="mt-0.5 shrink-0 text-muted-foreground" />
         <p class="type-caption text-muted-foreground">
             Stored in this browser only; requests go directly to the provider.
@@ -89,9 +84,7 @@
     </div>
 
     <div class="space-y-1.5">
-        <label for="ai-connection-preset" class="block type-caption text-muted-foreground">
-            Provider
-        </label>
+        <label for="ai-connection-preset" class="block type-caption text-muted-foreground"> Provider </label>
         <Select
             id="ai-connection-preset"
             value={preset}
@@ -103,16 +96,12 @@
     </div>
 
     <div class="space-y-1.5">
-        <label for="ai-connection-label" class="block type-caption text-muted-foreground">
-            Name
-        </label>
+        <label for="ai-connection-label" class="block type-caption text-muted-foreground"> Name </label>
         <Input id="ai-connection-label" bind:value={label} maxlength={60} placeholder="My OpenAI" />
     </div>
 
     <div class="space-y-1.5">
-        <label for="ai-connection-url" class="block type-caption text-muted-foreground">
-            Endpoint
-        </label>
+        <label for="ai-connection-url" class="block type-caption text-muted-foreground"> Endpoint </label>
         <Input
             id="ai-connection-url"
             bind:value={baseURL}
@@ -122,16 +111,14 @@
         />
         {#if isCustom}
             <p class="type-caption text-muted-foreground">
-                Any endpoint that speaks the OpenAI Chat Completions API. Local addresses work,
-                since the request is made by this browser.
+                Any endpoint that speaks the OpenAI Chat Completions API. Local addresses work, since the request is
+                made by this browser.
             </p>
         {/if}
     </div>
 
     <div class="space-y-1.5">
-        <label for="ai-connection-key" class="block type-caption text-muted-foreground">
-            API key
-        </label>
+        <label for="ai-connection-key" class="block type-caption text-muted-foreground"> API key </label>
         <Input
             id="ai-connection-key"
             type="password"

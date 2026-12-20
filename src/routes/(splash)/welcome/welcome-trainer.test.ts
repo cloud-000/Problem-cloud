@@ -45,20 +45,14 @@ describe("isWelcomeTrainerProblem", () => {
                 problem({ id: 3, n: 0, statement: "See the figure.\n[asy]draw((0,0)--(1,0));[/asy]" }),
             ),
         ).toBe(false);
+        expect(isWelcomeTrainerProblem(problem({ id: 4, n: 0, statement: "A photo [img src=x]. What is $1$?" }))).toBe(
+            false,
+        );
         expect(
-            isWelcomeTrainerProblem(
-                problem({ id: 4, n: 0, statement: "A photo [img src=x]. What is $1$?" }),
-            ),
+            isWelcomeTrainerProblem(problem({ id: 5, n: 0, statement: "x".repeat(WELCOME_STATEMENT_MAX + 1) })),
         ).toBe(false);
         expect(
-            isWelcomeTrainerProblem(
-                problem({ id: 5, n: 0, statement: "x".repeat(WELCOME_STATEMENT_MAX + 1) }),
-            ),
-        ).toBe(false);
-        expect(
-            isWelcomeTrainerProblem(
-                problem({ id: 6, n: 0, answer_status: "source_missing", answer_index: -1 }),
-            ),
+            isWelcomeTrainerProblem(problem({ id: 6, n: 0, answer_status: "source_missing", answer_index: -1 })),
         ).toBe(false);
     });
 });

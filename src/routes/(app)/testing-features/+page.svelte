@@ -18,15 +18,13 @@
         {
             icon: "task_alt",
             name: "Checklist",
-            description:
-                "Dismissible milestone list with progress and linked open rows.",
+            description: "Dismissible milestone list with progress and linked open rows.",
             href: "testing-features/checklist",
         },
         {
             icon: "chat",
             name: "AI Chat",
-            description:
-                "Provider-neutral transcript, composer, streaming, and error states.",
+            description: "Provider-neutral transcript, composer, streaming, and error states.",
             href: "testing-features/ai-chat",
         },
         {
@@ -62,36 +60,31 @@
         {
             icon: "calendar_month",
             name: "Date Picker",
-            description:
-                "Timezone-safe calendar and range constraints selector.",
+            description: "Timezone-safe calendar and range constraints selector.",
             href: "testing-features/date-picker",
         },
         {
             icon: "data_usage",
             name: "Segment Bar",
-            description:
-                "Proportional segmented bar from a list of value/color sections.",
+            description: "Proportional segmented bar from a list of value/color sections.",
             href: "testing-features/segment-bar",
         },
         {
             icon: "menu",
             name: "Dropdown Menu",
-            description:
-                "Recursive, boundary-aware dropdown menus with submenus.",
+            description: "Recursive, boundary-aware dropdown menus with submenus.",
             href: "testing-features/dropdown-menu",
         },
         {
             icon: "picture_in_picture",
             name: "Modal",
-            description:
-                "Premium dialog modals with custom sizes and keyboard control.",
+            description: "Premium dialog modals with custom sizes and keyboard control.",
             href: "testing-features/modal",
         },
         {
             icon: "tab",
             name: "Subtabs",
-            description:
-                "Compound tabbed navigation with line, pill, and card variants.",
+            description: "Compound tabbed navigation with line, pill, and card variants.",
             href: "testing-features/subtabs",
         },
         {
@@ -135,7 +128,7 @@
             name: "Skeleton",
             description: "Calm, layout-preserving loading placeholder primitives.",
             href: "testing-features/skeleton",
-        }
+        },
     ] as const;
 </script>
 
@@ -146,15 +139,11 @@
 <div class="space-y-8">
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
-        <h1
-            class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2"
-        >
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
             <Icon name="labs" fontsize="2rem" class="text-primary-soft-foreground" />
             Feature Tests
         </h1>
-        <p class="text-sm text-muted-foreground mt-1">
-            Pick a component to open its dedicated test page.
-        </p>
+        <p class="text-sm text-muted-foreground mt-1">Pick a component to open its dedicated test page.</p>
     </div>
 
     <!-- Cards -->
@@ -164,17 +153,9 @@
                 href={resolve(card.href)}
                 class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs hover:bg-surface-container transition-colors flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-                <Icon
-                    name={card.icon}
-                    fontsize="1.75rem"
-                    class="text-primary-soft-foreground"
-                />
-                <span class="text-lg font-semibold text-foreground"
-                    >{card.name}</span
-                >
-                <span class="text-sm text-muted-foreground"
-                    >{card.description}</span
-                >
+                <Icon name={card.icon} fontsize="1.75rem" class="text-primary-soft-foreground" />
+                <span class="text-lg font-semibold text-foreground">{card.name}</span>
+                <span class="text-sm text-muted-foreground">{card.description}</span>
             </a>
         {/each}
     </div>

@@ -276,11 +276,6 @@ describe("series review canonical progress", () => {
         expect(partialCov.inReview).toBe(1);
         expect(partialCov.needsWork).toBe(1);
         expect(partialCov.due).toBe(1);
-        expect(partialCov.cells.map((c) => c.status)).toEqual([
-            "mastered",
-            "in_review",
-            "needs_work",
-            "unseen",
-        ]);
+        expect(partialCov.cells.map((c) => c.status)).toEqual(["mastered", "in_review", "needs_work", "unseen"]);
     });
 });

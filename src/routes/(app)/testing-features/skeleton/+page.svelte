@@ -62,18 +62,13 @@
 <div class="space-y-10 pb-16">
     <!-- Header -->
     <div class="border-b border-border/80 pb-4">
-        <h1
-            class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground"
-        >
-            <Icon
-                name="pending"
-                fontsize="2.25rem"
-                class="text-primary-soft-foreground"
-            />
+        <h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground">
+            <Icon name="pending" fontsize="2.25rem" class="text-primary-soft-foreground" />
             Skeleton Primitives
         </h1>
         <p class="mt-1 text-sm text-muted-foreground">
-            Calm, layout-preserving loading placeholder primitives with directional shimmer, anti-flicker deferred loading, and smooth fade-in transitions.
+            Calm, layout-preserving loading placeholder primitives with directional shimmer, anti-flicker deferred
+            loading, and smooth fade-in transitions.
         </p>
     </div>
 
@@ -109,14 +104,18 @@
                 <span class="text-xs font-medium text-muted-foreground">Effect:</span>
                 <button
                     type="button"
-                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'shimmer' ? 'bg-primary-soft text-primary-soft-foreground font-semibold' : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
+                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'shimmer'
+                        ? 'bg-primary-soft text-primary-soft-foreground font-semibold'
+                        : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
                     onclick={() => (effectStyle = "shimmer")}
                 >
                     Shimmer (Sweep)
                 </button>
                 <button
                     type="button"
-                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'pulse' ? 'bg-primary-soft text-primary-soft-foreground font-semibold' : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
+                    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {effectStyle === 'pulse'
+                        ? 'bg-primary-soft text-primary-soft-foreground font-semibold'
+                        : 'bg-surface-container text-muted-foreground hover:text-foreground'}"
                     onclick={() => (effectStyle = "pulse")}
                 >
                     Pulse (Breathe)
@@ -125,20 +124,11 @@
         </div>
 
         <div class="flex items-center gap-2">
-            <Button
-                variant="outline"
-                size="sm"
-                onclick={simulateFetch}
-                disabled={isSimulating}
-            >
+            <Button variant="outline" size="sm" onclick={simulateFetch} disabled={isSimulating}>
                 <Icon name="replay" class={isSimulating ? "animate-spin" : ""} />
                 {isSimulating ? "Simulating Fetch..." : "Simulate 1.6s Fetch"}
             </Button>
-            <Button
-                variant={isLoading ? "primary" : "secondary"}
-                size="sm"
-                onclick={() => (isLoading = !isLoading)}
-            >
+            <Button variant={isLoading ? "primary" : "secondary"} size="sm" onclick={() => (isLoading = !isLoading)}>
                 <Icon name={isLoading ? "visibility" : "pending"} />
                 {isLoading ? "Show Loaded View" : "Show Skeletons"}
             </Button>
@@ -153,7 +143,10 @@
                 Anti-Flicker Deferred Loading Lab
             </h2>
             <p class="text-sm text-muted-foreground mt-0.5">
-                Fast queries (&lt;120ms) bypass skeletons completely to eliminate sub-second visual flashes (FOIC). Slower queries display a calm shimmer and dissolve smoothly via <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">animate-fade-in</code>.
+                Fast queries (&lt;120ms) bypass skeletons completely to eliminate sub-second visual flashes (FOIC).
+                Slower queries display a calm shimmer and dissolve smoothly via <code
+                    class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">animate-fade-in</code
+                >.
             </p>
         </div>
 
@@ -169,7 +162,12 @@
                 </div>
                 <div class="flex items-center gap-3 text-xs font-mono text-muted-foreground">
                     <span>Active Query: {labQueryActive ? "FETCHING" : "IDLE"}</span>
-                    <span>Skeleton Rendered: <strong class={deferredLab.showSkeleton ? "text-primary-soft-foreground" : "text-muted-foreground"}>{deferredLab.showSkeleton ? "YES" : "NO"}</strong></span>
+                    <span
+                        >Skeleton Rendered: <strong
+                            class={deferredLab.showSkeleton ? "text-primary-soft-foreground" : "text-muted-foreground"}
+                            >{deferredLab.showSkeleton ? "YES" : "NO"}</strong
+                        ></span
+                    >
                 </div>
             </div>
 
@@ -182,7 +180,9 @@
                         <Skeleton class="h-4 w-2/3 rounded-sm" effect={effectStyle} />
                     </div>
                 {:else if labQueryResult}
-                    <div class="w-full rounded-lg border border-border/70 bg-surface-container-low/40 p-4 animate-fade-in">
+                    <div
+                        class="w-full rounded-lg border border-border/70 bg-surface-container-low/40 p-4 animate-fade-in"
+                    >
                         <div class="flex items-center gap-2">
                             <Icon name="check_circle" class="text-correct size-4 shrink-0" fill />
                             <span class="text-sm font-semibold text-foreground">Content Loaded Smoothly</span>
@@ -208,7 +208,8 @@
                 Zero-CLS Composite Cards & Soft Fade-In
             </h2>
             <p class="text-sm text-muted-foreground mt-0.5">
-                Toggle the switch above to compare placeholder geometry with real content. Skeletons occupy exact dimensions to prevent Cumulative Layout Shift, fading in seamlessly upon arrival.
+                Toggle the switch above to compare placeholder geometry with real content. Skeletons occupy exact
+                dimensions to prevent Cumulative Layout Shift, fading in seamlessly upon arrival.
             </p>
         </div>
 
@@ -236,17 +237,19 @@
                                     >
                                         #18
                                     </span>
-                                    <span class="text-sm font-semibold text-foreground truncate">
-                                        2023 AMC 10A
-                                    </span>
+                                    <span class="text-sm font-semibold text-foreground truncate"> 2023 AMC 10A </span>
                                     <Icon name="verified" class="size-4 text-correct shrink-0" fill />
                                 </div>
                                 <!-- Line 2: Topic + Rating + Status -->
                                 <div class="flex items-center gap-2">
-                                    <span class="inline-flex items-center rounded-full border border-border/60 bg-surface-container px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                                    <span
+                                        class="inline-flex items-center rounded-full border border-border/60 bg-surface-container px-2 py-0.5 text-xs font-semibold text-muted-foreground"
+                                    >
                                         Geometry
                                     </span>
-                                    <span class="inline-flex items-center rounded-full border border-border/60 bg-surface-container px-2 py-0.5 text-xs font-semibold text-muted-foreground font-mono">
+                                    <span
+                                        class="inline-flex items-center rounded-full border border-border/60 bg-surface-container px-2 py-0.5 text-xs font-semibold text-muted-foreground font-mono"
+                                    >
                                         124
                                     </span>
                                     <StatusTag status="solved" size="sm" />
@@ -266,7 +269,8 @@
 
                         <!-- Statement -->
                         <p class="text-sm text-foreground leading-relaxed">
-                            A regular hexagon has area $120$. What is the area of the rectangle whose vertices are four of the vertices of the hexagon?
+                            A regular hexagon has area $120$. What is the area of the rectangle whose vertices are four
+                            of the vertices of the hexagon?
                         </p>
 
                         <!-- Choices -->
@@ -276,7 +280,9 @@
                                     type="button"
                                     class="flex items-center gap-2.5 rounded-lg border border-border/70 bg-surface-container-lowest p-2.5 text-left text-xs font-medium text-foreground hover:bg-surface-container/50 transition-colors"
                                 >
-                                    <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[11px] font-semibold text-muted-foreground font-mono">
+                                    <span
+                                        class="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container text-[11px] font-semibold text-muted-foreground font-mono"
+                                    >
                                         {String.fromCharCode(65 + i)}
                                     </span>
                                     <span>{choice}</span>
@@ -294,7 +300,9 @@
                     <span class="font-mono">{isLoading ? "State: SKELETON" : "State: LOADED"}</span>
                 </div>
 
-                <div class="rounded-xl border border-border/80 bg-surface-container-lowest px-5 shadow-xs divide-y divide-border/60">
+                <div
+                    class="rounded-xl border border-border/80 bg-surface-container-lowest px-5 shadow-xs divide-y divide-border/60"
+                >
                     {#if isLoading}
                         <ProblemSkeleton appearance="row" showChoices={false} />
                         <ProblemSkeleton appearance="row" showChoices={false} />
@@ -358,8 +366,12 @@
                         <div class="flex flex-col gap-3 animate-fade-in">
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0 flex-1">
-                                    <span class="type-section-title block truncate text-foreground">Solve 50 AMC 10 Geometry</span>
-                                    <span class="mt-0.5 block truncate type-secondary text-muted-foreground">AMC 10 · Geometry</span>
+                                    <span class="type-section-title block truncate text-foreground"
+                                        >Solve 50 AMC 10 Geometry</span
+                                    >
+                                    <span class="mt-0.5 block truncate type-secondary text-muted-foreground"
+                                        >AMC 10 · Geometry</span
+                                    >
                                 </div>
                                 <Button size="sm" variant="outline">Practice</Button>
                             </div>
@@ -384,17 +396,27 @@
                     <span class="font-mono">{isLoading ? "State: SKELETON" : "State: LOADED"}</span>
                 </div>
 
-                <div class="rounded-xl border border-border/80 bg-surface-container-lowest px-5 shadow-xs divide-y divide-border/60">
+                <div
+                    class="rounded-xl border border-border/80 bg-surface-container-lowest px-5 shadow-xs divide-y divide-border/60"
+                >
                     {#if isLoading}
                         <ListRowSkeleton />
                         <ListRowSkeleton />
                     {:else}
                         <div class="py-4 flex flex-col gap-3 sm:flex-row sm:items-center animate-fade-in">
                             <div class="flex min-w-0 flex-1 flex-col gap-1">
-                                <span class="text-sm font-semibold text-foreground">American Mathematics Competitions 10</span>
+                                <span class="text-sm font-semibold text-foreground"
+                                    >American Mathematics Competitions 10</span
+                                >
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">Official</span>
-                                    <span class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">Series 1</span>
+                                    <span
+                                        class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
+                                        >Official</span
+                                    >
+                                    <span
+                                        class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
+                                        >Series 1</span
+                                    >
                                 </div>
                             </div>
                             <Button size="sm" variant="outline" class="shrink-0 gap-1">
@@ -403,10 +425,18 @@
                         </div>
                         <div class="py-4 flex flex-col gap-3 sm:flex-row sm:items-center animate-fade-in">
                             <div class="flex min-w-0 flex-1 flex-col gap-1">
-                                <span class="text-sm font-semibold text-foreground">American Invitational Mathematics Examination</span>
+                                <span class="text-sm font-semibold text-foreground"
+                                    >American Invitational Mathematics Examination</span
+                                >
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">Official</span>
-                                    <span class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground">Series 2</span>
+                                    <span
+                                        class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
+                                        >Official</span
+                                    >
+                                    <span
+                                        class="inline-flex items-center rounded-full bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
+                                        >Series 2</span
+                                    >
                                 </div>
                             </div>
                             <Button size="sm" variant="outline" class="shrink-0 gap-1">
@@ -440,11 +470,15 @@
                 </h3>
                 <div class="space-y-3 p-4 rounded-lg bg-surface-container-low/60 border border-border/40">
                     <div class="space-y-1">
-                        <span class="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">Display / Heading (h-6, h-7)</span>
+                        <span class="text-[10px] uppercase tracking-wider text-muted-foreground font-mono"
+                            >Display / Heading (h-6, h-7)</span
+                        >
                         <Skeleton class="h-7 w-2/3" effect={effectStyle} />
                     </div>
                     <div class="space-y-1">
-                        <span class="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">Paragraph Body (h-4, varying widths)</span>
+                        <span class="text-[10px] uppercase tracking-wider text-muted-foreground font-mono"
+                            >Paragraph Body (h-4, varying widths)</span
+                        >
                         <div class="space-y-2">
                             <Skeleton class="h-4 w-full" effect={effectStyle} />
                             <Skeleton class="h-4 w-11/12" effect={effectStyle} />
@@ -453,7 +487,9 @@
                         </div>
                     </div>
                     <div class="space-y-1">
-                        <span class="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">Caption / Metadata (h-3, w-1/3)</span>
+                        <span class="text-[10px] uppercase tracking-wider text-muted-foreground font-mono"
+                            >Caption / Metadata (h-3, w-1/3)</span
+                        >
                         <Skeleton class="h-3 w-1/3 rounded-sm" effect={effectStyle} />
                     </div>
                 </div>
@@ -465,7 +501,9 @@
                     <Icon name="person" class="size-4 text-muted-foreground" />
                     Circle & Avatar Primitives (`rounded="full"`)
                 </h3>
-                <div class="p-4 rounded-lg bg-surface-container-low/60 border border-border/40 flex flex-wrap items-center gap-6">
+                <div
+                    class="p-4 rounded-lg bg-surface-container-low/60 border border-border/40 flex flex-wrap items-center gap-6"
+                >
                     <div class="flex flex-col items-center gap-1.5">
                         <Skeleton class="size-8" rounded="full" effect={effectStyle} />
                         <span class="text-[10px] font-mono text-muted-foreground">size-8</span>
@@ -505,7 +543,9 @@
                     <Icon name="pill" class="size-4 text-muted-foreground" />
                     Buttons & Status Pill Placeholders
                 </h3>
-                <div class="p-4 rounded-lg bg-surface-container-low/60 border border-border/40 flex flex-wrap items-center gap-3">
+                <div
+                    class="p-4 rounded-lg bg-surface-container-low/60 border border-border/40 flex flex-wrap items-center gap-3"
+                >
                     <Skeleton class="h-9 w-28 rounded-md" effect={effectStyle} />
                     <Skeleton class="h-8 w-24 rounded-full" effect={effectStyle} />
                     <Skeleton class="h-7 w-20 rounded-md" effect={effectStyle} />
@@ -521,7 +561,9 @@
                     <Icon name="rectangle" class="size-4 text-muted-foreground" />
                     Corner Radius Variants (`rounded` prop)
                 </h3>
-                <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 p-4 rounded-lg bg-surface-container-low/60 border border-border/40 text-center">
+                <div
+                    class="grid grid-cols-3 sm:grid-cols-6 gap-3 p-4 rounded-lg bg-surface-container-low/60 border border-border/40 text-center"
+                >
                     <div class="flex flex-col items-center gap-1.5">
                         <Skeleton class="size-12" rounded="none" effect={effectStyle} />
                         <span class="text-[10px] font-mono text-muted-foreground">none</span>
@@ -552,28 +594,38 @@
     </section>
 
     <!-- SECTION 4: Accessibility & Motion Tokens -->
-    <section
-        class="rounded-xl border border-border/80 bg-surface-container-lowest p-6 shadow-xs space-y-3"
-    >
+    <section class="rounded-xl border border-border/80 bg-surface-container-lowest p-6 shadow-xs space-y-3">
         <h2 class="text-base font-semibold text-foreground flex items-center gap-2">
             <Icon name="rule" class="text-primary-soft-foreground" />
             Accessibility & Motion Tokens
         </h2>
         <ul class="text-sm text-muted-foreground space-y-2 list-disc list-inside">
             <li>
-                <strong class="text-foreground">Anti-Flicker Thresholds:</strong> Uses <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">createDeferredLoading()</code> to ignore queries completing faster than 120ms, protecting user focus from FOIC flashes.
+                <strong class="text-foreground">Anti-Flicker Thresholds:</strong> Uses
+                <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">createDeferredLoading()</code> to
+                ignore queries completing faster than 120ms, protecting user focus from FOIC flashes.
             </li>
             <li>
-                <strong class="text-foreground">Smooth Entrance:</strong> Uses CSS <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">animate-fade-in</code> (180ms ease-out) so content eases into place rather than abruptly snapping in.
+                <strong class="text-foreground">Smooth Entrance:</strong> Uses CSS
+                <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">animate-fade-in</code> (180ms ease-out)
+                so content eases into place rather than abruptly snapping in.
             </li>
             <li>
-                <strong class="text-foreground">Screen Reader Calmness:</strong> Carries <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">aria-hidden="true"</code> by default so assistive technology does not announce noisy empty content.
+                <strong class="text-foreground">Screen Reader Calmness:</strong> Carries
+                <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">aria-hidden="true"</code> by default
+                so assistive technology does not announce noisy empty content.
             </li>
             <li>
-                <strong class="text-foreground">Reduced Motion:</strong> Uses <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">motion-reduce:animate-none</code> so users who request reduced motion receive static, non-animated placeholders.
+                <strong class="text-foreground">Reduced Motion:</strong> Uses
+                <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded"
+                    >motion-reduce:animate-none</code
+                > so users who request reduced motion receive static, non-animated placeholders.
             </li>
             <li>
-                <strong class="text-foreground">Kindle / E-Ink:</strong> Keyframe animations and transitions are automatically disabled under <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">html[data-theme="kindle"]</code> to prevent ghosting on e-ink displays.
+                <strong class="text-foreground">Kindle / E-Ink:</strong> Keyframe animations and transitions are
+                automatically disabled under
+                <code class="font-mono text-xs bg-surface-container px-1 py-0.5 rounded">html[data-theme="kindle"]</code
+                > to prevent ghosting on e-ink displays.
             </li>
         </ul>
     </section>

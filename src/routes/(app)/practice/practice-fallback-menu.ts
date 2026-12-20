@@ -22,10 +22,7 @@ export function deriveOverlayHeader(
     };
 }
 
-export function deriveFooterCaption(
-    overlay: TransientOverlay | null,
-    headerSessionName: string,
-): string {
+export function deriveFooterCaption(overlay: TransientOverlay | null, headerSessionName: string): string {
     if (overlay?.kind === "retry") {
         return overlay.queueIds.length > 1
             ? `Review · ${overlay.queueIndex + 1} / ${overlay.queueIds.length}`
@@ -82,9 +79,7 @@ export function buildFallbackMoreOptions(input: {
             onclick: input.onToggleTimer,
         },
         {
-            label: input.hideSourceUntilSolved
-                ? "Show source while solving"
-                : "Hide source until solved",
+            label: input.hideSourceUntilSolved ? "Show source while solving" : "Hide source until solved",
             icon: input.hideSourceUntilSolved ? "visibility" : "visibility_off",
             onclick: input.onToggleHideSource,
         },

@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
 import type { AIModelCatalog } from "#lib/ai/catalog.js";
-import {
-    creditsFromUsage,
-    hostedPeriodStart,
-    hostedQuotaExhausted,
-    overlayHostedQuota,
-} from "./hosted-quota";
+import { creditsFromUsage, hostedPeriodStart, hostedQuotaExhausted, overlayHostedQuota } from "./hosted-quota";
 
 const catalog: AIModelCatalog = {
     providers: [
@@ -73,15 +68,9 @@ const catalog: AIModelCatalog = {
 
 describe("hosted usage units", () => {
     test("credits are a weighted ceil of input and output tokens", () => {
-        expect(
-            creditsFromUsage({ inputTokens: 10, outputTokens: 3 }, { inputWeight: 1, outputWeight: 4 }),
-        ).toBe(22);
-        expect(
-            creditsFromUsage({ inputTokens: 1, outputTokens: 1 }, { inputWeight: 0.5, outputWeight: 0.5 }),
-        ).toBe(1);
-        expect(
-            creditsFromUsage({ inputTokens: 0, outputTokens: 0 }, { inputWeight: 1, outputWeight: 4 }),
-        ).toBe(0);
+        expect(creditsFromUsage({ inputTokens: 10, outputTokens: 3 }, { inputWeight: 1, outputWeight: 4 })).toBe(22);
+        expect(creditsFromUsage({ inputTokens: 1, outputTokens: 1 }, { inputWeight: 0.5, outputWeight: 0.5 })).toBe(1);
+        expect(creditsFromUsage({ inputTokens: 0, outputTokens: 0 }, { inputWeight: 1, outputWeight: 4 })).toBe(0);
     });
 
     test("a UTC month period starts on the first", () => {
@@ -90,15 +79,9 @@ describe("hosted usage units", () => {
     });
 
     test("either cap exhausts the allowance", () => {
-        expect(hostedQuotaExhausted({ credits: 99, turns: 3 }, { creditLimit: 100, turnLimit: 10 })).toBe(
-            false,
-        );
-        expect(hostedQuotaExhausted({ credits: 100, turns: 3 }, { creditLimit: 100, turnLimit: 10 })).toBe(
-            true,
-        );
-        expect(hostedQuotaExhausted({ credits: 0, turns: 10 }, { creditLimit: 100, turnLimit: 10 })).toBe(
-            true,
-        );
+        expect(hostedQuotaExhausted({ credits: 99, turns: 3 }, { creditLimit: 100, turnLimit: 10 })).toBe(false);
+        expect(hostedQuotaExhausted({ credits: 100, turns: 3 }, { creditLimit: 100, turnLimit: 10 })).toBe(true);
+        expect(hostedQuotaExhausted({ credits: 0, turns: 10 }, { creditLimit: 100, turnLimit: 10 })).toBe(true);
     });
 });
 
@@ -113,9 +96,7 @@ describe("hosted quota overlay", () => {
             connectionState: "quota_exhausted",
             blockingMessage: "used up",
         });
-        expect(overlaid.providers.find((provider) => provider.id === "mock")?.connectionState).toBe(
-            "connected",
-        );
+        expect(overlaid.providers.find((provider) => provider.id === "mock")?.connectionState).toBe("connected");
         expect(overlaid.models.find((model) => model.providerId === HOSTED_PROVIDER_ID)).toMatchObject({
             available: false,
             unavailableReason: "used up",

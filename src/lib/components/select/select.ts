@@ -1,9 +1,7 @@
 // Pure logic + data-model types for the Select component.
 // Kept free of Svelte runtime so it stays simple to reason about and reuse.
 
-export type SelectOption =
-    | string
-    | { value: string; label: string; disabled?: boolean; group?: string };
+export type SelectOption = string | { value: string; label: string; disabled?: boolean; group?: string };
 
 export interface NormalizedSelectOption {
     value: string;
@@ -45,10 +43,7 @@ export function matchesQuery(option: NormalizedSelectOption, query: string): boo
     return tokens.every((token) => haystack.includes(token));
 }
 
-export function filterOptions(
-    options: NormalizedSelectOption[],
-    query: string,
-): NormalizedSelectOption[] {
+export function filterOptions(options: NormalizedSelectOption[], query: string): NormalizedSelectOption[] {
     return options.filter((option) => matchesQuery(option, query));
 }
 

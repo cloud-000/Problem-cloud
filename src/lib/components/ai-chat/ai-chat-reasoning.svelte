@@ -24,15 +24,15 @@
     let open = $derived(overridden ?? !answered);
 
     let seconds = $derived(
-        trace.endedAt
-            ? Math.max(1, Math.round((Date.parse(trace.endedAt) - Date.parse(trace.startedAt)) / 1000))
-            : 0,
+        trace.endedAt ? Math.max(1, Math.round((Date.parse(trace.endedAt) - Date.parse(trace.startedAt)) / 1000)) : 0,
     );
     let label = $derived(trace.endedAt ? `Thought for ${seconds}s` : "Thinking…");
 </script>
 
 <div
-    class="my-2 min-w-0 max-w-full rounded-xl border border-border/50 bg-surface-container-low/70 {open ? 'w-full' : 'w-fit'}"
+    class="my-2 min-w-0 max-w-full rounded-xl border border-border/50 bg-surface-container-low/70 {open
+        ? 'w-full'
+        : 'w-fit'}"
 >
     <button
         type="button"

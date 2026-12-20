@@ -77,14 +77,7 @@
             <Button size="sm" disabled={busy} onclick={() => choose(true)}>
                 {offered.concluded ? "Open that chat" : "Continue"}
             </Button>
-            <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onclick={() => choose(false)}
-            >
-                Start new chat
-            </Button>
+            <Button size="sm" variant="outline" disabled={busy} onclick={() => choose(false)}>Start new chat</Button>
         </div>
     </div>
 {/if}

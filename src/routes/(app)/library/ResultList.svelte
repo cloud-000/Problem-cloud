@@ -7,13 +7,7 @@
     import { Problem } from "#lib/components/problem/index.js";
     import { ProblemSkeleton, ListRowSkeleton } from "#lib/components/skeleton/index.js";
     import { VirtualList } from "#lib/components/virtual-list/index.js";
-    import {
-        aopsCommunityUrl,
-        type Level,
-        type ProblemRow,
-        type SeriesRow,
-        type TestRow,
-    } from "#lib/library.js";
+    import { aopsCommunityUrl, type Level, type ProblemRow, type SeriesRow, type TestRow } from "#lib/library.js";
     import type { LibraryView, LibraryAction } from "#lib/library/view.js";
     import type { Filters } from "#lib/library/filters.js";
     import { practiceLaunchHref } from "#lib/practice-launch.js";
@@ -42,13 +36,13 @@
         contained = false,
         onEndReached,
         resetKey,
-        onRetry
+        onRetry,
 
         /**
          * Stay on this surface: no practice launch, AoPS menus, or Coach Ask.
          * The tour's Library mock uses this so the real rows cannot leave the tour.
          */
-    }: { 
+    }: {
         view: LibraryView;
         onaction: (action: LibraryAction) => void;
         results: ResultRow[];
@@ -72,9 +66,7 @@
      * tests) genuinely needs both the test and number on each row.
      */
     const problemHeader = $derived(filters.testId ? "number" : "full");
-    const displayedResults = $derived(
-        resultsLevel === level ? results : [],
-    );
+    const displayedResults = $derived(resultsLevel === level ? results : []);
     // This is a persistence cache, not render state. It is populated lazily from
     // the result snippet, so it must remain non-reactive: mutating a SvelteMap
     // during template evaluation triggers `state_unsafe_mutation`.
@@ -104,9 +96,7 @@
         coach.openQuickAsk(invoker);
     }
 
-    let coachShowing = $derived(
-        coach.quickAskVisible || utilityPanel.activeView === "coach",
-    );
+    let coachShowing = $derived(coach.quickAskVisible || utilityPanel.activeView === "coach");
 
     /**
      * Closing the Coach ends the library's sitting.
@@ -190,7 +180,9 @@
                 onclick={() => onaction({ type: "series", seriesId: series.id })}
             >
                 <span class="flex max-w-full items-center gap-2">
-                    <span class="truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground">
+                    <span
+                        class="truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground"
+                    >
                         {series.name}
                     </span>
                     {#if series.is_official}
@@ -239,22 +231,25 @@
     {:else if level === "tests"}
         {const test = $derived(row as TestRow)}
         {const testHref = $derived(aopsCommunityUrl(test.aops_category_id))}
-        {const metaParts = $derived([
-            test.series?.name,
-            test.year ? String(test.year) : null,
-            test.type,
-            test.is_computational ? "Computational" : null,
-        ].filter((part): part is string => Boolean(part)))}
+        {const metaParts = $derived(
+            [
+                test.series?.name,
+                test.year ? String(test.year) : null,
+                test.type,
+                test.is_computational ? "Computational" : null,
+            ].filter((part): part is string => Boolean(part)),
+        )}
         <div
             class="group/row flex flex-col gap-2.5 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:flex-row sm:items-center sm:gap-3 sm:px-3"
         >
             <button
                 type="button"
                 class="flex min-w-0 flex-1 flex-col items-start gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-sm"
-                onclick={() =>
-                    onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
+                onclick={() => onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
             >
-                <span class="block max-w-full truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground">
+                <span
+                    class="block max-w-full truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground"
+                >
                     {test.name}
                 </span>
                 {#if metaParts.length > 0 || test.missing_answers_count > 0}
@@ -270,7 +265,9 @@
                                 <span class="text-border" aria-hidden="true">·</span>
                             {/if}
                             <span class="text-unsure">
-                                {test.missing_answers_count} missing {test.missing_answers_count === 1 ? "answer" : "answers"}
+                                {test.missing_answers_count} missing {test.missing_answers_count === 1
+                                    ? "answer"
+                                    : "answers"}
                             </span>
                         {/if}
                     </span>
@@ -294,7 +291,10 @@
                 {/if}
                 {#if !contained && test.series_id != null}
                     <Button
-                        href={practiceLaunchHref({ kind: "mock-test", testId: test.id, seriesId: test.series_id }, resolve('tests'))}
+                        href={practiceLaunchHref(
+                            { kind: "mock-test", testId: test.id, seriesId: test.series_id },
+                            resolve("tests"),
+                        )}
                         variant="outline"
                         size="sm"
                         class="h-8 gap-1.5 px-2.5 text-xs"
@@ -307,8 +307,7 @@
                 <button
                     type="button"
                     aria-label={`View problems in ${test.name}`}
-                    onclick={() =>
-                        onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
+                    onclick={() => onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
                     class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground/70 transition-colors group-hover/row:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
                     <Icon name="chevron_right" fontsize={18} />
@@ -319,18 +318,16 @@
         {const problem = $derived(row as ProblemRow)}
         {const draft = $derived(problemDraft(problem))}
         <Problem
-            problem={problem}
+            {problem}
             header={problemHeader}
             appearance="row"
             solution="collapsed"
-            isInstantFeedback={isInstantFeedback}
+            {isInstantFeedback}
             externalLinks={!contained}
             bind:answer={draft.answer}
             bind:selectedChoice={draft.selectedChoice}
             bind:eliminated={draft.eliminated}
-            onAsk={!contained && coach.enabled
-                ? (invoker) => askAboutProblem(problem, invoker)
-                : undefined}
+            onAsk={!contained && coach.enabled ? (invoker) => askAboutProblem(problem, invoker) : undefined}
         >
             {#snippet actions()}
                 {#if !contained && page.data.user && offlineMode.effective !== "local" && problem.statement}
@@ -394,8 +391,8 @@
         estimateSize={estimateRowSize}
         overscan={overscanForLevel()}
         gap={0}
-        onEndReached={onEndReached}
-        resetKey={resetKey}
+        {onEndReached}
+        {resetKey}
         ariaLabel={`${level} results`}
         item={resultRow}
     />

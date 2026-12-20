@@ -90,7 +90,10 @@ test("delayed touch compatibility click commits a select option before blur can 
     await select.focus();
     await delayedCompatibilityTap(page, page.getByRole("option", { name: "Dark Theme", exact: true }));
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("combobox").filter({ hasText: "Dark Theme" })).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("combobox").filter({ hasText: "Dark Theme" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+    );
 });
 
 test("cancelling a touch gesture commits nothing and releases the combobox focus guard", async ({ page }) => {
@@ -103,7 +106,9 @@ test("cancelling a touch gesture commits nothing and releases the combobox focus
     await option.dispatchEvent("pointerdown", { pointerId: 1, pointerType: "touch", isPrimary: true });
     await option.dispatchEvent("pointermove", { pointerId: 1, pointerType: "touch", isPrimary: true, clientY: 100 });
     await option.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "touch", isPrimary: true });
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
     await expect(page).toHaveURL(/\/library$/);
     await page.getByPlaceholder("Any tags…").focus();
     await expect(input).toHaveAttribute("aria-expanded", "false");

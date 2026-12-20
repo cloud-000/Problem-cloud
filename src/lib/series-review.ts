@@ -2,22 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
 import { LocalCatalogUnavailable, isRemoteConnectivityError } from "#lib/library.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
-import {
-    BROWSE_INTENT,
-    type BrowseQueryV1,
-    type OfflinePlacementV1,
-} from "#lib/offline/types.js";
-import {
-    statusFor,
-    type ActivityStatus,
-    type ProblemProgress,
-} from "#lib/progress.js";
-import {
-    deriveProblemStatus,
-    requeueStateFor,
-    type ProblemDebrief,
-    type ProblemStatus,
-} from "#lib/debrief.js";
+import { BROWSE_INTENT, type BrowseQueryV1, type OfflinePlacementV1 } from "#lib/offline/types.js";
+import { statusFor, type ActivityStatus, type ProblemProgress } from "#lib/progress.js";
+import { deriveProblemStatus, requeueStateFor, type ProblemDebrief, type ProblemStatus } from "#lib/debrief.js";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -75,20 +62,12 @@ const PROGRESS_FIELDS = [
     "engagement",
 ].join(",");
 
-const DEBRIEF_FIELDS = [
-    "requeue_after",
-    "requeue_reason",
-    "bottleneck",
-    "takeaway",
-    "bookmarked",
-].join(",");
+const DEBRIEF_FIELDS = ["requeue_after", "requeue_reason", "bottleneck", "takeaway", "bookmarked"].join(",");
 
 /** Load the compact all-time state needed by the series coverage matrix. */
-export async function fetchSeriesReview(
-    supabase: Supabase,
-    seriesId: number,
-): Promise<SeriesReviewTest[]> {
-    if (typeof window !== "undefined" && catalogReadRuntime.effective === "local") throw new LocalCatalogUnavailable("not-downloaded");
+export async function fetchSeriesReview(supabase: Supabase, seriesId: number): Promise<SeriesReviewTest[]> {
+    if (typeof window !== "undefined" && catalogReadRuntime.effective === "local")
+        throw new LocalCatalogUnavailable("not-downloaded");
     const { data, error } = await supabase
         .from("tests")
         .select(
@@ -107,9 +86,7 @@ export async function fetchSeriesReview(
     return ((data ?? []) as unknown as RawReviewTest[])
         .map((test) => ({
             ...test,
-            problems: (test.problems ?? [])
-                .map(normalizeReviewProblem)
-                .sort((a, b) => a.n - b.n),
+            problems: (test.problems ?? []).map(normalizeReviewProblem).sort((a, b) => a.n - b.n),
         }))
         .filter((test) => test.problems.length > 0)
         .sort(compareReviewTests);
@@ -124,12 +101,8 @@ export function normalizeReviewProblem({
     problem_debriefs,
     canonical,
 }: RawReviewProblem): SeriesReviewProblem {
-    const progressRows = canonical_id == null
-        ? problem_progress
-        : canonical?.problem_progress;
-    const debriefRows = canonical_id == null
-        ? problem_debriefs
-        : canonical?.problem_debriefs;
+    const progressRows = canonical_id == null ? problem_progress : canonical?.problem_progress;
+    const debriefRows = canonical_id == null ? problem_debriefs : canonical?.problem_debriefs;
     return {
         id,
         n,
@@ -140,10 +113,7 @@ export function normalizeReviewProblem({
 }
 
 /** Apply an updated review/bookmark record to every placement sharing its state owner. */
-export function applySeriesProblemDebrief(
-    problem: SeriesReviewProblem,
-    saved: ProblemDebrief,
-): SeriesReviewProblem {
+export function applySeriesProblemDebrief(problem: SeriesReviewProblem, saved: ProblemDebrief): SeriesReviewProblem {
     if (problem.stateProblemId !== saved.problem_id) return problem;
     return {
         ...problem,
@@ -181,9 +151,7 @@ export function dimensionOptions(
     dimension: "division" | "format",
     empty?: DimensionOption,
 ): DimensionOption[] {
-    const orderField = `${dimension}_order` as
-        | "division_order"
-        | "format_order";
+    const orderField = `${dimension}_order` as "division_order" | "format_order";
     const values = new Map<string, { label: string; order: number }>();
     let hasEmpty = false;
     for (const row of rows) {
@@ -200,9 +168,7 @@ export function dimensionOptions(
     }
 
     const options = [...values.entries()]
-        .sort(
-            ([, a], [, b]) => a.order - b.order || a.label.localeCompare(b.label),
-        )
+        .sort(([, a], [, b]) => a.order - b.order || a.label.localeCompare(b.label))
         .map(([value, option]) => ({ value, label: option.label }));
     if (empty && hasEmpty && options.length > 0) {
         options.push(empty);
@@ -314,10 +280,7 @@ async function localSeriesPlacements(seriesId: number): Promise<OfflinePlacement
  * populate the trainer's division/format filter options, without pulling every
  * problem and its progress the way {@link fetchSeriesReview} does.
  */
-export async function fetchSeriesDimensions(
-    supabase: Supabase,
-    seriesId: number,
-): Promise<SeriesDimensionRow[]> {
+export async function fetchSeriesDimensions(supabase: Supabase, seriesId: number): Promise<SeriesDimensionRow[]> {
     if (typeof window !== "undefined" && catalogReadRuntime.effective === "local") {
         return fetchLocalSeriesDimensions(seriesId);
     }
@@ -336,9 +299,7 @@ export async function fetchSeriesDimensions(
     }
 }
 
-async function fetchLocalSeriesDimensions(
-    seriesId: number,
-): Promise<SeriesDimensionRow[]> {
+async function fetchLocalSeriesDimensions(seriesId: number): Promise<SeriesDimensionRow[]> {
     return (await localSeriesPlacements(seriesId)).map((placement) => ({
         division: placement.test?.division ?? null,
         division_order: null,
@@ -387,25 +348,17 @@ export async function fetchSeriesNumberLine(
     }
 }
 
-async function fetchLocalSeriesNumberLine(
-    seriesId: number,
-    scope?: SeriesNumberLineScope,
-): Promise<number> {
+async function fetchLocalSeriesNumberLine(seriesId: number, scope?: SeriesNumberLineScope): Promise<number> {
     let max = -1;
     for (const placement of await localSeriesPlacements(seriesId)) {
         if (scope?.testId != null && placement.testId !== scope.testId) continue;
         if (
             scope?.divisions.length &&
-            (!placement.test?.division ||
-                !scope.divisions.includes(placement.test.division))
+            (!placement.test?.division || !scope.divisions.includes(placement.test.division))
         ) {
             continue;
         }
-        if (
-            scope?.formats.length &&
-            (!placement.test?.format ||
-                !scope.formats.includes(placement.test.format))
-        ) {
+        if (scope?.formats.length && (!placement.test?.format || !scope.formats.includes(placement.test.format))) {
             continue;
         }
         if (placement.problemNumber > max) max = placement.problemNumber;
@@ -426,20 +379,14 @@ export async function fetchSeriesYearSpan(
         return fetchLocalSeriesYearSpan(seriesId, scope);
     }
     try {
-        let query = supabase
-            .from("tests")
-            .select("year")
-            .eq("series_id", seriesId)
-            .not("year", "is", null);
+        let query = supabase.from("tests").select("year").eq("series_id", seriesId).not("year", "is", null);
         if (scope?.testId != null) query = query.eq("id", scope.testId);
         if (scope?.divisions.length) query = query.in("division", scope.divisions);
         if (scope?.formats.length) query = query.in("format", scope.formats);
         const { data, error } = await query;
         if (error) throw error;
         if (typeof window !== "undefined") catalogReadRuntime.noteRemoteSuccess();
-        return yearSpanFromValues(
-            (data ?? []).map((row) => (row as { year: number | null }).year),
-        );
+        return yearSpanFromValues((data ?? []).map((row) => (row as { year: number | null }).year));
     } catch (error) {
         if (typeof window === "undefined" || !isRemoteConnectivityError(error)) throw error;
         catalogReadRuntime.noteRemoteFailure();
@@ -456,16 +403,11 @@ async function fetchLocalSeriesYearSpan(
         if (scope?.testId != null && placement.testId !== scope.testId) continue;
         if (
             scope?.divisions.length &&
-            (!placement.test?.division ||
-                !scope.divisions.includes(placement.test.division))
+            (!placement.test?.division || !scope.divisions.includes(placement.test.division))
         ) {
             continue;
         }
-        if (
-            scope?.formats.length &&
-            (!placement.test?.format ||
-                !scope.formats.includes(placement.test.format))
-        ) {
+        if (scope?.formats.length && (!placement.test?.format || !scope.formats.includes(placement.test.format))) {
             continue;
         }
         years.push(placement.test?.year ?? null);
@@ -485,15 +427,11 @@ function yearSpanFromValues(values: Array<number | null | undefined>): SeriesYea
     return { min, max };
 }
 
-export function statusForReview(
-    progress: SeriesReviewProgress | null,
-): SeriesReviewStatus {
+export function statusForReview(progress: SeriesReviewProgress | null): SeriesReviewStatus {
     return statusFor(progress);
 }
 
-export function seriesProblemStatus(
-    problem: Pick<SeriesReviewProblem, "progress" | "debrief">,
-): ProblemStatus {
+export function seriesProblemStatus(problem: Pick<SeriesReviewProblem, "progress" | "debrief">): ProblemStatus {
     return deriveProblemStatus(problem.progress, problem.debrief);
 }
 
@@ -526,18 +464,12 @@ export function compareReviewTests(a: SeriesReviewTest, b: SeriesReviewTest) {
 
 export function reviewRowLabel(test: SeriesReviewTest): string {
     const isFall = /\bfall\b/i.test(test.name) && !/\bfall\b/i.test(test.format ?? "");
-    const format = test.format?.trim()
-        ? (isFall ? `Fall ${test.format.trim()}` : test.format.trim())
-        : null;
+    const format = test.format?.trim() ? (isFall ? `Fall ${test.format.trim()}` : test.format.trim()) : null;
 
-    const parts = [test.division, format].filter(
-        (part): part is string => Boolean(part?.trim()),
-    );
+    const parts = [test.division, format].filter((part): part is string => Boolean(part?.trim()));
     if (parts.length > 0) return parts.join(" · ");
 
-    const withoutYear = test.year
-        ? test.name.replace(new RegExp(`^${test.year}\\s*`), "").trim()
-        : test.name;
+    const withoutYear = test.year ? test.name.replace(new RegExp(`^${test.year}\\s*`), "").trim() : test.name;
     return withoutYear || test.name;
 }
 
@@ -576,10 +508,7 @@ export type TestCoverageSummary = {
     cells: TestCoverageCell[];
 };
 
-export function summarizeTestCoverage(
-    test: SeriesReviewTest,
-    now = Date.now(),
-): TestCoverageSummary {
+export function summarizeTestCoverage(test: SeriesReviewTest, now = Date.now()): TestCoverageSummary {
     let unseen = 0;
     let mastered = 0;
     let inReview = 0;
@@ -622,10 +551,7 @@ export function summarizeSeriesTestCoverage(
     return map;
 }
 
-export function summarizeSeriesReview(
-    tests: SeriesReviewTest[],
-    now = Date.now(),
-): SeriesReviewSummary {
+export function summarizeSeriesReview(tests: SeriesReviewTest[], now = Date.now()): SeriesReviewSummary {
     const problems = tests.flatMap((test) => test.problems);
     const status: Record<ProblemStatus, number> = {
         unseen: 0,

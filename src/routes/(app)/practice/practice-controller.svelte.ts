@@ -15,17 +15,10 @@ import {
     type PracticeSettings,
     type ProblemProgress,
 } from "#lib/trainer.js";
-import type {
-    TrainerDataSource,
-    TrainerSubmissionResult,
-} from "#lib/trainer-data-source.js";
+import type { TrainerDataSource, TrainerSubmissionResult } from "#lib/trainer-data-source.js";
 import { countdownRemainingMs, rebaseCountdownBaseline } from "#lib/countdown.js";
 import { paceStatus, resolveSessionTargetPace } from "#lib/pacing.js";
-import {
-    DEFAULT_REQUEUE_DAYS,
-    canonicalProblemId,
-    classifyAttempt,
-} from "#lib/debrief.js";
+import { DEFAULT_REQUEUE_DAYS, canonicalProblemId, classifyAttempt } from "#lib/debrief.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import {
     hasComparableAnswer,
@@ -40,11 +33,7 @@ import { settings } from "#lib/state/settings.svelte.js";
 import { coach } from "#lib/state/coach.svelte.js";
 import { shell } from "#lib/state/shell.svelte.js";
 import { HINT_LADDER_LENGTH } from "#lib/ai/hints.js";
-import {
-    identifyPreset,
-    type BuiltInPresetId,
-    type SeriesOption,
-} from "#lib/practice/presets.js";
+import { identifyPreset, type BuiltInPresetId, type SeriesOption } from "#lib/practice/presets.js";
 import { createPracticeQueue } from "#lib/practice/queue.js";
 import {
     defaultPracticePreferences,
@@ -85,21 +74,10 @@ import {
     type PracticeStoreState,
     type SessionEntry,
 } from "#lib/practice/session-model.js";
-import {
-    cacheActiveSessionName,
-    type PracticeSessionStore,
-} from "#lib/practice/session-store.js";
+import { cacheActiveSessionName, type PracticeSessionStore } from "#lib/practice/session-store.js";
 import type { createSettingsAutosave } from "./settings-autosave";
-import {
-    createPracticeAnswerState,
-    type PracticeAnswerState,
-    type PracticeHistoryEntry,
-} from "./practice-state";
-import {
-    createPracticeSettingsForm,
-    practiceSettingsFromForm,
-    type PracticeSettingsForm,
-} from "./practice-settings";
+import { createPracticeAnswerState, type PracticeAnswerState, type PracticeHistoryEntry } from "./practice-state";
+import { createPracticeSettingsForm, practiceSettingsFromForm, type PracticeSettingsForm } from "./practice-settings";
 import type { PracticeOverlayHeader } from "./PracticeTopbar.svelte";
 import { TrainerRatingsController } from "./trainer-ratings.svelte";
 import { TrainerClockController } from "./trainer-clock.svelte";
@@ -133,10 +111,7 @@ import {
     selectOrCreatePresetSession,
     type SessionOpsHost,
 } from "./practice-session-ops";
-import {
-    hydratePracticeFallbackRoute,
-    hydratePracticeOnlineWorkspace,
-} from "./practice-hydration";
+import { hydratePracticeFallbackRoute, hydratePracticeOnlineWorkspace } from "./practice-hydration";
 
 export type PracticeControllerParams = {
     getSupabase: () => SupabaseClient<Database>;
@@ -171,9 +146,7 @@ export class PracticeController {
     currentSource = $state<PracticeHistoryEntry["source"]>("practice");
     currentProgress = $state<ProblemProgress | null>(null);
     sessionBusy = $state(false);
-    settingsAutosave = $state.raw<
-        ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null
-    >(null);
+    settingsAutosave = $state.raw<ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null>(null);
 
     problem = $state<ProblemRow | null>(null);
     debugPanelOpen = $state(false);
@@ -240,8 +213,7 @@ export class PracticeController {
             },
             canAutoPause: () => this.behavior.allowPause,
             isOverlayOpen: () => this.overlayAutoPaused,
-            isActive: () =>
-                Boolean(this.problem) && !this.loading && !this.answerState.submitted,
+            isActive: () => Boolean(this.problem) && !this.loading && !this.answerState.submitted,
             getStoredElapsedMs: () => this.answerState.elapsedMs,
             setStoredElapsedMs: (ms) => {
                 this.answerState.elapsedMs = ms;
@@ -277,12 +249,24 @@ export class PracticeController {
     }
 
     // ── Derived Accessors ─────────────────────────────────────────────────────
-    get supabase(): SupabaseClient<Database> { return this.#params.getSupabase(); }
-    get user(): User | null { return this.#params.getUser(); }
-    get trainerSource(): TrainerDataSource { return this.#params.getTrainerSource(); }
-    get capabilities() { return this.trainerSource.capabilities; }
-    get hasSessionUI(): boolean { return this.trainerSource.kind === "online"; }
-    get activeSession(): PracticeSessionModel | null { return getActiveSession(this.storeState); }
+    get supabase(): SupabaseClient<Database> {
+        return this.#params.getSupabase();
+    }
+    get user(): User | null {
+        return this.#params.getUser();
+    }
+    get trainerSource(): TrainerDataSource {
+        return this.#params.getTrainerSource();
+    }
+    get capabilities() {
+        return this.trainerSource.capabilities;
+    }
+    get hasSessionUI(): boolean {
+        return this.trainerSource.kind === "online";
+    }
+    get activeSession(): PracticeSessionModel | null {
+        return getActiveSession(this.storeState);
+    }
     get currentEntry(): SessionEntry | null {
         return this.transientOverlay ? null : this.activeSession ? getCurrentEntry(this.activeSession) : null;
     }
@@ -298,7 +282,9 @@ export class PracticeController {
               ? numericSessionId(this.activeSession.id)
               : (this.fallbackRouteSession?.id ?? null);
     }
-    get showWhiteboard(): boolean { return utilityPanel.activeView === "whiteboard"; }
+    get showWhiteboard(): boolean {
+        return utilityPanel.activeView === "whiteboard";
+    }
     get whiteboardPersistKey(): string {
         return this.transientOverlay
             ? `whiteboard:overlay:${this.transientOverlay.scratchKey}`
@@ -309,25 +295,51 @@ export class PracticeController {
     get hasScratchInk(): boolean {
         return Boolean(this.transientOverlay ? this.transientOverlayHasInk : this.currentEntry?.hasInk);
     }
-    get focusModeActive(): boolean { return this.settingsForm.focusMode; }
-    get debugMode(): boolean { return settings.debugMode && this.debugPanelOpen; }
-    get hasSolutions(): boolean { return (this.problem?.official_solutions?.length ?? 0) > 0; }
-    get triesRemaining(): number { return Math.max(0, this.settingsForm.triesPerProblem - this.answerState.triesUsed); }
-    get atLatest(): boolean { return this.transientOverlay ? true : this.activeSession ? isAtLatest(this.activeSession) : true; }
-    get isLatest(): boolean {
-        return this.transientOverlay ? true : this.activeSession ? isAtLatest(this.activeSession) && !this.answerState.submitted : true;
+    get focusModeActive(): boolean {
+        return this.settingsForm.focusMode;
     }
-    get canBack(): boolean { return !this.transientOverlay && this.activeSession ? canGoBack(this.activeSession) : false; }
-    get canForward(): boolean { return !this.transientOverlay && this.activeSession ? canGoForward(this.activeSession) : false; }
+    get debugMode(): boolean {
+        return settings.debugMode && this.debugPanelOpen;
+    }
+    get hasSolutions(): boolean {
+        return (this.problem?.official_solutions?.length ?? 0) > 0;
+    }
+    get triesRemaining(): number {
+        return Math.max(0, this.settingsForm.triesPerProblem - this.answerState.triesUsed);
+    }
+    get atLatest(): boolean {
+        return this.transientOverlay ? true : this.activeSession ? isAtLatest(this.activeSession) : true;
+    }
+    get isLatest(): boolean {
+        return this.transientOverlay
+            ? true
+            : this.activeSession
+              ? isAtLatest(this.activeSession) && !this.answerState.submitted
+              : true;
+    }
+    get canBack(): boolean {
+        return !this.transientOverlay && this.activeSession ? canGoBack(this.activeSession) : false;
+    }
+    get canForward(): boolean {
+        return !this.transientOverlay && this.activeSession ? canGoForward(this.activeSession) : false;
+    }
     get displayPosition() {
         return !this.transientOverlay && this.activeSession && this.currentEntry
             ? getEntryDisplayPosition(this.activeSession, this.currentEntry)
             : null;
     }
-    get activeWrongLabels(): readonly string[] { return stageWrongLabels(this.transientOverlay, this.currentEntry); }
-    get responseKind() { return this.problem ? resolveResponseKind(this.problem) : "unknown"; }
-    get responseMode() { return inputModeFor(this.responseKind); }
-    get isProblemMcq(): boolean { return this.responseMode === "choice"; }
+    get activeWrongLabels(): readonly string[] {
+        return stageWrongLabels(this.transientOverlay, this.currentEntry);
+    }
+    get responseKind() {
+        return this.problem ? resolveResponseKind(this.problem) : "unknown";
+    }
+    get responseMode() {
+        return inputModeFor(this.responseKind);
+    }
+    get isProblemMcq(): boolean {
+        return this.responseMode === "choice";
+    }
     get cannotSubmit(): boolean {
         return (
             !this.problem ||
@@ -338,7 +350,9 @@ export class PracticeController {
             (this.isProblemMcq ? this.answerState.selectedChoice == null : !this.answerState.answer.trim())
         );
     }
-    get hasEmbeddedChoices(): boolean { return /\s*\$?\s*\\textbf\{\(A\)\}/.test(this.problem?.statement ?? ""); }
+    get hasEmbeddedChoices(): boolean {
+        return /\s*\$?\s*\\textbf\{\(A\)\}/.test(this.problem?.statement ?? "");
+    }
     get overlayAutoPaused(): boolean {
         return (
             this.sessionsModalOpen ||
@@ -359,10 +373,16 @@ export class PracticeController {
             ? countdownRemainingMs(this.perProblemLimitMs, this.clock.elapsedMs - this.answerState.limitBaselineMs)
             : null;
     }
-    get pauseTimeMs(): number { return this.problemRemainingMs ?? this.clock.elapsedMs; }
+    get pauseTimeMs(): number {
+        return this.problemRemainingMs ?? this.clock.elapsedMs;
+    }
     get activeTargetPace() {
         return this.problem && this.perProblemLimitMs == null
-            ? resolveSessionTargetPace(this.problem, this.settingsForm.targetPaceMode, this.settingsForm.targetPaceSeconds)
+            ? resolveSessionTargetPace(
+                  this.problem,
+                  this.settingsForm.targetPaceMode,
+                  this.settingsForm.targetPaceSeconds,
+              )
             : null;
     }
     get submittedDebriefAttempt() {
@@ -399,16 +419,20 @@ export class PracticeController {
     get showPaceCheckpoint(): boolean {
         return Boolean(
             !this.paused &&
-                this.problem &&
-                this.activeTargetPace &&
-                !this.answerState.submitted &&
-                (this.activePaceState === "over" || this.activePaceState === "slow") &&
-                this.checkpointDismissedForId !== this.problem.id &&
-                this.transientOverlay?.kind !== "problem",
+            this.problem &&
+            this.activeTargetPace &&
+            !this.answerState.submitted &&
+            (this.activePaceState === "over" || this.activePaceState === "slow") &&
+            this.checkpointDismissedForId !== this.problem.id &&
+            this.transientOverlay?.kind !== "problem",
         );
     }
-    get hasAnswer(): boolean { return Boolean(this.problem) && hasComparableAnswer(this.problem!); }
-    get answerContributionAvailable(): boolean { return Boolean(this.problem) && isReferenceAnswerMissing(this.problem!); }
+    get hasAnswer(): boolean {
+        return Boolean(this.problem) && hasComparableAnswer(this.problem!);
+    }
+    get answerContributionAvailable(): boolean {
+        return Boolean(this.problem) && isReferenceAnswerMissing(this.problem!);
+    }
     get isViewingPastAttempt(): boolean {
         if (this.transientOverlay || !this.activeSession || !this.currentEntry || !this.problem) return false;
         const cid = canonicalProblemId(this.problem);
@@ -416,7 +440,9 @@ export class PracticeController {
             (e) => e.id !== this.currentEntry!.id && e.canonicalId === cid && e.position > this.currentEntry!.position,
         );
     }
-    get problemSourceLabel(): string { return this.problem ? formatProblemSourceLabel(this.problem) : ""; }
+    get problemSourceLabel(): string {
+        return this.problem ? formatProblemSourceLabel(this.problem) : "";
+    }
     get problemSourceHref(): string | null {
         return this.capabilities.sourceLinks && this.answerState.submitted && this.problem
             ? aopsProblemUrl(this.problem.aops_id)
@@ -446,16 +472,28 @@ export class PracticeController {
     get overlayHeader(): PracticeOverlayHeader | null {
         return deriveOverlayHeader(this.transientOverlay, () => void this.exitTransientOverlay());
     }
-    get footerCaption(): string { return deriveFooterCaption(this.transientOverlay, this.headerSessionName); }
-    get nextButtonLabel(): string { return deriveNextButtonLabel(this.transientOverlay); }
+    get footerCaption(): string {
+        return deriveFooterCaption(this.transientOverlay, this.headerSessionName);
+    }
+    get nextButtonLabel(): string {
+        return deriveNextButtonLabel(this.transientOverlay);
+    }
     get sourceHidden(): boolean {
-        return this.solverPrefs.hideSourceUntilSolved && !this.answerState.submitted && this.sourcePeekedForId !== this.problem?.id;
+        return (
+            this.solverPrefs.hideSourceUntilSolved &&
+            !this.answerState.submitted &&
+            this.sourcePeekedForId !== this.problem?.id
+        );
     }
     get showSkip(): boolean {
         return !this.answerState.submitted && !this.coachCtrl.active && this.transientOverlay?.kind !== "problem";
     }
-    get skipInHeader(): boolean { return this.showSkip && this.coachCtrl.isMobile && !this.focusModeActive; }
-    get isAssisted(): boolean { return isStageAssisted(this.transientOverlay, this.currentEntry); }
+    get skipInHeader(): boolean {
+        return this.showSkip && this.coachCtrl.isMobile && !this.focusModeActive;
+    }
+    get isAssisted(): boolean {
+        return isStageAssisted(this.transientOverlay, this.currentEntry);
+    }
 
     get fallbackMoreOptions(): DropdownOption[] {
         return buildFallbackMoreOptions({
@@ -465,20 +503,29 @@ export class PracticeController {
             problemReportsEnabled: this.capabilities.problemReports,
             showSkipInFocus: Boolean(
                 !this.loading &&
-                    !this.answerState.submitted &&
-                    this.problem &&
-                    this.settingsForm.focusMode &&
-                    this.transientOverlay?.kind !== "problem",
+                !this.answerState.submitted &&
+                this.problem &&
+                this.settingsForm.focusMode &&
+                this.transientOverlay?.kind !== "problem",
             ),
             showDebugOption: settings.debugMode,
             debugActive: this.debugMode,
-            onOpenPreferences: () => { this.preferencesOpen = true; },
-            onToggleTimer: () => this.updateSolverPreferences({ ...this.solverPrefs, showTimer: !this.solverPrefs.showTimer }),
-            onToggleHideSource: () => this.updateSolverPreferences({ ...this.solverPrefs, hideSourceUntilSolved: !this.solverPrefs.hideSourceUntilSolved }),
+            onOpenPreferences: () => {
+                this.preferencesOpen = true;
+            },
+            onToggleTimer: () =>
+                this.updateSolverPreferences({ ...this.solverPrefs, showTimer: !this.solverPrefs.showTimer }),
+            onToggleHideSource: () =>
+                this.updateSolverPreferences({
+                    ...this.solverPrefs,
+                    hideSourceUntilSolved: !this.solverPrefs.hideSourceUntilSolved,
+                }),
             onToggleFocusMode: () => this.setFocusMode(!this.settingsForm.focusMode),
             onReport: () => this.openProblemReport(),
             onSkip: () => void this.handleSkip(),
-            onToggleDebug: () => { this.debugPanelOpen = !this.debugPanelOpen; },
+            onToggleDebug: () => {
+                this.debugPanelOpen = !this.debugPanelOpen;
+            },
         });
     }
 
@@ -594,8 +641,12 @@ export class PracticeController {
     }
 
     // ── Settings, Modals & Stage Flushing ─────────────────────────────────────
-    currentSettings(): PracticeSettings { return practiceSettingsFromForm(this.settingsForm); }
-    applySettings(raw: PracticeSettings): void { this.settingsForm = createPracticeSettingsForm(raw); }
+    currentSettings(): PracticeSettings {
+        return practiceSettingsFromForm(this.settingsForm);
+    }
+    applySettings(raw: PracticeSettings): void {
+        this.settingsForm = createPracticeSettingsForm(raw);
+    }
 
     updateSolverPreferences(next: PracticePreferences): void {
         this.solverPrefs = next;
@@ -622,10 +673,7 @@ export class PracticeController {
         });
     }
 
-    openSessionsModal(
-        initialView: "list" | "activeEditor" = "list",
-        anchor?: HTMLElement | null,
-    ): void {
+    openSessionsModal(initialView: "list" | "activeEditor" = "list", anchor?: HTMLElement | null): void {
         if (anchor !== undefined) this.sessionsAnchorEl = anchor;
         this.sessionsModalInitialView = initialView;
         this.sessionsModalOpen = true;
@@ -784,13 +832,17 @@ export class PracticeController {
             this.session.shownIds.add(e.problemId);
         }
         this.session.drawIndex = target.entries.length;
-        const preset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(target, this.seriesOptions) ? "aime_10_plus" : null;
+        const preset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(target, this.seriesOptions)
+            ? "aime_10_plus"
+            : null;
         this.practiceQueue.configure(target.settings, preset);
     }
 
     configureQueueForActiveSession(): void {
         if (this.activeSession) {
-            const preset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(this.activeSession, this.seriesOptions) ? "aime_10_plus" : null;
+            const preset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(this.activeSession, this.seriesOptions)
+                ? "aime_10_plus"
+                : null;
             this.practiceQueue.configure(this.activeSession.settings, preset);
         } else {
             const s = this.currentSettings();
@@ -819,7 +871,10 @@ export class PracticeController {
                 return;
             }
             if (this.activeSession) {
-                this.applySettings({ ...this.activeSession.settings, triesPerProblem: this.solverPrefs.triesPerProblem });
+                this.applySettings({
+                    ...this.activeSession.settings,
+                    triesPerProblem: this.solverPrefs.triesPerProblem,
+                });
             }
             this.mountSessionEntry(entry, loaded.problem, loaded.progress);
             this.syncDrawStateToSession(target);
@@ -854,7 +909,9 @@ export class PracticeController {
             await this.ratings.resetOfflineRatingCenterAfterSync();
             const drawSettings = overrideSettings ?? targetSession.settings;
             const queuePreset: BuiltInPresetId | null =
-                !overrideSettings && sessionUsesDefaultAimeMix(targetSession, this.seriesOptions) ? "aime_10_plus" : null;
+                !overrideSettings && sessionUsesDefaultAimeMix(targetSession, this.seriesOptions)
+                    ? "aime_10_plus"
+                    : null;
             this.practiceQueue.configure(drawSettings, queuePreset);
             const result = await this.practiceQueue.take();
             if (token !== this.#loadToken) return;
@@ -955,7 +1012,12 @@ export class PracticeController {
         return savePresetCustomization(this.#sessionOpsHost(), input);
     }
 
-    handleSaveCustomSession(input: { mode: "temporary" | "persist"; editSessionId: string | null; name: string; settings: PracticeSettings }): Promise<void> {
+    handleSaveCustomSession(input: {
+        mode: "temporary" | "persist";
+        editSessionId: string | null;
+        name: string;
+        settings: PracticeSettings;
+    }): Promise<void> {
         return saveCustomSession(this.#sessionOpsHost(), input);
     }
 
@@ -978,12 +1040,18 @@ export class PracticeController {
         this.flushCurrentEntrySync(true);
         if (clearOverlay) this.transientOverlay = null;
         if (!move(this.activeSession)) return;
-        void this.sessionStore?.updateSession(this.activeSession.id, { currentPosition: this.activeSession.currentPosition });
+        void this.sessionStore?.updateSession(this.activeSession.id, {
+            currentPosition: this.activeSession.currentPosition,
+        });
         void this.mountSessionCurrentEntry(this.activeSession);
     }
 
-    goBack = (): void => { if (this.canBack) this.#moveSessionPosition(stepBackPosition); };
-    goForward = (): void => { if (this.canForward) this.#moveSessionPosition(stepForwardPosition); };
+    goBack = (): void => {
+        if (this.canBack) this.#moveSessionPosition(stepBackPosition);
+    };
+    goForward = (): void => {
+        if (this.canForward) this.#moveSessionPosition(stepForwardPosition);
+    };
     jumpToEntryPosition = (pos: number): void => this.#moveSessionPosition((s) => jumpToPosition(s, pos), true);
     jumpToLatest = (): void => this.#moveSessionPosition(jumpToLatestPosition, true);
 
@@ -1008,7 +1076,11 @@ export class PracticeController {
         if (this.transientOverlay.kind === "retry") {
             const { queueIds, queueIndex } = this.transientOverlay;
             if (queueIndex + 1 < queueIds.length) {
-                await this.startBlindRetry(queueIds[queueIndex + 1]!, { queueIds, queueIndex: queueIndex + 1, silentToast: true });
+                await this.startBlindRetry(queueIds[queueIndex + 1]!, {
+                    queueIds,
+                    queueIndex: queueIndex + 1,
+                    silentToast: true,
+                });
                 return true;
             }
         }
@@ -1027,7 +1099,15 @@ export class PracticeController {
             confirmLabel: "Skip problem",
             cancelLabel: "Keep trying",
         });
-        if (!confirmed || this.loading || this.drawingNext || this.paused || !this.problem || this.answerState.submitted) return;
+        if (
+            !confirmed ||
+            this.loading ||
+            this.drawingNext ||
+            this.paused ||
+            !this.problem ||
+            this.answerState.submitted
+        )
+            return;
         this.flushCurrentEntrySync(true);
         if (await this.#advanceTransientOverlay()) return;
         if (!this.activeSession || !this.currentEntry) return;
@@ -1190,8 +1270,12 @@ export class PracticeController {
             onTriggerFeedback: (animate) => this.answerFeedback?.trigger(animate),
             onDuplicateGuessToast: () => toasts.warning("You already tried that answer."),
             onFlashHint: () => this.coachCtrl.flashHint(),
-            onSubmissionPendingChange: (pending) => { this.submissionPending = pending; },
-            onPersistError: (message) => { this.error = message; },
+            onSubmissionPendingChange: (pending) => {
+                this.submissionPending = pending;
+            },
+            onPersistError: (message) => {
+                this.error = message;
+            },
             onAttemptFinalized: ({ isCorrect, attempt }) => {
                 this.coachCtrl.closeMode();
                 this.solutionOpen = isCorrect === false;
@@ -1205,7 +1289,9 @@ export class PracticeController {
                 if (this.trainerSource.kind === "online") this.ratings.refreshPlayerRating(after);
             },
             onGraduateReview: (cid) => this.review.graduateProblem(cid),
-            onScheduleRetry: (cid, reason, days) => { void this.review.scheduleRetry(cid, reason, days); },
+            onScheduleRetry: (cid, reason, days) => {
+                void this.review.scheduleRetry(cid, reason, days);
+            },
         });
     }
 
@@ -1227,7 +1313,10 @@ export class PracticeController {
         ];
         if (this.user || this.trainerSource.kind === "offline" || this.trainerSource.kind === "guest") {
             const recorded = this.trainerSource.recordSubmission({
-                problemId: this.trainerSource.kind === "guest" ? (this.problem.canonical_id ?? this.problem.id) : this.problem.id,
+                problemId:
+                    this.trainerSource.kind === "guest"
+                        ? (this.problem.canonical_id ?? this.problem.id)
+                        : this.problem.id,
                 selectedChoice: null,
                 isCorrect: null,
                 skipped: true,
@@ -1241,7 +1330,10 @@ export class PracticeController {
             this.submissionWrites.set(this.problem.id, recorded);
             void recorded.catch((e) => console.error("Failed to record reveal:", e));
             if (this.capabilities.coach) {
-                coach.recordWorkConclusion(recorded.then((r) => r.submissionId), this.problem.canonical_id ?? this.problem.id);
+                coach.recordWorkConclusion(
+                    recorded.then((r) => r.submissionId),
+                    this.problem.canonical_id ?? this.problem.id,
+                );
             }
         }
         this.answerState.elapsedMs = elapsed;
@@ -1264,7 +1356,9 @@ export class PracticeController {
 
     handleTimeExpired(): void {
         if (this.paused || !this.problem || this.loading || this.answerState.submitted) return;
-        const hasInput = this.isProblemMcq ? this.answerState.selectedChoice != null : Boolean(this.answerState.answer.trim());
+        const hasInput = this.isProblemMcq
+            ? this.answerState.selectedChoice != null
+            : Boolean(this.answerState.answer.trim());
         if (hasInput) void this.submitAnswer(true);
         else this.#completeAsRevealed(this.clock.liveElapsed());
     }
@@ -1297,7 +1391,8 @@ export class PracticeController {
     };
 
     handleSteer = (direction: SteeringDirection): void => {
-        if (this.loading || this.drawingNext || this.paused || !this.problem || !this.atLatest || this.transientOverlay) return;
+        if (this.loading || this.drawingNext || this.paused || !this.problem || !this.atLatest || this.transientOverlay)
+            return;
         const steered = buildSteeredSettings({
             problem: this.problem,
             direction,
@@ -1338,9 +1433,15 @@ export class PracticeController {
                 requestedProblem: this.#params.getRequestedProblem(),
                 requestedRetryProblemId: this.#params.getRequestedRetryProblemId(),
                 startReviewQueue: this.#params.getStartReviewQueue(),
-                onSessionStore: (store) => { this.sessionStore = store; },
-                onSeriesOptions: (options) => { this.seriesOptions = options; },
-                onStoreState: (state) => { this.storeState = state; },
+                onSessionStore: (store) => {
+                    this.sessionStore = store;
+                },
+                onSeriesOptions: (options) => {
+                    this.seriesOptions = options;
+                },
+                onStoreState: (state) => {
+                    this.storeState = state;
+                },
                 getStoreState: () => this.storeState,
                 refreshDebriefs: () => this.review.refreshDebriefs(),
                 getAllDebriefs: () => this.review.allDebriefs,
@@ -1364,17 +1465,27 @@ export class PracticeController {
             trainerSource: this.trainerSource,
             seriesPromise,
             triesPerProblem: this.solverPrefs.triesPerProblem,
-            onSessionStore: (store) => { this.sessionStore = store; },
-            onSeriesOptions: (options) => { this.seriesOptions = options; },
-            onFallbackRouteSession: (row) => { this.fallbackRouteSession = row; },
+            onSessionStore: (store) => {
+                this.sessionStore = store;
+            },
+            onSeriesOptions: (options) => {
+                this.seriesOptions = options;
+            },
+            onFallbackRouteSession: (row) => {
+                this.fallbackRouteSession = row;
+            },
             onApplySettings: (s, focusMode) => {
                 this.settingsForm.focusMode = focusMode;
                 this.applySettings(s);
             },
             getCurrentSettings: () => this.currentSettings(),
             getFormat: () => this.settingsForm.format,
-            onSettingsAutosave: (saver) => { this.settingsAutosave = saver; },
-            onStoreState: (state) => { this.storeState = state; },
+            onSettingsAutosave: (saver) => {
+                this.settingsAutosave = saver;
+            },
+            onStoreState: (state) => {
+                this.storeState = state;
+            },
             onSeedShownIds: (ids) => {
                 for (const id of ids) this.session.shownIds.add(id);
                 this.session.drawIndex = ids.length;

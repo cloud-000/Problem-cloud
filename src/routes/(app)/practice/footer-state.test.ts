@@ -57,9 +57,7 @@ describe("footer view state", () => {
         expect(latest.forwardDisabled).toBe(true);
 
         expect(deriveFooterViewState({ ...base, paused: true }).backDisabled).toBe(false);
-        expect(
-            deriveFooterViewState({ ...base, gradeImmediately: false, paused: true }).backDisabled,
-        ).toBe(true);
+        expect(deriveFooterViewState({ ...base, gradeImmediately: false, paused: true }).backDisabled).toBe(true);
         expect(
             deriveFooterViewState({
                 ...base,
@@ -71,8 +69,6 @@ describe("footer view state", () => {
 
         expect(deriveFooterViewState({ ...base, focusMode: true, canGoBack: false }).showBack).toBe(false);
         expect(deriveFooterViewState({ ...base, focusMode: true }).compact).toBe(true);
-        expect(
-            deriveFooterViewState({ ...base, gradeImmediately: false, isLatest: false }).showForward,
-        ).toBe(true);
+        expect(deriveFooterViewState({ ...base, gradeImmediately: false, isLatest: false }).showForward).toBe(true);
     });
 });

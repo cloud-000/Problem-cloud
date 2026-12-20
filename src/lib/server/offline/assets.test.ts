@@ -3,16 +3,12 @@ import { assetResponse, fetchOfflineAssetSource, offlineAssetSource } from "./as
 
 describe("offline asset server fallback", () => {
     test("allows only known HTTPS problem-image origins", () => {
-        expect(
-            offlineAssetSource(
-                "https://latex.artofproblemsolving.com/a.png#diagram",
-            )?.toString(),
-        ).toBe("https://latex.artofproblemsolving.com/a.png");
-        expect(
-            offlineAssetSource(
-                "https://artofproblemsolving.com/wiki/images/d/de/Mathh.PNG",
-            )?.toString(),
-        ).toBe("https://artofproblemsolving.com/wiki/images/d/de/Mathh.PNG");
+        expect(offlineAssetSource("https://latex.artofproblemsolving.com/a.png#diagram")?.toString()).toBe(
+            "https://latex.artofproblemsolving.com/a.png",
+        );
+        expect(offlineAssetSource("https://artofproblemsolving.com/wiki/images/d/de/Mathh.PNG")?.toString()).toBe(
+            "https://artofproblemsolving.com/wiki/images/d/de/Mathh.PNG",
+        );
         expect(offlineAssetSource("http://latex.artofproblemsolving.com/a.png")).toBeNull();
         expect(offlineAssetSource("https://127.0.0.1/a.png")).toBeNull();
         expect(offlineAssetSource("https://example.com/a.png")).toBeNull();

@@ -31,7 +31,9 @@
 </label>
 
 {#if form?.message || data.message}
-    <p role="alert" class="border-l-2 border-error px-3 py-2 type-secondary text-error">{form?.message ?? data.message}</p>
+    <p role="alert" class="border-l-2 border-error px-3 py-2 type-secondary text-error">
+        {form?.message ?? data.message}
+    </p>
 {/if}
 
 <Button type="submit" size="lg" class="w-full" disabled={authForm.submitting}>Continue</Button>

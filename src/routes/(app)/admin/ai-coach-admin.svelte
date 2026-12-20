@@ -66,16 +66,11 @@
         profiles.filter((p) => {
             if (!userSearch.trim()) return true;
             const term = userSearch.toLowerCase();
-            return (
-                (p.username && p.username.toLowerCase().includes(term)) ||
-                p.id.toLowerCase().includes(term)
-            );
+            return (p.username && p.username.toLowerCase().includes(term)) || p.id.toLowerCase().includes(term);
         }),
     );
 
-    let selectedProfiles = $derived(
-        profiles.filter((p) => selectedUserIds.includes(p.id)),
-    );
+    let selectedProfiles = $derived(profiles.filter((p) => selectedUserIds.includes(p.id)));
 
     function toggleUserSelection(id: string) {
         if (selectedUserIds.includes(id)) {
@@ -118,10 +113,7 @@
                 scope === "all"
                     ? "all users"
                     : `${selectedUserIds.length} selected user${selectedUserIds.length === 1 ? "" : "s"}`;
-            const periodDesc =
-                period === "current"
-                    ? `current period (${currentPeriodStr})`
-                    : "all billing periods";
+            const periodDesc = period === "current" ? `current period (${currentPeriodStr})` : "all billing periods";
 
             lastResetResult = {
                 count,
@@ -130,9 +122,7 @@
                 periodDescription: periodDesc,
             };
 
-            toasts.success(
-                `Reset complete: ${count} usage record${count === 1 ? "" : "s"} cleared.`,
-            );
+            toasts.success(`Reset complete: ${count} usage record${count === 1 ? "" : "s"} cleared.`);
             isConfirmOpen = false;
         } catch (e) {
             toasts.error((e as Error).message || "Failed to reset AI Coach usage.");
@@ -144,13 +134,11 @@
 
 <section class="flex max-w-3xl flex-col gap-6" aria-labelledby="ai-coach-admin-heading">
     <div>
-        <h2 id="ai-coach-admin-heading" class="type-section-title text-foreground">
-            AI Coach Usage Management
-        </h2>
+        <h2 id="ai-coach-admin-heading" class="type-section-title text-foreground">AI Coach Usage Management</h2>
         <p class="mt-1 type-secondary text-muted-foreground">
-            Reset hosted AI Coach usage allowances (turns and spent credits) for users.
-            Ordinary limits are 5,000 turns and 230,000 credits per monthly billing period.
-            Resetting clears recorded usage so users can immediately continue using the hosted AI Coach.
+            Reset hosted AI Coach usage allowances (turns and spent credits) for users. Ordinary limits are 5,000 turns
+            and 230,000 credits per monthly billing period. Resetting clears recorded usage so users can immediately
+            continue using the hosted AI Coach.
         </p>
     </div>
 
@@ -160,9 +148,10 @@
         <div class="space-y-1 type-secondary">
             <span class="font-medium text-foreground">Hosted Allowance Limits</span>
             <p class="text-muted-foreground">
-                First-party hosted AI Coach uses the server-owned API key and tracks spent credits and
-                turns in <code>public.ai_hosted_usage</code>. Resetting deletes these records, restoring
-                the full quota for the selected scope. Requires admin rank 10 or higher.
+                First-party hosted AI Coach uses the server-owned API key and tracks spent credits and turns in <code
+                    >public.ai_hosted_usage</code
+                >. Resetting deletes these records, restoring the full quota for the selected scope. Requires admin rank
+                10 or higher.
             </p>
         </div>
     </div>
@@ -255,11 +244,7 @@
 
                 <!-- Search input -->
                 <div class="relative w-full">
-                    <Input
-                        bind:value={userSearch}
-                        placeholder="Search by username or ID..."
-                        class="w-full"
-                    />
+                    <Input bind:value={userSearch} placeholder="Search by username or ID..." class="w-full" />
                 </div>
 
                 <!-- User list picker -->
@@ -269,11 +254,11 @@
                         Loading users…
                     </div>
                 {:else if filteredProfiles.length === 0}
-                    <div class="py-4 text-center type-caption text-muted-foreground">
-                        No matching users found.
-                    </div>
+                    <div class="py-4 text-center type-caption text-muted-foreground">No matching users found.</div>
                 {:else}
-                    <div class="max-h-52 overflow-y-auto divide-y divide-border/60 rounded-md border border-border bg-surface">
+                    <div
+                        class="max-h-52 overflow-y-auto divide-y divide-border/60 rounded-md border border-border bg-surface"
+                    >
                         {#each filteredProfiles.slice(0, 50) as user (user.id)}
                             {const isSelected = $derived(selectedUserIds.includes(user.id))}
                             <button
@@ -290,7 +275,9 @@
                                     <div
                                         class={cn(
                                             "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                                            isSelected ? "bg-primary text-primary-foreground" : "bg-surface-container text-foreground",
+                                            isSelected
+                                                ? "bg-primary text-primary-foreground"
+                                                : "bg-surface-container text-foreground",
                                         )}
                                     >
                                         {user.username ? user.username.charAt(0).toUpperCase() : "?"}
@@ -402,8 +389,8 @@
                 <span>Warning: Irreversible Action</span>
             </div>
             <p class="mt-1 text-xs text-muted-foreground">
-                This will delete the recorded turn count and token credits from the hosted AI Coach usage
-                table. Affected users will immediately receive fresh turn and credit allowances.
+                This will delete the recorded turn count and token credits from the hosted AI Coach usage table.
+                Affected users will immediately receive fresh turn and credit allowances.
             </p>
         </div>
 
@@ -436,9 +423,7 @@
     </div>
 
     {#snippet footer()}
-        <Button variant="outline" onclick={() => (isConfirmOpen = false)} disabled={isResetting}>
-            Cancel
-        </Button>
+        <Button variant="outline" onclick={() => (isConfirmOpen = false)} disabled={isResetting}>Cancel</Button>
         <Button variant="destructive" onclick={handleExecuteReset} disabled={isResetting} class="gap-1.5">
             {#if isResetting}
                 <Icon name="progress_activity" class="animate-spin" fontsize="1rem" />

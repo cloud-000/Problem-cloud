@@ -1,8 +1,5 @@
 <script lang="ts">
-    import type {
-        HTMLInputAttributes,
-        HTMLInputTypeAttribute,
-    } from "svelte/elements";
+    import type { HTMLInputAttributes, HTMLInputTypeAttribute } from "svelte/elements";
     import { Icon } from "#lib/components/icon/index.js";
     import { cn, type WithElementRef } from "#lib/utils.js";
     type InputType = Exclude<HTMLInputTypeAttribute, "file">;
@@ -65,12 +62,5 @@
         </button>
     </div>
 {:else}
-    <input
-        bind:this={ref}
-        data-slot={dataSlot}
-        class={cn(fieldClass, className)}
-        {type}
-        bind:value
-        {...restProps}
-    />
+    <input bind:this={ref} data-slot={dataSlot} class={cn(fieldClass, className)} {type} bind:value {...restProps} />
 {/if}

@@ -31,9 +31,7 @@ function isVideoUrl(value: string): boolean {
  * entries are not normalized: some are bare URLs, while others include a title
  * or attribution around the URL. The URL host is therefore the stable signal.
  */
-export function partitionProblemSolutions(
-    solutions: string[] | null | undefined,
-): ProblemSolutions {
+export function partitionProblemSolutions(solutions: string[] | null | undefined): ProblemSolutions {
     const written: string[] = [];
     const videoLinks: string[] = [];
     const seenVideoLinks = new Set<string>();
@@ -42,9 +40,9 @@ export function partitionProblemSolutions(
         const value = solution?.trim();
         if (!value) continue;
 
-        const links = Array.from(value.matchAll(URL_PATTERN), (match) =>
-            trimUrlPunctuation(match[0]),
-        ).filter(isVideoUrl);
+        const links = Array.from(value.matchAll(URL_PATTERN), (match) => trimUrlPunctuation(match[0])).filter(
+            isVideoUrl,
+        );
 
         if (links.length === 0) {
             written.push(value);

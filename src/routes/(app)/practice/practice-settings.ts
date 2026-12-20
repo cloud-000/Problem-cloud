@@ -36,12 +36,7 @@ export type SeriesScope = {
 };
 export type SeriesScopes = Record<string, SeriesScope>;
 
-export {
-    clampProblemNumbers,
-    clampYearRange,
-    problemNumberRange,
-    yearRange,
-} from "#lib/series-review.js";
+export { clampProblemNumbers, clampYearRange, problemNumberRange, yearRange } from "#lib/series-review.js";
 
 /**
  * A settings-panel row for one selected series: its own division/format
@@ -61,10 +56,7 @@ export type SeriesScopeConfig = {
  * deselected. Binding into a stale row then throws. Keep the visible
  * rows in lockstep with `seriesIds` even when the cache hasn't caught up.
  */
-export function configsForSelectedSeries(
-    loaded: SeriesScopeConfig[],
-    seriesIds: string[],
-): SeriesScopeConfig[] {
+export function configsForSelectedSeries(loaded: SeriesScopeConfig[], seriesIds: string[]): SeriesScopeConfig[] {
     if (seriesIds.length === 0) return [];
     const keep = new Set(seriesIds);
     return loaded.filter((c) => keep.has(c.id));
@@ -77,18 +69,13 @@ export function configsForSelectedSeries(
  * the mid-session settings panel (`Track.svelte` in `SettingsPanel`), so a
  * full `PracticeSettingsForm` structurally satisfies it with zero conversion.
  */
-export type TrackValue = Pick<
-    PracticeSettingsForm,
-    "topic" | "seriesIds" | "seriesScopes"
->;
+export type TrackValue = Pick<PracticeSettingsForm, "topic" | "seriesIds" | "seriesScopes">;
 
 export function createTrackValue(): TrackValue {
     return { topic: [], seriesIds: [], seriesScopes: {} };
 }
 
-function cloneInclusiveRange(
-    range: [number, number] | undefined,
-): [number, number] | undefined {
+function cloneInclusiveRange(range: [number, number] | undefined): [number, number] | undefined {
     return range ? [range[0], range[1]] : undefined;
 }
 
@@ -152,15 +139,11 @@ const COUNTER_FIELDS: Record<CounterKey, keyof PracticeSettings> = {
     skipped: "timesSkipped",
 };
 
-function availabilityToTri(
-    value: "with" | "without" | "any" | undefined,
-): PracticeTriState {
+function availabilityToTri(value: "with" | "without" | "any" | undefined): PracticeTriState {
     return value === "with" ? "on" : value === "without" ? "off" : "neutral";
 }
 
-function solutionToTri(
-    value: "with" | "without" | "any" | undefined,
-): PracticeTriState {
+function solutionToTri(value: "with" | "without" | "any" | undefined): PracticeTriState {
     return value === "with" ? "on" : value === "without" ? "off" : "neutral";
 }
 
@@ -172,15 +155,10 @@ function solutionToTri(
  */
 function normalizeDifficulty(range: Range): Range {
     if (range[1] < RATING_RANGE[0]) return [...RATING_RANGE];
-    return [
-        Math.max(range[0], RATING_RANGE[0]),
-        Math.min(range[1], RATING_RANGE[1]),
-    ];
+    return [Math.max(range[0], RATING_RANGE[0]), Math.min(range[1], RATING_RANGE[1])];
 }
 
-export function createPracticeSettingsForm(
-    raw: Partial<PracticeSettings> = {},
-): PracticeSettingsForm {
+export function createPracticeSettingsForm(raw: Partial<PracticeSettings> = {}): PracticeSettingsForm {
     const settings = normalizePracticeHistory(raw);
     const counterRanges = {} as CounterRanges;
     const counterEnabled = {} as CounterEnabled;
@@ -248,16 +226,11 @@ export function createPracticeSettingsForm(
     };
 }
 
-export function counterFilter(
-    form: PracticeSettingsForm,
-    key: CounterKey,
-): Range | null {
+export function counterFilter(form: PracticeSettingsForm, key: CounterKey): Range | null {
     return form.counterEnabled[key] ? [...form.counterRanges[key]] : null;
 }
 
-export function practiceSettingsFromForm(
-    form: PracticeSettingsForm,
-): PracticeSettings {
+export function practiceSettingsFromForm(form: PracticeSettingsForm): PracticeSettings {
     return {
         mode: "new",
         historyVersion: 1,
@@ -281,17 +254,9 @@ export function practiceSettingsFromForm(
         verifiedOnly: form.verifiedOnly,
         computational: triToBool(form.computational),
         answerAvailability:
-            form.answerAvailability === "on"
-                ? "with"
-                : form.answerAvailability === "neutral"
-                  ? "any"
-                  : "without",
+            form.answerAvailability === "on" ? "with" : form.answerAvailability === "neutral" ? "any" : "without",
         solutionAvailability:
-            form.solutionAvailability === "on"
-                ? "with"
-                : form.solutionAvailability === "off"
-                  ? "without"
-                  : "any",
+            form.solutionAvailability === "on" ? "with" : form.solutionAvailability === "off" ? "without" : "any",
         timesSeen: counterFilter(form, "seen"),
         timesReviewed: counterFilter(form, "reviewed"),
         timesCorrect: counterFilter(form, "correct"),
@@ -309,9 +274,7 @@ export function practiceSettingsFromForm(
     };
 }
 
-export function resetPracticeSettingsForm(
-    form: PracticeSettingsForm,
-): void {
+export function resetPracticeSettingsForm(form: PracticeSettingsForm): void {
     const defaults = createPracticeSettingsForm({ focusMode: false });
     Object.assign(form, defaults);
 }
@@ -340,33 +303,48 @@ export function historyFilterSummary(form: PracticeSettingsForm): string {
     if (preset === "never") parts.push("Never attempted");
     if (preset === "attempted") parts.push("Attempted before");
     if (preset === "custom") parts.push(`${form.counterRanges.reviewed.join("–")} attempts`);
-    if (form.mastery.length) parts.push(form.mastery.map((v) => ({ needs_work: "Needs work", learning: "Learning", confident: "Confident", unassessed: "Unassessed" })[v]).join(" or "));
-    if (form.lastSubmissionDays != null) parts.push(form.lastSubmissionWindow === "outside"
-        ? `No submission in the last ${form.lastSubmissionDays} days`
-        : `Submitted in the last ${form.lastSubmissionDays} days`);
-    if (form.historyEngagement) parts.push({ working: "Working on", revisit: "Revisit", later: "Later", ignored: "Ignored" }[form.historyEngagement]);
+    if (form.mastery.length)
+        parts.push(
+            form.mastery
+                .map(
+                    (v) =>
+                        ({
+                            needs_work: "Needs work",
+                            learning: "Learning",
+                            confident: "Confident",
+                            unassessed: "Unassessed",
+                        })[v],
+                )
+                .join(" or "),
+        );
+    if (form.lastSubmissionDays != null)
+        parts.push(
+            form.lastSubmissionWindow === "outside"
+                ? `No submission in the last ${form.lastSubmissionDays} days`
+                : `Submitted in the last ${form.lastSubmissionDays} days`,
+        );
+    if (form.historyEngagement)
+        parts.push(
+            { working: "Working on", revisit: "Revisit", later: "Later", ignored: "Ignored" }[form.historyEngagement],
+        );
     if (form.lastOutcome !== "any") parts.push(`Last graded result: ${form.lastOutcome}`);
     for (const key of ["seen", "correct", "skipped"] as const) {
-        if (form.counterEnabled[key]) parts.push(`${form.counterRanges[key].join("–")} ${key === "seen" ? "logged submissions" : key}`);
+        if (form.counterEnabled[key])
+            parts.push(`${form.counterRanges[key].join("–")} ${key === "seen" ? "logged submissions" : key}`);
     }
     return parts.join(" · ") || "Any attempt history, mastery and submission date";
 }
 
 /** Commit a count draft on blur, leaving the previous filter intact on rejection. */
-export function commitAttemptBound(
-    form: PracticeSettingsForm,
-    index: 0 | 1,
-    draft: string,
-): string | null {
+export function commitAttemptBound(form: PracticeSettingsForm, index: 0 | 1, draft: string): string | null {
     const text = draft.trim();
     if (text && !/^\d+$/.test(text)) return "Enter a non-negative whole number.";
     const value = text ? Number(text) : index === 0 ? 0 : MAX_HISTORY_COUNT;
     if (!Number.isSafeInteger(value) || value > MAX_HISTORY_COUNT) return "Number is too large.";
     const range = [...form.counterRanges.reviewed] as Range;
     range[index] = value;
-    if (range[0] > range[1]) return index === 0
-        ? "Minimum cannot exceed maximum."
-        : "Maximum cannot be less than minimum.";
+    if (range[0] > range[1])
+        return index === 0 ? "Minimum cannot exceed maximum." : "Maximum cannot be less than minimum.";
     form.counterRanges.reviewed = range;
     return null;
 }

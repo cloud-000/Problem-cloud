@@ -8,27 +8,14 @@ import {
     normalizeEmbeds,
     type ProblemRow,
 } from "#lib/library.js";
-import {
-    fetchRecentSubmissions,
-    type RecentSubmissionRow,
-} from "#lib/progress.js";
+import { fetchRecentSubmissions, type RecentSubmissionRow } from "#lib/progress.js";
 import { isSlowSolve, resolveTargetPace, type PaceProblemInput } from "#lib/pacing.js";
-export {
-    PROBLEM_STATUS_LABELS,
-    deriveProblemStatus,
-    type ProblemStatus,
-} from "#lib/problem-status.js";
+export { PROBLEM_STATUS_LABELS, deriveProblemStatus, type ProblemStatus } from "#lib/problem-status.js";
 
 type Supabase = SupabaseClient<Database>;
 
 export type Bottleneck =
-    | "clean"
-    | "slow_approach"
-    | "missed_insight"
-    | "missing_technique"
-    | "algebra_slip"
-    | "misread"
-    | "time_out";
+    "clean" | "slow_approach" | "missed_insight" | "missing_technique" | "algebra_slip" | "misread" | "time_out";
 
 export type RequeueReason = "missed" | "skipped" | "slow" | "hinted" | "manual";
 
@@ -109,9 +96,7 @@ export type AttemptClassification = {
     shouldAutoGraduate: boolean;
 };
 
-export function canonicalProblemId(
-    problem: { id: number; canonical_id?: number | null },
-): number {
+export function canonicalProblemId(problem: { id: number; canonical_id?: number | null }): number {
     return problem.canonical_id ?? problem.id;
 }
 
@@ -120,10 +105,7 @@ export function canonicalProblemId(
  * Drives unified auto-queue (5d), slow-solve requeue suggestions, debrief
  * defaults, and automatic graduation out of the blind Re-solve Queue.
  */
-export function classifyAttempt(
-    attempt: DebriefAttempt,
-    problem: PaceProblemInput,
-): AttemptClassification {
+export function classifyAttempt(attempt: DebriefAttempt, problem: PaceProblemInput): AttemptClassification {
     const targetSeconds =
         attempt.targetMs != null && attempt.targetMs > 0
             ? Math.round(attempt.targetMs / 1000)
@@ -141,35 +123,18 @@ export function classifyAttempt(
         isSlowSolve(attempt.elapsedMs, targetSeconds);
 
     const shouldAutoQueue = isMissed || isSkipped || isHinted || isMultiTry;
-    const shouldSuggestRequeue =
-        !shouldAutoQueue && attempt.isCorrect === true && isSlow;
+    const shouldSuggestRequeue = !shouldAutoQueue && attempt.isCorrect === true && isSlow;
     const needsAttention = shouldAutoQueue || shouldSuggestRequeue;
 
-    const defaultReason: RequeueReason | null = isMissed || isMultiTry
-        ? "missed"
-        : isSkipped
-          ? "skipped"
-          : isHinted
-            ? "hinted"
-            : isSlow
-              ? "slow"
-              : null;
+    const defaultReason: RequeueReason | null =
+        isMissed || isMultiTry ? "missed" : isSkipped ? "skipped" : isHinted ? "hinted" : isSlow ? "slow" : null;
 
     const suggestedBottleneck: Bottleneck | null =
-        isSlow && attempt.isCorrect === true && !isHinted
-            ? "slow_approach"
-            : null;
+        isSlow && attempt.isCorrect === true && !isHinted ? "slow_approach" : null;
 
-    const suggestedRequeueDays: number | null = needsAttention
-        ? DEFAULT_REQUEUE_DAYS
-        : null;
+    const suggestedRequeueDays: number | null = needsAttention ? DEFAULT_REQUEUE_DAYS : null;
 
-    const shouldAutoGraduate =
-        !isSkipped &&
-        attempt.isCorrect === true &&
-        !isHinted &&
-        triesUsed === 0 &&
-        !isSlow;
+    const shouldAutoGraduate = !isSkipped && attempt.isCorrect === true && !isHinted && triesUsed === 0 && !isSlow;
 
     return {
         targetSeconds,
@@ -195,10 +160,7 @@ export function requeueDateFromDays(days: number, now = Date.now()): string {
 
 export type RequeueState = "due" | "upcoming" | "none";
 
-export function requeueStateFor(
-    requeueAfter: string | null | undefined,
-    now = Date.now(),
-): RequeueState {
+export function requeueStateFor(requeueAfter: string | null | undefined, now = Date.now()): RequeueState {
     if (!requeueAfter) return "none";
     const ts = new Date(requeueAfter).getTime();
     if (!Number.isFinite(ts)) return "none";
@@ -223,14 +185,11 @@ export function dueReviewProblemIds(
     now = Date.now(),
 ): number[] {
     const due = debriefs
-        .filter((debrief): debrief is { problem_id: number; requeue_after: string } =>
-            debrief.requeue_after != null && Date.parse(debrief.requeue_after) <= now,
+        .filter(
+            (debrief): debrief is { problem_id: number; requeue_after: string } =>
+                debrief.requeue_after != null && Date.parse(debrief.requeue_after) <= now,
         )
-        .sort(
-            (a, b) =>
-                Date.parse(a.requeue_after) - Date.parse(b.requeue_after) ||
-                a.problem_id - b.problem_id,
-        );
+        .sort((a, b) => Date.parse(a.requeue_after) - Date.parse(b.requeue_after) || a.problem_id - b.problem_id);
     const seen = new Set<number>();
     const ids: number[] = [];
     for (const item of due) {
@@ -272,14 +231,9 @@ export function groupSubmissionsByProblem(
     extraProblems: Map<number, ProblemRow> = new Map(),
     now = Date.now(),
 ): ProblemLogItem[] {
-    const debriefByCanonical = new Map<number, ProblemDebrief>(
-        debriefs.map((d) => [d.problem_id, d]),
-    );
+    const debriefByCanonical = new Map<number, ProblemDebrief>(debriefs.map((d) => [d.problem_id, d]));
 
-    const grouped = new Map<
-        number,
-        { problem: ProblemRow; attempts: SubmissionWithPace[] }
-    >();
+    const grouped = new Map<number, { problem: ProblemRow; attempts: SubmissionWithPace[] }>();
 
     for (const sub of submissions) {
         const prob = sub.problems;
@@ -350,9 +304,7 @@ export function groupSubmissionsByProblem(
                 attempt.elapsed_ms > 0
             ) {
                 bestCorrectTimeMs =
-                    bestCorrectTimeMs == null
-                        ? attempt.elapsed_ms
-                        : Math.min(bestCorrectTimeMs, attempt.elapsed_ms);
+                    bestCorrectTimeMs == null ? attempt.elapsed_ms : Math.min(bestCorrectTimeMs, attempt.elapsed_ms);
             }
         }
 
@@ -431,10 +383,7 @@ export async function fetchProblemDebrief(
     return (data as ProblemDebrief | null) ?? null;
 }
 
-export async function fetchUserDebriefs(
-    supabase: Supabase,
-    userId: string,
-): Promise<ProblemDebrief[]> {
+export async function fetchUserDebriefs(supabase: Supabase, userId: string): Promise<ProblemDebrief[]> {
     const { data, error } = await debriefsTable(supabase)
         .select("*")
         .eq("user_id", userId)
@@ -567,10 +516,7 @@ export async function scheduleMultipleRetries(
 }
 
 /** Fetch canonical problem ids bookmarked by the user. */
-export async function fetchBookmarkedProblemIds(
-    supabase: Supabase,
-    userId: string,
-): Promise<number[]> {
+export async function fetchBookmarkedProblemIds(supabase: Supabase, userId: string): Promise<number[]> {
     const { data, error } = await debriefsTable(supabase)
         .select("problem_id")
         .eq("user_id", userId)
@@ -607,11 +553,7 @@ export async function setProblemBookmark(
  * cleanly (correct, 0 hints, under slow threshold). Returns true if a queued
  * problem actually graduated.
  */
-export async function graduateRequeuedProblem(
-    supabase: Supabase,
-    userId: string,
-    problemId: number,
-): Promise<boolean> {
+export async function graduateRequeuedProblem(supabase: Supabase, userId: string, problemId: number): Promise<boolean> {
     const { data, error } = await debriefsTable(supabase)
         .update({
             requeue_after: null,
@@ -667,11 +609,7 @@ export async function fetchReviewWorkspace(
         }
     }
 
-    const items = groupSubmissionsByProblem(
-        submissions as SubmissionWithPace[],
-        debriefs,
-        extraProblems,
-    );
+    const items = groupSubmissionsByProblem(submissions as SubmissionWithPace[], debriefs, extraProblems);
     const queues = deriveReviewQueues(items);
     return {
         submissions: submissions as SubmissionWithPace[],

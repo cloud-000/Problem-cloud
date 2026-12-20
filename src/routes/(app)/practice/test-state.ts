@@ -6,11 +6,7 @@ import {
     type PracticeSource,
 } from "./practice-state";
 import { answersMatch } from "#lib/utils/answer-matcher.js";
-import {
-    hasComparableAnswer,
-    inputModeFor,
-    resolveResponseKind,
-} from "#lib/problem-response.js";
+import { hasComparableAnswer, inputModeFor, resolveResponseKind } from "#lib/problem-response.js";
 import type { ProblemRow } from "#lib/library.js";
 import type { SessionHistoryEntry } from "#lib/sessions.js";
 
@@ -86,31 +82,20 @@ export function parseTestDraft(raw: string | null): TestDraft | null {
             if (!answer || !Number.isInteger(answer.problemId)) return null;
             answers.push({
                 problemId: answer.problemId,
-                selectedChoice: Number.isInteger(answer.selectedChoice)
-                    ? answer.selectedChoice
-                    : null,
+                selectedChoice: Number.isInteger(answer.selectedChoice) ? answer.selectedChoice : null,
                 answer: typeof answer.answer === "string" ? answer.answer : "",
-                elapsedMs:
-                    typeof answer.elapsedMs === "number" && answer.elapsedMs >= 0
-                        ? answer.elapsedMs
-                        : 0,
+                elapsedMs: typeof answer.elapsedMs === "number" && answer.elapsedMs >= 0 ? answer.elapsedMs : 0,
                 flagged: answer.flagged === true,
             });
         }
-        const segmentIndex =
-            Number.isInteger(value.segmentIndex) && value.segmentIndex! >= 0
-                ? value.segmentIndex!
-                : 0;
+        const segmentIndex = Number.isInteger(value.segmentIndex) && value.segmentIndex! >= 0 ? value.segmentIndex! : 0;
         return { historyIndex: value.historyIndex!, segmentIndex, answers };
     } catch {
         return null;
     }
 }
 
-export function loadTestDraft(
-    storage: DraftStorage | null | undefined,
-    sessionId: number,
-): TestDraft | null {
+export function loadTestDraft(storage: DraftStorage | null | undefined, sessionId: number): TestDraft | null {
     try {
         return storage ? parseTestDraft(storage.getItem(testDraftKey(sessionId))) : null;
     } catch {
@@ -118,11 +103,7 @@ export function loadTestDraft(
     }
 }
 
-export function writeTestDraft(
-    storage: DraftStorage | null | undefined,
-    sessionId: number,
-    draft: TestDraft,
-): void {
+export function writeTestDraft(storage: DraftStorage | null | undefined, sessionId: number, draft: TestDraft): void {
     try {
         storage?.setItem(testDraftKey(sessionId), JSON.stringify(draft));
     } catch {
@@ -130,10 +111,7 @@ export function writeTestDraft(
     }
 }
 
-export function clearTestDraft(
-    storage: DraftStorage | null | undefined,
-    sessionId: number,
-): void {
+export function clearTestDraft(storage: DraftStorage | null | undefined, sessionId: number): void {
     try {
         storage?.removeItem(testDraftKey(sessionId));
     } catch {
@@ -141,10 +119,7 @@ export function clearTestDraft(
     }
 }
 
-export function restoreTestDraft(
-    history: PracticeHistoryEntry[],
-    draft: TestDraft | null,
-): TestDraftPlace {
+export function restoreTestDraft(history: PracticeHistoryEntry[], draft: TestDraft | null): TestDraftPlace {
     if (!draft) return { historyIndex: 0, segmentIndex: 0 };
     const byId = new Map(draft.answers.map((answer) => [answer.problemId, answer]));
     for (const entry of history) {
@@ -155,10 +130,7 @@ export function restoreTestDraft(
         entry.elapsedMs = answer.elapsedMs;
         entry.flagged = answer.flagged;
     }
-    const historyIndex =
-        draft.historyIndex >= 0 && draft.historyIndex < history.length
-            ? draft.historyIndex
-            : 0;
+    const historyIndex = draft.historyIndex >= 0 && draft.historyIndex < history.length ? draft.historyIndex : 0;
     const segmentIndex = draft.segmentIndex >= 0 ? draft.segmentIndex : 0;
     return { historyIndex, segmentIndex };
 }
@@ -169,15 +141,12 @@ export function testOutcome(entry: PracticeHistoryEntry): TestOutcome {
     const kind = resolveResponseKind(entry.problem);
     const inputMode = inputModeFor(kind);
     const isChoice = inputMode === "choice";
-    const skipped = isChoice
-        ? entry.selectedChoice == null
-        : !entry.answer.trim();
+    const skipped = isChoice ? entry.selectedChoice == null : !entry.answer.trim();
     if (skipped) return { skipped: true, correct: null };
     // Proof and estimation capture are deliberately ungraded in Phase 3.
     // Unknown legacy rows may still use a valid comparable key; unsupported
     // kinds have no capture and therefore reach the skipped branch above.
-    const gradeableKind =
-        kind === "mcq" || kind === "short_answer" || kind === "unknown";
+    const gradeableKind = kind === "mcq" || kind === "short_answer" || kind === "unknown";
     if (!gradeableKind || !hasComparableAnswer(entry.problem)) {
         return { skipped: false, correct: null };
     }
@@ -187,9 +156,7 @@ export function testOutcome(entry: PracticeHistoryEntry): TestOutcome {
         // practice (`answersMatch`), NOT raw string equality: stored answers often
         // carry unit labels ("8 pies", "19 cm") or LaTeX/formatting the solver
         // won't retype, so `===` marked genuinely-correct answers wrong.
-        correct: isChoice
-            ? entry.selectedChoice === answerIndex
-            : answersMatch(entry.answer, choices[answerIndex]),
+        correct: isChoice ? entry.selectedChoice === answerIndex : answersMatch(entry.answer, choices[answerIndex]),
     };
 }
 
@@ -211,17 +178,11 @@ export function applyTestOutcome(entry: PracticeHistoryEntry): TestOutcome {
  * persisted `submissions` row) — the latter matters because a reloaded
  * free-response entry has no answer text to re-derive from.
  */
-export function summarizeTestResults(
-    history: PracticeHistoryEntry[],
-): TestResultSummary {
+export function summarizeTestResults(history: PracticeHistoryEntry[]): TestResultSummary {
     return {
         correct: history.filter((entry) => entry.correct === true).length,
-        incorrect: history.filter(
-            (entry) => entry.submitted && entry.correct === false,
-        ).length,
-        ungraded: history.filter(
-            (entry) => entry.submitted && entry.correct === null,
-        ).length,
+        incorrect: history.filter((entry) => entry.submitted && entry.correct === false).length,
+        ungraded: history.filter((entry) => entry.submitted && entry.correct === null).length,
         skipped: history.filter((entry) => !entry.submitted).length,
     };
 }

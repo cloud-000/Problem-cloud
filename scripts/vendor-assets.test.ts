@@ -2,13 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-    katexFontFiles,
-    localFontName,
-    missingAssets,
-    parseFontFaces,
-    woff2Only,
-} from "./vendor-assets";
+import { katexFontFiles, localFontName, missingAssets, parseFontFaces, woff2Only } from "./vendor-assets";
 
 import { shouldPrecacheRenderAsset, workerAssetPath } from "../src/lib/offline/render-assets";
 
@@ -100,15 +94,17 @@ describe("the vendored output", () => {
     });
 });
 
-
 describe("shared font delivery", () => {
     test("resolves manifest asset paths beside the worker, including a base path", () => {
-        expect(workerAssetPath("vendor/material-symbols/home.svg", "https://example.com/service-worker.js"))
-            .toBe("/vendor/material-symbols/home.svg");
-        expect(workerAssetPath("fonts/text.css", "https://example.com/app/service-worker.js"))
-            .toBe("/app/fonts/text.css");
-        expect(workerAssetPath("_app/immutable/chunk.js", "https://example.com/service-worker.js"))
-            .toBe("/_app/immutable/chunk.js");
+        expect(workerAssetPath("vendor/material-symbols/home.svg", "https://example.com/service-worker.js")).toBe(
+            "/vendor/material-symbols/home.svg",
+        );
+        expect(workerAssetPath("fonts/text.css", "https://example.com/app/service-worker.js")).toBe(
+            "/app/fonts/text.css",
+        );
+        expect(workerAssetPath("_app/immutable/chunk.js", "https://example.com/service-worker.js")).toBe(
+            "/_app/immutable/chunk.js",
+        );
     });
     test("each text font subset has one source URL for its entire weight range", () => {
         const css = readFileSync(join(STATIC, "fonts/text.css"), "utf8");

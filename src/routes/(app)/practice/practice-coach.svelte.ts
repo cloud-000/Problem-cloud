@@ -72,9 +72,7 @@ export class PracticeCoachController {
     }
 
     get panelIntro() {
-        return this.#reducedMotion.current
-            ? { duration: 0 }
-            : { y: 4, delay: 40, duration: 160 };
+        return this.#reducedMotion.current ? { duration: 0 } : { y: 4, delay: 40, duration: 160 };
     }
 
     get panelOutro() {
@@ -104,10 +102,7 @@ export class PracticeCoachController {
 
     get quickActions(): AIChatQuickAction[] {
         const nextHint = hintQuickAction(this.hintLevel);
-        return [
-            ...(nextHint ? [nextHint] : []),
-            ...PROBLEM_SUPPORT_ACTIONS,
-        ];
+        return [...(nextHint ? [nextHint] : []), ...PROBLEM_SUPPORT_ACTIONS];
     }
 
     get emptyCoachFootprint(): number {
@@ -120,11 +115,7 @@ export class PracticeCoachController {
     }
 
     get compactStatementShelfHeight(): number {
-        return Math.max(
-            0,
-            this.problemRegionHeight -
-                Math.max(this.coachCompactHeight, this.emptyCoachFootprint),
-        );
+        return Math.max(0, this.problemRegionHeight - Math.max(this.coachCompactHeight, this.emptyCoachFootprint));
     }
 
     get compactStatementMarginTop(): number {
@@ -147,9 +138,7 @@ export class PracticeCoachController {
         if (this.expanded) {
             if (this.statementCollapsed) return `${MIN_STATEMENT_SHELF_PX}px`;
             const contentPart =
-                this.statementContentHeight > 0
-                    ? `${this.statementContentHeight + shelfOverhead}px`
-                    : maxShelfRem;
+                this.statementContentHeight > 0 ? `${this.statementContentHeight + shelfOverhead}px` : maxShelfRem;
             const remaining = Math.max(
                 MIN_STATEMENT_SHELF_PX,
                 this.problemRegionHeight - this.coachChromeHeight - MIN_COACH_TRANSCRIPT_PX,
@@ -224,9 +213,7 @@ export class PracticeCoachController {
         if (enabled && !this.active && this.statementContent?.parentElement) {
             const stack = this.statementContent.parentElement;
             const top =
-                this.statementContent.getBoundingClientRect().top -
-                stack.getBoundingClientRect().top +
-                stack.scrollTop;
+                this.statementContent.getBoundingClientRect().top - stack.getBoundingClientRect().top + stack.scrollTop;
             const marginTop = this.statementContent.previousElementSibling
                 ? parseFloat(getComputedStyle(this.statementContent).marginTop)
                 : top;
@@ -239,11 +226,7 @@ export class PracticeCoachController {
         if (!enabled) return Promise.resolve();
         coach.closeQuickAsk(false);
         if (utilityPanel.activeView === "coach") utilityPanel.close(false);
-        this.coachAnchor = openTrainerAnchor(
-            this.coachAnchor,
-            problem.id,
-            this.#deps.getSubmitted(),
-        );
+        this.coachAnchor = openTrainerAnchor(this.coachAnchor, problem.id, this.#deps.getSubmitted());
         const opening = coach.openWorkThread(
             anchorFor(problem, this.#deps.getCurrentSessionNumericId()),
             trainerAnchorWork(this.coachAnchor),
@@ -268,8 +251,7 @@ export class PracticeCoachController {
     async takeHint(rung?: HintRung): Promise<void> {
         const problem = this.#deps.getProblem();
         if (!problem || !this.hintsAvailable) return;
-        const targetRung =
-            rung ?? HINT_LADDER[Math.min(this.hintLevel, HINT_LADDER.length - 1)];
+        const targetRung = rung ?? HINT_LADDER[Math.min(this.hintLevel, HINT_LADDER.length - 1)];
         if (!targetRung) return;
         if (!this.active) await this.setMode(true);
         await coach.initialize();

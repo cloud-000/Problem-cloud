@@ -46,9 +46,7 @@ export async function reconstructProviderRequest(options: {
         ? await compileContextFrames(client, rawHistory, snapshot)
         : { history: rawHistory, systemContext: "", renderedContext: "" };
 
-    const assistant = transcript
-        .slice(userIndex + 1)
-        .find((message) => message.role === "assistant");
+    const assistant = transcript.slice(userIndex + 1).find((message) => message.role === "assistant");
     const requestId = `reconstructed:${user.id}`;
     return {
         requestId,

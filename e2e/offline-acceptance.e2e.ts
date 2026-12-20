@@ -75,10 +75,7 @@ async function reopenPage(context: BrowserContext, packageId: string): Promise<P
 }
 
 test("all 14 offline release steps", async ({ page, context }) => {
-    test.skip(
-        !(await openHandle(page)),
-        "the acceptance handle needs dev or a VITE_OFFLINE_E2E=1 test build",
-    );
+    test.skip(!(await openHandle(page)), "the acceptance handle needs dev or a VITE_OFFLINE_E2E=1 test build");
 
     // 1–2. Sign in locally as the owning fixture account, create the
     // Geometry/AMC package, stage every stable page, and commit atomically.
@@ -100,39 +97,42 @@ test("all 14 offline release steps", async ({ page, context }) => {
     expect(await serviceWorkerReady(page)).toBe(true);
 
     // 3. A query narrows to downloaded Geometry but cannot expand to Algebra.
-    const coverage = await page.evaluate(async ({ userId, packageId, sessionId }) => {
-        const repository = await window.__pcOffline!.open();
-        const base = {
-            version: 1,
-            userId,
-            packageIds: [packageId],
-            sessionId,
-            mode: "new",
-            filters: {
-                topic: ["G"],
-                seriesIds: [],
-                seriesScopes: {},
-                ratingBand: null,
-                verifiedOnly: false,
-                computational: null,
-                answerAvailability: "with",
-                solutionAvailability: "any",
-                mastery: [],
-            },
-            excludeCanonicalIds: [],
-            order: { kind: "nearest-rating", seed: "acceptance", ratingCenter: 1200 },
-            limit: 10,
-        };
-        return {
-            geometry: (await repository.queryProblems(base)).status,
-            algebra: (
-                await repository.queryProblems({
-                    ...base,
-                    filters: { ...base.filters, topic: ["A"] },
-                })
-            ).status,
-        };
-    }, { userId: USER, packageId: installed.packageId, sessionId: installed.sessionId });
+    const coverage = await page.evaluate(
+        async ({ userId, packageId, sessionId }) => {
+            const repository = await window.__pcOffline!.open();
+            const base = {
+                version: 1,
+                userId,
+                packageIds: [packageId],
+                sessionId,
+                mode: "new",
+                filters: {
+                    topic: ["G"],
+                    seriesIds: [],
+                    seriesScopes: {},
+                    ratingBand: null,
+                    verifiedOnly: false,
+                    computational: null,
+                    answerAvailability: "with",
+                    solutionAvailability: "any",
+                    mastery: [],
+                },
+                excludeCanonicalIds: [],
+                order: { kind: "nearest-rating", seed: "acceptance", ratingCenter: 1200 },
+                limit: 10,
+            };
+            return {
+                geometry: (await repository.queryProblems(base)).status,
+                algebra: (
+                    await repository.queryProblems({
+                        ...base,
+                        filters: { ...base.filters, topic: ["A"] },
+                    })
+                ).status,
+            };
+        },
+        { userId: USER, packageId: installed.packageId, sessionId: installed.sessionId },
+    );
     expect(coverage).toEqual({ geometry: "ok", algebra: "not_downloaded" });
 
     // 4. Launch in the normal Practice route, then reload from the neutral,
@@ -166,9 +166,15 @@ test("all 14 offline release steps", async ({ page, context }) => {
                 sessionId,
                 mode: "new",
                 filters: {
-                    topic: [], seriesIds: [], seriesScopes: {}, ratingBand: null,
-                    verifiedOnly: false, computational: null,
-                    answerAvailability: "with", solutionAvailability: "any", mastery: [],
+                    topic: [],
+                    seriesIds: [],
+                    seriesScopes: {},
+                    ratingBand: null,
+                    verifiedOnly: false,
+                    computational: null,
+                    answerAvailability: "with",
+                    solutionAvailability: "any",
+                    mastery: [],
                 },
                 excludeCanonicalIds: [],
                 order: { kind: "nearest-rating", seed: "acceptance", ratingCenter: 1200 },
@@ -195,37 +201,40 @@ test("all 14 offline release steps", async ({ page, context }) => {
 
     // 8. Install an overlapping package, change mastery once, and observe the
     // shared effective override through the other package immediately.
-    const overlap = await page.evaluate(async ({ userId, canonicalId }) => {
-        const handle = window.__pcOffline!;
-        const repository = await handle.open();
-        const fixture = await handle.fixtures.buildFixturePackage({
-            userId,
-            packageId: handle.fixtures.fixtureUuid("overlap-package"),
-            checkoutId: handle.fixtures.fixtureUuid("overlap-checkout"),
-            requestId: handle.fixtures.fixtureUuid("overlap-request"),
-            packageRevision: handle.fixtures.fixtureUuid("overlap-revision"),
-            sessionId: 2,
-            scope: handle.fixtures.OVERLAP_SCOPE,
-            problems: handle.fixtures.overlappingFixtureProblems(),
-        });
-        await handle.fixtures.installFixturePackage(repository, fixture, userId);
-        const manifests = await repository.listPackages(userId);
-        const firstPackage = manifests.find((item: any) => item.sessionId === 1);
-        await repository.setMastery({
-            userId,
-            packageId: firstPackage.packageId,
-            checkoutId: firstPackage.checkoutId,
-            sessionId: firstPackage.sessionId,
-            canonicalId,
-            mastery: "confident",
-        });
-        const observed = await repository.getProblem({
-            userId,
-            packageIds: [fixture.created.packageId],
-            canonicalId,
-        });
-        return { created: fixture.created, mastery: observed?.progress?.mastery };
-    }, { userId: USER, canonicalId: 102 });
+    const overlap = await page.evaluate(
+        async ({ userId, canonicalId }) => {
+            const handle = window.__pcOffline!;
+            const repository = await handle.open();
+            const fixture = await handle.fixtures.buildFixturePackage({
+                userId,
+                packageId: handle.fixtures.fixtureUuid("overlap-package"),
+                checkoutId: handle.fixtures.fixtureUuid("overlap-checkout"),
+                requestId: handle.fixtures.fixtureUuid("overlap-request"),
+                packageRevision: handle.fixtures.fixtureUuid("overlap-revision"),
+                sessionId: 2,
+                scope: handle.fixtures.OVERLAP_SCOPE,
+                problems: handle.fixtures.overlappingFixtureProblems(),
+            });
+            await handle.fixtures.installFixturePackage(repository, fixture, userId);
+            const manifests = await repository.listPackages(userId);
+            const firstPackage = manifests.find((item: any) => item.sessionId === 1);
+            await repository.setMastery({
+                userId,
+                packageId: firstPackage.packageId,
+                checkoutId: firstPackage.checkoutId,
+                sessionId: firstPackage.sessionId,
+                canonicalId,
+                mastery: "confident",
+            });
+            const observed = await repository.getProblem({
+                userId,
+                packageIds: [fixture.created.packageId],
+                canonicalId,
+            });
+            return { created: fixture.created, mastery: observed?.progress?.mastery };
+        },
+        { userId: USER, canonicalId: 102 },
+    );
     expect(overlap.mastery).toBe("confident");
 
     // 9. Reconnect with expired authentication. A parsed 401 is surfaced while
@@ -345,28 +354,34 @@ test("all 14 offline release steps", async ({ page, context }) => {
     expect(firstLost).toBe(true);
 
     // A later operation must survive acknowledgement of the retried batch.
-    await page.evaluate(async ({ userId, overlap }) => {
-        const repository = await window.__pcOffline!.open();
-        await repository.setEngagement({
-            userId,
-            packageId: overlap.packageId,
-            checkoutId: overlap.checkoutId,
-            sessionId: overlap.sessionId,
-            canonicalId: 201,
-            engagement: "later",
-        });
-    }, { userId: USER, overlap: overlap.created });
+    await page.evaluate(
+        async ({ userId, overlap }) => {
+            const repository = await window.__pcOffline!.open();
+            await repository.setEngagement({
+                userId,
+                packageId: overlap.packageId,
+                checkoutId: overlap.checkoutId,
+                sessionId: overlap.sessionId,
+                canonicalId: 201,
+                engagement: "later",
+            });
+        },
+        { userId: USER, overlap: overlap.created },
+    );
 
-    const retry = await page.evaluate(async ({ request, userId }) => {
-        const handle = window.__pcOffline!;
-        const repository = await handle.open();
-        const result = await handle.network.sendOfflineSync(request);
-        await repository.acknowledgeSync(result);
-        return {
-            submissions: result.submissions.length,
-            pending: (await repository.pendingOperations(userId, 100)).length,
-        };
-    }, { request: syncInput.request, userId: USER });
+    const retry = await page.evaluate(
+        async ({ request, userId }) => {
+            const handle = window.__pcOffline!;
+            const repository = await handle.open();
+            const result = await handle.network.sendOfflineSync(request);
+            await repository.acknowledgeSync(result);
+            return {
+                submissions: result.submissions.length,
+                pending: (await repository.pendingOperations(userId, 100)).length,
+            };
+        },
+        { request: syncInput.request, userId: USER },
+    );
     expect(attempts).toBe(2);
     expect(committedSubmissionKeys.size).toBe(2);
     expect(retry.submissions).toBe(2);
@@ -378,39 +393,42 @@ test("all 14 offline release steps", async ({ page, context }) => {
 
     // 14. Start a staged refresh, fail a later page, abort staging, and prove
     // the previous ready revision still serves its problem.
-    const refreshProof = await page.evaluate(async ({ userId, installed }) => {
-        const handle = window.__pcOffline!;
-        const repository = await handle.open();
-        const refresh = await handle.fixtures.buildFixturePackage({
-            userId,
-            packageId: installed.packageId,
-            checkoutId: handle.fixtures.fixtureUuid("failed-refresh-checkout"),
-            requestId: handle.fixtures.fixtureUuid("failed-refresh-request"),
-            packageRevision: handle.fixtures.fixtureUuid("failed-refresh-revision"),
-            sessionId: installed.sessionId,
-            scope: handle.fixtures.GEOMETRY_SCOPE,
-            problems: handle.fixtures.geometryFixtureProblems(),
-            pageSize: 2,
-        });
-        await repository.beginPackage(refresh.created);
-        await repository.stagePackagePage(refresh.pages[0]);
-        let failed = false;
-        try {
-            await repository.stagePackagePage({
-                ...refresh.pages[1],
-                checksum: "invalid-checksum",
+    const refreshProof = await page.evaluate(
+        async ({ userId, installed }) => {
+            const handle = window.__pcOffline!;
+            const repository = await handle.open();
+            const refresh = await handle.fixtures.buildFixturePackage({
+                userId,
+                packageId: installed.packageId,
+                checkoutId: handle.fixtures.fixtureUuid("failed-refresh-checkout"),
+                requestId: handle.fixtures.fixtureUuid("failed-refresh-request"),
+                packageRevision: handle.fixtures.fixtureUuid("failed-refresh-revision"),
+                sessionId: installed.sessionId,
+                scope: handle.fixtures.GEOMETRY_SCOPE,
+                problems: handle.fixtures.geometryFixtureProblems(),
+                pageSize: 2,
             });
-        } catch {
-            failed = true;
-        }
-        await repository.abortStagingPackage(installed.packageId);
-        const prior = await repository.getProblem({
-            userId,
-            packageIds: [installed.packageId],
-            canonicalId: 102,
-        });
-        return { failed, statement: prior?.problem.statement ?? null };
-    }, { userId: USER, installed });
+            await repository.beginPackage(refresh.created);
+            await repository.stagePackagePage(refresh.pages[0]);
+            let failed = false;
+            try {
+                await repository.stagePackagePage({
+                    ...refresh.pages[1],
+                    checksum: "invalid-checksum",
+                });
+            } catch {
+                failed = true;
+            }
+            await repository.abortStagingPackage(installed.packageId);
+            const prior = await repository.getProblem({
+                userId,
+                packageIds: [installed.packageId],
+                canonicalId: 102,
+            });
+            return { failed, statement: prior?.problem.statement ?? null };
+        },
+        { userId: USER, installed },
+    );
     expect(refreshProof.failed).toBe(true);
     expect(refreshProof.statement).toContain("triangle");
 });

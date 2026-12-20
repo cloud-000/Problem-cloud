@@ -20,10 +20,7 @@ function problem(id: number, choices: string[], answerIndex: number): ProblemRow
         choices,
         answer_index: answerIndex,
         response_kind: choices.length > 1 ? "mcq" : "short_answer",
-        answer_status:
-            answerIndex >= 0 && answerIndex < choices.length
-                ? "known"
-                : "source_missing",
+        answer_status: answerIndex >= 0 && answerIndex < choices.length ? "known" : "source_missing",
     } as ProblemRow;
 }
 
@@ -59,12 +56,7 @@ describe("test drafts", () => {
 
     test("persists and restores the current segment for segmented pacing", () => {
         const history = [entry(1, ["A", "B"], 1), entry(2, ["4"], 0)];
-        const draft = createTestDraft(
-            history,
-            1,
-            createPracticeAnswerState({ answer: "4" }),
-            2,
-        );
+        const draft = createTestDraft(history, 1, createPracticeAnswerState({ answer: "4" }), 2);
         expect(draft.segmentIndex).toBe(2);
 
         const roundTripped = parseTestDraft(JSON.stringify(draft));
@@ -79,10 +71,9 @@ describe("test drafts", () => {
 
     test("defaults segmentIndex to 0 when absent or invalid", () => {
         expect(parseTestDraft(JSON.stringify({ historyIndex: 0, answers: [] }))?.segmentIndex).toBe(0);
-        expect(
-            parseTestDraft(JSON.stringify({ historyIndex: 0, segmentIndex: -3, answers: [] }))
-                ?.segmentIndex,
-        ).toBe(0);
+        expect(parseTestDraft(JSON.stringify({ historyIndex: 0, segmentIndex: -3, answers: [] }))?.segmentIndex).toBe(
+            0,
+        );
         expect(restoreTestDraft([], null)).toEqual({ historyIndex: 0, segmentIndex: 0 });
     });
 
@@ -94,9 +85,15 @@ describe("test drafts", () => {
 
     test("tolerates unavailable and throwing storage", () => {
         const throwing: DraftStorage = {
-            getItem() { throw new Error("blocked"); },
-            setItem() { throw new Error("full"); },
-            removeItem() { throw new Error("blocked"); },
+            getItem() {
+                throw new Error("blocked");
+            },
+            setItem() {
+                throw new Error("full");
+            },
+            removeItem() {
+                throw new Error("blocked");
+            },
         };
         const draft = { historyIndex: 0, segmentIndex: 0, answers: [] };
         expect(loadTestDraft(null, 1)).toBeNull();

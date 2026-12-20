@@ -47,10 +47,7 @@ interface SymbolTable {
     paths: Map<string, Path>;
 }
 
-export function lower(
-    stmts: SpannedStmt[],
-    src: string
-): { elements: SceneElement[]; diagnostics: Diagnostic[] } {
+export function lower(stmts: SpannedStmt[], src: string): { elements: SceneElement[]; diagnostics: Diagnostic[] } {
     const elements: SceneElement[] = [];
     const diagnostics: Diagnostic[] = [];
     const syms: SymbolTable = { pairs: new Map(), paths: new Map() };
@@ -91,10 +88,7 @@ export function lower(
     return { elements, diagnostics };
 }
 
-function lowerFill(
-    stmt: Extract<SpannedStmt, { kind: "fill" }>,
-    syms: SymbolTable,
-): SceneElement {
+function lowerFill(stmt: Extract<SpannedStmt, { kind: "fill" }>, syms: SymbolTable): SceneElement {
     const fillPen = lowerPen(stmt.pen);
     const drawPen = stmt.filldraw ? (lowerPen(stmt.drawPen) ?? {}) : undefined;
     const strokeEnabled = stmt.filldraw;
@@ -116,17 +110,10 @@ function lowerFill(
             strokeEnabled,
         };
     }
-    return createFill(
-        resolvePath(stmt.path, syms),
-        fillPen,
-        stmt.filldraw ? (drawPen ?? {}) : undefined,
-    );
+    return createFill(resolvePath(stmt.path, syms), fillPen, stmt.filldraw ? (drawPen ?? {}) : undefined);
 }
 
-function lowerDecl(
-    stmt: Extract<SpannedStmt, { kind: "decl" }>,
-    syms: SymbolTable
-): void {
+function lowerDecl(stmt: Extract<SpannedStmt, { kind: "decl" }>, syms: SymbolTable): void {
     if (stmt.declType === "pair" && stmt.pairValue) {
         syms.pairs.set(stmt.name, [stmt.pairValue.x, stmt.pairValue.y]);
     } else if (stmt.declType === "path" && stmt.pathValue) {
@@ -139,13 +126,7 @@ function lowerDraw(path: PathExpr, pen: Pen | undefined, syms: SymbolTable): Sce
         return createCircle(resolvePoint(path.center, syms), path.radius, pen);
     }
     if (path.kind === "arc") {
-        return createArc(
-            resolvePoint(path.center, syms),
-            path.radius,
-            path.angle1,
-            path.angle2,
-            pen
-        );
+        return createArc(resolvePoint(path.center, syms), path.radius, path.angle1, path.angle2, pen);
     }
     if (path.kind === "affine-ellipse") {
         return createEllipse(
@@ -168,10 +149,7 @@ function lowerDraw(path: PathExpr, pen: Pen | undefined, syms: SymbolTable): Sce
     return createPath(resolvePath(path, syms), pen);
 }
 
-function lowerLabel(
-    stmt: Extract<SpannedStmt, { kind: "label" }>,
-    syms: SymbolTable
-): SceneElement {
+function lowerLabel(stmt: Extract<SpannedStmt, { kind: "label" }>, syms: SymbolTable): SceneElement {
     if (!stmt.at) throw new LowerError("label without a position");
     const at = resolvePoint(stmt.at, syms);
     let align: Pair | undefined;
@@ -203,22 +181,12 @@ function resolvePath(expr: PathExpr, syms: SymbolTable): Path {
         if (!p) throw new LowerError(`unresolved path reference: ${expr.name}`);
         return clonePath(p);
     }
-    if (
-        expr.kind === "circle" ||
-        expr.kind === "arc" ||
-        expr.kind === "affine-ellipse" ||
-        expr.kind === "affine-arc"
-    ) {
+    if (expr.kind === "circle" || expr.kind === "arc" || expr.kind === "affine-ellipse" || expr.kind === "affine-arc") {
         // fill/decl of a circle/arc isn't representable as a node Path.
         throw new LowerError(`cannot lower ${expr.kind} to a node path`);
     }
     // guide
-    if (
-        expr.nodes.length === 1 &&
-        expr.joins.length === 0 &&
-        !expr.cyclic &&
-        expr.nodes[0].kind === "ref"
-    ) {
+    if (expr.nodes.length === 1 && expr.joins.length === 0 && !expr.cyclic && expr.nodes[0].kind === "ref") {
         const stored = syms.paths.get((expr.nodes[0] as RefExpr).name);
         if (stored) return clonePath(stored);
     }

@@ -31,7 +31,7 @@
         class={cn(
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg w-full",
             !active && "hidden",
-            className
+            className,
         )}
         {...restProps}
     >
@@ -45,7 +45,7 @@
         data-state="active"
         class={cn(
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg w-full",
-            className
+            className,
         )}
         {...restProps}
     >

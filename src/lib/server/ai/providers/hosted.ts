@@ -97,10 +97,7 @@ export class HostedProviderAdapter implements AIProviderAdapter {
  * OpenRouter ranks apps by Referer / title and some `:free` providers drop
  * requests that omit them. Applied only on the hosted hop — BYOK stays untouched.
  */
-export function withOpenRouterAttribution(
-    fetchImpl: FetchFunction,
-    title: string,
-): FetchFunction {
+export function withOpenRouterAttribution(fetchImpl: FetchFunction, title: string): FetchFunction {
     return (input, init) => {
         const headers = new Headers(init?.headers);
         if (!headers.has("HTTP-Referer") && !headers.has("http-referer")) {

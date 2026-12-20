@@ -4,9 +4,11 @@ import { createSmartPath, emptyWhiteboardDocument } from "#lib/whiteboard/model/
 import type { VertexRef } from "./overlay-model";
 import type { PointerInputController } from "./pointer-input.svelte";
 
-const runtimeMock = (bunTest as unknown as {
-    mock: { module(id: string, factory: () => unknown): void };
-}).mock;
+const runtimeMock = (
+    bunTest as unknown as {
+        mock: { module(id: string, factory: () => unknown): void };
+    }
+).mock;
 runtimeMock.module("$app/env", () => ({ browser: false, dev: false, building: false, version: "test" }));
 runtimeMock.module("$app/environment", () => ({ browser: false }));
 
@@ -47,7 +49,14 @@ function keyPress(key: string, modifiers: Partial<KeyboardEvent> = {}): Keyboard
 
 /** One smart path selected, wired to a controller over a stubbed pointer layer. */
 function harness(options: { shortcutsAlwaysActive?: boolean; navigation?: boolean } = {}) {
-    const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [3, 4]], false);
+    const created = createSmartPath(
+        emptyWhiteboardDocument(),
+        [
+            [0, 0],
+            [3, 4],
+        ],
+        false,
+    );
     const store = new WhiteboardStore(created.document);
     const surface = fakeSurface();
     const calls: string[] = [];
@@ -155,11 +164,7 @@ describe("KeyboardShortcutController keys", () => {
 
         scope.controller.keyDown(keyPress("Escape"));
 
-        expect(scope.calls).toEqual([
-            "cancelPenBatch",
-            "clearHandleSelection",
-            "abortGesture",
-        ]);
+        expect(scope.calls).toEqual(["cancelPenBatch", "clearHandleSelection", "abortGesture"]);
     });
 
     test("Delete removes an active vertex before falling back to the selection", () => {

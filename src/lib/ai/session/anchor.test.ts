@@ -22,20 +22,15 @@ describe("anchorFor", () => {
 
 describe("sameAnchor", () => {
     test("the same problem in a different sitting is a different anchor", () => {
-        expect(
-            sameAnchor({ problemId: 1, practiceSessionId: 1 }, { problemId: 1, practiceSessionId: 2 }),
-        ).toBe(false);
+        expect(sameAnchor({ problemId: 1, practiceSessionId: 1 }, { problemId: 1, practiceSessionId: 2 })).toBe(false);
     });
 
     test("two sessionless anchors on one problem are the same slot", () => {
         // The unique index is `nulls not distinct`, so null is a single slot rather
         // than unlimited ones — this has to agree with it.
-        expect(
-            sameAnchor(
-                { problemId: 1, practiceSessionId: null },
-                { problemId: 1, practiceSessionId: null },
-            ),
-        ).toBe(true);
+        expect(sameAnchor({ problemId: 1, practiceSessionId: null }, { problemId: 1, practiceSessionId: null })).toBe(
+            true,
+        );
     });
 
     test("no anchor is not the same as any anchor", () => {

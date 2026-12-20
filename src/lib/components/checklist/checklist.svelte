@@ -46,9 +46,7 @@
             <Icon name="check" class="size-4" fontsize={16} opticalSize={20} fill />
         </span>
     {:else}
-        <span
-            class="size-5 shrink-0 rounded-md border border-border/80 bg-surface-container-lowest"
-            aria-hidden="true"
+        <span class="size-5 shrink-0 rounded-md border border-border/80 bg-surface-container-lowest" aria-hidden="true"
         ></span>
     {/if}
 {/snippet}
@@ -73,10 +71,7 @@
                         </p>
                     </div>
                     {#if total > 0}
-                        <div
-                            class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted"
-                            aria-hidden="true"
-                        >
+                        <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                             <div
                                 class="h-full rounded-full bg-correct transition-[width] duration-300 ease-out"
                                 style:width="{progressPct}%"

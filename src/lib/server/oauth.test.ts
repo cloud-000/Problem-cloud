@@ -66,7 +66,12 @@ describe("OAuth signup handoff", () => {
         const next = "/practice?create=mock&v=1&series=7&test=42";
         url.searchParams.set("next", next);
         expect(setOAuthPresetReturn(cookies as never, url)).toBe(true);
-        expect(cookies.writes[0].options).toMatchObject({ path: "/auth/callback", httpOnly: true, sameSite: "lax", secure: true });
+        expect(cookies.writes[0].options).toMatchObject({
+            path: "/auth/callback",
+            httpOnly: true,
+            sameSite: "lax",
+            secure: true,
+        });
         expect(takeOAuthPresetReturn(cookies as never)).toBe(next);
         expect(takeOAuthPresetReturn(cookies as never)).toBeNull();
     });

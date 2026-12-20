@@ -13,12 +13,7 @@ export function clamp(v: number, lo: number, hi: number): number {
  * Snap `v` to the nearest `step` offset from `min`, then clamp to `[min, max]`.
  * A `step <= 0` is treated as "no snapping" (only clamping is applied).
  */
-export function snapToStep(
-    v: number,
-    min: number,
-    max: number,
-    step: number,
-): number {
+export function snapToStep(v: number, min: number, max: number, step: number): number {
     if (step <= 0) return clamp(v, min, max);
     const snapped = min + Math.round((v - min) / step) * step;
     // Guard against floating-point drift from the multiply (e.g. 0.1 steps).
@@ -44,13 +39,7 @@ export function percentToValue(pct: number, min: number, max: number): number {
  * (back-clamps) when the pushed handle hits a bound, so the range never collapses below
  * `minGap` and never crosses.
  */
-export function applyPush(
-    next: RangeValue,
-    changed: 0 | 1,
-    min: number,
-    max: number,
-    minGap: number,
-): RangeValue {
+export function applyPush(next: RangeValue, changed: 0 | 1, min: number, max: number, minGap: number): RangeValue {
     let [low, high] = next;
 
     if (changed === 0) {

@@ -23,13 +23,33 @@ function publish() {
 }
 
 export const catalogReadRuntime = {
-    get snapshot() { return snapshot(); },
-    get effective() { return effectiveReadMode(preference, connectivity); },
-    setPreference(value: OfflinePreference) { preference = value; publish(); },
-    dispatch(event: ConnectivityEvent) { connectivity = nextConnectivity(connectivity, event); publish(); },
-    noteRemoteSuccess() { connectivity = nextConnectivity(connectivity, { type: "probe-succeeded" }); lastLocalRead = false; publish(); },
-    noteRemoteFailure() { connectivity = nextConnectivity(connectivity, { type: "probe-failed" }); publish(); },
-    noteLocalRead() { lastLocalRead = true; publish(); },
+    get snapshot() {
+        return snapshot();
+    },
+    get effective() {
+        return effectiveReadMode(preference, connectivity);
+    },
+    setPreference(value: OfflinePreference) {
+        preference = value;
+        publish();
+    },
+    dispatch(event: ConnectivityEvent) {
+        connectivity = nextConnectivity(connectivity, event);
+        publish();
+    },
+    noteRemoteSuccess() {
+        connectivity = nextConnectivity(connectivity, { type: "probe-succeeded" });
+        lastLocalRead = false;
+        publish();
+    },
+    noteRemoteFailure() {
+        connectivity = nextConnectivity(connectivity, { type: "probe-failed" });
+        publish();
+    },
+    noteLocalRead() {
+        lastLocalRead = true;
+        publish();
+    },
     subscribe(listener: (value: ReadModeSnapshot) => void) {
         listeners.add(listener);
         listener(snapshot());

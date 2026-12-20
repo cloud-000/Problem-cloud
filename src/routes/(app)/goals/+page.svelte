@@ -55,17 +55,13 @@
     let goals = $state<Goal[]>([]);
     // The plan and its results move together: a plan whose results have not
     // arrived would evaluate every goal to null and flash "unmeasured" cards.
-    let evaluation = $state<{ plan: GoalRequestPlan; results: GoalFamilyResults } | null>(
-        null,
-    );
+    let evaluation = $state<{ plan: GoalRequestPlan; results: GoalFamilyResults } | null>(null);
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let busy = $state(false);
     let showArchived = $state(false);
     let seriesOptions = $state<{ value: string; label: string }[]>([]);
-    let seriesNames = $derived<SeriesNames>(
-        new Map(seriesOptions.map((option) => [option.value, option.label])),
-    );
+    let seriesNames = $derived<SeriesNames>(new Map(seriesOptions.map((option) => [option.value, option.label])));
 
     // One "now" per render pass, shared by every card: two goals whose deadlines
     // were read a millisecond apart would be inconsistent for no reason.
@@ -82,9 +78,7 @@
     let selected = $derived(goals.find((goal) => goal.id === selectedId) ?? null);
 
     let progress = $derived.by<Map<number, GoalProgressResult | null>>(() =>
-        evaluation
-            ? evaluateGoals(goals, evaluation.plan, evaluation.results)
-            : new Map(),
+        evaluation ? evaluateGoals(goals, evaluation.plan, evaluation.results) : new Map(),
     );
 
     /** Raw family data is passed alongside the normalized result so each
@@ -94,32 +88,26 @@
         return dataForGoal(goal, evaluation.plan, evaluation.results);
     }
 
-    let visible = $derived(
-        sortGoals(goals).filter(
-            (goal) => showArchived || goalStatus(goal) !== "archived",
-        ),
-    );
-    let archivedCount = $derived(
-        goals.filter((goal) => goalStatus(goal) === "archived").length,
-    );
+    let visible = $derived(sortGoals(goals).filter((goal) => showArchived || goalStatus(goal) !== "archived"));
+    let archivedCount = $derived(goals.filter((goal) => goalStatus(goal) === "archived").length);
     let mainGoal = $derived(primaryGoal(goals));
     let goalSnapshots = $derived.by<GoalSnapshot[]>(() =>
         goals.map((goal) => {
-        const slot = evaluation?.plan.slots.get(goal.id);
-        return {
-            goal,
-            result: progress.get(goal.id) ?? null,
-            familyData: familyDataFor(goal),
-            period: slot?.family === "period"
-                ? evaluation?.results.period?.[slot.index] ?? null
-                : null
-        };
+            const slot = evaluation?.plan.slots.get(goal.id);
+            return {
+                goal,
+                result: progress.get(goal.id) ?? null,
+                familyData: familyDataFor(goal),
+                period: slot?.family === "period" ? (evaluation?.results.period?.[slot.index] ?? null) : null,
+            };
         }),
     );
     let attention = $derived(attentionGoal(goalSnapshots, now));
-    let attentionGoalId = $derived(attention?.goal.id !== mainGoal?.id ? attention?.goal.id ?? null : null);
+    let attentionGoalId = $derived(attention?.goal.id !== mainGoal?.id ? (attention?.goal.id ?? null) : null);
     let otherVisible = $derived(visible.filter((goal) => goal.id !== mainGoal?.id && goal.id !== attentionGoalId));
-    let showGoalTip = $derived(shouldShowTip(onboarding.acknowledgedTips, CONTEXTUAL_TIP.firstGoal, !loading && goals.length > 0));
+    let showGoalTip = $derived(
+        shouldShowTip(onboarding.acknowledgedTips, CONTEXTUAL_TIP.firstGoal, !loading && goals.length > 0),
+    );
 
     async function load() {
         if (!user) {
@@ -199,16 +187,15 @@
     // clean URL — otherwise Back, or a reload, re-opens the dialog forever.
     // (Same treatment the trainer gives its launch params.)
     afterNavigate(({ shallow, type }) => {
-        if (shallow && type === 'goto') return;
+        if (shallow && type === "goto") return;
         if (page.url.searchParams.get("new") !== "1") return;
         const cleaned = new URL(page.url.href);
         cleaned.searchParams.delete("new");
-        goto(
-            resolve(cleaned.search
-                ? `goals${cleaned.search}` as `goals?${string}`
-                : "goals"),
-            { shallow: true, replace: true, state: page.state }
-        );
+        goto(resolve(cleaned.search ? (`goals${cleaned.search}` as `goals?${string}`) : "goals"), {
+            shallow: true,
+            replace: true,
+            state: page.state,
+        });
         openCreate();
     });
 
@@ -217,7 +204,7 @@
     }
 
     function closeGoal() {
-        void goto(resolve('goals'));
+        void goto(resolve("goals"));
     }
 
     function openCreate() {
@@ -257,7 +244,7 @@
                 settings: practiceSettingsForGoal(goal),
             });
             await goto(resolve("practice"));
-        } catch(error) {
+        } catch (error) {
             errorMsg = (error as Error).message || "Failed to start practice";
             busy = false;
         }
@@ -292,17 +279,20 @@
     async function removeGoal(goal: Goal) {
         if (busy) return;
 
-        if (!await modal.confirm({
-            title: "Delete goal",
-            message: `Delete "${goal.title}"? This is permanent — archiving keeps it readable instead.`,
-            confirmLabel: "Delete",
-            confirmVariant: "destructive"
-        })) return;
+        if (
+            !(await modal.confirm({
+                title: "Delete goal",
+                message: `Delete "${goal.title}"? This is permanent — archiving keeps it readable instead.`,
+                confirmLabel: "Delete",
+                confirmVariant: "destructive",
+            }))
+        )
+            return;
 
         busy = true;
         try {
             await deleteGoal(supabase, goal.id);
-            if (selectedId === goal.id) await goto(resolve('goals'));
+            if (selectedId === goal.id) await goto(resolve("goals"));
             await load();
         } catch (error) {
             errorMsg = (error as Error).message || "Failed to delete the goal";
@@ -316,9 +306,7 @@
 
 {#if !user}
     <Page.Root width="standard">
-        <Page.Header
-            title="Goals"
-        />
+        <Page.Header title="Goals" />
         <div class="flex flex-col items-start gap-4 border-t border-border/60 py-10">
             <p class="type-secondary text-muted-foreground">
                 Sign in to set goals and track them against your own work.
@@ -331,9 +319,9 @@
         goal={selected}
         result={progress.get(selected.id) ?? null}
         data={familyDataFor(selected)}
-        seriesNames={seriesNames}
-        now={now}
-        busy={busy}
+        {seriesNames}
+        {now}
+        {busy}
         onback={closeGoal}
         onpractice={practiceGoal}
         onedit={openEdit}
@@ -343,9 +331,7 @@
     />
 {:else}
     <Page.Root width="standard">
-        <Page.Header
-            title="Goals"
-        >
+        <Page.Header title="Goals">
             {#snippet actions()}
                 <Button size="lg" onclick={openCreate} disabled={busy}>
                     <Icon name="add" class="size-[1em]" />
@@ -357,10 +343,7 @@
         {#if selectedId !== null && !loading}
             <p class="type-secondary text-muted-foreground">
                 That goal no longer exists.
-                <button
-                    type="button"
-                    class="underline underline-offset-2"
-                    onclick={closeGoal}>Back to all goals</button
+                <button type="button" class="underline underline-offset-2" onclick={closeGoal}>Back to all goals</button
                 >
             </p>
         {/if}
@@ -410,10 +393,7 @@
             </div>
         {:else}
             {#if showGoalTip}
-                <ContextualTip
-                    body={contextualTipCopy(CONTEXTUAL_TIP.firstGoal).body}
-                    ondismiss={dismissGoalTip}
-                />
+                <ContextualTip body={contextualTipCopy(CONTEXTUAL_TIP.firstGoal).body} ondismiss={dismissGoalTip} />
             {/if}
             <div class="border-t border-border/60 animate-fade-in">
                 {#if mainGoal}
@@ -423,9 +403,9 @@
                             goal={mainGoal}
                             result={progress.get(mainGoal.id) ?? null}
                             data={familyDataFor(mainGoal)}
-                            seriesNames={seriesNames}
-                            now={now}
-                            busy={busy}
+                            {seriesNames}
+                            {now}
+                            {busy}
                             onopen={openGoal}
                             onpractice={practiceGoal}
                         />
@@ -438,9 +418,9 @@
                             goal={attention.goal}
                             result={attention.result}
                             data={attention.familyData}
-                            seriesNames={seriesNames}
-                            now={now}
-                            busy={busy}
+                            {seriesNames}
+                            {now}
+                            {busy}
                             onopen={openGoal}
                             onpractice={practiceGoal}
                         />
@@ -452,12 +432,12 @@
                     {/if}
                     {#each otherVisible as goal (goal.id)}
                         <GoalCard
-                            goal={goal}
+                            {goal}
                             result={progress.get(goal.id) ?? null}
                             data={familyDataFor(goal)}
-                            seriesNames={seriesNames}
-                            now={now}
-                            busy={busy}
+                            {seriesNames}
+                            {now}
+                            {busy}
                             onopen={openGoal}
                             onpractice={practiceGoal}
                         />
@@ -480,10 +460,10 @@
 {#if user}
     <GoalForm
         bind:open={formOpen}
-        supabase={supabase}
+        {supabase}
         userId={user.id}
-        seriesOptions={seriesOptions}
-        seriesNames={seriesNames}
+        {seriesOptions}
+        {seriesNames}
         goal={editing}
         onsaved={onSaved}
         onstart={practiceGoal}

@@ -1,23 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-    createTrackValue,
-    type TrackValue,
-} from "../../routes/(app)/practice/practice-settings";
-import {
-    evaluateGoals,
-    dataForGoal,
-    newlyAchieved,
-    planGoalRequests,
-    requestedFamilies,
-    scopeKey,
-} from "./plan";
+import { createTrackValue, type TrackValue } from "../../routes/(app)/practice/practice-settings";
+import { evaluateGoals, dataForGoal, newlyAchieved, planGoalRequests, requestedFamilies, scopeKey } from "./plan";
 import { createGoalScope } from "./types";
-import type {
-    Goal,
-    GoalProgressResult,
-    GoalScope,
-    GoalTargetData,
-} from "./types";
+import type { Goal, GoalProgressResult, GoalScope, GoalTargetData } from "./types";
 
 const NOW = new Date("2026-08-10T12:00:00Z");
 
@@ -81,9 +66,7 @@ describe("scopeKey", () => {
     });
 
     test("a real difference still changes the key", () => {
-        expect(scopeKey(scope({ seriesIds: ["3"] }))).not.toBe(
-            scopeKey(scope({ seriesIds: ["4"] })),
-        );
+        expect(scopeKey(scope({ seriesIds: ["3"] }))).not.toBe(scopeKey(scope({ seriesIds: ["4"] })));
         expect(
             scopeKey(
                 scope({
@@ -143,10 +126,7 @@ describe("planning", () => {
         const shared = scope({ seriesIds: ["3"] });
         const goals = [
             goal({ type: "accuracy", percentage: 85, sampleSize: 30 }, shared),
-            goal(
-                { type: "speed", maxSeconds: 90, sampleSize: 30, minAccuracy: 80 },
-                shared,
-            ),
+            goal({ type: "speed", maxSeconds: 90, sampleSize: 30, minAccuracy: 80 }, shared),
             goal({ type: "accuracy", percentage: 90, sampleSize: 50 }, shared),
         ];
         const plan = planGoalRequests(goals, { now: NOW });
@@ -167,54 +147,28 @@ describe("planning", () => {
             goal({ type: "solved_count", count: 20 }, shared),
             goal({ type: "solved_percent", percentage: 40 }, shared),
             goal({ type: "accuracy", percentage: 85, sampleSize: 30 }, shared),
-            goal(
-                { type: "speed", maxSeconds: 90, sampleSize: 30, minAccuracy: 80 },
-                shared,
-            ),
-            goal(
-                { type: "volume", count: 150, period: { kind: "since_creation" } },
-                shared,
-            ),
+            goal({ type: "speed", maxSeconds: 90, sampleSize: 30, minAccuracy: 80 }, shared),
+            goal({ type: "volume", count: 150, period: { kind: "since_creation" } }, shared),
             goal({ type: "streak", days: 30, perDay: 3, timeZone: "UTC" }, shared),
         ];
         const plan = planGoalRequests(goals, { now: NOW });
 
-        expect(requestedFamilies(plan)).toEqual([
-            "set",
-            "window",
-            "accumulation",
-            "period",
-        ]);
-        const total = requestedFamilies(plan).reduce(
-            (n, family) => n + plan.requests[family].length,
-            0,
-        );
+        expect(requestedFamilies(plan)).toEqual(["set", "window", "accumulation", "period"]);
+        const total = requestedFamilies(plan).reduce((n, family) => n + plan.requests[family].length, 0);
         expect(total).toBe(4);
     });
 
     test("only families with work are requested", () => {
-        const plan = planGoalRequests(
-            [goal({ type: "streak", days: 30, perDay: 3, timeZone: "UTC" })],
-            { now: NOW },
-        );
+        const plan = planGoalRequests([goal({ type: "streak", days: 30, perDay: 3, timeZone: "UTC" })], { now: NOW });
         expect(requestedFamilies(plan)).toEqual(["period"]);
     });
 
     test("a volume period becomes a range, and identical ranges dedupe", () => {
         const shared = scope({ seriesIds: ["3"] });
         const goals = [
-            goal(
-                { type: "volume", count: 100, period: { kind: "rolling", days: 7 } },
-                shared,
-            ),
-            goal(
-                { type: "volume", count: 200, period: { kind: "rolling", days: 7 } },
-                shared,
-            ),
-            goal(
-                { type: "volume", count: 300, period: { kind: "rolling", days: 30 } },
-                shared,
-            ),
+            goal({ type: "volume", count: 100, period: { kind: "rolling", days: 7 } }, shared),
+            goal({ type: "volume", count: 200, period: { kind: "rolling", days: 7 } }, shared),
+            goal({ type: "volume", count: 300, period: { kind: "rolling", days: 30 } }, shared),
         ];
         const plan = planGoalRequests(goals, { now: NOW });
 
@@ -225,15 +179,9 @@ describe("planning", () => {
 
     test("two since-creation goals created at different times do not share", () => {
         const shared = scope({ seriesIds: ["3"] });
-        const first = goal(
-            { type: "volume", count: 100, period: { kind: "since_creation" } },
-            shared,
-        );
+        const first = goal({ type: "volume", count: 100, period: { kind: "since_creation" } }, shared);
         const second = {
-            ...goal(
-                { type: "volume", count: 100, period: { kind: "since_creation" } },
-                shared,
-            ),
+            ...goal({ type: "volume", count: 100, period: { kind: "since_creation" } }, shared),
             createdAt: "2026-08-01T00:00:00Z",
         };
         const plan = planGoalRequests([first, second], { now: NOW });
@@ -351,11 +299,6 @@ describe("achievement stamping", () => {
             [unmeasurable.id, result({ status: "insufficient_data" })],
         ]);
 
-        expect(
-            newlyAchieved(
-                [met, short, already, archived, unevaluated, unmeasurable],
-                results,
-            ),
-        ).toEqual([met.id]);
+        expect(newlyAchieved([met, short, already, archived, unevaluated, unmeasurable], results)).toEqual([met.id]);
     });
 });

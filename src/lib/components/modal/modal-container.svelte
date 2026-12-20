@@ -18,7 +18,7 @@
         onClose={() => modal.close()}
     >
         {#if Component}
-            <Component {...(active?.props || {})} />
+            <Component {...active?.props || {}} />
         {/if}
     </Modal>
 {/if}

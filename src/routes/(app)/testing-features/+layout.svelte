@@ -6,8 +6,7 @@
     let { children } = $props();
 
     let isSubPage = $derived(
-        page.url.pathname !== "/testing-features" &&
-            page.url.pathname.startsWith("/testing-features"),
+        page.url.pathname !== "/testing-features" && page.url.pathname.startsWith("/testing-features"),
     );
 </script>
 

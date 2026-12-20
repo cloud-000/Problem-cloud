@@ -66,15 +66,10 @@
     let activePt = $derived(points[activeIndex] ?? null);
 </script>
 
-<div
-    class={cn("relative w-full", className)}
-    {...restProps}
->
+<div class={cn("relative w-full", className)} {...restProps}>
     {#if activePt}
         <!-- Floating readout for the active point -->
-        <div
-            class="pointer-events-none absolute right-0 top-0 flex items-baseline gap-2 text-right z-10"
-        >
+        <div class="pointer-events-none absolute right-0 top-0 flex items-baseline gap-2 text-right z-10">
             <span class="font-mono text-2xl font-bold text-foreground">
                 {Math.round(activePt.rating)}
             </span>
@@ -97,22 +92,24 @@
             {#snippet children(geo)}
                 <!-- Filled confidence band: upper edge (rating+rd) then lower edge reversed -->
                 {#if points.length >= 2}
-                    {const up = $derived(points
-                        .map((p, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(p.rating + p.rd)}`)
-                        .join(" "))}
-                    {const down = $derived(points
-                        .slice()
-                        .reverse()
-                        .map((p, i) => `L${geo.x(points.length - 1 - i)} ${geo.y(p.rating - p.rd)}`)
-                        .join(" "))}
+                    {const up = $derived(
+                        points.map((p, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(p.rating + p.rd)}`).join(" "),
+                    )}
+                    {const down = $derived(
+                        points
+                            .slice()
+                            .reverse()
+                            .map((p, i) => `L${geo.x(points.length - 1 - i)} ${geo.y(p.rating - p.rd)}`)
+                            .join(" "),
+                    )}
                     {const bandD = $derived(`${up} ${down} Z`)}
                     <path d={bandD} fill={bandColor} opacity={bandOpacity} />
                 {/if}
 
                 <!-- Rating line -->
-                {const lineD = $derived(points
-                    .map((p, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(p.rating)}`)
-                    .join(" "))}
+                {const lineD = $derived(
+                    points.map((p, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(p.rating)}`).join(" "),
+                )}
                 <path
                     d={lineD}
                     fill="none"

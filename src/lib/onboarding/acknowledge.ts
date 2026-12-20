@@ -10,12 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import { fetchOnboarding, saveOnboarding } from "./data";
-import {
-    GETTING_STARTED_TIP,
-    isWhiteboardOnboardingKey,
-    type OnboardingTipId,
-    withAcknowledgedTip,
-} from "./tips";
+import { GETTING_STARTED_TIP, isWhiteboardOnboardingKey, type OnboardingTipId, withAcknowledgedTip } from "./tips";
 import { emptyOnboarding } from "./types";
 
 type Supabase = SupabaseClient<Database>;
@@ -26,10 +21,7 @@ let writer: Writer | null = null;
 const pending = new Set<OnboardingTipId>();
 let chain: Promise<void> = Promise.resolve();
 
-export function configureOnboardingAck(
-    supabase: Supabase,
-    userId: string | null,
-): void {
+export function configureOnboardingAck(supabase: Supabase, userId: string | null): void {
     writer = userId ? { supabase, userId } : null;
 }
 
@@ -44,9 +36,7 @@ async function flushTips(current: Writer): Promise<void> {
     if (pending.size === 0) return;
     const ids = [...pending] as OnboardingTipId[];
     pending.clear();
-    const state = await fetchOnboarding(current.supabase, current.userId).catch(
-        () => emptyOnboarding(),
-    );
+    const state = await fetchOnboarding(current.supabase, current.userId).catch(() => emptyOnboarding());
     let tips = state.acknowledgedTips;
     let changed = false;
     for (const id of ids) {

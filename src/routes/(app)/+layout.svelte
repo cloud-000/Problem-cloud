@@ -14,19 +14,11 @@
     import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import CoachLauncher from "#lib/components/coach/coach-launcher.svelte";
     import type { Component } from "svelte";
-    import {
-        UtilityPanel,
-        UtilityPanelRegister,
-    } from "#lib/components/utility-panel/index.js";
+    import { UtilityPanel, UtilityPanelRegister } from "#lib/components/utility-panel/index.js";
     import { setAppScrollViewport } from "#lib/components/virtual-list/index.js";
     import { cn } from "#lib/utils.js";
     import { toasts, type Toast } from "#lib/state/toast.svelte.js";
-    import {
-        fetchUnread,
-        subscribeToNotifications,
-        markRead,
-        toToast,
-    } from "#lib/notifications.js";
+    import { fetchUnread, subscribeToNotifications, markRead, toToast } from "#lib/notifications.js";
     import { deviceDetails } from "#lib/mobile.svelte.js";
     import { topbar } from "#lib/state/topbar.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
@@ -36,10 +28,7 @@
     import { modal } from "#lib/state/modal.svelte.js";
     import { configureOnboardingAck } from "#lib/onboarding/index.js";
     import { clearHomeSnapshot } from "#lib/home-snapshot.js";
-    import {
-        loadSidebarExpanded,
-        saveSidebarExpanded,
-    } from "#lib/sidebar-persistence.js";
+    import { loadSidebarExpanded, saveSidebarExpanded } from "#lib/sidebar-persistence.js";
     import type { OfflineSyncStatus } from "#lib/offline/sync.js";
     import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
     import MobileNavSheet from "./MobileNavSheet.svelte";
@@ -79,10 +68,7 @@
 
     let aiCoachEnabled = $derived(Boolean(data.aiCoachEnabled));
     let coachFabVisible = $derived(
-        aiCoachEnabled &&
-            coachShell.enabled &&
-            shell.coachLauncherVisible &&
-            utilityPanel.activeView === null,
+        aiCoachEnabled && coachShell.enabled && shell.coachLauncherVisible && utilityPanel.activeView === null,
     );
     let appScrollViewport = $state<HTMLElement | null>(null);
     let hydrated = $state(false);
@@ -140,12 +126,13 @@
             });
         };
 
-        const win = typeof window !== "undefined"
-            ? (window as Window & {
-                  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-                  cancelIdleCallback?: (id: number) => void;
-              })
-            : null;
+        const win =
+            typeof window !== "undefined"
+                ? (window as Window & {
+                      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+                      cancelIdleCallback?: (id: number) => void;
+                  })
+                : null;
         if (win && typeof win.requestIdleCallback === "function") {
             idleId = win.requestIdleCallback(startNotifications, { timeout: 1500 });
         } else {
@@ -170,9 +157,7 @@
 
     let primaryTabs = $derived([...BASE_PRIMARY_TABS]);
     let secondaryTabs = $derived(
-        aiCoachEnabled
-            ? [SECONDARY_TABS[0], COACH_TAB, ...SECONDARY_TABS.slice(1)]
-            : [...SECONDARY_TABS],
+        aiCoachEnabled ? [SECONDARY_TABS[0], COACH_TAB, ...SECONDARY_TABS.slice(1)] : [...SECONDARY_TABS],
     );
 
     let expanded = $state(browser ? loadSidebarExpanded(localStorage) : true);
@@ -236,11 +221,7 @@
         const currentUser = user;
         const client = supabase;
         void import("./settings/FeedbackModal.svelte").then(({ default: FeedbackModal }) => {
-            modal.show(
-                FeedbackModal,
-                { supabase: client, user: currentUser },
-                { title: "Send feedback", size: "md" },
-            );
+            modal.show(FeedbackModal, { supabase: client, user: currentUser }, { title: "Send feedback", size: "md" });
         });
     }
 
@@ -284,13 +265,9 @@
 
     let accountOptions = $derived(session ? profileOptions : guestOptions);
 
-    let isMoreActive = $derived(
-        secondaryTabs.some((tab) => routeMatches(page.url.pathname, tab.href)),
-    );
+    let isMoreActive = $derived(secondaryTabs.some((tab) => routeMatches(page.url.pathname, tab.href)));
     let isProfileActive = $derived(isProfileRoute(page.url.pathname));
-    let isGuestMenuActive = $derived(
-        isProfileActive || routeMatches(page.url.pathname, "/auth/login"),
-    );
+    let isGuestMenuActive = $derived(isProfileActive || routeMatches(page.url.pathname, "/auth/login"));
 
     let navSheetPrimaryTabs = $derived(
         primaryTabs.map((tab) => ({
@@ -316,10 +293,7 @@
     });
 
     let guestRouteBlocked = $derived(
-        !user &&
-            GUEST_ONLY_ACCOUNT_ROUTES.some((route) =>
-                routeMatches(page.url.pathname, route),
-            ),
+        !user && GUEST_ONLY_ACCOUNT_ROUTES.some((route) => routeMatches(page.url.pathname, route)),
     );
 
     function handleCoachShortcut(event: KeyboardEvent) {
@@ -337,9 +311,7 @@
         if (syncStatus.state === "owner-mismatch") {
             if (toastedOwnerMismatch) return;
             toastedOwnerMismatch = true;
-            toasts.warning(
-                "Offline data belongs to another account on this device. Switch back to sync or open it.",
-            );
+            toasts.warning("Offline data belongs to another account on this device. Switch back to sync or open it.");
             return;
         }
         toastedOwnerMismatch = false;
@@ -354,9 +326,11 @@
         role="status"
     >
         {#if syncStatus.state === "auth-required"}
-            {syncStatus.pending} offline change{syncStatus.pending === 1 ? "" : "s"} remain on this device. Sign in again to sync.
+            {syncStatus.pending} offline change{syncStatus.pending === 1 ? "" : "s"} remain on this device. Sign in again
+            to sync.
         {:else if syncStatus.state === "overlap"}
-            Offline work synced. {syncStatus.overlaps.length} item{syncStatus.overlaps.length === 1 ? "" : "s"} also changed online; the server applied offline answers in receipt order.
+            Offline work synced. {syncStatus.overlaps.length} item{syncStatus.overlaps.length === 1 ? "" : "s"} also changed
+            online; the server applied offline answers in receipt order.
         {:else}
             Offline changes are still on this device, but need attention before later work can sync: {syncStatus.message}
         {/if}
@@ -413,9 +387,7 @@
             <div
                 class="relative z-30 flex h-14 md:h-[var(--density-topbar-h,3rem)] shrink-0 items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 px-3 md:px-4 select-none"
             >
-                <div
-                    class="absolute inset-0 -z-10 bg-background/85 backdrop-blur-md"
-                ></div>
+                <div class="absolute inset-0 -z-10 bg-background/85 backdrop-blur-md"></div>
                 {#if topbar.leftSnippet}
                     {@render topbar.leftSnippet()}
                 {:else}
@@ -453,7 +425,8 @@
                     <div class="rounded-xl border border-border bg-surface-container-lowest p-6">
                         <h1 class="type-section-title">Create an account to use this area</h1>
                         <p class="mt-2 type-secondary text-muted-foreground">
-                            Guest practice is saved only in this browser. An account adds progress, goals, history, Coach, and sync across devices.
+                            Guest practice is saved only in this browser. An account adds progress, goals, history,
+                            Coach, and sync across devices.
                         </p>
                         <div class="mt-5 flex flex-wrap gap-2">
                             <Button href="/auth/signup">Create account</Button>
@@ -498,22 +471,18 @@
 
     <ToastContainer
         onDismiss={onToastClose}
-        class={cn(
-            utilityPanel.activeView && "utility-panel-toast-offset",
-            coachFabVisible && "coach-fab-toast-offset",
-        )}
+        class={cn(utilityPanel.activeView && "utility-panel-toast-offset", coachFabVisible && "coach-fab-toast-offset")}
         style={`--utility-panel-width: ${utilityPanel.renderedWidth}px; --utility-panel-height: ${utilityPanel.renderedHeight}px`}
     />
     <ModalContainer />
     <MobileNavSheet
         bind:open={
             () => shell.mobileNavSheetOpen,
-            (value) =>
-                value ? shell.openMobileNavSheet() : shell.closeMobileNavSheet()
+            (value) => (value ? shell.openMobileNavSheet() : shell.closeMobileNavSheet())
         }
         primaryTabs={navSheetPrimaryTabs}
         secondaryTabs={navSheetSecondaryTabs}
-        accountOptions={accountOptions}
+        {accountOptions}
     />
 </div>
 

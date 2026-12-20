@@ -25,12 +25,7 @@ const SERIES: SeriesOption[] = [
 
 describe("practice presets", () => {
     test("defines the 4 built-in practice presets", () => {
-        expect(PRACTICE_PRESETS.map((p) => p.id)).toEqual([
-            "aime_10_plus",
-            "warm_up",
-            "stretch",
-            "other_contests",
-        ]);
+        expect(PRACTICE_PRESETS.map((p) => p.id)).toEqual(["aime_10_plus", "warm_up", "stretch", "other_contests"]);
         expect(RESERVE_MOCK_YEARS).toBe(4);
         expect(isBuiltInPresetId("aime_10_plus")).toBe(true);
         expect(isBuiltInPresetId("custom")).toBe(false);
@@ -163,12 +158,7 @@ describe("practice presets", () => {
     });
 
     test("buildPresetSettings and identifyPreset round-trip all built-in presets", () => {
-        for (const preset of [
-            "aime_10_plus",
-            "warm_up",
-            "stretch",
-            "other_contests",
-        ] as const) {
+        for (const preset of ["aime_10_plus", "warm_up", "stretch", "other_contests"] as const) {
             const built = buildPresetSettings(preset, SERIES, { year: 2026 })!;
             expect(identifyPreset(built, SERIES, 2026)).toBe(preset);
         }

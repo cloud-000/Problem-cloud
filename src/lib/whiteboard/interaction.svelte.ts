@@ -102,12 +102,7 @@ export class InteractionController {
     #gesture: ActiveGesture = { kind: "tool" };
     #suppressSnapCommit = false;
 
-    constructor(
-        host: InteractionHost,
-        selection: SelectionModel,
-        style: StyleModel,
-        constraints: ConstraintService,
-    ) {
+    constructor(host: InteractionHost, selection: SelectionModel, style: StyleModel, constraints: ConstraintService) {
         this.#host = host;
         this.#selection = selection;
         this.#style = style;
@@ -138,11 +133,12 @@ export class InteractionController {
                     kind: "transform",
                     base: documentSnapshot(this.#host.document),
                     start: point,
-                    pointerOffset: route.gesture.kind === "resize"
-                        ? [point[0] - route.gesture.handle[0], point[1] - route.gesture.handle[1]]
-                        : route.gesture.kind === "arc"
-                          ? [point[0] - route.gesture.handle[0], point[1] - route.gesture.handle[1]]
-                        : [0, 0],
+                    pointerOffset:
+                        route.gesture.kind === "resize"
+                            ? [point[0] - route.gesture.handle[0], point[1] - route.gesture.handle[1]]
+                            : route.gesture.kind === "arc"
+                              ? [point[0] - route.gesture.handle[0], point[1] - route.gesture.handle[1]]
+                              : [0, 0],
                     gesture: route.gesture,
                     itemIds: route.itemIds,
                 });
@@ -183,11 +179,7 @@ export class InteractionController {
                 this.#gesture = { kind: "tool" };
                 this.#constraints.selectedConstraintId = null;
                 this.#withSnapSuppressed(suppressSnap, () =>
-                    this.#dispatch(this.#tool.onPointerDown(
-                        this.#host.scene,
-                        p,
-                        this.#ctx({ selectionTransform }),
-                    ))
+                    this.#dispatch(this.#tool.onPointerDown(this.#host.scene, p, this.#ctx({ selectionTransform }))),
                 );
                 return;
             }
@@ -201,11 +193,13 @@ export class InteractionController {
             return;
         }
         this.#withSnapSuppressed(suppressSnap, () =>
-            this.#dispatch(this.#tool.onPointerMove(
-                this.#host.scene,
-                p,
-                this.#ctx({ snapRotation: shiftKey, lockAspectRatio: shiftKey }),
-            ))
+            this.#dispatch(
+                this.#tool.onPointerMove(
+                    this.#host.scene,
+                    p,
+                    this.#ctx({ snapRotation: shiftKey, lockAspectRatio: shiftKey }),
+                ),
+            ),
         );
     }
 
@@ -213,12 +207,7 @@ export class InteractionController {
         if (points.length === 0) return;
         const gesture = this.#gesture;
         if (gesture.kind !== "tool") {
-            this.#smart.preview(
-                gesture,
-                pointOf(points[points.length - 1]),
-                shiftKey,
-                suppressSnap,
-            );
+            this.#smart.preview(gesture, pointOf(points[points.length - 1]), shiftKey, suppressSnap);
             return;
         }
         const ctx = this.#ctx({ snapRotation: shiftKey, lockAspectRatio: shiftKey });
@@ -241,12 +230,14 @@ export class InteractionController {
             return;
         }
         this.#withSnapSuppressed(suppressSnap, () =>
-            this.#dispatch(this.#tool.onPointerUp(
-                this.#host.scene,
-                p,
-                this.#ctx({ snapRotation: shiftKey, lockAspectRatio: shiftKey }),
-                pendingMoves,
-            ))
+            this.#dispatch(
+                this.#tool.onPointerUp(
+                    this.#host.scene,
+                    p,
+                    this.#ctx({ snapRotation: shiftKey, lockAspectRatio: shiftKey }),
+                    pendingMoves,
+                ),
+            ),
         );
     }
 
@@ -263,24 +254,14 @@ export class InteractionController {
      * The single ownership branch. One hit-test, one
      * decision; nothing downstream re-opens it.
      */
-    #routePointerDown(
-        point: readonly [number, number],
-        selectionTransform?: SelectionTransformGesture,
-    ): PointerRoute {
+    #routePointerDown(point: readonly [number, number], selectionTransform?: SelectionTransformGesture): PointerRoute {
         const selection = this.#selection.selection;
         if (
             selectionTransform &&
-            (
-                selectionTransform.kind === "resize" ||
+            (selectionTransform.kind === "resize" ||
                 selectionTransform.kind === "rotate" ||
-                (
-                    selectionTransform.kind === "arc" &&
-                    (
-                        selectionTransform.control === "axis-x" ||
-                        selectionTransform.control === "axis-y"
-                    )
-                )
-            ) &&
+                (selectionTransform.kind === "arc" &&
+                    (selectionTransform.control === "axis-x" || selectionTransform.control === "axis-y"))) &&
             selection.length > 0 &&
             this.#selection.selectionHasSmartItems(selection)
         ) {
@@ -306,11 +287,12 @@ export class InteractionController {
                   })()
                 : null;
         const movingIds = selectionTransform?.kind === "move" ? [...selection] : directMoveIds;
-        const feature = selectionTransform?.kind === "vertex"
-            ? pathNodeFeature(this.#host.document, selectionTransform.elementId, selectionTransform.nodeIndex)
-            : movingIds?.length === 1
-              ? this.#selection.markerFeature(movingIds[0])
-              : null;
+        const feature =
+            selectionTransform?.kind === "vertex"
+                ? pathNodeFeature(this.#host.document, selectionTransform.elementId, selectionTransform.nodeIndex)
+                : movingIds?.length === 1
+                  ? this.#selection.markerFeature(movingIds[0])
+                  : null;
         if (movingIds && !feature && this.#selection.selectionHasSmartItems(movingIds)) {
             return { pipeline: "translate", itemIds: movingIds, directMoveIds };
         }
@@ -343,17 +325,13 @@ export class InteractionController {
         }
     }
 
-    #ctx(
-        overrides: Pick<
-            ToolContext,
-            "selectionTransform" | "snapRotation" | "lockAspectRatio"
-        > = {},
-    ): ToolContext {
+    #ctx(overrides: Pick<ToolContext, "selectionTransform" | "snapRotation" | "lockAspectRatio"> = {}): ToolContext {
         return {
             pen: $state.snapshot(this.#style.activePen(this.#host.toolKind)) as Pen,
-            fillPen: this.#host.toolKind === "rectangle" && this.#style.rectangleFillEnabled
-                ? ($state.snapshot(this.#style.rectangleFillPen) as Pen)
-                : undefined,
+            fillPen:
+                this.#host.toolKind === "rectangle" && this.#style.rectangleFillEnabled
+                    ? ($state.snapshot(this.#style.rectangleFillPen) as Pen)
+                    : undefined,
             eraserRadius: this.#style.eraserSize,
             tolerance: this.#host.tolerance,
             penTapTolerance: this.#host.penTapTolerance,

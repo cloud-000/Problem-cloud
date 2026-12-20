@@ -13,9 +13,7 @@ import {
 describe("tip ids", () => {
     test("Getting started gestures use the getting-started prefix", () => {
         expect(GETTING_STARTED_TIP.coach).toBe("getting-started:coach");
-        expect(GETTING_STARTED_TIP.practiceSettings).toBe(
-            "getting-started:practice-settings",
-        );
+        expect(GETTING_STARTED_TIP.practiceSettings).toBe("getting-started:practice-settings");
         expect(GETTING_STARTED_TIP.whiteboard).toBe("getting-started:whiteboard");
         expect(GETTING_STARTED_TIP.setGoal).toBe("getting-started:set-goal");
     });
@@ -48,15 +46,11 @@ describe("Home contextual tip ranking", () => {
     });
 
     test("first Progress appears after the first graded attempt", () => {
-        expect(homeContextualTip({ ...fresh, attempted: 1 })).toBe(
-            CONTEXTUAL_TIP.firstProgress,
-        );
+        expect(homeContextualTip({ ...fresh, attempted: 1 })).toBe(CONTEXTUAL_TIP.firstProgress);
     });
 
     test("first review outranks first Progress when review is due", () => {
-        expect(
-            homeContextualTip({ ...fresh, attempted: 2, reviewDue: 1 }),
-        ).toBe(CONTEXTUAL_TIP.firstReview);
+        expect(homeContextualTip({ ...fresh, attempted: 2, reviewDue: 1 })).toBe(CONTEXTUAL_TIP.firstReview);
     });
 
     test("a new goal is the quiet leftover when Progress is already explained", () => {
@@ -73,11 +67,7 @@ describe("Home contextual tip ranking", () => {
     test("nothing remains after every Home tip is acknowledged", () => {
         expect(
             homeContextualTip({
-                acknowledgedTips: [
-                    CONTEXTUAL_TIP.firstProgress,
-                    CONTEXTUAL_TIP.firstReview,
-                    CONTEXTUAL_TIP.firstGoal,
-                ],
+                acknowledgedTips: [CONTEXTUAL_TIP.firstProgress, CONTEXTUAL_TIP.firstReview, CONTEXTUAL_TIP.firstGoal],
                 attempted: 6,
                 reviewDue: 2,
                 hasGoal: true,
@@ -90,24 +80,12 @@ describe("surface tips", () => {
     test("Review and matrix wait until the surface is actually ready", () => {
         expect(shouldShowTip([], CONTEXTUAL_TIP.firstMatrix, false)).toBe(false);
         expect(shouldShowTip([], CONTEXTUAL_TIP.firstMatrix, true)).toBe(true);
-        expect(
-            shouldShowTip(
-                [CONTEXTUAL_TIP.firstMatrix],
-                CONTEXTUAL_TIP.firstMatrix,
-                true,
-            ),
-        ).toBe(false);
+        expect(shouldShowTip([CONTEXTUAL_TIP.firstMatrix], CONTEXTUAL_TIP.firstMatrix, true)).toBe(false);
     });
 
     test("copy explains a consequence, not the layout", () => {
-        expect(contextualTipCopy(CONTEXTUAL_TIP.firstReview).body).toContain(
-            "re-solve",
-        );
-        expect(contextualTipCopy(CONTEXTUAL_TIP.firstMatrix).body).toContain(
-            "cell",
-        );
-        expect(contextualTipCopy(CONTEXTUAL_TIP.firstGoal).body).toContain(
-            "session",
-        );
+        expect(contextualTipCopy(CONTEXTUAL_TIP.firstReview).body).toContain("re-solve");
+        expect(contextualTipCopy(CONTEXTUAL_TIP.firstMatrix).body).toContain("cell");
+        expect(contextualTipCopy(CONTEXTUAL_TIP.firstGoal).body).toContain("session");
     });
 });

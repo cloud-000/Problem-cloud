@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, jest, mock, test } from "bun:test";
 import { createSettingsAutosave } from "./settings-autosave";
 
-afterEach(() => { jest.useRealTimers(); });
+afterEach(() => {
+    jest.useRealTimers();
+});
 
 async function settleWrites() {
     for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -62,9 +64,11 @@ describe("trainer settings autosave", () => {
 
     test("returning to the initial value while a write is pending restores it", async () => {
         const pending = Promise.withResolvers<void>();
-        const { saver, write } = setup(mock(async (value: { tries: number }) => {
-            if (value.tries === 3) await pending.promise;
-        }));
+        const { saver, write } = setup(
+            mock(async (value: { tries: number }) => {
+                if (value.tries === 3) await pending.promise;
+            }),
+        );
         saver.set({ tries: 3 });
         const saving = saver.flush();
         await Promise.resolve();
@@ -77,9 +81,11 @@ describe("trainer settings autosave", () => {
 
     test("failed writes remain dirty and retry automatically", async () => {
         let failing = true;
-        const { saver, write, onError } = setup(mock(async () => {
-            if (failing) throw new Error("offline");
-        }));
+        const { saver, write, onError } = setup(
+            mock(async () => {
+                if (failing) throw new Error("offline");
+            }),
+        );
         saver.set({ tries: 3 });
         await saver.flush();
         expect(onError).toHaveBeenCalledTimes(1);
@@ -98,10 +104,12 @@ describe("trainer settings autosave", () => {
 
     test("unmount finishes queued writes but does not keep retry timers alive", async () => {
         const pending = Promise.withResolvers<void>();
-        const { saver, write, onError } = setup(mock(async (value: { tries: number }) => {
-            if (value.tries === 3) await pending.promise;
-            else throw new Error("offline");
-        }));
+        const { saver, write, onError } = setup(
+            mock(async (value: { tries: number }) => {
+                if (value.tries === 3) await pending.promise;
+                else throw new Error("offline");
+            }),
+        );
         saver.set({ tries: 3 });
         const saving = saver.flush();
         await Promise.resolve();

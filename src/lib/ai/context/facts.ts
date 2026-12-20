@@ -1,10 +1,7 @@
 import type { Policy } from "./policy";
 
 /** Stable, re-resolvable context shared across adjacent turns. */
-export type ScopeRef =
-    | { kind: "problem"; id: number }
-    | { kind: "test"; id: number }
-    | { kind: "series"; id: number };
+export type ScopeRef = { kind: "problem"; id: number } | { kind: "test"; id: number } | { kind: "series"; id: number };
 
 /** Explicit, one-turn context that cannot be re-resolved later. */
 export type AttachmentRef = { kind: "selection"; text: string };
@@ -69,11 +66,7 @@ export interface SeriesFact {
     warnings: FactWarning[];
 }
 
-export type ResolvedFact =
-    | ProblemFact
-    | TestFact
-    | SeriesFact
-    | AttachmentRef;
+export type ResolvedFact = ProblemFact | TestFact | SeriesFact | AttachmentRef;
 
 export interface CoachContextDescriptor {
     /** UI identity for attach/detach behavior; never persisted. */

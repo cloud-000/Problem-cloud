@@ -13,14 +13,7 @@
  * because nothing durable is available.
  */
 
-import {
-    compareKeys,
-    keyFor,
-    type OfflineStorage,
-    type OfflineTx,
-    type QueryOptions,
-    type StoreKey,
-} from "./storage";
+import { compareKeys, keyFor, type OfflineStorage, type OfflineTx, type QueryOptions, type StoreKey } from "./storage";
 import { OFFLINE_STORES, type StoreSchema } from "./schema";
 
 function encode(key: StoreKey): string {
@@ -103,14 +96,16 @@ class MemoryTx implements OfflineTx {
             throw new Error(`Unknown index "${options.index}" on "${store}"`);
         }
         const wanted = options.only ? encode(options.only) : null;
-        return rows
-            .map((row) => ({ row, indexKey: keyFor(row.value, index.keyPath) }))
-            // A record missing any index component is absent from the index,
-            // exactly as IndexedDB would leave it out.
-            .filter((entry) => entry.indexKey !== null)
-            .filter((entry) => wanted === null || encode(entry.indexKey!) === wanted)
-            .sort((a, b) => compareKeys(a.indexKey!, b.indexKey!))
-            .map((entry) => entry.row);
+        return (
+            rows
+                .map((row) => ({ row, indexKey: keyFor(row.value, index.keyPath) }))
+                // A record missing any index component is absent from the index,
+                // exactly as IndexedDB would leave it out.
+                .filter((entry) => entry.indexKey !== null)
+                .filter((entry) => wanted === null || encode(entry.indexKey!) === wanted)
+                .sort((a, b) => compareKeys(a.indexKey!, b.indexKey!))
+                .map((entry) => entry.row)
+        );
     }
 
     #assertWritable() {
@@ -216,9 +211,7 @@ export function createMemoryStorage(): MemoryStorage {
         dump<T>(store: string): T[] {
             const table = tables.get(store);
             if (!table) return [];
-            return [...table.values()]
-                .sort((a, b) => compareKeys(a.key, b.key))
-                .map((row) => row.value as T);
+            return [...table.values()].sort((a, b) => compareKeys(a.key, b.key)).map((row) => row.value as T);
         },
     };
 }

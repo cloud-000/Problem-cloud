@@ -6,7 +6,7 @@
     let dateDefault = $state("");
     let dateInitial = $state("2026-06-26");
     let dateDisabled = $state("2026-06-26");
-    
+
     // Bounds restricted states
     let minDateConstraint = "2026-06-10";
     let maxDateConstraint = "2026-06-25";
@@ -18,7 +18,7 @@
 
     // Callback event logs
     let eventLog = $state<string[]>([]);
-    
+
     function logEvent(message: string) {
         const time = new Date().toLocaleTimeString("en-US", { hour12: false });
         eventLog = [`[${time}] ${message}`, ...eventLog.slice(0, 19)];
@@ -85,14 +85,22 @@
                     Event Callback Log
                 </span>
                 {#if eventLog.length > 0}
-                    <button type="button" onclick={() => eventLog = []} class="text-[10px] uppercase font-bold text-muted-foreground hover:text-foreground cursor-pointer">
+                    <button
+                        type="button"
+                        onclick={() => (eventLog = [])}
+                        class="text-[10px] uppercase font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
                         Clear
                     </button>
                 {/if}
             </h2>
-            <div class="flex-1 min-h-[90px] max-h-[120px] overflow-y-auto text-[10px] font-mono bg-muted/30 p-3 rounded-lg border border-border/40 space-y-1">
+            <div
+                class="flex-1 min-h-[90px] max-h-[120px] overflow-y-auto text-[10px] font-mono bg-muted/30 p-3 rounded-lg border border-border/40 space-y-1"
+            >
                 {#if eventLog.length === 0}
-                    <span class="text-muted-foreground italic">No events logged yet. Change values to trigger updates.</span>
+                    <span class="text-muted-foreground italic"
+                        >No events logged yet. Change values to trigger updates.</span
+                    >
                 {:else}
                     {#each eventLog as entry}
                         <div class="text-foreground truncate">{entry}</div>
@@ -144,17 +152,9 @@
 
                 <!-- Configuration 3: Disabled State -->
                 <div class="space-y-2">
-                    <label for="picker-disabled" class="text-sm font-medium text-foreground">
-                        Disabled State
-                    </label>
-                    <p class="text-xs text-muted-foreground">
-                        Interaction disabled, buttons cannot be triggered.
-                    </p>
-                    <DatePicker
-                        id="picker-disabled"
-                        bind:value={dateDisabled}
-                        disabled={true}
-                    />
+                    <label for="picker-disabled" class="text-sm font-medium text-foreground"> Disabled State </label>
+                    <p class="text-xs text-muted-foreground">Interaction disabled, buttons cannot be triggered.</p>
+                    <DatePicker id="picker-disabled" bind:value={dateDisabled} disabled={true} />
                 </div>
             </div>
         </div>
@@ -172,8 +172,12 @@
                         Hard Bounds constraints
                     </label>
                     <p class="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                        <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono">Min: 2026-06-10</span>
-                        <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono">Max: 2026-06-25</span>
+                        <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono"
+                            >Min: 2026-06-10</span
+                        >
+                        <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono"
+                            >Max: 2026-06-25</span
+                        >
                     </p>
                     <DatePicker
                         id="picker-bounded"
@@ -189,13 +193,16 @@
                     <div>
                         <h4 class="text-sm font-semibold text-foreground">Linked Range Selection</h4>
                         <p class="text-xs text-muted-foreground">
-                            Selecting a Start Date dynamically enforces `min` constraint on the End Date. Vice-versa for `max`.
+                            Selecting a Start Date dynamically enforces `min` constraint on the End Date. Vice-versa for
+                            `max`.
                         </p>
                     </div>
 
                     <div class="grid grid-cols-2 gap-4">
                         <div class="space-y-1.5">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Start Date</span>
+                            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                                >Start Date</span
+                            >
                             <DatePicker
                                 bind:value={rangeStart}
                                 placeholder="From date..."
@@ -204,7 +211,9 @@
                             />
                         </div>
                         <div class="space-y-1.5">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">End Date</span>
+                            <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                                >End Date</span
+                            >
                             <DatePicker
                                 bind:value={rangeEnd}
                                 placeholder="To date..."

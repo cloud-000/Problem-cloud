@@ -78,11 +78,7 @@
         } else {
             seed = { points: [], segments: [], arcs: geometry.arcs.slice(0, 1) };
         }
-        return autoToolbarPlacement(
-            seed,
-            { width: board.width, height: board.height },
-            toolbarSize,
-        )?.side ?? null;
+        return autoToolbarPlacement(seed, { width: board.width, height: board.height }, toolbarSize)?.side ?? null;
     });
     /**
      * Stage one: where the selection alone puts the toolbar. Upstream of the
@@ -100,9 +96,7 @@
     /** Stage two: the drag offset applied to `auto`, kept inside the board. */
     const position = $derived.by(() => {
         if (!auto) return null;
-        const offset = placement.selectionKey === selectionKey
-            ? placement.offset
-            : [0, 0] as Pair;
+        const offset = placement.selectionKey === selectionKey ? placement.offset : ([0, 0] as Pair);
         const clamped = clampToolbarPosition(
             {
                 left: auto.position.left + offset[0],
@@ -203,10 +197,7 @@
                 <Icon name="drag_indicator" />
             </button>
             {#each store.contextualRelationActions as action (action.kind)}
-                {#if action.kind !== "distance" || (
-                    action.constraintId &&
-                    !store.selectedFeatureDimensions.some(({ constraintId }) => constraintId === action.constraintId)
-                )}
+                {#if action.kind !== "distance" || (action.constraintId && !store.selectedFeatureDimensions.some(({ constraintId }) => constraintId === action.constraintId))}
                     <Button
                         variant={action.constraintId ? "secondary" : "ghost"}
                         size="sm"
@@ -216,7 +207,9 @@
                         title={`${action.constraintId ? "Remove" : "Add"} ${action.label.toLowerCase()} constraint`}
                         onclick={() => toggleContextRelation(action.kind)}
                     >
-                        <span class="text-base font-semibold leading-none" aria-hidden="true">{relationGlyphs[action.kind]}</span>
+                        <span class="text-base font-semibold leading-none" aria-hidden="true"
+                            >{relationGlyphs[action.kind]}</span
+                        >
                         <span>{action.label}</span>
                     </Button>
                 {/if}
@@ -230,7 +223,7 @@
                     aria-haspopup="menu"
                     aria-expanded={lengthMenuOpen}
                     title="Length dimensions"
-                    onclick={() => lengthMenuOpen = !lengthMenuOpen}
+                    onclick={() => (lengthMenuOpen = !lengthMenuOpen)}
                 >
                     <Icon name="straighten" />
                     <span>Length</span>
@@ -281,10 +274,13 @@
                                         step="0.1"
                                         value={dimension.value}
                                         aria-label="Driving length"
-                                        onchange={(event) => store.editDimension(dimension.id, Number(event.currentTarget.value))}
+                                        onchange={(event) =>
+                                            store.editDimension(dimension.id, Number(event.currentTarget.value))}
                                     />
                                 {:else}
-                                    <span class="px-1 text-right text-xs tabular-nums">{dimension.value.toFixed(2)}</span>
+                                    <span class="px-1 text-right text-xs tabular-nums"
+                                        >{dimension.value.toFixed(2)}</span
+                                    >
                                 {/if}
                                 <Button
                                     variant="ghost"
@@ -304,14 +300,14 @@
                         variant="ghost"
                         size="xs"
                         disabled={store.selectedFeatureDimensions.some(({ mode }) => mode === "driving")}
-                        onclick={() => addContextDimension("driving")}
-                    >Driving</Button>
+                        onclick={() => addContextDimension("driving")}>Driving</Button
+                    >
                     <Button
                         variant="ghost"
                         size="xs"
                         disabled={store.selectedFeatureDimensions.some(({ mode }) => mode === "reference")}
-                        onclick={() => addContextDimension("reference")}
-                    >Reference</Button>
+                        onclick={() => addContextDimension("reference")}>Reference</Button
+                    >
                 </div>
                 <p class="px-1 pt-1.5 text-[10px] leading-relaxed text-muted-foreground">
                     Driving controls geometry. Reference only measures it.
@@ -319,7 +315,9 @@
             </div>
         {/if}
         {#if store.solverDiagnostic && store.conflictingConstraintIds.length > 0}
-            <p class="absolute left-0 top-full mt-2 w-64 rounded-md bg-surface-container-lowest px-2 py-1.5 text-[10px] leading-relaxed text-destructive shadow-md">
+            <p
+                class="absolute left-0 top-full mt-2 w-64 rounded-md bg-surface-container-lowest px-2 py-1.5 text-[10px] leading-relaxed text-destructive shadow-md"
+            >
                 {store.solverDiagnostic}
             </p>
         {/if}

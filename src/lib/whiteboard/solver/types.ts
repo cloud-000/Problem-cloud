@@ -126,9 +126,7 @@ export interface SolverGraph {
     constraints: readonly SolverConstraint[];
 }
 
-export type SolverFeatureRef =
-    | { kind: "point"; pointId: PointId }
-    | { kind: "segment"; segmentId: SegmentId };
+export type SolverFeatureRef = { kind: "point"; pointId: PointId } | { kind: "segment"; segmentId: SegmentId };
 
 /** A strong, temporary request for a point to follow the pointer. */
 export interface DriverConstraint {

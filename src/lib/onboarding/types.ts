@@ -6,12 +6,7 @@
 
 export const ONBOARDING_CONTENT_VERSION = 1;
 
-export const WELCOME_STATUSES = [
-    "unseen",
-    "in_progress",
-    "completed",
-    "dismissed",
-] as const;
+export const WELCOME_STATUSES = ["unseen", "in_progress", "completed", "dismissed"] as const;
 
 export type WelcomeStatus = (typeof WELCOME_STATUSES)[number];
 
@@ -42,8 +37,5 @@ export function emptyOnboarding(): OnboardingState {
 }
 
 export function isWelcomeStatus(value: unknown): value is WelcomeStatus {
-    return (
-        typeof value === "string" &&
-        (WELCOME_STATUSES as readonly string[]).includes(value)
-    );
+    return typeof value === "string" && (WELCOME_STATUSES as readonly string[]).includes(value);
 }

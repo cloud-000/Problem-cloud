@@ -89,13 +89,9 @@ describe("TestView test initialization", () => {
             } else {
                 expect(result.initialIndex).toBe(0);
             }
-            expect(result.history[0].problem.rating).toBe(
-                submitted ? undefined : embeddedRating,
-            );
+            expect(result.history[0].problem.rating).toBe(submitted ? undefined : embeddedRating);
             expect(result.history[1].problem.rating).toBe(embeddedRating);
-            expect(trainerSource.finishSession).toHaveBeenCalledTimes(
-                submitted ? 1 : 0,
-            );
+            expect(trainerSource.finishSession).toHaveBeenCalledTimes(submitted ? 1 : 0);
         });
     }
 });
@@ -143,9 +139,7 @@ describe("TestView test submission ratings", () => {
                 onErrorLog: () => {},
             }).catch(() => {});
 
-            expect(history.map((entry) => entry.problem.rating)).toEqual(
-                Array(4).fill(embeddedRating),
-            );
+            expect(history.map((entry) => entry.problem.rating)).toEqual(Array(4).fill(embeddedRating));
             if (succeeds) pending.resolve();
             else pending.reject(new Error("database unavailable"));
             await saving;

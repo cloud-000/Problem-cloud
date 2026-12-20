@@ -9,12 +9,7 @@ import {
     FLUSH_MAX_MESSAGES,
     FLUSH_MAX_TOTAL_CHARS,
 } from "./schemas";
-import type {
-    AIEphemeralMessage,
-    AIMessagePart,
-    ConversationSummary,
-    NormalizedAIMessage,
-} from "./types";
+import type { AIEphemeralMessage, AIMessagePart, ConversationSummary, NormalizedAIMessage } from "./types";
 
 /** Longest preview stored on a conversation summary, server and client alike. */
 export const PREVIEW_MAX_CHARS = 160;
@@ -129,10 +124,7 @@ export interface ConversationGroup {
 }
 
 /** Buckets by recency of `updatedAt`, dropping groups with nothing in them. */
-export function groupConversations(
-    conversations: ConversationSummary[],
-    now = new Date(),
-): ConversationGroup[] {
+export function groupConversations(conversations: ConversationSummary[], now = new Date()): ConversationGroup[] {
     const startOfToday = new Date(now);
     startOfToday.setHours(0, 0, 0, 0);
     const weekAgo = startOfToday.getTime() - 6 * 24 * 60 * 60 * 1000;

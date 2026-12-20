@@ -62,7 +62,13 @@ function historyMessage(
     text: string,
     status: NormalizedAIMessage["status"] = "complete",
 ): NormalizedAIMessage {
-    return { id: crypto.randomUUID(), role, parts: [{ type: "text", text }], status, createdAt: "2026-07-16T10:00:00Z" };
+    return {
+        id: crypto.randomUUID(),
+        role,
+        parts: [{ type: "text", text }],
+        status,
+        createdAt: "2026-07-16T10:00:00Z",
+    };
 }
 
 describe("any-model history mapping", () => {
@@ -95,11 +101,7 @@ describe("any-model history mapping", () => {
 
     test("keeps alternating turns intact and skips empty ones", () => {
         const messages = toProviderMessages(
-            [
-                historyMessage("user", "Q1"),
-                historyMessage("assistant", "A1"),
-                historyMessage("user", "   "),
-            ],
+            [historyMessage("user", "Q1"), historyMessage("assistant", "A1"), historyMessage("user", "   ")],
             "Q2",
             "SYSTEM",
         );
@@ -131,21 +133,20 @@ describe("any-model provider adapter", () => {
             credential,
             fetchImpl: fakeFetch({
                 completion: () =>
-                    sse(
-                        delta("Fact"),
-                        delta("oring"),
-                        {
-                            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-                            usage: { prompt_tokens: 12, completion_tokens: 3 },
-                        },
-                    ),
+                    sse(delta("Fact"), delta("oring"), {
+                        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                        usage: { prompt_tokens: 12, completion_tokens: 3 },
+                    }),
             }),
         });
 
         const events = await collect(await adapter.stream(request()));
         expect(events[0]).toMatchObject({ type: "message.start", model: "openai:gpt-4o" });
         expect(
-            events.filter((e) => e.type === "message.delta").map((e) => e.delta).join(""),
+            events
+                .filter((e) => e.type === "message.delta")
+                .map((e) => e.delta)
+                .join(""),
         ).toBe("Factoring");
         // The contract requires usage immediately before the terminal event.
         expect(events.at(-2)).toMatchObject({
@@ -209,9 +210,7 @@ describe("any-model provider adapter", () => {
         expect(snapshot.messages[0]?.role).toBe("system");
         expect(snapshot.messages[0]?.content).toContain("You are ProblemCloud Coach");
         expect(snapshot.messages[0]?.content).toContain("## Problem\nStatement 42");
-        expect(snapshot.messages.slice(1)).toEqual([
-            { role: "user", content: "Explain factoring" },
-        ]);
+        expect(snapshot.messages.slice(1)).toEqual([{ role: "user", content: "Explain factoring" }]);
         expect(events[1]?.type).toBe("message.start");
     });
 
@@ -249,9 +248,12 @@ describe("any-model provider adapter", () => {
 
         const events = await collect(await adapter.stream(request()));
         // Reasoning must never reach the persisted answer text.
-        expect(events.filter((e) => e.type === "message.delta").map((e) => e.delta).join("")).toBe(
-            "Answer",
-        );
+        expect(
+            events
+                .filter((e) => e.type === "message.delta")
+                .map((e) => e.delta)
+                .join(""),
+        ).toBe("Answer");
         expect(
             events
                 .filter((event) => event.type === "reasoning.delta")
@@ -267,12 +269,9 @@ describe("any-model provider adapter", () => {
             credential,
             fetchImpl: fakeFetch({
                 completion: () =>
-                    sse(
-                        delta("<think>work"),
-                        delta("ing</thi"),
-                        delta("nk>Answer"),
-                        { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-                    ),
+                    sse(delta("<think>work"), delta("ing</thi"), delta("nk>Answer"), {
+                        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                    }),
             }),
         });
 
@@ -319,24 +318,36 @@ describe("any-model provider adapter", () => {
         ).toBe("Answer");
     });
 
-    for (const reason of ["stop", "length", "tool_calls", "content_filter"]) test(`preserves the ${reason} finish reason and partial text`, async () => {
-        const events = await collect(await new OpenAICompatAdapter({
-            credential,
-            fetchImpl: fakeFetch({ completion: () => sse(delta("Partial reply", reason)) }),
-        }).stream(request()));
-        expect(events.filter((event) => event.type === "message.delta").map((event) => event.delta).join("")).toBe("Partial reply");
-        expect(events.at(-1)).toMatchObject({
-            type: "message.done",
-            finishReason: reason.replaceAll("_", "-"),
-            status: reason === "content_filter" ? "failed" : "complete",
+    for (const reason of ["stop", "length", "tool_calls", "content_filter"])
+        test(`preserves the ${reason} finish reason and partial text`, async () => {
+            const events = await collect(
+                await new OpenAICompatAdapter({
+                    credential,
+                    fetchImpl: fakeFetch({ completion: () => sse(delta("Partial reply", reason)) }),
+                }).stream(request()),
+            );
+            expect(
+                events
+                    .filter((event) => event.type === "message.delta")
+                    .map((event) => event.delta)
+                    .join(""),
+            ).toBe("Partial reply");
+            expect(events.at(-1)).toMatchObject({
+                type: "message.done",
+                finishReason: reason.replaceAll("_", "-"),
+                status: reason === "content_filter" ? "failed" : "complete",
+            });
         });
-    });
 
     test("marks a clean EOF without a terminal event as unconfirmed", async () => {
-        const events = await collect(await new OpenAICompatAdapter({
-            credential,
-            fetchImpl: fakeFetch({ completion: () => new Response(`data: ${JSON.stringify(delta("Partial"))}\n\n`) }),
-        }).stream(request()));
+        const events = await collect(
+            await new OpenAICompatAdapter({
+                credential,
+                fetchImpl: fakeFetch({
+                    completion: () => new Response(`data: ${JSON.stringify(delta("Partial"))}\n\n`),
+                }),
+            }).stream(request()),
+        );
         expect(events.at(-1)).toMatchObject({ type: "message.done", finishReason: "other" });
     });
 
@@ -349,9 +360,12 @@ describe("any-model provider adapter", () => {
         });
 
         const events = await collect(await adapter.stream(request()));
-        expect(events.filter((e) => e.type === "message.delta").map((e) => e.delta).join("")).toBe(
-            "Answer",
-        );
+        expect(
+            events
+                .filter((e) => e.type === "message.delta")
+                .map((e) => e.delta)
+                .join(""),
+        ).toBe("Answer");
         expect(events.at(-2)?.type).toBe("usage");
         expect(events.at(-1)).toMatchObject({ type: "message.done", status: "complete", finishReason: "other" });
     });
@@ -489,7 +503,9 @@ describe("any-model model discovery", () => {
             fetchImpl: fakeFetch({
                 models: () =>
                     new Response(
-                        JSON.stringify({ data: [{ id: "~x-ai/grok-latest" }, { id: "good/model" }, { id: "bad id!" }] }),
+                        JSON.stringify({
+                            data: [{ id: "~x-ai/grok-latest" }, { id: "good/model" }, { id: "bad id!" }],
+                        }),
                         { status: 200 },
                     ),
             }),
@@ -505,8 +521,7 @@ describe("any-model model discovery", () => {
         const adapter = new OpenAICompatAdapter({
             credential: { ...credential, id: "local", preset: "custom", baseURL: "https://llm.example.com/v1" },
             fetchImpl: fakeFetch({
-                models: () =>
-                    new Response(JSON.stringify({ data: [{ id: "my-own/model-v2" }] }), { status: 200 }),
+                models: () => new Response(JSON.stringify({ data: [{ id: "my-own/model-v2" }] }), { status: 200 }),
             }),
         });
 

@@ -2,12 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
 import { isModelReference } from "#lib/ai/schemas.js";
 import { presetFor } from "#lib/ai/presets.js";
-import {
-    HOSTED_PLAN,
-    hostedFallbackOptions,
-    hostedLimits,
-    hostedOfferReference,
-} from "./hosted-plan";
+import { HOSTED_PLAN, hostedFallbackOptions, hostedLimits, hostedOfferReference } from "./hosted-plan";
 
 describe("hosted plan", () => {
     test("calls OpenRouter with one public offer and a private fallback route", () => {

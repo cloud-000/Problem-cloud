@@ -10,11 +10,7 @@
     let { data, sessionParam }: { data: PageData; sessionParam: string | null } = $props();
     // Navigation clears the query string before this keyed component is destroyed.
     // Keep that teardown state harmless instead of calling `.slice()` on null.
-    let sessionId = $derived(
-        sessionParam?.startsWith("guest:")
-            ? Number(sessionParam.slice("guest:".length))
-            : null,
-    );
+    let sessionId = $derived(sessionParam?.startsWith("guest:") ? Number(sessionParam.slice("guest:".length)) : null);
     let source = $state<TrainerDataSource | null>(null);
 
     // Guest sessions live in IndexedDB, which only exists in the browser. Defer the

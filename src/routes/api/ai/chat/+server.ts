@@ -1,10 +1,6 @@
 import type { RequestHandler } from "./$types";
 import { AISchemaError, parseChatRequest } from "#lib/ai/schemas.js";
-import {
-    HOSTED_PROVIDER_ID,
-    type AIEphemeralMessage,
-    type NormalizedAIMessage,
-} from "#lib/ai/types.js";
+import { HOSTED_PROVIDER_ID, type AIEphemeralMessage, type NormalizedAIMessage } from "#lib/ai/types.js";
 import { createTurnAccumulator } from "#lib/ai/stream-events.js";
 import { aiCoachEnabled } from "#lib/server/ai/config.js";
 import { hostedLimits } from "#lib/server/ai/hosted-plan.js";
@@ -27,7 +23,13 @@ import {
     HOSTED_QUOTA_MESSAGE,
     reserveAiHostedTurn,
 } from "#lib/server/ai/hosted-usage.js";
-import { anchorConflictResponse, assertRateLimit, assertSameOrigin, requireAIUser, stableError } from "#lib/server/ai/security.js";
+import {
+    anchorConflictResponse,
+    assertRateLimit,
+    assertSameOrigin,
+    requireAIUser,
+    stableError,
+} from "#lib/server/ai/security.js";
 import { encodeEventStream } from "#lib/server/ai/stream.js";
 
 /** Converts already-validated ephemeral turns into the normalized provider shape. */
@@ -59,10 +61,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
         // Server-owned connections only. BYOK models are streamed by the browser straight
         // from the provider and never reach this endpoint.
         const providers = providerRegistry();
-        const [{ models }, preferences] = await Promise.all([
-            catalogFor(providers),
-            preferencesFor(user.id),
-        ]);
+        const [{ models }, preferences] = await Promise.all([catalogFor(providers), preferencesFor(user.id)]);
         const model = resolveModel(body.model, models);
         const provider = providers.find((candidate) => candidate.id === model.providerId);
         if (!provider || (await provider.validateConnection()) !== "connected") {
@@ -85,12 +84,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             });
             // Load before saving the new prompt so history holds only prior turns.
             history = await conversationHistory(user.id, conversationId);
-            await saveUserMessage(
-                conversationId,
-                body.message,
-                body.userMessageId,
-                body.contextSnapshot,
-            );
+            await saveUserMessage(conversationId, body.message, body.userMessageId, body.contextSnapshot);
         } else {
             conversationId = crypto.randomUUID();
             // Persisted conversations never trust a client transcript; an unrecorded
@@ -98,10 +92,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             history = ephemeralMessages(body.ephemeralHistory);
         }
 
-        const resolved = await resolveTurnContext(
-            body.contextSnapshot,
-            history,
-        );
+        const resolved = await resolveTurnContext(body.contextSnapshot, history);
         if (provider.id === HOSTED_PROVIDER_ID) {
             const reserved = await reserveAiHostedTurn(user.id);
             if (!reserved.allowed) {

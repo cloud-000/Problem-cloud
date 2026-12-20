@@ -1,7 +1,4 @@
-const generated = Bun.spawnSync(
-    ["supabase", "gen", "types", "typescript", "--local"],
-    { stderr: "inherit" },
-);
+const generated = Bun.spawnSync(["supabase", "gen", "types", "typescript", "--local"], { stderr: "inherit" });
 
 if (!generated.success || generated.stdout.length === 0) {
     process.exit(generated.exitCode || 1);

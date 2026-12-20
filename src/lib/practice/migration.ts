@@ -1,8 +1,4 @@
-import {
-    defaultPracticeSettings,
-    normalizePracticeHistory,
-    type PracticeSettings,
-} from "#lib/trainer.js";
+import { defaultPracticeSettings, normalizePracticeHistory, type PracticeSettings } from "#lib/trainer.js";
 import {
     buildPresetSettings,
     getPresetInfo,
@@ -11,11 +7,7 @@ import {
     type BuiltInPresetId,
     type SeriesOption,
 } from "#lib/practice/presets.js";
-import {
-    createSessionEntry,
-    type SessionEntry,
-    type SessionEntryStatus,
-} from "#lib/practice/session-model.js";
+import { createSessionEntry, type SessionEntry, type SessionEntryStatus } from "#lib/practice/session-model.js";
 
 const LEGACY_WORKSPACE_PREFIX = "problemcloud:practice:workspace:v1:";
 const LEGACY_SAVED_SELECTIONS_KEY = "problemcloud:practice:saved-selections:v1";
@@ -146,11 +138,7 @@ function parseSavedSelectionsRaw(raw: string | null, fallbackIso: string): RawLe
             const candidate = item as Record<string, unknown>;
             if (typeof candidate.id !== "string" || !candidate.id.trim()) continue;
             if (typeof candidate.name !== "string" || !candidate.name.trim()) continue;
-            if (
-                !candidate.settings ||
-                typeof candidate.settings !== "object" ||
-                Array.isArray(candidate.settings)
-            ) {
+            if (!candidate.settings || typeof candidate.settings !== "object" || Array.isArray(candidate.settings)) {
                 continue;
             }
             const createdAt =
@@ -284,11 +272,8 @@ export function extractLegacyMigrationPlan(
     };
 
     const activeTrackId =
-        typeof obj.activeTrackId === "string" && obj.activeTrackId.trim()
-            ? obj.activeTrackId.trim()
-            : null;
-    const currentAttemptId =
-        typeof obj.currentAttemptId === "string" ? obj.currentAttemptId : null;
+        typeof obj.activeTrackId === "string" && obj.activeTrackId.trim() ? obj.activeTrackId.trim() : null;
+    const currentAttemptId = typeof obj.currentAttemptId === "string" ? obj.currentAttemptId : null;
 
     for (const [id, rawEntry] of Object.entries(rawAttempts)) {
         if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) continue;
@@ -296,23 +281,17 @@ export function extractLegacyMigrationPlan(
         if (a.isRetry) continue;
         if (typeof a.problemId !== "number" || !Number.isInteger(a.problemId)) continue;
         const canonicalId =
-            typeof a.canonicalId === "number" && Number.isInteger(a.canonicalId)
-                ? a.canonicalId
-                : a.problemId;
+            typeof a.canonicalId === "number" && Number.isInteger(a.canonicalId) ? a.canonicalId : a.problemId;
         const status: SessionEntryStatus =
-            a.status === "solved" || a.status === "incorrect" || a.status === "revealed"
-                ? a.status
-                : "open";
+            a.status === "solved" || a.status === "incorrect" || a.status === "revealed" ? a.status : "open";
         const tracks = Array.isArray(a.tracks)
             ? a.tracks.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
             : [];
         const originTrackId =
-            typeof a.originTrackId === "string" && a.originTrackId.trim()
-                ? a.originTrackId.trim()
-                : "";
+            typeof a.originTrackId === "string" && a.originTrackId.trim() ? a.originTrackId.trim() : "";
 
         let bucketId =
-            (originTrackId && (trackMap.has(originTrackId) || isBuiltInPresetId(originTrackId)))
+            originTrackId && (trackMap.has(originTrackId) || isBuiltInPresetId(originTrackId))
                 ? originTrackId
                 : (tracks.find((tid) => trackMap.has(tid) || isBuiltInPresetId(tid)) ?? "");
         if (!bucketId) {
@@ -322,8 +301,7 @@ export function extractLegacyMigrationPlan(
                     id: bucketId,
                     kind: "saved",
                     name: "Recovered practice",
-                    settings:
-                        buildPresetSettings("aime_10_plus", series) ?? defaultPracticeSettings(),
+                    settings: buildPresetSettings("aime_10_plus", series) ?? defaultPracticeSettings(),
                     cursorAttemptId: null,
                     createdAt: nowIso,
                     updatedAt: nowIso,
@@ -342,29 +320,20 @@ export function extractLegacyMigrationPlan(
         }
 
         const createdAtMs =
-            typeof a.createdAt === "number" && Number.isFinite(a.createdAt)
-                ? a.createdAt
-                : Date.parse(nowIso);
-        const visitedAtMs =
-            typeof a.visitedAt === "number" && Number.isFinite(a.visitedAt)
-                ? a.visitedAt
-                : createdAtMs;
+            typeof a.createdAt === "number" && Number.isFinite(a.createdAt) ? a.createdAt : Date.parse(nowIso);
+        const visitedAtMs = typeof a.visitedAt === "number" && Number.isFinite(a.visitedAt) ? a.visitedAt : createdAtMs;
 
         appendAttemptToBucket(bucketId, {
             id,
             problemId: a.problemId,
             canonicalId,
             sourceLabel:
-                typeof a.sourceLabel === "string" && a.sourceLabel.trim()
-                    ? a.sourceLabel
-                    : `Problem #${a.problemId}`,
+                typeof a.sourceLabel === "string" && a.sourceLabel.trim() ? a.sourceLabel : `Problem #${a.problemId}`,
             isRetry: false,
             status,
             draftAnswer: typeof a.draftAnswer === "string" ? a.draftAnswer : "",
             selectedChoice:
-                typeof a.selectedChoice === "number" && Number.isInteger(a.selectedChoice)
-                    ? a.selectedChoice
-                    : null,
+                typeof a.selectedChoice === "number" && Number.isInteger(a.selectedChoice) ? a.selectedChoice : null,
             eliminatedChoices: Array.isArray(a.eliminatedChoices)
                 ? a.eliminatedChoices.filter((n): n is number => typeof n === "number")
                 : [],
@@ -394,9 +363,7 @@ export function extractLegacyMigrationPlan(
                     ? new Date(a.completedAt).toISOString()
                     : null,
             submissionId:
-                typeof a.submissionId === "number" && Number.isInteger(a.submissionId)
-                    ? a.submissionId
-                    : null,
+                typeof a.submissionId === "number" && Number.isInteger(a.submissionId) ? a.submissionId : null,
         });
     }
 
@@ -445,10 +412,7 @@ export function extractLegacyMigrationPlan(
 
         let currentPosition = entries.length;
         if (entries.length > 0) {
-            const targetId =
-                activeTrackId === track.id && currentAttemptId
-                    ? currentAttemptId
-                    : track.cursorAttemptId;
+            const targetId = activeTrackId === track.id && currentAttemptId ? currentAttemptId : track.cursorAttemptId;
             if (targetId) {
                 const idx = list.findIndex((a) => a.id === targetId);
                 if (idx >= 0) currentPosition = idx + 1;
@@ -509,11 +473,7 @@ export function backfillEntriesFromLegacySubmissions(
     const entries: SessionEntry[] = [];
     let position = 1;
     for (const sub of submissions) {
-        const status: SessionEntryStatus = sub.skipped
-            ? "open"
-            : sub.isCorrect === false
-              ? "incorrect"
-              : "solved";
+        const status: SessionEntryStatus = sub.skipped ? "open" : sub.isCorrect === false ? "incorrect" : "solved";
         entries.push(
             createSessionEntry({
                 sessionId,
@@ -537,9 +497,7 @@ export function backfillEntriesFromLegacySubmissions(
     }
 
     if (currentProblem) {
-        const alreadyPresent = entries.some(
-            (e) => e.canonicalId === currentProblem.canonicalId && e.status === "open",
-        );
+        const alreadyPresent = entries.some((e) => e.canonicalId === currentProblem.canonicalId && e.status === "open");
         if (!alreadyPresent) {
             entries.push(
                 createSessionEntry({

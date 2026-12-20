@@ -6,12 +6,7 @@ import type { Policy } from "./policy";
 import type { NormalizedAIMessage } from "../types";
 import { buildProviderMessages } from "../providers/messages";
 import { TRUNCATION_NOTE } from "../prompt";
-import {
-    AIContextResolutionError,
-    compileContextFrames,
-    HISTORY_CONTEXT_MAX_CHARS,
-    resolveFacts,
-} from "./resolve";
+import { AIContextResolutionError, compileContextFrames, HISTORY_CONTEXT_MAX_CHARS, resolveFacts } from "./resolve";
 
 function problem(
     id: number,
@@ -22,11 +17,7 @@ function problem(
     return { id, statement, choices, answer_index };
 }
 
-function stubSupabase(
-    rows: unknown[],
-    calls: string[] = [],
-    requestedIds: number[] = [],
-): SupabaseClient<Database> {
+function stubSupabase(rows: unknown[], calls: string[] = [], requestedIds: number[] = []): SupabaseClient<Database> {
     return {
         from(table: string) {
             calls.push(table);
@@ -45,9 +36,7 @@ function stubSupabase(
                     if (id !== undefined) requestedIds.push(id);
                     const row = rows.find((entry) => (entry as { id?: number }).id === id);
                     const data = row
-                        ? Object.fromEntries(
-                              Object.entries(row).filter(([key]) => columns.includes(key)),
-                          )
+                        ? Object.fromEntries(Object.entries(row).filter(([key]) => columns.includes(key)))
                         : null;
                     return Promise.resolve({ data });
                 },
@@ -130,9 +119,7 @@ describe("context frame compiler", () => {
                 answer_status: "known",
             },
         ];
-        const historical = rows
-            .filter(({ id }) => id !== 3)
-            .map(({ id }) => user(`Turn ${id}`, snapshot(id)));
+        const historical = rows.filter(({ id }) => id !== 3).map(({ id }) => user(`Turn ${id}`, snapshot(id)));
         const compiled = await compileContextFrames(stubSupabase(rows), historical, snapshot(3));
         const messages = buildProviderMessages({
             requestId: "r-1",
@@ -161,11 +148,7 @@ describe("context frame compiler", () => {
             expect(text).not.toContain(hidden);
         }
 
-        const locked = await compileContextFrames(
-            stubSupabase(rows),
-            historical,
-            snapshot(3, "test-locked"),
-        );
+        const locked = await compileContextFrames(stubSupabase(rows), historical, snapshot(3, "test-locked"));
         const lockedMessages = buildProviderMessages({
             requestId: "r-2",
             model: "auto",
@@ -194,8 +177,7 @@ describe("context frame compiler", () => {
                 const chain = {
                     select: () => chain,
                     eq: () => chain,
-                    maybeSingle: () =>
-                        Promise.resolve({ data: null, error: { message: "database offline" } }),
+                    maybeSingle: () => Promise.resolve({ data: null, error: { message: "database offline" } }),
                 };
                 return chain;
             },

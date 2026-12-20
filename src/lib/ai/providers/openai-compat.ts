@@ -76,10 +76,7 @@ function providerErrorSnapshot(error: unknown): unknown {
 function logProviderError(error: unknown, apiKey: string): void {
     if (isAbort(error)) return;
     try {
-        console.error(
-            "AI provider error",
-            redactSecrets(JSON.stringify(providerErrorSnapshot(error)), [apiKey]),
-        );
+        console.error("AI provider error", redactSecrets(JSON.stringify(providerErrorSnapshot(error)), [apiKey]));
     } catch {
         console.error("AI provider error", error instanceof Error ? error.name : "unknown");
     }
@@ -160,11 +157,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
     }
 
     #probeOnce(): Promise<ModelProbeResult> {
-        this.#probe ??= probeModels(
-            this.#credential.baseURL,
-            this.#credential.apiKey,
-            this.#fetchImpl,
-        );
+        this.#probe ??= probeModels(this.#credential.baseURL, this.#credential.apiKey, this.#fetchImpl);
         return this.#probe;
     }
 
@@ -205,9 +198,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
         // Drop ids we cannot turn into a `provider:model` reference rather than letting
         // one exotic id (OpenRouter serves `~vendor/model-latest`) fail the whole catalog,
         // and drop families that cannot chat at all (embeddings, speech, image).
-        const usable = modelIds.filter(
-            (id) => isModelReference(`${this.id}:${id}`) && isChatModelId(id),
-        );
+        const usable = modelIds.filter((id) => isModelReference(`${this.id}:${id}`) && isChatModelId(id));
         // An endpoint that could not enumerate (404, or an unparseable body) still leaves
         // the curated ids worth offering — they are the best guess available.
         const ids = usable.length > 0 ? usable : [...new Set(known)];
@@ -242,13 +233,10 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
         const conversationId = request.conversationId ?? randomUUID();
         const reference = request.model;
         // resolveModel() runs before this and always hands over a concrete reference.
-        const modelId = reference.startsWith(`${this.id}:`)
-            ? reference.slice(this.id.length + 1)
-            : reference;
+        const modelId = reference.startsWith(`${this.id}:`) ? reference.slice(this.id.length + 1) : reference;
 
         const preset = presetFor(this.#credential.preset);
-        const capabilities: AIProviderCapabilities =
-            preset.models[modelId]?.capabilities ?? preset.defaultCapabilities;
+        const capabilities: AIProviderCapabilities = preset.models[modelId]?.capabilities ?? preset.defaultCapabilities;
 
         const registry = createRegistry().use(
             openAICompatible({
@@ -311,9 +299,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
                     const providerStream = model.stream({
                         messages,
                         abortSignal: request.signal,
-                        ...(request.providerOptions
-                            ? { providerOptions: request.providerOptions }
-                            : {}),
+                        ...(request.providerOptions ? { providerOptions: request.providerOptions } : {}),
                     });
                     if (request.debug) {
                         send({

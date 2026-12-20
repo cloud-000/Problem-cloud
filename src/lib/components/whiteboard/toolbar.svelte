@@ -42,10 +42,12 @@
     const propertiesAvailable = $derived(hasWhiteboardInspector(store));
     // Preview the stroke color through the same ink rule the canvas paints
     // with, so the dot matches the board in both themes.
-    const strokePreview = $derived(previewSwatchColor(
-        store.strokeColor,
-        themeInk(Theme.currentTheme?.theme, Theme.themes.get("light")?.theme, Theme.isDark),
-    ));
+    const strokePreview = $derived(
+        previewSwatchColor(
+            store.strokeColor,
+            themeInk(Theme.currentTheme?.theme, Theme.themes.get("light")?.theme, Theme.isDark),
+        ),
+    );
 </script>
 
 <div
@@ -74,7 +76,9 @@
     {/each}
 
     {#if onProperties && propertiesAvailable}
-        <div class={orientation === "vertical" ? "my-1 h-px w-6 bg-border/60" : "mx-1 h-6 w-px shrink-0 bg-border/60"}></div>
+        <div
+            class={orientation === "vertical" ? "my-1 h-px w-6 bg-border/60" : "mx-1 h-6 w-px shrink-0 bg-border/60"}
+        ></div>
         <Button
             variant={propertiesOpen ? "default" : "ghost"}
             size={orientation === "horizontal" ? "icon-lg" : "icon-sm"}

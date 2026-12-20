@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID, randomUUIDWith, uuidV4FromBytes } from "./uuid";
 
-const UUID_V4_PATTERN =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("randomUUID", () => {
     test("returns a valid v4 UUID in the default runtime", () => {
@@ -23,8 +22,7 @@ describe("randomUUID", () => {
 
     test("falls back to crypto.getRandomValues when randomUUID is absent (insecure HTTP context)", () => {
         const insecureCrypto = {
-            getRandomValues: (arr: Uint8Array<ArrayBuffer>) =>
-                crypto.getRandomValues(arr),
+            getRandomValues: (arr: Uint8Array<ArrayBuffer>) => crypto.getRandomValues(arr),
         };
         const a = randomUUIDWith(insecureCrypto);
         const b = randomUUIDWith(insecureCrypto);
@@ -42,11 +40,7 @@ describe("randomUUID", () => {
     });
 
     test("throws when neither randomUUID nor getRandomValues is available", () => {
-        expect(() => randomUUIDWith(undefined)).toThrow(
-            "Web Crypto random UUID generation is unavailable",
-        );
-        expect(() => randomUUIDWith({})).toThrow(
-            "Web Crypto random UUID generation is unavailable",
-        );
+        expect(() => randomUUIDWith(undefined)).toThrow("Web Crypto random UUID generation is unavailable");
+        expect(() => randomUUIDWith({})).toThrow("Web Crypto random UUID generation is unavailable");
     });
 });

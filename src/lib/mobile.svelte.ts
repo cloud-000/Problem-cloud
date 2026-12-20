@@ -9,9 +9,7 @@ export const deviceDetails = $state({
 if (browser) {
     const urlParams = new URLSearchParams(window.location.search);
     const forceMobile = urlParams.get("preview") === "mobile";
-    const forceKindle =
-        urlParams.get("preview") === "kindle" ||
-        urlParams.get("kindle") === "true";
+    const forceKindle = urlParams.get("preview") === "kindle" || urlParams.get("kindle") === "true";
 
     const media = window.matchMedia("(pointer: none) or (pointer: coarse)");
     deviceDetails.isMobile = media.matches || forceMobile;
@@ -22,7 +20,10 @@ if (browser) {
 
     const ua = navigator.userAgent || "";
     // Match Amazon Kindle, Silk, Kobo, Nook, Onyx Boox, ReMarkable, E-Ink devices
-    const isKindleUA = (/kindle|silk|kftt|kfot|kfjwa|kfjwi|kfsowi|kfthwi|kfapwi|kobo|nook|paperwhite|eink|boox|onyx|remarkable/i).test(ua);
+    const isKindleUA =
+        /kindle|silk|kftt|kfot|kfjwa|kfjwi|kfsowi|kfthwi|kfapwi|kobo|nook|paperwhite|eink|boox|onyx|remarkable/i.test(
+            ua,
+        );
 
     // CSS Media Query Level 4 update frequency & monochrome checks
     const isSlowUpdateMedia = window.matchMedia?.("(update: slow)")?.matches ?? false;

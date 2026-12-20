@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    fetchRequiredAsset,
-    offlineMediaUrl,
-    rewriteProblemMedia,
-} from "./media";
+import { fetchRequiredAsset, offlineMediaUrl, rewriteProblemMedia } from "./media";
 import type { OfflineProblemV1 } from "./types";
 
 describe("revision-addressed media", () => {
@@ -35,12 +31,14 @@ describe("revision-addressed media", () => {
             builtAt: "2026-08-13T00:00:00.000Z",
             assetKeys: ["a"],
         } satisfies OfflineProblemV1;
-        const rewritten = rewriteProblemMedia(problem, "revision-a", [{
-            key: "a",
-            url: "https://cdn.example.test/a.png",
-            kind: "problem-image",
-            required: true,
-        }]);
+        const rewritten = rewriteProblemMedia(problem, "revision-a", [
+            {
+                key: "a",
+                url: "https://cdn.example.test/a.png",
+                kind: "problem-image",
+                required: true,
+            },
+        ]);
         expect(rewritten.statement).toContain("/_offline/media?revision=revision-a");
         expect(rewritten.statement).toContain("https://other.test/b.png");
         expect(problem.statement).not.toContain("/_offline/media");
@@ -67,12 +65,14 @@ describe("revision-addressed media", () => {
             builtAt: "2026-08-13T00:00:00.000Z",
             assetKeys: ["a"],
         } satisfies OfflineProblemV1;
-        const rewritten = rewriteProblemMedia(problem, "revision-a", [{
-            key: "a",
-            url: "https://cdn.jsdelivr.net/gh/cloud-000/Math-Images@main/hmmt/example.png",
-            kind: "problem-image",
-            required: true,
-        }]);
+        const rewritten = rewriteProblemMedia(problem, "revision-a", [
+            {
+                key: "a",
+                url: "https://cdn.jsdelivr.net/gh/cloud-000/Math-Images@main/hmmt/example.png",
+                kind: "problem-image",
+                required: true,
+            },
+        ]);
         expect(rewritten.statement).toContain("/_offline/media?revision=revision-a");
         expect(rewritten.statement).not.toContain("hmmt/example.png)");
     });

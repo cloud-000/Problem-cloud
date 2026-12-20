@@ -68,28 +68,17 @@ class ToastStore {
     /** Fire a client-only toast. Returns its id so callers can dismiss it early. */
     show(opts: ToastOptions): string {
         const { duration, severity = "info", ...rest } = opts;
-        return this.add(
-            { id: `local:${++this.counter}`, severity, ...rest },
-            duration,
-        );
+        return this.add({ id: `local:${++this.counter}`, severity, ...rest }, duration);
     }
 
-    success = (
-        message: string,
-        opts: Omit<ToastOptions, "message" | "severity"> = {},
-    ) => this.show({ ...opts, message, severity: "success" });
-    error = (
-        message: string,
-        opts: Omit<ToastOptions, "message" | "severity"> = {},
-    ) => this.show({ ...opts, message, severity: "error" });
-    info = (
-        message: string,
-        opts: Omit<ToastOptions, "message" | "severity"> = {},
-    ) => this.show({ ...opts, message, severity: "info" });
-    warning = (
-        message: string,
-        opts: Omit<ToastOptions, "message" | "severity"> = {},
-    ) => this.show({ ...opts, message, severity: "warning" });
+    success = (message: string, opts: Omit<ToastOptions, "message" | "severity"> = {}) =>
+        this.show({ ...opts, message, severity: "success" });
+    error = (message: string, opts: Omit<ToastOptions, "message" | "severity"> = {}) =>
+        this.show({ ...opts, message, severity: "error" });
+    info = (message: string, opts: Omit<ToastOptions, "message" | "severity"> = {}) =>
+        this.show({ ...opts, message, severity: "info" });
+    warning = (message: string, opts: Omit<ToastOptions, "message" | "severity"> = {}) =>
+        this.show({ ...opts, message, severity: "warning" });
 
     /** Remove a toast from view only — does not mark it read in the database. */
     dismiss(id: string) {

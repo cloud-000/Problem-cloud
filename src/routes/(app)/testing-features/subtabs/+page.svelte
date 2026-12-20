@@ -37,7 +37,9 @@
             <Icon name="terminal" class="text-muted-foreground" />
             Live State Monitor
         </h2>
-        <div class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40">
+        <div
+            class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-5 gap-4 text-xs font-mono bg-muted/30 p-4 rounded-lg border border-border/40"
+        >
             <div>
                 <span class="text-muted-foreground">Line Tab:</span>
                 <span class="text-primary-soft-foreground font-semibold ml-1">{lineTab}</span>
@@ -119,16 +121,28 @@
             </Subtabs.List>
 
             <div class="pt-2">
-                <Subtabs.Content value="algebra" class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg">
+                <Subtabs.Content
+                    value="algebra"
+                    class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg"
+                >
                     Focuses on equation solving, polynomials, coordinate structures, and inequalities.
                 </Subtabs.Content>
-                <Subtabs.Content value="combinatorics" class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg">
+                <Subtabs.Content
+                    value="combinatorics"
+                    class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg"
+                >
                     Deals with permutations, combinations, graph theory, and discrete arrangements.
                 </Subtabs.Content>
-                <Subtabs.Content value="geometry" class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg">
+                <Subtabs.Content
+                    value="geometry"
+                    class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg"
+                >
                     Covers Euclidean properties, triangles, circles, and 3D space relationships.
                 </Subtabs.Content>
-                <Subtabs.Content value="number-theory" class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg">
+                <Subtabs.Content
+                    value="number-theory"
+                    class="text-sm text-muted-foreground bg-surface-container-low/30 p-4 border border-border/50 rounded-lg"
+                >
                     Investigates prime numbers, modular arithmetic, divisibility, and sequences.
                 </Subtabs.Content>
             </div>
@@ -161,7 +175,8 @@
                 </Subtabs.Content>
                 <Subtabs.Content value="details" class="text-sm text-muted-foreground">
                     <p class="font-medium text-foreground mb-2">Performance Details</p>
-                    Algebra: 92% correctness. Combinatorics: 78% correctness. Geometry: 85% correctness. Number Theory: 64% correctness.
+                    Algebra: 92% correctness. Combinatorics: 78% correctness. Geometry: 85% correctness. Number Theory: 64%
+                    correctness.
                 </Subtabs.Content>
                 <Subtabs.Content value="logs" class="text-sm text-muted-foreground">
                     <p class="font-medium text-foreground mb-2">Recent Submissions</p>
@@ -187,7 +202,12 @@
             </p>
         </div>
 
-        <Subtabs orientation="vertical" variant="line" bind:value={verticalTab} class="border border-border/60 p-4 rounded-xl">
+        <Subtabs
+            orientation="vertical"
+            variant="line"
+            bind:value={verticalTab}
+            class="border border-border/60 p-4 rounded-xl"
+        >
             <Subtabs.List class="w-40 border-r-0">
                 <Subtabs.Trigger value="step1">Step 1: Read</Subtabs.Trigger>
                 <Subtabs.Trigger value="step2">Step 2: Try</Subtabs.Trigger>
@@ -197,11 +217,13 @@
             <div class="flex-1 pl-4 border-l border-border/80 min-h-32">
                 <Subtabs.Content value="step1" class="text-sm text-muted-foreground">
                     <p class="font-semibold text-foreground mb-1">Analyze the problem statement</p>
-                    Write down given variables, constraints, and make a sketch or diagram to identify geometric shapes or algebraic structures.
+                    Write down given variables, constraints, and make a sketch or diagram to identify geometric shapes or
+                    algebraic structures.
                 </Subtabs.Content>
                 <Subtabs.Content value="step2" class="text-sm text-muted-foreground">
                     <p class="font-semibold text-foreground mb-1">Formulate a strategy</p>
-                    Pick a formula, test small values, find patterns, or use algebraic substitutions. Write out the initial equation steps.
+                    Pick a formula, test small values, find patterns, or use algebraic substitutions. Write out the initial
+                    equation steps.
                 </Subtabs.Content>
                 <Subtabs.Content value="step3" class="text-sm text-muted-foreground">
                     <p class="font-semibold text-foreground mb-1">Compute and verify the output</p>
@@ -219,7 +241,8 @@
                 State Preservation vs. Fresh Unmounting
             </h2>
             <p class="text-xs text-muted-foreground mt-0.5">
-                Type something in both inputs, switch tabs, and switch back. Notice how Tab A retains your input value (`keepMounted={true}`), while Tab B resets on switch (`keepMounted={false}`).
+                Type something in both inputs, switch tabs, and switch back. Notice how Tab A retains your input value
+                (`keepMounted={true}`), while Tab B resets on switch (`keepMounted={false}`).
             </p>
         </div>
 
@@ -234,7 +257,9 @@
                 <Subtabs.Content value="tabA" keepMounted class="border border-border p-4 rounded-xl space-y-4">
                     <div>
                         <span class="text-xs font-semibold text-foreground block">Tab A Panel (keepMounted)</span>
-                        <span class="text-xs text-muted-foreground">This pane stays in the DOM hidden when inactive.</span>
+                        <span class="text-xs text-muted-foreground"
+                            >This pane stays in the DOM hidden when inactive.</span
+                        >
                     </div>
                     <div class="space-y-1">
                         <label for="input-a" class="text-xs font-medium text-foreground">Input field A</label>
@@ -246,7 +271,9 @@
                 <Subtabs.Content value="tabB" class="border border-border p-4 rounded-xl space-y-4">
                     <div>
                         <span class="text-xs font-semibold text-foreground block">Tab B Panel (destroy)</span>
-                        <span class="text-xs text-muted-foreground">This pane is completely unmounted when inactive.</span>
+                        <span class="text-xs text-muted-foreground"
+                            >This pane is completely unmounted when inactive.</span
+                        >
                     </div>
                     <div class="space-y-1">
                         <label for="input-b" class="text-xs font-medium text-foreground">Input field B</label>

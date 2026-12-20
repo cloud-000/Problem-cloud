@@ -7,13 +7,7 @@
         heading?: string;
     };
 
-    let {
-        ref = $bindable(null),
-        class: className,
-        heading,
-        children,
-        ...restProps
-    }: Props = $props();
+    let { ref = $bindable(null), class: className, heading, children, ...restProps }: Props = $props();
 
     const sidebar = useSidebar();
 </script>

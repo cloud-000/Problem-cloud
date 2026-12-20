@@ -25,9 +25,7 @@ export type RatingCapableProblem = {
     rating?: ProblemRating | null;
 };
 
-export type ProblemRatingLookup = (
-    id: number,
-) => Promise<{ rating: ProblemRating | null } | null>;
+export type ProblemRatingLookup = (id: number) => Promise<{ rating: ProblemRating | null } | null>;
 
 /**
  * Resolves the active problem's rating without redundant fetches and with

@@ -9,7 +9,13 @@ import {
     saveAssistantMessage,
     saveUserMessage,
 } from "#lib/server/ai/persistence.js";
-import { anchorConflictResponse, assertRateLimit, assertSameOrigin, requireAIUser, stableError } from "#lib/server/ai/security.js";
+import {
+    anchorConflictResponse,
+    assertRateLimit,
+    assertSameOrigin,
+    requireAIUser,
+    stableError,
+} from "#lib/server/ai/security.js";
 
 /**
  * Saves a turn the browser streamed itself from the user's own provider.
@@ -49,12 +55,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 
         // Both ids come from the browser's transcript, so a retried save resolves to the
         // same two rows rather than duplicating the turn.
-        await saveUserMessage(
-            conversationId,
-            body.message,
-            body.userMessageId,
-            body.contextSnapshot,
-        );
+        await saveUserMessage(conversationId, body.message, body.userMessageId, body.contextSnapshot);
         await saveAssistantMessage({
             id: body.assistant.id ?? crypto.randomUUID(),
             conversationId,

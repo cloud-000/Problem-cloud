@@ -153,9 +153,7 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
     }
     if (
         anchorConflictWinner &&
-        (url.includes("/api/ai/messages") ||
-            url.endsWith("/api/ai/conversations") ||
-            url.includes("/api/ai/chat"))
+        (url.includes("/api/ai/messages") || url.endsWith("/api/ai/conversations") || url.includes("/api/ai/chat"))
     ) {
         const winner = anchorConflictWinner;
         anchorConflictWinner = null;
@@ -559,14 +557,10 @@ const CONNECTED_BYOK = {
 const persistCalls = () => recorded.filter((entry) => entry.url.includes("/api/ai/messages"));
 const flushCalls = () => recorded.filter((entry) => entry.url.endsWith("/api/ai/conversations"));
 const archiveCalls = () =>
-    recorded.filter(
-        (entry) => entry.url.includes("/api/ai/conversations/") && entry.body.archived === true,
-    );
+    recorded.filter((entry) => entry.url.includes("/api/ai/conversations/") && entry.body.archived === true);
 /** Releasing an anchor slot — deliberately a different write from deleting. */
 const retireCalls = () =>
-    recorded.filter(
-        (entry) => entry.url.includes("/api/ai/conversations/") && entry.body.retired === true,
-    );
+    recorded.filter((entry) => entry.url.includes("/api/ai/conversations/") && entry.body.retired === true);
 const chatCalls = () => recorded.filter((entry) => entry.url.includes("/api/ai/chat"));
 /** The library's "Ask about this problem" layer, which is what scopes a quick-ask. */
 const askedProblemLayer = (id: number) =>
@@ -581,9 +575,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe("coach conversation identity", () => {
     beforeEach(async () => {
         await coach.initialize();
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
         // These are the behaviors of a thread that has rows; a one-shot has none.
@@ -595,9 +587,7 @@ describe("coach conversation identity", () => {
 
     test("a browser-owned key never reaches the app while saving a BYOK turn", async () => {
         const apiKey = "fixture-browser-only-credential";
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey }];
         streamGate = Promise.withResolvers<void>();
         const sending = coach.send("Explain");
         await tick();
@@ -613,17 +603,18 @@ describe("coach conversation identity", () => {
         expect(JSON.stringify(recorded)).not.toContain(apiKey);
     });
 
-    for (const reason of ["length", "other"] as const) test(`keeps ${reason} in the displayed transcript and saved turn`, async () => {
-        streamFinishReason = reason;
-        await coach.send("Explain");
-        const reply = coach.messages.at(-1)!;
-        expect(reply.parts).toContainEqual({ type: "text", text: "hi" });
-        expect(reply.parts).toContainEqual({ type: "completion", reason });
-        expect(reply.status).toBe("complete");
-        expect(coach.error).toBeNull();
-        expect(coach.liveAnnouncement).toContain(reason === "length" ? "token limit" : "Completion unconfirmed");
-        expect(persistCalls()[0].body.assistant).toMatchObject({ finishReason: reason, text: "hi" });
-    });
+    for (const reason of ["length", "other"] as const)
+        test(`keeps ${reason} in the displayed transcript and saved turn`, async () => {
+            streamFinishReason = reason;
+            await coach.send("Explain");
+            const reply = coach.messages.at(-1)!;
+            expect(reply.parts).toContainEqual({ type: "text", text: "hi" });
+            expect(reply.parts).toContainEqual({ type: "completion", reason });
+            expect(reply.status).toBe("complete");
+            expect(coach.error).toBeNull();
+            expect(coach.liveAnnouncement).toContain(reason === "length" ? "token limit" : "Completion unconfirmed");
+            expect(persistCalls()[0].body.assistant).toMatchObject({ finishReason: reason, text: "hi" });
+        });
 
     test("a failed save cannot split the thread", async () => {
         // The id used to arrive from this response, so a 503 left the next turn
@@ -683,9 +674,7 @@ describe("coach conversation identity", () => {
         await coach.selectConversation("22222222-2222-4222-8222-222222222222");
 
         expect(coach.lastRequestSnapshotSource).toBe("reconstructed");
-        expect(coach.lastRequestSnapshot?.requestId).toBe(
-            "reconstructed:11111111-1111-4111-8111-111111111111",
-        );
+        expect(coach.lastRequestSnapshot?.requestId).toBe("reconstructed:11111111-1111-4111-8111-111111111111");
         expect(coach.lastRequestSnapshot?.model).toBe("auto");
         expect(coach.lastRequestSnapshot?.messages).toHaveLength(2);
         expect(coach.lastRequestSnapshot?.messages[0].role).toBe("system");
@@ -716,9 +705,7 @@ describe("coach conversation identity", () => {
 describe("coach tiers", () => {
     beforeEach(async () => {
         await coach.initialize();
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
         coach.tier = "one-shot";
@@ -750,9 +737,7 @@ describe("coach tiers", () => {
         wireConnections = [];
         await coach.send("just a quick one");
         expect(chatCalls()[0]?.body.persist).toBe(false);
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
     });
 
     test("the proxied path requests a runtime snapshot only while debug mode is on", async () => {
@@ -766,9 +751,7 @@ describe("coach tiers", () => {
         coach.newConversation();
         await coach.send("do not inspect this");
         expect(chatCalls()[0]?.body.debug).toBeUndefined();
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
     });
 
     test("escalating flushes the turns the thread already has", async () => {
@@ -981,9 +964,7 @@ describe("coach work threads", () => {
 
     beforeEach(async () => {
         await coach.initialize();
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
         coach.tier = "one-shot";
@@ -1352,9 +1333,7 @@ describe("coach model preference", () => {
 
 describe("coach reasoning traces", () => {
     beforeEach(() => {
-        wireConnections = [
-            { id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" },
-        ];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
         coach.present("panel");
@@ -1369,7 +1348,10 @@ describe("coach reasoning traces", () => {
         const assistant = coach.messages.find((message) => message.role === "assistant");
         expect(assistant?.reasoning?.text).toBe("let me check");
         // The answer's parts are what the transcript renders and what gets replayed.
-        expect(assistant?.parts).toEqual([{ type: "text", text: "hi" }, { type: "completion", reason: "stop" }]);
+        expect(assistant?.parts).toEqual([
+            { type: "text", text: "hi" },
+            { type: "completion", reason: "stop" },
+        ]);
     });
 
     test("the answer starting closes the trace", async () => {

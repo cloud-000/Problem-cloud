@@ -14,28 +14,15 @@ import {
     type PracticeSettings,
 } from "#lib/trainer.js";
 
-function testProblem(
-    id: number,
-    responseKind: ProblemRow["response_kind"],
-    statement = `Problem ${id}`,
-): ProblemRow {
+function testProblem(id: number, responseKind: ProblemRow["response_kind"], statement = `Problem ${id}`): ProblemRow {
     return {
         id,
         n: id - 1,
         statement,
         response_kind: responseKind,
-        answer_status:
-            responseKind === "mcq" || responseKind === "short_answer"
-                ? "known"
-                : "not_applicable",
-        choices:
-            responseKind === "mcq"
-                ? ["A", "B"]
-                : responseKind === "short_answer"
-                  ? ["42"]
-                  : [],
-        answer_index:
-            responseKind === "mcq" ? 1 : responseKind === "short_answer" ? 0 : -1,
+        answer_status: responseKind === "mcq" || responseKind === "short_answer" ? "known" : "not_applicable",
+        choices: responseKind === "mcq" ? ["A", "B"] : responseKind === "short_answer" ? ["42"] : [],
+        answer_index: responseKind === "mcq" ? 1 : responseKind === "short_answer" ? 0 : -1,
     } as ProblemRow;
 }
 
@@ -78,19 +65,23 @@ describe("fixed test loading", () => {
     });
 
     test("fetchProblemsByIds preserves requested order and drops blank statements", async () => {
-        const rows = [
-            testProblem(20, "short_answer"),
-            testProblem(10, "mcq"),
-            testProblem(30, "short_answer", "   "),
-        ];
+        const rows = [testProblem(20, "short_answer"), testProblem(10, "mcq"), testProblem(30, "short_answer", "   ")];
         const query = {
-            select() { return query; },
-            in() { return query; },
+            select() {
+                return query;
+            },
+            in() {
+                return query;
+            },
             then(resolve: (value: { data: ProblemRow[]; error: null }) => void) {
                 resolve({ data: rows, error: null });
             },
         };
-        const client = { from() { return query; } } as unknown as SupabaseClient<Database>;
+        const client = {
+            from() {
+                return query;
+            },
+        } as unknown as SupabaseClient<Database>;
 
         const loaded = await fetchProblemsByIds(client, [10, 30, 20]);
         expect(loaded.map((p) => p.id)).toEqual([10, 20]);
@@ -165,12 +156,8 @@ describe("seriesScopeFilter problem numbers", () => {
         expect(hasProblemNumberScope(scoped)).toBe(true);
         expect(seriesScopeEmbedAlias("10")).toBe("s10");
         expect(seriesScopeEmbedAlias("-940001")).toBe("sn940001");
-        expect(seriesScopeSelectAliases(scoped)).toBe(
-            ", s10:tests(), s12:tests()",
-        );
-        expect(
-            seriesScopeFilter(scoped, { qualifyForProblemNumbers: true }),
-        ).toBe(
+        expect(seriesScopeSelectAliases(scoped)).toBe(", s10:tests(), s12:tests()");
+        expect(seriesScopeFilter(scoped, { qualifyForProblemNumbers: true })).toBe(
             "and(n.gte.20,n.lte.24,s10.not.is.null),and(n.gte.20,n.lte.24,s12.not.is.null)",
         );
     });
@@ -195,9 +182,7 @@ describe("seriesScopeFilter problem numbers", () => {
                 }),
                 { qualifyForProblemNumbers: true },
             ),
-        ).toBe(
-            "and(n.gte.20,n.lte.24,s10.not.is.null),and(n.gte.10,n.lte.14,s15.not.is.null)",
-        );
+        ).toBe("and(n.gte.20,n.lte.24,s10.not.is.null),and(n.gte.10,n.lte.14,s15.not.is.null)");
     });
 
     test("review draws use the same problems-resource OR body", () => {
@@ -211,9 +196,9 @@ describe("seriesScopeFilter problem numbers", () => {
                 },
             },
         });
-        expect(
-            seriesScopeFilter(scoped, { qualifyForProblemNumbers: true }),
-        ).toBe("and(n.gte.0,n.lte.9,s10.not.is.null)");
+        expect(seriesScopeFilter(scoped, { qualifyForProblemNumbers: true })).toBe(
+            "and(n.gte.0,n.lte.9,s10.not.is.null)",
+        );
         expect(seriesScopeSelectAliases(scoped)).toBe(", s10:tests()");
     });
 });
@@ -232,9 +217,7 @@ describe("seriesScopeFilter year range", () => {
         });
         expect(hasSeriesScope(scoped)).toBe(true);
         expect(hasProblemNumberScope(scoped)).toBe(false);
-        expect(seriesScopeFilter(scoped)).toBe(
-            "and(series_id.eq.10,year.gte.2010,year.lte.2020)",
-        );
+        expect(seriesScopeFilter(scoped)).toBe("and(series_id.eq.10,year.gte.2010,year.lte.2020)");
     });
 
     test("split years stay on their own series", () => {
@@ -256,9 +239,7 @@ describe("seriesScopeFilter year range", () => {
                     },
                 }),
             ),
-        ).toBe(
-            "and(series_id.eq.10,year.gte.2010,year.lte.2015),and(series_id.eq.12,year.gte.2020,year.lte.2024)",
-        );
+        ).toBe("and(series_id.eq.10,year.gte.2010,year.lte.2015),and(series_id.eq.12,year.gte.2020,year.lte.2024)");
     });
 
     test("year plus problem numbers keeps year on the embed alias", () => {
@@ -274,8 +255,8 @@ describe("seriesScopeFilter year range", () => {
             },
         });
         expect(hasProblemNumberScope(scoped)).toBe(true);
-        expect(
-            seriesScopeFilter(scoped, { qualifyForProblemNumbers: true }),
-        ).toBe("and(n.gte.20,n.lte.24,s10.not.is.null)");
+        expect(seriesScopeFilter(scoped, { qualifyForProblemNumbers: true })).toBe(
+            "and(n.gte.20,n.lte.24,s10.not.is.null)",
+        );
     });
 });

@@ -1,8 +1,4 @@
-import Root, {
-    type SelectProps,
-    type SelectOption,
-    type NormalizedSelectOption,
-} from "./select.svelte";
+import Root, { type SelectProps, type SelectOption, type NormalizedSelectOption } from "./select.svelte";
 
 export {
     Root,

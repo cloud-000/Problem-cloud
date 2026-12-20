@@ -54,12 +54,7 @@ function mappedDatabaseError(message: string): {
  */
 export function offlineCauseMessage(cause: unknown): string {
     if (cause instanceof Error) return cause.message;
-    if (
-        typeof cause === "object" &&
-        cause !== null &&
-        "message" in cause &&
-        typeof cause.message === "string"
-    ) {
+    if (typeof cause === "object" && cause !== null && "message" in cause && typeof cause.message === "string") {
         return cause.message;
     }
     return String(cause);
@@ -85,9 +80,7 @@ export function offlineErrorResponse(cause: unknown, operationId?: string): Resp
 
 export function parseErrorOperationId(cause: unknown): string | undefined {
     const message = offlineCauseMessage(cause);
-    return message.match(
-        /OFFLINE_(?:OPERATION_INVALID|CONFLICT):([0-9a-f-]{36}):/i,
-    )?.[1];
+    return message.match(/OFFLINE_(?:OPERATION_INVALID|CONFLICT):([0-9a-f-]{36}):/i)?.[1];
 }
 
 export type OfflineRequestEvent = Pick<RequestEvent, "locals" | "request" | "url">;

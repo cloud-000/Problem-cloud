@@ -10,9 +10,7 @@
     import CoachConversationList from "./coach-conversation-list.svelte";
     import CoachResumePrompt from "./coach-resume-prompt.svelte";
 
-    let actions = $derived(
-        coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS,
-    );
+    let actions = $derived(coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS);
     onMount(() => {
         void coach.initialize();
     });
@@ -21,10 +19,7 @@
 <div class="flex h-full min-h-0 flex-col bg-background">
     <CoachHeader />
     {#if coach.loading && !coach.initialized}
-        <div
-            class="flex flex-1 items-center justify-center text-xs text-muted-foreground"
-            aria-live="polite"
-        >
+        <div class="flex flex-1 items-center justify-center text-xs text-muted-foreground" aria-live="polite">
             Loading Coach…
         </div>
     {:else if coach.historyViewOpen}

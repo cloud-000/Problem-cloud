@@ -1,10 +1,7 @@
 <script lang="ts">
     import LaTeX from "#lib/components/LaTeX.svelte";
     import { Figure } from "#lib/components/figure/index.js";
-    import {
-        parseMathStatement,
-        segmentStatement,
-    } from "#lib/utils/math-parser.js";
+    import { parseMathStatement, segmentStatement } from "#lib/utils/math-parser.js";
     import { parseMarkdown } from "#lib/utils/markdown.js";
     import { cn } from "#lib/utils.js";
 
@@ -29,9 +26,7 @@
     // Index keying + {#if} gives correct lifecycle: editing the text remounts
     // only what changed and disposes anything removed (LaTeX's observer,
     // Figure's lightbox listeners).
-    let segments = $derived(
-        segmentStatement(format === "markdown" ? parseMarkdown(text) : parseMathStatement(text)),
-    );
+    let segments = $derived(segmentStatement(format === "markdown" ? parseMarkdown(text) : parseMathStatement(text)));
 </script>
 
 <div class={cn("min-w-0 max-w-full", className)}>
@@ -45,12 +40,7 @@
                 height={segment.height}
             />
         {:else if segment.kind === "img"}
-            <Figure
-                imageSrc={segment.src}
-                alt={segment.alt}
-                width={segment.width}
-                height={segment.height}
-            />
+            <Figure imageSrc={segment.src} alt={segment.alt} width={segment.width} height={segment.height} />
         {:else}
             <!-- `pc-md` styles the block markup only markdown produces. It has to
                  land on LaTeX's render element, because that is the ancestor of

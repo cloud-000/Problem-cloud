@@ -88,9 +88,11 @@ export class ConstraintService {
     }
 
     recordSolverResult(result: GeometryOperationResult | DocumentSolveResult): void {
-        this.solverDiagnostic = result.diagnostic ?? (result.status === "under-constrained"
-            ? `Geometry remains under-constrained${result.degreesOfFreedom === undefined ? "" : ` (${result.degreesOfFreedom} DOF)`}`
-            : null);
+        this.solverDiagnostic =
+            result.diagnostic ??
+            (result.status === "under-constrained"
+                ? `Geometry remains under-constrained${result.degreesOfFreedom === undefined ? "" : ` (${result.degreesOfFreedom} DOF)`}`
+                : null);
         this.conflictingConstraintIds = [...result.conflictingConstraintIds];
     }
 
@@ -126,21 +128,25 @@ export class ConstraintService {
                 a = refs[0] ? pointFeaturePosition(document, refs[0]) : null;
                 b = refs[1] ? pointFeaturePosition(document, refs[1]) : null;
             } else if (
-                constraint.kind === "parallel" || constraint.kind === "perpendicular" ||
-                constraint.kind === "equal-length" || constraint.kind === "angle"
+                constraint.kind === "parallel" ||
+                constraint.kind === "perpendicular" ||
+                constraint.kind === "equal-length" ||
+                constraint.kind === "angle"
             ) {
                 a = this.#curveMidpoint(constraint.a);
                 b = this.#curveMidpoint(constraint.b);
             } else return [];
             if (!a || !b) return [];
-            return [{
-                id: constraint.id,
-                at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
-                a,
-                b,
-                kind: constraint.kind,
-                selected: this.selectedConstraintId === constraint.id,
-            }];
+            return [
+                {
+                    id: constraint.id,
+                    at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+                    a,
+                    b,
+                    kind: constraint.kind,
+                    selected: this.selectedConstraintId === constraint.id,
+                },
+            ];
         });
     }
 
@@ -183,15 +189,17 @@ export class ConstraintService {
             const value = lengthDimensionValue(document, dimension.id);
             if (value === null) return [];
             const offset = dimension.labelOffset ?? [0, 0];
-            return [{
-                id: dimension.id,
-                a,
-                b,
-                at: [(a[0] + b[0]) / 2 + offset[0], (a[1] + b[1]) / 2 + offset[1]],
-                value,
-                mode: dimension.mode,
-                selected: this.selectedDimensionId === dimension.id,
-            }];
+            return [
+                {
+                    id: dimension.id,
+                    a,
+                    b,
+                    at: [(a[0] + b[0]) / 2 + offset[0], (a[1] + b[1]) / 2 + offset[1]],
+                    value,
+                    mode: dimension.mode,
+                    selected: this.selectedDimensionId === dimension.id,
+                },
+            ];
         });
     }
 
@@ -228,11 +236,7 @@ export class ConstraintService {
                     return at ? [at] : [];
                 });
                 for (const item of this.#host.document.items) {
-                    if (
-                        item.kind === "sketch-curve" &&
-                        item.curveId === feature.curveId &&
-                        anchors.length > 0
-                    ) {
+                    if (item.kind === "sketch-curve" && item.curveId === feature.curveId && anchors.length > 0) {
                         arcs.push({ elementId: item.id, anchors });
                     }
                 }

@@ -23,10 +23,7 @@ export function hostedRemainingPct(
     limits: { creditLimit: number; turnLimit: number },
 ): number {
     if (limits.creditLimit <= 0 || limits.turnLimit <= 0) return 0;
-    const used = Math.max(
-        usage.credits / limits.creditLimit,
-        usage.turns / limits.turnLimit,
-    );
+    const used = Math.max(usage.credits / limits.creditLimit, usage.turns / limits.turnLimit);
     if (!Number.isFinite(used) || used >= 1) return 0;
     if (used <= 0) return 100;
     return Math.min(100, Math.max(1, Math.round((1 - used) * 100)));

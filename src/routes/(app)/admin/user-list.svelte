@@ -98,18 +98,13 @@
     async function handleConfirmReset() {
         if (isResetting) return;
         isResetting = true;
-        const targetIds =
-            resetScope === "single" && userToReset
-                ? [userToReset.id]
-                : selectedUserIds;
+        const targetIds = resetScope === "single" && userToReset ? [userToReset.id] : selectedUserIds;
 
         try {
             const count = await resetAiHostedUsage(supabase, {
                 userIds: targetIds,
             });
-            toasts.success(
-                `Reset AI Coach usage: ${count} record${count === 1 ? "" : "s"} cleared.`,
-            );
+            toasts.success(`Reset AI Coach usage: ${count} record${count === 1 ? "" : "s"} cleared.`);
             if (resetScope === "bulk") {
                 selectedUserIds = [];
             }
@@ -126,11 +121,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div class="flex w-full flex-col gap-1.5 sm:w-64">
             <span class="type-caption text-muted-foreground">Sort by</span>
-            <Select
-                options={sortOptions}
-                bind:value={sortBy}
-                placeholder="Sort users..."
-            />
+            <Select options={sortOptions} bind:value={sortBy} placeholder="Sort users..." />
         </div>
         {#if !loading && !errorMsg}
             <div class="flex items-center gap-2 self-start sm:self-auto">
@@ -141,9 +132,13 @@
 
     <!-- Bulk Action Bar for Admin >= 10 -->
     {#if canResetUsage && profiles.length > 0}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-container/30 px-4 py-2.5">
+        <div
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-container/30 px-4 py-2.5"
+        >
             <div class="flex items-center gap-3">
-                <label class="flex items-center gap-2 type-caption font-medium text-foreground cursor-pointer select-none">
+                <label
+                    class="flex items-center gap-2 type-caption font-medium text-foreground cursor-pointer select-none"
+                >
                     <input
                         type="checkbox"
                         checked={selectedUserIds.length === profiles.length && profiles.length > 0}
@@ -180,11 +175,7 @@
     <!-- Feed / List -->
     {#if loading && profiles.length === 0}
         <div class="flex items-center gap-2 py-16 type-secondary text-muted-foreground">
-            <Icon
-                name="progress_activity"
-                class="animate-spin text-muted-foreground"
-                fontsize="1.8rem"
-            />
+            <Icon name="progress_activity" class="animate-spin text-muted-foreground" fontsize="1.8rem" />
             Loading users…
         </div>
     {:else if errorMsg}
@@ -218,9 +209,7 @@
                     <div
                         class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-container type-body font-medium text-foreground"
                     >
-                        {p.username
-                            ? p.username.charAt(0).toUpperCase()
-                            : "?"}
+                        {p.username ? p.username.charAt(0).toUpperCase() : "?"}
                     </div>
 
                     <div class="flex-1 min-w-0">
@@ -230,25 +219,13 @@
                             </span>
 
                             {#if p.admin_rank > 0}
-                                <span
-                                    class="inline-flex items-center gap-1 type-caption text-primary"
-                                >
-                                    <Icon
-                                        name="shield"
-                                        fontsize="0.9rem"
-                                        class="align-middle"
-                                    />
+                                <span class="inline-flex items-center gap-1 type-caption text-primary">
+                                    <Icon name="shield" fontsize="0.9rem" class="align-middle" />
                                     Admin Lvl {p.admin_rank}
                                 </span>
                             {:else}
-                                <span
-                                    class="inline-flex items-center gap-1 type-caption text-muted-foreground"
-                                >
-                                    <Icon
-                                        name="person"
-                                        fontsize="0.9rem"
-                                        class="align-middle"
-                                    />
+                                <span class="inline-flex items-center gap-1 type-caption text-muted-foreground">
+                                    <Icon name="person" fontsize="0.9rem" class="align-middle" />
                                     User
                                 </span>
                             {/if}
@@ -259,11 +236,7 @@
                                 “{p.status}”
                             </p>
                         {:else}
-                            <p
-                                class="mt-1 type-caption italic text-muted-foreground/60"
-                            >
-                                No status set
-                            </p>
+                            <p class="mt-1 type-caption italic text-muted-foreground/60">No status set</p>
                         {/if}
                     </div>
 
@@ -274,13 +247,19 @@
                         </div>
                         <div>
                             <span class="mr-1 type-caption text-muted-foreground">Active</span>
-                            <span class="type-caption text-foreground">{p.last_active_at ? formatDate(p.last_active_at) : 'Never'}</span>
+                            <span class="type-caption text-foreground"
+                                >{p.last_active_at ? formatDate(p.last_active_at) : "Never"}</span
+                            >
                         </div>
                     </div>
 
                     <div class="flex shrink-0 flex-col gap-0.5 text-right sm:hidden">
-                        <span class="type-caption text-muted-foreground">J: {formatDate(p.created_at).split(",")[0]}</span>
-                        <span class="type-caption text-muted-foreground/80">A: {p.last_active_at ? formatDate(p.last_active_at).split(",")[0] : 'Never'}</span>
+                        <span class="type-caption text-muted-foreground"
+                            >J: {formatDate(p.created_at).split(",")[0]}</span
+                        >
+                        <span class="type-caption text-muted-foreground/80"
+                            >A: {p.last_active_at ? formatDate(p.last_active_at).split(",")[0] : "Never"}</span
+                        >
                     </div>
 
                     {#if canResetUsage}
@@ -320,7 +299,9 @@
             </div>
             <p class="mt-1 text-xs text-muted-foreground">
                 {#if resetScope === "single" && userToReset}
-                    Hosted AI Coach turns and token credits for <strong>@{userToReset.username || userToReset.id}</strong>
+                    Hosted AI Coach turns and token credits for <strong
+                        >@{userToReset.username || userToReset.id}</strong
+                    >
                     will be reset to zero across all periods. The user will immediately receive a fresh monthly allowance.
                 {:else}
                     Hosted AI Coach turns and token credits for <strong>{selectedUserIds.length} selected users</strong>
@@ -331,9 +312,7 @@
     </div>
 
     {#snippet footer()}
-        <Button variant="outline" onclick={() => (showResetModal = false)} disabled={isResetting}>
-            Cancel
-        </Button>
+        <Button variant="outline" onclick={() => (showResetModal = false)} disabled={isResetting}>Cancel</Button>
         <Button variant="destructive" onclick={handleConfirmReset} disabled={isResetting} class="gap-1.5">
             {#if isResetting}
                 <Icon name="progress_activity" class="animate-spin" fontsize="1rem" />

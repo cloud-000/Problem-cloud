@@ -96,16 +96,26 @@
     });
 
     const MONTH_NAMES = [
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
     ];
 
     const WEEK_DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
     const years = $derived.by(() => {
         const currentYearNum = new Date().getFullYear();
-        const startYear = min ? parseDateString(min)?.getFullYear() ?? 1950 : 1950;
-        const endYear = max ? parseDateString(max)?.getFullYear() ?? (currentYearNum + 10) : (currentYearNum + 10);
+        const startYear = min ? (parseDateString(min)?.getFullYear() ?? 1950) : 1950;
+        const endYear = max ? (parseDateString(max)?.getFullYear() ?? currentYearNum + 10) : currentYearNum + 10;
         const list = [];
         for (let y = Math.max(endYear, currentYearNum + 10); y >= Math.min(startYear, 1950); y--) {
             list.push(y);
@@ -123,11 +133,11 @@
         const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
         const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
         const prevMonthTotalDays = new Date(currentYear, currentMonth, 0).getDate();
-        
+
         const days = [];
         const today = new Date();
         const todayStr = formatDateString(today);
-        
+
         // Previous month trailing days
         for (let i = firstDayIndex - 1; i >= 0; i--) {
             const d = prevMonthTotalDays - i;
@@ -145,7 +155,7 @@
                 dateString: dateStr,
             });
         }
-        
+
         // Current month days
         for (let d = 1; d <= totalDays; d++) {
             const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -160,7 +170,7 @@
                 dateString: dateStr,
             });
         }
-        
+
         // Next month trailing days
         const remainingCells = 42 - days.length;
         for (let d = 1; d <= remainingCells; d++) {
@@ -178,7 +188,7 @@
                 dateString: dateStr,
             });
         }
-        
+
         return days;
     });
 
@@ -257,14 +267,14 @@
 
     const monthSelectOptions = MONTH_NAMES.map((name, index) => ({
         value: String(index),
-        label: name
+        label: name,
     }));
 
     const yearSelectOptions = $derived(
-        years.map(y => ({
+        years.map((y) => ({
             value: String(y),
-            label: String(y)
-        }))
+            label: String(y),
+        })),
     );
 
     function handleFocusOut(e: FocusEvent) {
@@ -305,11 +315,7 @@
 
 <!-- Outer wrapper container -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-    bind:this={containerEl}
-    class="relative w-full min-w-0"
-    onfocusout={handleFocusOut}
->
+<div bind:this={containerEl} class="relative w-full min-w-0" onfocusout={handleFocusOut}>
     <div
         bind:this={ref}
         role="combobox"
@@ -319,7 +325,7 @@
         tabindex={disabled ? -1 : 0}
         class={cn(
             "dark:bg-input/30 border-input focus:border-ring focus:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-9 rounded-md border bg-transparent px-2.5 py-1 text-sm shadow-xs transition-[color,box-shadow] focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none flex items-center justify-between cursor-pointer w-full text-left select-none",
-            className
+            className,
         )}
         onclick={() => !disabled && (open = !open)}
         onkeydown={handleKeydown}
@@ -348,9 +354,10 @@
                 fontsize={18}
                 class={cn(
                     "transition-transform duration-200 text-muted-foreground origin-center shrink-0",
-                    open && "rotate-180"
+                    open && "rotate-180",
                 )}
-             name="keyboard_arrow_down" />
+                name="keyboard_arrow_down"
+            />
         </div>
     </div>
 
@@ -425,8 +432,10 @@
                                 ? "text-foreground hover:bg-muted"
                                 : "text-muted-foreground/45 hover:bg-muted/40",
                             cell.isSelected && "bg-primary text-primary-foreground font-semibold hover:bg-primary/90",
-                            cell.isToday && !cell.isSelected && "border border-primary/50 text-foreground font-semibold",
-                            cell.disabled && "opacity-25 cursor-not-allowed pointer-events-none"
+                            cell.isToday &&
+                                !cell.isSelected &&
+                                "border border-primary/50 text-foreground font-semibold",
+                            cell.disabled && "opacity-25 cursor-not-allowed pointer-events-none",
                         )}
                         onclick={() => selectDate(cell.dateString)}
                         aria-label={cell.dateString}

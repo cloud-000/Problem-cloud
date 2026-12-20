@@ -38,8 +38,15 @@ function sceneAfter(before: Scene, commit: ToolCommit | undefined): Scene {
                 ...before,
                 elements: before.elements.map((element) =>
                     element.id === commit.elementId && element.kind === "path"
-                        ? { ...element, path: { ...element.path, nodes: [...element.path.nodes, commit.node], joins: [...element.path.joins, "--" as const] } }
-                        : element
+                        ? {
+                              ...element,
+                              path: {
+                                  ...element.path,
+                                  nodes: [...element.path.nodes, commit.node],
+                                  joins: [...element.path.joins, "--" as const],
+                              },
+                          }
+                        : element,
                 ),
             };
         case "close-path":
@@ -47,8 +54,11 @@ function sceneAfter(before: Scene, commit: ToolCommit | undefined): Scene {
                 ...before,
                 elements: before.elements.map((element) =>
                     element.id === commit.elementId && element.kind === "path"
-                        ? { ...element, path: { ...element.path, cyclic: true, joins: [...element.path.joins, "--" as const] } }
-                        : element
+                        ? {
+                              ...element,
+                              path: { ...element.path, cyclic: true, joins: [...element.path.joins, "--" as const] },
+                          }
+                        : element,
                 ),
             };
     }
@@ -86,7 +96,16 @@ describe("LineTool", () => {
         expect(mv.commit).toBeUndefined();
         const up = tool.onPointerUp(s, [3, 3], ctx);
         expect(committed(up.commit)).toMatchObject([
-            { kind: "path", path: { nodes: [[0, 0], [3, 3]], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [3, 3],
+                    ],
+                    cyclic: false,
+                },
+            },
         ]);
         expect(up.nextTool).toBe("select");
         expect(up.lineContinuation).toEqual({
@@ -105,12 +124,30 @@ describe("LineTool", () => {
 
         const preview = tool.onPointerMove(s, [3, 2], ctx);
         expect(preview.preview?.elements).toMatchObject([
-            { kind: "path", path: { nodes: [[0, 0], [3, 2]], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [3, 2],
+                    ],
+                    cyclic: false,
+                },
+            },
         ]);
 
         const placed = tool.onPointerDown(s, [3, 2], ctx);
         expect(committed(placed.commit)).toMatchObject([
-            { kind: "path", path: { nodes: [[0, 0], [3, 2]], cyclic: false } },
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [3, 2],
+                    ],
+                    cyclic: false,
+                },
+            },
         ]);
         expect(placed.nextTool).toBe("select");
         expect(placed.lineContinuation).toEqual({
@@ -131,7 +168,12 @@ describe("RectangleTool", () => {
             {
                 kind: "path",
                 path: {
-                    nodes: [[1, 2], [4, 2], [4, 6], [1, 6]],
+                    nodes: [
+                        [1, 2],
+                        [4, 2],
+                        [4, 6],
+                        [1, 6],
+                    ],
                     cyclic: true,
                 },
             },
@@ -142,7 +184,12 @@ describe("RectangleTool", () => {
             {
                 kind: "path",
                 path: {
-                    nodes: [[1, 2], [4, 2], [4, 6], [1, 6]],
+                    nodes: [
+                        [1, 2],
+                        [4, 2],
+                        [4, 6],
+                        [1, 6],
+                    ],
                     joins: ["--", "--", "--", "--"],
                     cyclic: true,
                 },
@@ -234,9 +281,7 @@ describe("PenTool", () => {
 
         const preview = tool.onPointerMove(scene, [1, 1], styled);
 
-        expect(preview.preview?.elements).toMatchObject([
-            { kind: "path", pen: styled.pen },
-        ]);
+        expect(preview.preview?.elements).toMatchObject([{ kind: "path", pen: styled.pen }]);
     });
 
     test("solid freehand commits a compact smooth centerline path", () => {
@@ -257,7 +302,11 @@ describe("PenTool", () => {
 
     test("processes a sample batch into one preview with the same raw geometry", () => {
         const scene = emptyScene();
-        const samples: Pair[] = [[1, 0.2], [2, 0.1], [3, 1]];
+        const samples: Pair[] = [
+            [1, 0.2],
+            [2, 0.1],
+            [3, 1],
+        ];
         const batched = createTool("pen");
         batched.onPointerDown(scene, [0, 0], ctx);
         const preview = batched.onPointerMoves?.(scene, samples, ctx);
@@ -279,12 +328,22 @@ describe("PenTool", () => {
         const tool = createTool("pen");
         const scene = emptyScene();
         tool.onPointerDown(scene, [0, 0], ctx);
-        const commit = tool.onPointerUp(scene, [3, 1], ctx, [[1, 0.2], [2, 0.1]]);
+        const commit = tool.onPointerUp(scene, [3, 1], ctx, [
+            [1, 0.2],
+            [2, 0.1],
+        ]);
         const committedElement = committed(commit.commit)[0];
 
         const reference = createTool("pen");
         reference.onPointerDown(scene, [0, 0], ctx);
-        reference.onPointerMoves?.(scene, [[1, 0.2], [2, 0.1]], ctx);
+        reference.onPointerMoves?.(
+            scene,
+            [
+                [1, 0.2],
+                [2, 0.1],
+            ],
+            ctx,
+        );
         const expected = committed(reference.onPointerUp(scene, [3, 1], ctx).commit)[0];
         expect(committedElement?.kind).toBe("path");
         expect(committedElement?.kind === "path" ? committedElement.path : null).toEqual(
@@ -296,7 +355,14 @@ describe("PenTool", () => {
         const tool = createTool("pen");
         const scene = emptyScene();
         tool.onPointerDown(scene, [0, 0], ctx);
-        tool.onPointerMoves?.(scene, [[1, 1], [2, 1]], ctx);
+        tool.onPointerMoves?.(
+            scene,
+            [
+                [1, 1],
+                [2, 1],
+            ],
+            ctx,
+        );
         expect(tool.onCancel().preview).toBeNull();
         expect(tool.onPointerUp(scene, [3, 1], ctx, [[2.5, 1]])).toEqual({});
     });
@@ -334,7 +400,12 @@ describe("PenTool", () => {
         tool.onPointerDown(scene, [0, 0], custom);
         const preview = tool.onPointerMoves?.(
             scene,
-            [[0.4, 0.2], [1, -0.1], [1.6, 0.8], [2, 1]],
+            [
+                [0.4, 0.2],
+                [1, -0.1],
+                [1.6, 0.8],
+                [2, 1],
+            ],
             custom,
         );
         const commit = tool.onPointerUp(scene, [2, 1], custom);
@@ -362,7 +433,14 @@ describe("PenTool", () => {
                 },
             };
             tool.onPointerDown(scene, [0, 0], options);
-            tool.onPointerMoves?.(scene, [[1, 0], [1, 1]], options);
+            tool.onPointerMoves?.(
+                scene,
+                [
+                    [1, 0],
+                    [1, 1],
+                ],
+                options,
+            );
             return committed(tool.onPointerUp(scene, [1, 1], options).commit)[0];
         };
 
@@ -385,7 +463,17 @@ describe("PenTool", () => {
             },
         };
         tool.onPointerDown(scene, [0, 0], exact);
-        tool.onPointerMoves?.(scene, [[1, 0], [2, 0], [2, 1], [2, 2], [3, 2.5]], exact);
+        tool.onPointerMoves?.(
+            scene,
+            [
+                [1, 0],
+                [2, 0],
+                [2, 1],
+                [2, 2],
+                [3, 2.5],
+            ],
+            exact,
+        );
         const preview = tool.onPointerMove(scene, [4, 2.7], exact);
         const commit = tool.onPointerUp(scene, [4, 2.7], exact);
         const previewElement = preview.preview?.elements[0];
@@ -516,13 +604,8 @@ describe("ArcTool", () => {
         // About 12.6px apart: outside acquisition, inside sticky release.
         expect(tool.onPointerMove(scene, onRim(9), ctx).arcGuide?.angle2).toBe(360);
         // About 15.3px apart: beyond release.
-        expect(tool.onPointerMove(scene, onRim(11), ctx).arcGuide?.angle2)
-            .toBeCloseTo(11, 9);
-        expect(tool.onPointerMove(
-            scene,
-            onRim(5),
-            { ...ctx, suppressSnap: true },
-        ).arcGuide?.angle2).toBeCloseTo(5, 9);
+        expect(tool.onPointerMove(scene, onRim(11), ctx).arcGuide?.angle2).toBeCloseTo(11, 9);
+        expect(tool.onPointerMove(scene, onRim(5), { ...ctx, suppressSnap: true }).arcGuide?.angle2).toBeCloseTo(5, 9);
     });
 
     test("a tiny radius cancels construction and Escape clears its guide", () => {
@@ -603,10 +686,17 @@ describe("SelectTool", () => {
     }
 
     function sceneWithMixedPath() {
-        const path = createPath(makePath(
-            [[0, 0], [1, 1], [2, 1], [3, 0]],
-            { joins: ["..", "--", ".."] },
-        ));
+        const path = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 1],
+                    [2, 1],
+                    [3, 0],
+                ],
+                { joins: ["..", "--", ".."] },
+            ),
+        );
         return { scene: { elements: [path] } as Scene, path };
     }
 
@@ -620,7 +710,17 @@ describe("SelectTool", () => {
     });
 
     test("previews and appends repeated line continuations to the same path", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 1]]), ctx.pen)] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 1],
+                    ]),
+                    ctx.pen,
+                ),
+            ],
+        };
         const line = scene.elements[0];
         const continuationCtx: ToolContext = {
             ...ctx,
@@ -631,13 +731,33 @@ describe("SelectTool", () => {
         const preview = tool.onPointerMove(scene, [4, 3], continuationCtx);
         expect(preview.preview?.elements).toHaveLength(1);
         expect(preview.preview?.elements).toMatchObject([
-            { id: line.id, kind: "path", path: { nodes: [[0, 0], [2, 1], [4, 3]] } },
+            {
+                id: line.id,
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                    ],
+                },
+            },
         ]);
 
         const result = tool.onPointerDown(scene, [4, 3], continuationCtx);
         expect(result.commit).toEqual({ kind: "extend-path", elementId: line.id, node: [4, 3] });
         expect(sceneAfter(scene, result.commit).elements).toMatchObject([
-            { id: line.id, kind: "path", path: { nodes: [[0, 0], [2, 1], [4, 3]] } },
+            {
+                id: line.id,
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                    ],
+                },
+            },
         ]);
         expect(result.selection).toEqual([line.id]);
         expect(result.lineContinuation).toEqual({ elementId: line.id, nodeIndex: 2 });
@@ -649,13 +769,34 @@ describe("SelectTool", () => {
         });
         expect(extended.commit).toEqual({ kind: "extend-path", elementId: line.id, node: [5, 4] });
         expect(sceneAfter(afterFirst, extended.commit).elements).toMatchObject([
-            { id: line.id, kind: "path", path: { nodes: [[0, 0], [2, 1], [4, 3], [5, 4]] } },
+            {
+                id: line.id,
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                        [5, 4],
+                    ],
+                },
+            },
         ]);
         expect(extended.lineContinuation).toEqual({ elementId: line.id, nodeIndex: 3 });
     });
 
     test("clicking the start of a multi-segment path closes it without repeating the node", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 1], [4, 3]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                    ]),
+                ),
+            ],
+        };
         const path = scene.elements[0];
         const tool = createTool("select");
         const continuationCtx: ToolContext = {
@@ -668,7 +809,15 @@ describe("SelectTool", () => {
             {
                 id: path.id,
                 kind: "path",
-                path: { nodes: [[0, 0], [2, 1], [4, 3], [0, 0]], cyclic: false },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                        [0, 0],
+                    ],
+                    cyclic: false,
+                },
             },
         ]);
 
@@ -679,7 +828,11 @@ describe("SelectTool", () => {
                 id: path.id,
                 kind: "path",
                 path: {
-                    nodes: [[0, 0], [2, 1], [4, 3]],
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                    ],
                     joins: ["--", "--", "--"],
                     cyclic: true,
                 },
@@ -690,7 +843,16 @@ describe("SelectTool", () => {
     });
 
     test("clicking near an endpoint of a single segment only cancels continuation", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 1]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 1],
+                    ]),
+                ),
+            ],
+        };
         const line = scene.elements[0];
         const tool = createTool("select");
         const continuationCtx: ToolContext = {
@@ -703,7 +865,14 @@ describe("SelectTool", () => {
             {
                 id: line.id,
                 kind: "path",
-                path: { nodes: [[0, 0], [2, 1], [0, 0]], cyclic: false },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 1],
+                        [0, 0],
+                    ],
+                    cyclic: false,
+                },
             },
         ]);
 
@@ -714,7 +883,17 @@ describe("SelectTool", () => {
     });
 
     test("previewing cancellation at the current endpoint draws no zero-length segment", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 1], [4, 3]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 1],
+                        [4, 3],
+                    ]),
+                ),
+            ],
+        };
         const path = scene.elements[0];
         const preview = createTool("select").onPointerMove(scene, [4.2, 3.1], {
             ...ctx,
@@ -818,9 +997,7 @@ describe("SelectTool", () => {
 
         const covered = createTool("select");
         covered.onPointerDown(scene, [6, 6], ctx);
-        expect(covered.onPointerMove(scene, [0, 0], ctx).selectionPreview).toEqual([
-            scene.elements[0].id,
-        ]);
+        expect(covered.onPointerMove(scene, [0, 0], ctx).selectionPreview).toEqual([scene.elements[0].id]);
     });
 
     test("dragging one member of a selection moves the whole group", () => {
@@ -895,7 +1072,19 @@ describe("SelectTool", () => {
     for (const [index, { handle, anchor, target, expected }] of resizeCornerCases.entries()) {
         test(`proportionally resizes from corner ${index + 1} while fixing its opposite corner`, () => {
             const scene = {
-                elements: [createPath(makePath([[0, 0], [2, 0], [2, 2], [0, 2]], { cyclic: true }))],
+                elements: [
+                    createPath(
+                        makePath(
+                            [
+                                [0, 0],
+                                [2, 0],
+                                [2, 2],
+                                [0, 2],
+                            ],
+                            { cyclic: true },
+                        ),
+                    ),
+                ],
             };
             const selection = [scene.elements[0].id];
             const tool = createTool("select");
@@ -919,7 +1108,17 @@ describe("SelectTool", () => {
     }
 
     test("corner resize changes width and height independently", () => {
-        const shape = createPath(makePath([[0, 0], [2, 0], [2, 2], [0, 2]], { cyclic: true }));
+        const shape = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [2, 0],
+                    [2, 2],
+                    [0, 2],
+                ],
+                { cyclic: true },
+            ),
+        );
         const scene = { elements: [shape] };
         const tool = createTool("select");
         const transformCtx: ToolContext = {
@@ -939,7 +1138,17 @@ describe("SelectTool", () => {
     });
 
     test("edge resize changes one dimension and Shift preserves the original ratio", () => {
-        const shape = createPath(makePath([[0, 0], [2, 0], [2, 2], [0, 2]], { cyclic: true }));
+        const shape = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [2, 0],
+                    [2, 2],
+                    [0, 2],
+                ],
+                { cyclic: true },
+            ),
+        );
         const scene = { elements: [shape] };
         const gesture = {
             kind: "resize" as const,
@@ -963,7 +1172,17 @@ describe("SelectTool", () => {
     });
 
     test("aspect locking can be toggled during an active corner drag", () => {
-        const shape = createPath(makePath([[0, 0], [2, 0], [2, 2], [0, 2]], { cyclic: true }));
+        const shape = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [2, 0],
+                    [2, 2],
+                    [0, 2],
+                ],
+                { cyclic: true },
+            ),
+        );
         const scene = { elements: [shape] };
         const freeCtx: ToolContext = {
             ...ctx,
@@ -1015,7 +1234,14 @@ describe("SelectTool", () => {
 
     test("resize keeps the UI handle offset and clamps before mirroring", () => {
         const scene = {
-            elements: [createPath(makePath([[0, 0], [2, 0]]))],
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 0],
+                    ]),
+                ),
+            ],
         };
         const selection = [scene.elements[0].id];
         const tool = createTool("select");
@@ -1032,11 +1258,30 @@ describe("SelectTool", () => {
         };
         tool.onPointerDown(scene, [2.2, 0.1], transformCtx);
         const result = tool.onPointerUp(scene, [-2 + 0.2, 0.1], transformCtx);
-        expect(committed(result.commit)).toMatchObject([{ kind: "path", path: { nodes: [[0, 0], [0.5, 0]] } }]);
+        expect(committed(result.commit)).toMatchObject([
+            {
+                kind: "path",
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [0.5, 0],
+                    ],
+                },
+            },
+        ]);
     });
 
     test("dragging a line vertex moves only that endpoint and keeps the pointer offset", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 1]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 1],
+                    ]),
+                ),
+            ],
+        };
         const line = scene.elements[0];
         const selection = [line.id];
         const transformCtx: ToolContext = {
@@ -1114,7 +1359,16 @@ describe("SelectTool", () => {
     });
 
     test("rotation previews continuously and commits once around the selection center", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 0]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 0],
+                    ]),
+                ),
+            ],
+        };
         const selection = [scene.elements[0].id];
         const tool = createTool("select");
         const transformCtx: ToolContext = {
@@ -1136,7 +1390,16 @@ describe("SelectTool", () => {
     });
 
     test("Shift snaps rotation to 15-degree increments", () => {
-        const scene = { elements: [createPath(makePath([[1, 0], [2, 0]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [1, 0],
+                        [2, 0],
+                    ]),
+                ),
+            ],
+        };
         const selection = [scene.elements[0].id];
         const tool = createTool("select");
         const transformCtx: ToolContext = {
@@ -1291,12 +1554,8 @@ describe("SelectTool", () => {
         };
         const tool = createTool("select");
         tool.onPointerDown(scene, [0, 2], transformCtx);
-        const angle = -5 * Math.PI / 180;
-        const result = tool.onPointerUp(
-            scene,
-            [2 * Math.cos(angle), 2 * Math.sin(angle)],
-            transformCtx,
-        );
+        const angle = (-5 * Math.PI) / 180;
+        const result = tool.onPointerUp(scene, [2 * Math.cos(angle), 2 * Math.sin(angle)], transformCtx);
         expect(committed(result.commit)[0]).toMatchObject({ angle1: 0, angle2: 355 });
     });
 
@@ -1349,10 +1608,14 @@ describe("SelectTool", () => {
         const tool = createTool("select");
         tool.onPointerDown(scene, [2, 0], transformCtx);
         tool.onPointerMove(scene, [0.8, 0], transformCtx);
-        expect(tool.onPointerMove(scene, [0.92, 0], transformCtx).preview?.elements[0])
-            .toMatchObject({ kind: "arc", radius: 1 });
-        expect(committed(tool.onPointerUp(scene, [0.94, 0], transformCtx).commit)[0])
-            .toMatchObject({ kind: "arc", radius: 1 });
+        expect(tool.onPointerMove(scene, [0.92, 0], transformCtx).preview?.elements[0]).toMatchObject({
+            kind: "arc",
+            radius: 1,
+        });
+        expect(committed(tool.onPointerUp(scene, [0.94, 0], transformCtx).commit)[0]).toMatchObject({
+            kind: "arc",
+            radius: 1,
+        });
     });
 
     test("anisotropic bounding-box resize converts an arc to an editable elliptical arc", () => {
@@ -1478,7 +1741,16 @@ describe("SelectTool", () => {
     });
 
     test("no-op and cancelled transforms do not commit", () => {
-        const scene = { elements: [createPath(makePath([[0, 0], [2, 0]]))] };
+        const scene = {
+            elements: [
+                createPath(
+                    makePath([
+                        [0, 0],
+                        [2, 0],
+                    ]),
+                ),
+            ],
+        };
         const selection = [scene.elements[0].id];
         const transformCtx: ToolContext = {
             ...ctx,

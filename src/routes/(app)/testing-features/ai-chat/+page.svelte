@@ -2,17 +2,8 @@
     import { onDestroy } from "svelte";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import {
-        AIChat,
-        type AIChatController,
-        type AIChatQuickAction,
-    } from "#lib/components/ai-chat/index.js";
-    import type {
-        AIErrorPart,
-        AIModelReference,
-        NormalizedAIMessage,
-        NormalizedAIModel,
-    } from "#lib/ai/types.js";
+    import { AIChat, type AIChatController, type AIChatQuickAction } from "#lib/components/ai-chat/index.js";
+    import type { AIErrorPart, AIModelReference, NormalizedAIMessage, NormalizedAIModel } from "#lib/ai/types.js";
 
     const capabilities = {
         chat: true,
@@ -86,10 +77,7 @@
                     parts: [{ type: "text", text: "" }],
                     status: "streaming",
                     createdAt: new Date().toISOString(),
-                    resolvedModel:
-                        this.selectedModel === "auto"
-                            ? "demo:fast"
-                            : this.selectedModel,
+                    resolvedModel: this.selectedModel === "auto" ? "demo:fast" : this.selectedModel,
                 },
             ];
 
@@ -100,9 +88,7 @@
             ];
             let index = 0;
             this.#timer = setInterval(() => {
-                const message = this.messages.find(
-                    (candidate) => candidate.id === assistantId,
-                );
+                const message = this.messages.find((candidate) => candidate.id === assistantId);
                 const text = message?.parts[0];
                 if (!message || text?.type !== "text") return;
                 text.text += chunks[index];
@@ -115,9 +101,7 @@
         }
 
         stop(): void {
-            const current = this.messages.findLast(
-                (message) => message.status === "streaming",
-            );
+            const current = this.messages.findLast((message) => message.status === "streaming");
             if (current) current.status = "cancelled";
             this.finish("Demo response stopped");
         }
@@ -177,10 +161,7 @@
             this.liveAnnouncement = "Demo error shown";
         }
 
-        private message(
-            role: "user" | "assistant",
-            text: string,
-        ): NormalizedAIMessage {
+        private message(role: "user" | "assistant", text: string): NormalizedAIMessage {
             return {
                 id: this.id(role),
                 role,
@@ -213,43 +194,21 @@
 
 <div class="space-y-8">
     <div class="space-y-2 border-b border-border/80 pb-4">
-        <h1
-            class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground"
-        >
-            <Icon
-                name="chat"
-                fontsize="2rem"
-                class="text-primary-soft-foreground"
-            />
+        <h1 class="flex items-center gap-2 text-3xl font-semibold tracking-tight text-foreground">
+            <Icon name="chat" fontsize="2rem" class="text-primary-soft-foreground" />
             AI Chat
         </h1>
         <p class="text-sm text-muted-foreground">
-            Provider-neutral chat rendering driven by a local mock controller.
-            Nothing on this page calls the Coach store or AI endpoints.
+            Provider-neutral chat rendering driven by a local mock controller. Nothing on this page calls the Coach
+            store or AI endpoints.
         </p>
     </div>
 
     <div class="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onclick={() => demo.reset()}>
-            Empty state
-        </Button>
-        <Button
-            size="sm"
-            variant="outline"
-            onclick={() => demo.loadTranscript()}
-        >
-            Sample transcript
-        </Button>
-        <Button size="sm" variant="outline" onclick={() => demo.showError()}>
-            Retryable error
-        </Button>
-        <Button
-            size="sm"
-            variant="outline"
-            onclick={() => demo.send("Stream a test response.")}
-        >
-            Start stream
-        </Button>
+        <Button size="sm" variant="outline" onclick={() => demo.reset()}>Empty state</Button>
+        <Button size="sm" variant="outline" onclick={() => demo.loadTranscript()}>Sample transcript</Button>
+        <Button size="sm" variant="outline" onclick={() => demo.showError()}>Retryable error</Button>
+        <Button size="sm" variant="outline" onclick={() => demo.send("Stream a test response.")}>Start stream</Button>
     </div>
 
     <div

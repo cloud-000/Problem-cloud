@@ -43,10 +43,7 @@ function chainRequest(pointCount: number, mode: SolveRequest["mode"]): SolveRequ
         const id = `p${index.toString().padStart(3, "0")}`;
         points[id] = {
             id,
-            at: [
-                index + Math.sin(index * 1.7) * 0.025,
-                Math.cos(index * 0.9) * 0.025,
-            ],
+            at: [index + Math.sin(index * 1.7) * 0.025, Math.cos(index * 0.9) * 0.025],
         };
         if (index === 0) continue;
         const previous = `p${(index - 1).toString().padStart(3, "0")}`;
@@ -62,7 +59,9 @@ function chainRequest(pointCount: number, mode: SolveRequest["mode"]): SolveRequ
         graph,
         affected: [{ kind: "point", pointId: "p000" }],
         drivers: [{ pointId: "p000", target: [0, 0] }],
-        stays: Object.keys(points).slice(1).map((pointId) => ({ pointId, weight: 1e-4 })),
+        stays: Object.keys(points)
+            .slice(1)
+            .map((pointId) => ({ pointId, weight: 1e-4 })),
         mode,
     };
 }

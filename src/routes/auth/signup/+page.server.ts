@@ -1,12 +1,7 @@
 import { fail, redirect } from "@sveltejs/kit";
 import { authFailureMessage, validateSignupFields } from "#lib/auth.js";
 import { sessionPresetReturnPath } from "#lib/practice-launch.js";
-import {
-    OAUTH_PROVIDER,
-    oauthCallbackURL,
-    redirectToOAuth,
-    setOAuthPresetReturn,
-} from "#lib/server/oauth.js";
+import { OAUTH_PROVIDER, oauthCallbackURL, redirectToOAuth, setOAuthPresetReturn } from "#lib/server/oauth.js";
 import type { Actions } from "./$types";
 
 export const actions: Actions = {
@@ -56,7 +51,9 @@ export const actions: Actions = {
     },
     google: async ({ locals: { supabase }, url, cookies }) => {
         if (!setOAuthPresetReturn(cookies, url)) {
-            return fail(400, { message: "This preset link is too long for Google sign-up. Use email sign-up to open it." });
+            return fail(400, {
+                message: "This preset link is too long for Google sign-up. Use email sign-up to open it.",
+            });
         }
         const { data, error } = await supabase.auth.signInWithOAuth({
             provider: OAUTH_PROVIDER,

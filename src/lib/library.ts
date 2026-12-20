@@ -78,10 +78,8 @@ export type ProblemReviewEntry = {
  * select that embeds a test (trainer draws, review queue, session history) so
  * the projection can't drift out of sync with the `ProblemRow.tests` type above.
  */
-export const TESTS_EMBED =
-    "tests(name, series_id, series(name), aops_category_id, division, format)";
-export const TESTS_EMBED_INNER =
-    "tests!inner(name, series_id, series(name), aops_category_id, division, format)";
+export const TESTS_EMBED = "tests(name, series_id, series(name), aops_category_id, division, format)";
+export const TESTS_EMBED_INNER = "tests!inner(name, series_id, series(name), aops_category_id, division, format)";
 
 const AOPS_COMMUNITY = "https://artofproblemsolving.com/community";
 
@@ -89,9 +87,7 @@ const AOPS_COMMUNITY = "https://artofproblemsolving.com/community";
  * Link to a problem's AoPS discussion thread (`/h{aops_id}`), or `null` when the
  * problem has no mapped AoPS id.
  */
-export function aopsProblemUrl(
-    aopsId: number | null | undefined,
-): string | null {
+export function aopsProblemUrl(aopsId: number | null | undefined): string | null {
     return aopsId != null ? `${AOPS_COMMUNITY}/h${aopsId}` : null;
 }
 
@@ -99,12 +95,8 @@ export function aopsProblemUrl(
  * Link to an AoPS community category page (`/c{id}`) — used for both tests
  * (`aops_category_id`) and series (`aops_id`). `null` when the id is missing.
  */
-export function aopsCommunityUrl(
-    categoryId: string | number | null | undefined,
-): string | null {
-    return categoryId != null && categoryId !== ""
-        ? `${AOPS_COMMUNITY}/c${categoryId}`
-        : null;
+export function aopsCommunityUrl(categoryId: string | number | null | undefined): string | null {
+    return categoryId != null && categoryId !== "" ? `${AOPS_COMMUNITY}/c${categoryId}` : null;
 }
 
 // The current user's progress fields, embedded via the problem_progress FK. RLS
@@ -132,18 +124,14 @@ export function overallProblemRating(
     ratings: (ProblemRating & { scope: string })[] | null | undefined,
 ): ProblemRating | null {
     const overall = ratings?.find((r) => r.scope === "overall") ?? null;
-    return overall
-        ? { rating: overall.rating, rd: overall.rd, attempts: overall.attempts }
-        : null;
+    return overall ? { rating: overall.rating, rd: overall.rd, attempts: overall.attempts } : null;
 }
 
 /** RD at or above which a rating hasn't converged — shown as provisional. */
 export const RATING_PROVISIONAL_RD = 100;
 
 /** True while a rating is still low-confidence (unplayed or high uncertainty). */
-export function ratingIsProvisional(
-    r: ProblemRating | null | undefined,
-): boolean {
+export function ratingIsProvisional(r: ProblemRating | null | undefined): boolean {
     return !r || r.attempts < 1 || r.rd >= RATING_PROVISIONAL_RD;
 }
 
@@ -156,9 +144,7 @@ export interface PlayerRating {
 }
 
 /** True while a player rating is still low-confidence (unplayed / high RD). */
-export function playerRatingIsProvisional(
-    r: PlayerRating | null | undefined,
-): boolean {
+export function playerRatingIsProvisional(r: PlayerRating | null | undefined): boolean {
     return !r || r.matches < 1 || r.rd >= RATING_PROVISIONAL_RD;
 }
 
@@ -168,10 +154,7 @@ export function playerRatingIsProvisional(
  * submission — ratings update live). `player_ratings` is world-readable, but this
  * is scoped to the given user.
  */
-export async function fetchPlayerRating(
-    supabase: Supabase,
-    userId: string,
-): Promise<PlayerRating | null> {
+export async function fetchPlayerRating(supabase: Supabase, userId: string): Promise<PlayerRating | null> {
     const { data, error } = await supabase
         .from("player_ratings")
         .select("rating, rd, matches, last_match_at")
@@ -196,10 +179,7 @@ export interface PlayerRatingPoint {
  * `player_rating_history` is world-readable; this is scoped to the given user
  * and `overall` scope.
  */
-export async function fetchPlayerRatingHistory(
-    supabase: Supabase,
-    userId: string,
-): Promise<PlayerRatingPoint[]> {
+export async function fetchPlayerRatingHistory(supabase: Supabase, userId: string): Promise<PlayerRatingPoint[]> {
     const { data, error } = await supabase
         .from("player_rating_history")
         .select("at, rating, rd")
@@ -216,10 +196,7 @@ export async function fetchPlayerRatingHistory(
  * appears with the first graded submission against it). `problem_ratings` is
  * world-readable, so this works for anonymous users too.
  */
-export async function fetchProblemRating(
-    supabase: Supabase,
-    problemId: number,
-): Promise<ProblemRating | null> {
+export async function fetchProblemRating(supabase: Supabase, problemId: number): Promise<ProblemRating | null> {
     const { data, error } = await supabase
         .from("problem_ratings")
         .select("rating, rd, attempts")
@@ -268,10 +245,7 @@ export interface GlickoMatchPreview {
  * effort adjustment). The denominator is outcome-independent, so win/loss deltas
  * share it; real live deltas may be smaller once retry/effort weighting applies.
  */
-export function glickoMatchPreview(
-    player: PlayerRating,
-    problem: ProblemRating,
-): GlickoMatchPreview {
+export function glickoMatchPreview(player: PlayerRating, problem: ProblemRating): GlickoMatchPreview {
     const g = glickoG(problem.rd);
     const e = glickoExpectedScore(player.rating, problem.rating, problem.rd);
     const denom = 1 / (player.rd * player.rd) + GLICKO_Q * GLICKO_Q * g * g * e * (1 - e);
@@ -371,11 +345,7 @@ export function boolToTri(b: boolean | null | undefined): TriState {
     return "neutral";
 }
 
-export async function fetchSeries(
-    supabase: Supabase,
-    f: Filters = {},
-    page = 0,
-): Promise<SeriesRow[]> {
+export async function fetchSeries(supabase: Supabase, f: Filters = {}, page = 0): Promise<SeriesRow[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") throw new LocalCatalogUnavailable("not-downloaded");
     let q = supabase.from("series").select("*");
     const search = f.search?.trim();
@@ -392,11 +362,7 @@ export async function fetchSeries(
     return data ?? [];
 }
 
-export async function fetchTests(
-    supabase: Supabase,
-    f: Filters = {},
-    page = 0,
-): Promise<TestRow[]> {
+export async function fetchTests(supabase: Supabase, f: Filters = {}, page = 0): Promise<TestRow[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") throw new LocalCatalogUnavailable("not-downloaded");
     let q = supabase.from("tests").select("*, series(name)");
     const search = f.search?.trim();
@@ -409,8 +375,7 @@ export async function fetchTests(
     if (f.name?.trim()) q = q.ilike("name", `%${f.name.trim()}%`);
     if (f.year) q = q.gte("year", f.year[0]).lte("year", f.year[1]);
     if (f.type?.length) q = q.in("type", f.type);
-    if (f.isComputational != null)
-        q = q.eq("is_computational", f.isComputational);
+    if (f.isComputational != null) q = q.eq("is_computational", f.isComputational);
     const { data, error } = await q
         .order("year", { ascending: false })
         .order("name")
@@ -420,11 +385,7 @@ export async function fetchTests(
     return (data ?? []) as unknown as TestRow[];
 }
 
-export async function fetchProblems(
-    supabase: Supabase,
-    f: Filters = {},
-    page = 0,
-): Promise<ProblemRow[]> {
+export async function fetchProblems(supabase: Supabase, f: Filters = {}, page = 0): Promise<ProblemRow[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") {
         return fetchLocalProblems(f, page);
     }
@@ -440,11 +401,7 @@ export async function fetchProblems(
 }
 
 /** Anonymous Library query: catalog-only fields, with no per-user embeds/RPCs. */
-export async function fetchPublicProblems(
-    supabase: Supabase,
-    f: Filters = {},
-    page = 0,
-): Promise<ProblemRow[]> {
+export async function fetchPublicProblems(supabase: Supabase, f: Filters = {}, page = 0): Promise<ProblemRow[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") {
         return fetchLocalProblems(f, page);
     }
@@ -452,27 +409,42 @@ export async function fetchPublicProblems(
     const ids = search ? parseProblemSearchIds(search) : null;
     if (search && !ids) return [];
     try {
-        let query = supabase
-            .from("problems")
-            .select(`*, ${TESTS_EMBED_INNER}, ${RATING_SELECT}`);
+        let query = supabase.from("problems").select(`*, ${TESTS_EMBED_INNER}, ${RATING_SELECT}`);
         if (ids?.length) query = query.or(`id.in.(${ids.join(",")}),canonical_id.in.(${ids.join(",")})`);
         if (f.testId != null) query = query.eq("test_id", f.testId);
         if (f.seriesId != null && f.testId == null) query = query.eq("tests.series_id", f.seriesId);
-        if (f.seriesId != null && f.testId == null && f.divisions?.length) query = query.in("tests.division", f.divisions);
+        if (f.seriesId != null && f.testId == null && f.divisions?.length)
+            query = query.in("tests.division", f.divisions);
         if (f.seriesId != null && f.testId == null && f.formats?.length) query = query.in("tests.format", f.formats);
         if (f.seriesId != null && f.year) query = query.gte("tests.year", f.year[0]).lte("tests.year", f.year[1]);
-        if ((f.seriesId != null || f.testId != null) && f.problemNumbers) query = query.gte("n", f.problemNumbers[0] - 1).lte("n", f.problemNumbers[1] - 1);
+        if ((f.seriesId != null || f.testId != null) && f.problemNumbers)
+            query = query.gte("n", f.problemNumbers[0] - 1).lte("n", f.problemNumbers[1] - 1);
         if (f.topic?.length) query = query.in("topic", f.topic);
         if (f.tags?.length) query = query.contains("tags", f.tags);
         if (f.quality) query = query.gte("quality", f.quality[0]).lte("quality", f.quality[1]);
         if (f.isComputational != null) query = query.eq("is_computational", f.isComputational);
         if (f.verified != null) query = query.eq("verified", f.verified);
-        const { data, error } = await query.order("n").order("id").range(...pageRange(page));
+        const { data, error } = await query
+            .order("n")
+            .order("id")
+            .range(...pageRange(page));
         if (error) throw error;
-        const rows = ((data ?? []) as unknown as Array<ProblemRow & { problem_ratings?: (ProblemRating & { scope: string })[] | null }>)
-            .map(({ problem_ratings, ...row }) => ({ ...row, progress: null, rating: overallProblemRating(problem_ratings) }));
+        const rows = (
+            (data ?? []) as unknown as Array<
+                ProblemRow & { problem_ratings?: (ProblemRating & { scope: string })[] | null }
+            >
+        ).map(({ problem_ratings, ...row }) => ({
+            ...row,
+            progress: null,
+            rating: overallProblemRating(problem_ratings),
+        }));
         const filtered = f.difficulty
-            ? rows.filter((row) => row.rating != null && row.rating.rating >= f.difficulty![0] && row.rating.rating <= f.difficulty![1])
+            ? rows.filter(
+                  (row) =>
+                      row.rating != null &&
+                      row.rating.rating >= f.difficulty![0] &&
+                      row.rating.rating <= f.difficulty![1],
+              )
             : rows;
         if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
         return filtered;
@@ -483,11 +455,7 @@ export async function fetchPublicProblems(
     }
 }
 
-async function fetchRemoteProblems(
-    supabase: Supabase,
-    f: Filters = {},
-    page = 0,
-): Promise<ProblemRow[]> {
+async function fetchRemoteProblems(supabase: Supabase, f: Filters = {}, page = 0): Promise<ProblemRow[]> {
     // Page ids through the caller-scoped flat index first. Personal-state filters
     // therefore run before pagination and null means truly unassessed/no plan,
     // including problems with no problem_progress row.
@@ -503,9 +471,7 @@ async function fetchRemoteProblems(
         .order("problem_id")
         .range(...pageRange(page));
     if (indexError) throw indexError;
-    const ids = (idRows ?? [])
-        .map((row) => row.problem_id)
-        .filter((id): id is number => id != null);
+    const ids = (idRows ?? []).map((row) => row.problem_id).filter((id): id is number => id != null);
     if (ids.length === 0) return [];
 
     const { data, error } = await supabase
@@ -542,18 +508,12 @@ export async function fetchByIds(
         return result.problems.map(localProblemRow);
     }
     if (level === "series") {
-        const { data, error } = await supabase
-            .from("series")
-            .select("*")
-            .in("id", ids);
+        const { data, error } = await supabase.from("series").select("*").in("id", ids);
         if (error) throw error;
         return data ?? [];
     }
     if (level === "tests") {
-        const { data, error } = await supabase
-            .from("tests")
-            .select("*, series(name)")
-            .in("id", ids);
+        const { data, error } = await supabase.from("tests").select("*, series(name)").in("id", ids);
         if (error) throw error;
         return (data ?? []) as unknown as TestRow[];
     }
@@ -566,9 +526,7 @@ export async function fetchByIds(
             .in("id", ids);
         if (error) throw error;
         if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
-        return ((data ?? []) as unknown as Array<ProblemRow & ProblemEmbeds>).map(
-            normalizeEmbeds,
-        );
+        return ((data ?? []) as unknown as Array<ProblemRow & ProblemEmbeds>).map(normalizeEmbeds);
     } catch (error) {
         if (!isBrowser()) throw error;
         if (isRemoteConnectivityError(error)) catalogReadRuntime.noteRemoteFailure();
@@ -588,14 +546,11 @@ export async function fetchByIds(
  * `problemCount` is the count of `problems` rows the test owns, derived from the
  * PostgREST `problems(count)` embed.
  */
-export type TestSummary = Pick<
-    TestRow,
-    "id" | "name" | "year" | "series_id" | "format" | "time_limit_seconds"
-> & { problemCount: number };
+export type TestSummary = Pick<TestRow, "id" | "name" | "year" | "series_id" | "format" | "time_limit_seconds"> & {
+    problemCount: number;
+};
 
-export async function fetchAllTests(
-    supabase: Supabase,
-): Promise<TestSummary[]> {
+export async function fetchAllTests(supabase: Supabase): Promise<TestSummary[]> {
     const { data, error } = await supabase
         .from("tests")
         .select("id, name, year, series_id, format, time_limit_seconds, problems(count)")
@@ -611,10 +566,7 @@ export async function fetchAllTests(
 }
 
 /** Fetch all tests belonging to a specific series, newest first. */
-export async function fetchTestsForSeries(
-    supabase: Supabase,
-    seriesId: number | string,
-): Promise<TestSummary[]> {
+export async function fetchTestsForSeries(supabase: Supabase, seriesId: number | string): Promise<TestSummary[]> {
     const numId = typeof seriesId === "string" ? Number(seriesId) : seriesId;
     const { data, error } = await supabase
         .from("tests")
@@ -632,15 +584,10 @@ export async function fetchTestsForSeries(
 }
 
 /** Lightweight `{id, name}` list to populate the series filter combobox. */
-export async function fetchAllSeries(
-    supabase: Supabase,
-): Promise<Pick<SeriesRow, "id" | "name">[]> {
+export async function fetchAllSeries(supabase: Supabase): Promise<Pick<SeriesRow, "id" | "name">[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") return fetchLocalSeriesOptions();
     try {
-        const { data, error } = await supabase
-            .from("series")
-            .select("id, name")
-            .order("name");
+        const { data, error } = await supabase.from("series").select("id, name").order("name");
         if (error) throw error;
         if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
         return data ?? [];
@@ -715,19 +662,23 @@ function localProblemRow(row: OfflineBrowseProblemV1): ProblemRow {
         notes: p.notes,
         built_at: p.builtAt,
         progress: row.progress,
-        rating: row.rating ? {
-            rating: row.rating.rating,
-            rd: row.rating.rd,
-            attempts: row.rating.attempts,
-        } : null,
-        tests: placement.test ? {
-            name: placement.test.name,
-            series_id: placement.test.seriesId,
-            series: placement.series ? { name: placement.series.name } : null,
-            aops_category_id: placement.test.aopsCategoryId,
-            division: placement.test.division,
-            format: placement.test.format,
-        } : null,
+        rating: row.rating
+            ? {
+                  rating: row.rating.rating,
+                  rd: row.rating.rd,
+                  attempts: row.rating.attempts,
+              }
+            : null,
+        tests: placement.test
+            ? {
+                  name: placement.test.name,
+                  series_id: placement.test.seriesId,
+                  series: placement.series ? { name: placement.series.name } : null,
+                  aops_category_id: placement.test.aopsCategoryId,
+                  division: placement.test.division,
+                  format: placement.test.format,
+              }
+            : null,
     };
 }
 

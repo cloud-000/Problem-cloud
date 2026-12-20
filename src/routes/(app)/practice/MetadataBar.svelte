@@ -39,16 +39,10 @@
 
     let detailsOpen = $state(false);
     let topicName = $derived(topicLabel(problem.topic));
-    let testHref = $derived(
-        revealLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null,
-    );
-    let problemHref = $derived(
-        revealLinks ? aopsProblemUrl(problem.aops_id) : null,
-    );
+    let testHref = $derived(revealLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null);
+    let problemHref = $derived(revealLinks ? aopsProblemUrl(problem.aops_id) : null);
     let sourceLabel = $derived(
-        problem.tests?.name
-            ? `${problem.tests.name} · Problem ${problem.n + 1}`
-            : `Problem ${problem.n + 1}`,
+        problem.tests?.name ? `${problem.tests.name} · Problem ${problem.n + 1}` : `Problem ${problem.n + 1}`,
     );
 
     function formatReviewDate(iso: string | null) {
@@ -64,9 +58,7 @@
         });
     }
 
-    let lastReviewedLabel = $derived(
-        formatReviewDate(currentProgress?.last_submission_at ?? null),
-    );
+    let lastReviewedLabel = $derived(formatReviewDate(currentProgress?.last_submission_at ?? null));
 </script>
 
 <div class="w-full max-w-full border-b border-border/60">
@@ -90,14 +82,18 @@
     </div>
 
     {#if detailsOpen && !focusModeActive}
-        <div class="grid gap-x-6 gap-y-3 border-t border-border/50 py-4 type-caption text-muted-foreground sm:grid-cols-2">
+        <div
+            class="grid gap-x-6 gap-y-3 border-t border-border/50 py-4 type-caption text-muted-foreground sm:grid-cols-2"
+        >
             {#if topicName}
                 <p><span class="text-foreground">Topic</span> · {topicName}</p>
             {/if}
             {#if problemRating}
                 <p class="font-mono tabular-nums">
                     <span class="font-sans text-foreground">Problem rating</span> ·
-                    {Math.round(problemRating.rating)} ± {Math.round(problemRating.rd)}{ratingIsProvisional(problemRating)
+                    {Math.round(problemRating.rating)} ± {Math.round(problemRating.rd)}{ratingIsProvisional(
+                        problemRating,
+                    )
                         ? " · provisional"
                         : ""}
                 </p>

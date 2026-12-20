@@ -46,9 +46,7 @@ export const nonEmptyString: Parser<string> = (value, path = "") => {
 };
 
 export const boolean: Parser<boolean> = (value, path = "") =>
-    typeof value === "boolean"
-        ? value
-        : fail(path, `expected boolean, got ${describe(value)}`);
+    typeof value === "boolean" ? value : fail(path, `expected boolean, got ${describe(value)}`);
 
 export const finiteNumber: Parser<number> = (value, path = "") =>
     typeof value === "number" && Number.isFinite(value)
@@ -71,8 +69,7 @@ export const nonNegativeInteger: Parser<number> = (value, path = "") => {
     return n >= 0 ? n : fail(path, `expected a non-negative integer, got ${n}`);
 };
 
-const UUID_RE =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const uuid: Parser<string> = (value, path = "") => {
     const text = string(value, path);
@@ -87,18 +84,14 @@ export const isoInstant: Parser<string> = (value, path = "") => {
     return text;
 };
 
-export function literal<const T extends string | number | boolean>(
-    expected: T,
-): Parser<T> {
+export function literal<const T extends string | number | boolean>(expected: T): Parser<T> {
     return (value, path = "") =>
         value === expected
             ? (value as T)
             : fail(path, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(value)}`);
 }
 
-export function enumOf<const T extends readonly string[]>(
-    values: T,
-): Parser<T[number]> {
+export function enumOf<const T extends readonly string[]>(values: T): Parser<T[number]> {
     const allowed = new Set<string>(values);
     return (value, path = "") => {
         const text = string(value, path);
@@ -121,10 +114,7 @@ export function optional<T>(inner: Parser<T>): Parser<T | undefined> {
     return (value, path = "") => (value === undefined ? undefined : inner(value, path));
 }
 
-export function arrayOf<T>(
-    inner: Parser<T>,
-    options: { max?: number } = {},
-): Parser<T[]> {
+export function arrayOf<T>(inner: Parser<T>, options: { max?: number } = {}): Parser<T[]> {
     return (value, path = "") => {
         if (!Array.isArray(value)) {
             fail(path, `expected an array, got ${describe(value)}`);
@@ -175,10 +165,7 @@ export function objectOf<T>(shape: Shape<T>): Parser<T> {
     };
 }
 
-export function recordOf<T>(
-    inner: Parser<T>,
-    options: { maxKeys?: number } = {},
-): Parser<Record<string, T>> {
+export function recordOf<T>(inner: Parser<T>, options: { maxKeys?: number } = {}): Parser<Record<string, T>> {
     return (value, path = "") => {
         const record = asRecord(value, path);
         const keys = Object.keys(record);

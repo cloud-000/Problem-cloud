@@ -54,8 +54,7 @@ export async function fetchOfflineAssetSource(
 
     if (
         !response.ok &&
-        (url.hostname === "artofproblemsolving.com" ||
-            url.hostname.endsWith(".artofproblemsolving.com"))
+        (url.hostname === "artofproblemsolving.com" || url.hostname.endsWith(".artofproblemsolving.com"))
     ) {
         try {
             const archiveUrl = new URL(`https://web.archive.org/web/2/${url.href}`);
@@ -65,10 +64,7 @@ export async function fetchOfflineAssetSource(
                 redirect: "follow",
                 signal: AbortSignal.timeout(15_000),
             });
-            if (
-                archiveResp.ok &&
-                archiveResp.headers.get("content-type")?.startsWith("image/")
-            ) {
+            if (archiveResp.ok && archiveResp.headers.get("content-type")?.startsWith("image/")) {
                 response = archiveResp;
             }
         } catch (_) {}

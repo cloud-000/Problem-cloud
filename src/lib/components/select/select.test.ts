@@ -45,10 +45,7 @@ describe("groupOptions", () => {
     test("buckets by group and keeps first-seen order", () => {
         const sections = groupOptions(options);
         expect(sections.map((s) => s.label)).toEqual([undefined, "OpenAI", "Groq"]);
-        expect(sections[1].options.map((o) => o.option.value)).toEqual([
-            "openai:gpt-4o",
-            "openai:o3-mini",
-        ]);
+        expect(sections[1].options.map((o) => o.option.value)).toEqual(["openai:gpt-4o", "openai:o3-mini"]);
     });
 
     test("indices address the list passed in, which is what keyboard nav walks", () => {

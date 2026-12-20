@@ -21,12 +21,7 @@ import {
     type QueryOptions,
     type StoreKey,
 } from "./storage";
-import {
-    OFFLINE_DB_NAME,
-    OFFLINE_SCHEMA_VERSION,
-    OFFLINE_STORES,
-    type StoreSchema,
-} from "./schema";
+import { OFFLINE_DB_NAME, OFFLINE_SCHEMA_VERSION, OFFLINE_STORES, type StoreSchema } from "./schema";
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -114,9 +109,7 @@ class IdbTx implements OfflineTx {
 
     async getAll<T>(store: string, options?: QueryOptions): Promise<T[]> {
         const source = this.#source(store, options);
-        const range = options?.only
-            ? IDBKeyRange.only(options.only as IDBValidKey)
-            : undefined;
+        const range = options?.only ? IDBKeyRange.only(options.only as IDBValidKey) : undefined;
         return request(source.getAll(range)) as Promise<T[]>;
     }
 
@@ -135,13 +128,9 @@ class IdbTx implements OfflineTx {
 
     async deleteAll(store: string, options?: QueryOptions): Promise<number> {
         const source = this.#source(store, options);
-        const range = options?.only
-            ? IDBKeyRange.only(options.only as IDBValidKey)
-            : undefined;
+        const range = options?.only ? IDBKeyRange.only(options.only as IDBValidKey) : undefined;
         const keys = (await request(
-            source instanceof IDBIndex
-                ? source.getAllKeys(range)
-                : source.getAllKeys(range),
+            source instanceof IDBIndex ? source.getAllKeys(range) : source.getAllKeys(range),
         )) as IDBValidKey[];
         const objectStore = this.#store(store);
         for (const key of keys) await request(objectStore.delete(key));
@@ -150,9 +139,7 @@ class IdbTx implements OfflineTx {
 
     async count(store: string, options?: QueryOptions): Promise<number> {
         const source = this.#source(store, options);
-        const range = options?.only
-            ? IDBKeyRange.only(options.only as IDBValidKey)
-            : undefined;
+        const range = options?.only ? IDBKeyRange.only(options.only as IDBValidKey) : undefined;
         return request(source.count(range));
     }
 }
@@ -180,12 +167,7 @@ export async function openOfflineDatabase(
             const db = open.result;
             const tx = open.transaction;
             if (!tx) {
-                reject(
-                    new OfflineStorageUnavailable(
-                        "migration-failed",
-                        "The upgrade transaction was missing",
-                    ),
-                );
+                reject(new OfflineStorageUnavailable("migration-failed", "The upgrade transaction was missing"));
                 return;
             }
             try {
@@ -208,9 +190,9 @@ export async function openOfflineDatabase(
             );
         open.onsuccess = () => {
             const db = open.result;
-            const missing = OFFLINE_STORES.filter(
-                (store) => !db.objectStoreNames.contains(store.name),
-            ).map((store) => store.name);
+            const missing = OFFLINE_STORES.filter((store) => !db.objectStoreNames.contains(store.name)).map(
+                (store) => store.name,
+            );
             if (missing.length > 0) {
                 db.close();
                 reject(

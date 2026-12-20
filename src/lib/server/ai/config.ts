@@ -4,7 +4,7 @@ import {
     AI_COACH_MOCK_CONNECTION_STATE,
     AI_COACH_MOCK_SCENARIO,
     AI_COACH_MOCK_CHUNK_DELAY_MS,
-    AI_COACH_HOSTED_API_KEY
+    AI_COACH_HOSTED_API_KEY,
 } from "$app/env/private";
 
 import type { AICoachConnectionState, AIMockScenario } from "#lib/ai/types.js";

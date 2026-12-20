@@ -79,19 +79,14 @@
         const lo = yMin;
         const hi = yMax;
 
-        const x = (i: number) =>
-            pad.l + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
-        const y = (v: number) =>
-            pad.t + plotH - ((v - lo) / (hi - lo)) * plotH;
+        const x = (i: number) => pad.l + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+        const y = (v: number) => pad.t + plotH - ((v - lo) / (hi - lo)) * plotH;
 
         let computedTicks: number[] = [];
         if (ticks) {
             computedTicks = ticks;
         } else {
-            const step =
-                [25, 50, 100, 200, 250, 500, 1000].find(
-                    (s) => (hi - lo) / s <= 5,
-                ) ?? 1000;
+            const step = [25, 50, 100, 200, 250, 500, 1000].find((s) => (hi - lo) / s <= 5) ?? 1000;
             for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) {
                 computedTicks.push(t);
             }
@@ -128,11 +123,7 @@
     }
 </script>
 
-<div
-    class={cn("relative w-full", className)}
-    bind:clientWidth={width}
-    {...restProps}
->
+<div class={cn("relative w-full", className)} bind:clientWidth={width} {...restProps}>
     <svg
         {width}
         {height}

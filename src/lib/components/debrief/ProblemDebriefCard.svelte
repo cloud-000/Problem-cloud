@@ -47,17 +47,11 @@
         class?: string;
     } = $props();
 
-    let classification = $derived(
-        attempt ? classifyAttempt(attempt, problem) : null,
-    );
+    let classification = $derived(attempt ? classifyAttempt(attempt, problem) : null);
 
-    function initialRequeueDays(
-        existing: ProblemDebrief | null,
-    ): number | null {
+    function initialRequeueDays(existing: ProblemDebrief | null): number | null {
         if (existing?.requeue_after) {
-            const diffDays = Math.ceil(
-                (new Date(existing.requeue_after).getTime() - Date.now()) / 86_400_000,
-            );
+            const diffDays = Math.ceil((new Date(existing.requeue_after).getTime() - Date.now()) / 86_400_000);
             if (diffDays <= 0) return 0;
             return REQUEUE_PRESET_DAYS.reduce((best, d) =>
                 Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best,
@@ -147,27 +141,38 @@
             <div class="flex flex-wrap items-center gap-1.5">
                 {#if classification}
                     {#if classification.isMissed}
-                        <span class="rounded bg-error-container px-1.5 py-0.5 text-[11px] font-medium text-on-error-container">
+                        <span
+                            class="rounded bg-error-container px-1.5 py-0.5 text-[11px] font-medium text-on-error-container"
+                        >
                             Missed
                         </span>
                     {:else if classification.isSkipped}
-                        <span class="rounded bg-unsure-container px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container">
+                        <span
+                            class="rounded bg-unsure-container px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container"
+                        >
                             Skipped
                         </span>
                     {/if}
                     {#if classification.isSlow && attempt?.elapsedMs != null}
-                        <span class="inline-flex items-center gap-1 rounded bg-unsure-container px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container">
+                        <span
+                            class="inline-flex items-center gap-1 rounded bg-unsure-container px-1.5 py-0.5 text-[11px] font-medium text-on-unsure-container"
+                        >
                             <Icon name="schedule" fontsize={12} />
                             {formatElapsed(attempt.elapsedMs)} / {formatPaceDuration(classification.targetSeconds)}
                         </span>
                     {:else if !classification.needsAttention && attempt?.elapsedMs != null}
-                        <span class="rounded bg-correct-container px-1.5 py-0.5 text-[11px] font-medium text-on-correct-container">
+                        <span
+                            class="rounded bg-correct-container px-1.5 py-0.5 text-[11px] font-medium text-on-correct-container"
+                        >
                             {formatElapsed(attempt.elapsedMs)} / {formatPaceDuration(classification.targetSeconds)}
                         </span>
                     {/if}
                     {#if classification.isHinted}
-                        <span class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                            {classification.hintsUsed} {classification.hintsUsed === 1 ? "hint" : "hints"}
+                        <span
+                            class="rounded bg-surface-container px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                        >
+                            {classification.hintsUsed}
+                            {classification.hintsUsed === 1 ? "hint" : "hints"}
                         </span>
                     {/if}
                 {/if}
@@ -218,10 +223,16 @@
         {#if showSchedule}
             <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-xs text-muted-foreground">Re-solve</span>
-                <div class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5">
+                <div
+                    class="inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-surface-container-low p-0.5"
+                >
                     <button
                         type="button"
-                        onclick={() => { requeueDays = null; requeueTouched = true; savedFlash = false; }}
+                        onclick={() => {
+                            requeueDays = null;
+                            requeueTouched = true;
+                            savedFlash = false;
+                        }}
                         class={cn(
                             "rounded-sm px-2 py-0.5 text-xs font-medium transition-colors",
                             requeueDays === null
@@ -234,7 +245,11 @@
                     {#each REQUEUE_PRESET_DAYS as days (days)}
                         <button
                             type="button"
-                            onclick={() => { requeueDays = days; requeueTouched = true; savedFlash = false; }}
+                            onclick={() => {
+                                requeueDays = days;
+                                requeueTouched = true;
+                                savedFlash = false;
+                            }}
                             class={cn(
                                 "rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors",
                                 requeueDays === days
@@ -249,7 +264,11 @@
                 {#if requeueDays === null && classification?.shouldSuggestRequeue}
                     <button
                         type="button"
-                        onclick={() => { requeueDays = DEFAULT_REQUEUE_DAYS; requeueTouched = true; savedFlash = false; }}
+                        onclick={() => {
+                            requeueDays = DEFAULT_REQUEUE_DAYS;
+                            requeueTouched = true;
+                            savedFlash = false;
+                        }}
                         class="text-xs font-medium text-unsure underline decoration-unsure/50 underline-offset-2 hover:text-foreground"
                     >
                         Slow — suggest {DEFAULT_REQUEUE_DAYS}d
@@ -260,12 +279,7 @@
             <span></span>
         {/if}
 
-        <Button
-            size="sm"
-            variant="primary"
-            disabled={saving}
-            onclick={() => void handleSave()}
-        >
+        <Button size="sm" variant="primary" disabled={saving} onclick={() => void handleSave()}>
             {saving ? "Saving…" : saveLabel}
         </Button>
     </div>

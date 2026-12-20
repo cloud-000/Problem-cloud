@@ -84,7 +84,7 @@ function readModelIds(payload: unknown): string[] {
     const rows = Array.isArray(payload)
         ? payload
         : Array.isArray((payload as { data?: unknown })?.data)
-          ? ((payload as { data: unknown[] }).data)
+          ? (payload as { data: unknown[] }).data
           : [];
     const ids: string[] = [];
     for (const row of rows) {

@@ -85,17 +85,11 @@ export function formatDueLabel(requeueAfter: string | null | undefined): string 
     return days === 1 ? "Re-solve tomorrow" : `Re-solve in ${days}d`;
 }
 
-export function isStageAssisted(
-    overlay: TransientOverlay | null,
-    entry: SessionEntry | null,
-): boolean {
+export function isStageAssisted(overlay: TransientOverlay | null, entry: SessionEntry | null): boolean {
     return Boolean(overlay ? overlay.state.assisted : entry?.assisted);
 }
 
-export function stageWrongLabels(
-    overlay: TransientOverlay | null,
-    entry: SessionEntry | null,
-): readonly string[] {
+export function stageWrongLabels(overlay: TransientOverlay | null, entry: SessionEntry | null): readonly string[] {
     return overlay ? overlay.state.wrongLabels : (entry?.wrongLabels ?? []);
 }
 
@@ -143,10 +137,7 @@ export function recordStageWrongTry(
         if (!ctx.overlay.state.submitted) {
             ctx.overlay.state.wrongAnswers = [...triedAnswers];
             if (guessLabel && !ctx.overlay.state.wrongLabels.includes(guessLabel)) {
-                ctx.overlay.state.wrongLabels = [
-                    ...ctx.overlay.state.wrongLabels,
-                    guessLabel,
-                ];
+                ctx.overlay.state.wrongLabels = [...ctx.overlay.state.wrongLabels, guessLabel];
             }
             ctx.overlay.state.elapsedMs = elapsedMs;
         }
@@ -183,10 +174,7 @@ export function flushStageDraft(
             ctx.overlay.state.selectedChoice = patch.selectedChoice;
             ctx.overlay.state.eliminatedChoices = [...patch.eliminatedChoices];
             ctx.overlay.state.elapsedMs = patch.elapsedMs;
-            ctx.overlay.state.hintsUsed = Math.max(
-                ctx.overlay.state.hintsUsed,
-                patch.hintsUsed,
-            );
+            ctx.overlay.state.hintsUsed = Math.max(ctx.overlay.state.hintsUsed, patch.hintsUsed);
         }
         return;
     }

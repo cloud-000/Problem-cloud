@@ -65,9 +65,7 @@ async function landOnAnswerableProblem(page: Page) {
                     const names = [...document.querySelectorAll("button")].map((b) =>
                         (b.getAttribute("aria-label") || b.textContent || "").trim(),
                     );
-                    return names.some(
-                        (n) => n === "Submit" || n.startsWith("Next") || n === "Skip Problem",
-                    );
+                    return names.some((n) => n === "Submit" || n.startsWith("Next") || n === "Skip Problem");
                 },
                 undefined,
                 { timeout: 30000 },
@@ -110,11 +108,15 @@ async function answerProblem(page: Page, index = 0) {
     if ((await freeAnswer(page).count()) > 0) {
         // Vary the value per try: resubmitting an unchanged answer is a no-op
         // that never consumes a try, so a fixed value would loop forever.
-        await freeAnswer(page).first().fill(String(index + 1));
+        await freeAnswer(page)
+            .first()
+            .fill(String(index + 1));
         return;
     }
     if ((await proofAnswer(page).count()) > 0) {
-        await proofAnswer(page).first().fill(`Attempt ${index + 1}: by direct computation.`);
+        await proofAnswer(page)
+            .first()
+            .fill(`Attempt ${index + 1}: by direct computation.`);
         return;
     }
     const choices = choiceButtons(page);
@@ -132,9 +134,7 @@ async function answerProblem(page: Page, index = 0) {
 async function awaitGrade(page: Page, previousTries: string): Promise<"concluded" | "retry"> {
     const verdict = await page.waitForFunction(
         (prev) => {
-            const names = [...document.querySelectorAll("button")].map((b) =>
-                (b.textContent || "").trim(),
-            );
+            const names = [...document.querySelectorAll("button")].map((b) => (b.textContent || "").trim());
             if (names.some((n) => n.startsWith("Next"))) return "concluded";
             const match = (document.body.innerText || "").match(/\d+\s+tr(?:y|ies) left/);
             if (match && match[0] !== prev) return "retry";
@@ -150,8 +150,7 @@ async function awaitGrade(page: Page, previousTries: string): Promise<"concluded
 async function submitUntilConcluded(page: Page, maxTries = 5): Promise<{ tries: number }> {
     for (let attempt = 0; attempt < maxTries; attempt += 1) {
         const counter = page.getByText(/tr(?:y|ies) left/);
-        const previous =
-            (await counter.count()) > 0 ? ((await counter.first().textContent()) ?? "") : "";
+        const previous = (await counter.count()) > 0 ? ((await counter.first().textContent()) ?? "") : "";
         await answerProblem(page, attempt);
         await submitButton(page).click({ timeout: 10000 });
         if ((await awaitGrade(page, previous)) === "concluded") return { tries: attempt + 1 };
@@ -202,7 +201,10 @@ export const ACTIONS: Action[] = [
             const box = page.getByRole("textbox", { name: "Search Library" });
             await box.fill("12");
             // the count region flips Searching… → "N results"
-            await page.getByText(/\d+\+? results?/).first().waitFor({ timeout: 20000 });
+            await page
+                .getByText(/\d+\+? results?/)
+                .first()
+                .waitFor({ timeout: 20000 });
         },
     },
     {
@@ -213,7 +215,10 @@ export const ACTIONS: Action[] = [
             await page.getByRole("list", { name: "problems results" }).waitFor({ timeout: 20000 });
         },
         run: async (page) => {
-            await page.getByRole("button", { name: /Filters/ }).first().click();
+            await page
+                .getByRole("button", { name: /Filters/ })
+                .first()
+                .click();
             await page.getByRole("dialog", { name: "Filters" }).waitFor({ timeout: 10000 });
         },
     },
@@ -312,9 +317,7 @@ export async function measureActions(browser: Browser, state: object): Promise<A
         const extraKeys = new Set(good.flatMap((r) => Object.keys(r.extra ?? {})));
         const extra: Record<string, number> = {};
         for (const key of extraKeys) {
-            const med = median(
-                good.map((r) => r.extra?.[key]).filter((v): v is number => typeof v === "number"),
-            );
+            const med = median(good.map((r) => r.extra?.[key]).filter((v): v is number => typeof v === "number"));
             if (med !== null) extra[key] = med;
         }
         const sample: ActionSample = {

@@ -1,4 +1,10 @@
-import { libraryViewKey, normalizeView, transitionView, type LibraryAction, type LibraryView } from "#lib/library/view.js";
+import {
+    libraryViewKey,
+    normalizeView,
+    transitionView,
+    type LibraryAction,
+    type LibraryView,
+} from "#lib/library/view.js";
 
 /** Per-instance, in-memory host for embedded library surfaces such as the tour. */
 export class LibraryStore {

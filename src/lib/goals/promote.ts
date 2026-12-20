@@ -15,13 +15,7 @@
 
 import { targetOf } from "./registry";
 import { daysUntil } from "./presentation";
-import {
-    goalStatus,
-    type Goal,
-    type GoalProgressData,
-    type GoalProgressResult,
-    type PeriodData,
-} from "./types";
+import { goalStatus, type Goal, type GoalProgressData, type GoalProgressResult, type PeriodData } from "./types";
 
 /** A deadline further out than this is not yet news. */
 export const DEADLINE_HORIZON_DAYS = 14;
@@ -48,11 +42,7 @@ export type GoalSnapshot = {
  * inventing its own urgency copy, so two cards can never disagree about what is
  * urgent.
  */
-export type PromotionReason =
-    | "streak_today"
-    | "deadline"
-    | "achieved"
-    | "remaining";
+export type PromotionReason = "streak_today" | "deadline" | "achieved" | "remaining";
 
 export type PromotedGoal = GoalSnapshot & {
     reason: PromotionReason;
@@ -87,10 +77,7 @@ const RANK: Record<PromotionReason, number> = {
     remaining: 3,
 };
 
-function classify(
-    snapshot: GoalSnapshot,
-    now: Date,
-): PromotedGoal | null {
+function classify(snapshot: GoalSnapshot, now: Date): PromotedGoal | null {
     const { goal, result } = snapshot;
     const status = goalStatus(goal);
     // Archived goals are readable but no longer promoted.
@@ -148,9 +135,7 @@ function tiebreak(a: PromotedGoal, b: PromotedGoal): number {
         case "achieved":
             return (b.goal.achievedAt ?? "").localeCompare(a.goal.achievedAt ?? "");
         case "remaining":
-            return (
-                (b.result?.percentToTarget ?? 0) - (a.result?.percentToTarget ?? 0)
-            );
+            return (b.result?.percentToTarget ?? 0) - (a.result?.percentToTarget ?? 0);
     }
 }
 
@@ -160,11 +145,7 @@ function tiebreak(a: PromotedGoal, b: PromotedGoal): number {
  * The cap is not a layout detail: a home page listing every goal is a second
  * goals page, and the student stops reading either.
  */
-export function promoteGoals(
-    snapshots: GoalSnapshot[],
-    now: Date,
-    limit: number = HOME_GOAL_LIMIT,
-): PromotedGoal[] {
+export function promoteGoals(snapshots: GoalSnapshot[], now: Date, limit: number = HOME_GOAL_LIMIT): PromotedGoal[] {
     const promoted = snapshots
         .map((snapshot) => classify(snapshot, now))
         .filter((entry): entry is PromotedGoal => entry !== null);
@@ -183,13 +164,6 @@ export function promoteGoals(
 }
 
 /** The one commitment with the strongest reason to act today, if any. */
-export function attentionGoal(
-    snapshots: GoalSnapshot[],
-    now: Date,
-): PromotedGoal | null {
-    return (
-        promoteGoals(snapshots, now, snapshots.length).find(
-            (entry) => goalStatus(entry.goal) === "active",
-        ) ?? null
-    );
+export function attentionGoal(snapshots: GoalSnapshot[], now: Date): PromotedGoal | null {
+    return promoteGoals(snapshots, now, snapshots.length).find((entry) => goalStatus(entry.goal) === "active") ?? null;
 }

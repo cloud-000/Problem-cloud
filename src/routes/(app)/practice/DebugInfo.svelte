@@ -20,22 +20,12 @@
         onClose: () => void;
     }
 
-    let {
-        problem,
-        playerRating,
-        problemRating,
-        showRawLatex = $bindable(false),
-        onClose,
-    }: Props = $props();
+    let { problem, playerRating, problemRating, showRawLatex = $bindable(false), onClose }: Props = $props();
 
     // Pre-submission Glicko preview for this specific match — only computable
     // once both sides have a rating row (they appear with their first graded
     // submission). Reruns whenever either rating changes.
-    let match = $derived(
-        playerRating && problemRating
-            ? glickoMatchPreview(playerRating, problemRating)
-            : null,
-    );
+    let match = $derived(playerRating && problemRating ? glickoMatchPreview(playerRating, problemRating) : null);
 
     const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(1)}`;
 
@@ -60,12 +50,8 @@
     class="w-full max-w-4xl bg-surface-container-low border border-border rounded-xl p-4 shadow-sm flex flex-col gap-3 transition-all select-none"
 >
     <!-- Title and Actions -->
-    <div
-        class="flex items-center justify-between border-b border-border/50 pb-2"
-    >
-        <div
-            class="flex items-center gap-2 font-medium text-foreground text-xs uppercase tracking-wider"
-        >
+    <div class="flex items-center justify-between border-b border-border/50 pb-2">
+        <div class="flex items-center gap-2 font-medium text-foreground text-xs uppercase tracking-wider">
             <Icon name="bug_report" class="text-primary-soft-foreground" />
             <span>Trainer Debug Info</span>
         </div>
@@ -107,9 +93,7 @@
 
             <!-- Test ID / Name -->
             <div class="flex items-center justify-between gap-4 py-0.5">
-                <span class="text-muted-foreground font-mono"
-                    >Test ID (Name)</span
-                >
+                <span class="text-muted-foreground font-mono">Test ID (Name)</span>
                 <span
                     class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                 >
@@ -120,9 +104,7 @@
 
             <!-- Problem Number -->
             <div class="flex items-center justify-between gap-4 py-0.5">
-                <span class="text-muted-foreground font-mono"
-                    >Problem Number</span
-                >
+                <span class="text-muted-foreground font-mono">Problem Number</span>
                 <span
                     class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                 >
@@ -131,22 +113,16 @@
             </div>
         </div>
 
-        <div
-            class="flex flex-col gap-2 border-t md:border-t-0 md:border-l border-border/50 pt-2 md:pt-0 md:pl-6"
-        >
+        <div class="flex flex-col gap-2 border-t md:border-t-0 md:border-l border-border/50 pt-2 md:pt-0 md:pl-6">
             <!-- Raw LaTeX Toggle -->
             <div class="flex items-center justify-between gap-4 py-0.5">
-                <span class="text-muted-foreground font-mono"
-                    >Show Raw LaTeX</span
-                >
+                <span class="text-muted-foreground font-mono">Show Raw LaTeX</span>
                 <Switch bind:checked={showRawLatex} size="sm" />
             </div>
 
             <!-- Difficulty (problem rating) and Quality -->
             <div class="flex items-center justify-between gap-4 py-0.5">
-                <span class="text-muted-foreground font-mono"
-                    >Rating / Quality</span
-                >
+                <span class="text-muted-foreground font-mono">Rating / Quality</span>
                 <span
                     class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                 >
@@ -168,9 +144,7 @@
             <!-- Answer / Answer Index -->
             {#if problem.answer_index !== null && problem.answer_index !== undefined}
                 <div class="flex items-center justify-between gap-4 py-0.5">
-                    <span class="text-muted-foreground font-mono"
-                        >Answer Index</span
-                    >
+                    <span class="text-muted-foreground font-mono">Answer Index</span>
                     <HiddenText>
                         <span
                             class="font-mono bg-correct-container/20 text-on-correct-container px-2 py-0.5 rounded border border-correct/30 font-semibold"
@@ -188,29 +162,21 @@
 
     <!-- Glicko Match -->
     <div class="flex flex-col gap-2 border-t border-border/50 pt-2.5">
-        <div
-            class="flex items-center gap-2 text-muted-foreground font-mono text-[10px] uppercase tracking-wider"
-        >
+        <div class="flex items-center gap-2 text-muted-foreground font-mono text-[10px] uppercase tracking-wider">
             <Icon name="swords" fontsize={14} class="text-primary-soft-foreground" />
             <span>Glicko Match</span>
         </div>
 
         {#if match && playerRating && problemRating}
-            <div
-                class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 text-xs"
-            >
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 text-xs">
                 <div class="flex flex-col gap-2">
                     <!-- Player rating -->
                     <div class="flex items-center justify-between gap-4 py-0.5">
-                        <span class="text-muted-foreground font-mono"
-                            >You (rating ± RD)</span
-                        >
+                        <span class="text-muted-foreground font-mono">You (rating ± RD)</span>
                         <span
                             class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                         >
-                            {Math.round(playerRating.rating)} ± {Math.round(
-                                playerRating.rd,
-                            )}
+                            {Math.round(playerRating.rating)} ± {Math.round(playerRating.rd)}
                             {#if playerRatingIsProvisional(playerRating)}
                                 <span class="text-unsure">?</span>
                             {/if}
@@ -219,15 +185,11 @@
 
                     <!-- Problem rating -->
                     <div class="flex items-center justify-between gap-4 py-0.5">
-                        <span class="text-muted-foreground font-mono"
-                            >Problem (rating ± RD)</span
-                        >
+                        <span class="text-muted-foreground font-mono">Problem (rating ± RD)</span>
                         <span
                             class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                         >
-                            {Math.round(problemRating.rating)} ± {Math.round(
-                                problemRating.rd,
-                            )}
+                            {Math.round(problemRating.rating)} ± {Math.round(problemRating.rd)}
                             {#if ratingIsProvisional(problemRating)}
                                 <span class="text-unsure">?</span>
                             {/if}
@@ -236,9 +198,7 @@
 
                     <!-- Rating gap -->
                     <div class="flex items-center justify-between gap-4 py-0.5">
-                        <span class="text-muted-foreground font-mono"
-                            >Rating gap</span
-                        >
+                        <span class="text-muted-foreground font-mono">Rating gap</span>
                         <span
                             class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                         >
@@ -252,9 +212,7 @@
                 >
                     <!-- Expected performance -->
                     <div class="flex items-center justify-between gap-4 py-0.5">
-                        <span class="text-foreground font-mono"
-                            >Expected score (E)</span
-                        >
+                        <span class="text-foreground font-mono">Expected score (E)</span>
                         <span
                             class="font-mono bg-primary-soft text-primary-soft-foreground px-2 py-0.5 rounded border border-primary/25 font-semibold"
                             title="Your Glicko-expected solve probability for this problem"
@@ -265,9 +223,7 @@
 
                     <!-- Opponent attenuation g(RD) -->
                     <div class="flex items-center justify-between gap-4 py-0.5">
-                        <span class="text-muted-foreground font-mono"
-                            >g(problem RD)</span
-                        >
+                        <span class="text-muted-foreground font-mono">g(problem RD)</span>
                         <span
                             class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground font-semibold"
                         >
@@ -286,13 +242,9 @@
                         <span
                             class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 font-semibold"
                         >
-                            <span class="text-correct"
-                                >{signed(match.deltaWin)}</span
-                            >
+                            <span class="text-correct">{signed(match.deltaWin)}</span>
                             <span class="text-muted-foreground"> / </span>
-                            <span class="text-destructive"
-                                >{signed(match.deltaLoss)}</span
-                            >
+                            <span class="text-destructive">{signed(match.deltaLoss)}</span>
                         </span>
                     </div>
                 </div>

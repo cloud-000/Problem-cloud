@@ -61,10 +61,7 @@
             </div>
 
             {#if actions}
-                <div
-                    data-slot="page-section-actions"
-                    class="flex shrink-0 flex-wrap items-center gap-2"
-                >
+                <div data-slot="page-section-actions" class="flex shrink-0 flex-wrap items-center gap-2">
                     {@render actions()}
                 </div>
             {/if}

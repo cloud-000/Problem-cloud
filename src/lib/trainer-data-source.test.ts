@@ -30,17 +30,24 @@ for (const sessionParam of ["root", "42"]) {
                 fetch: async (input, init) => {
                     const request = new Request(input, init);
                     const url = new URL(request.url);
-                    if (url.pathname !== "/rest/v1/problems" ||
-                        url.searchParams.get("select")?.includes("problem_progress")) {
+                    if (
+                        url.pathname !== "/rest/v1/problems" ||
+                        url.searchParams.get("select")?.includes("problem_progress")
+                    ) {
                         return new Response(null, { status: 401 });
                     }
                     if (request.method === "HEAD") {
                         return new Response(null, { headers: { "Content-Range": "0-0/1" } });
                     }
-                    return Response.json([{
-                        id: 17, statement: "What is 6 × 7?", choices: ["42"],
-                        answer_status: "known", answer_index: 0,
-                    }]);
+                    return Response.json([
+                        {
+                            id: 17,
+                            statement: "What is 6 × 7?",
+                            choices: ["42"],
+                            answer_status: "known",
+                            answer_index: 0,
+                        },
+                    ]);
                 },
             },
         });
@@ -111,10 +118,7 @@ describe("offline trainer data source", () => {
         };
         await source.updateSettings(changedSettings);
         expect((await source.loadSession())?.row.settings).toEqual(changedSettings);
-        expect((await source.getSeriesOptions()).map((option) => option.label)).toEqual([
-            "AMC 10",
-            "AMC 8",
-        ]);
+        expect((await source.getSeriesOptions()).map((option) => option.label)).toEqual(["AMC 10", "AMC 8"]);
 
         const algebra = await source.getProblem(201);
         expect(algebra?.problem.topic).toBe("A");
@@ -133,9 +137,7 @@ describe("offline trainer data source", () => {
         const [operation] = await repository.pendingOperations(USER, 10);
         const overlapManifest = manifests.find((item) => item.packageId === overlap.created.packageId);
         expect(operation.packageId).toBe(overlapManifest?.packageId);
-        expect(operation.clientSessionId).toBe(
-            (await repository.loadSession(USER, session.id))?.clientSessionId,
-        );
+        expect(operation.clientSessionId).toBe((await repository.loadSession(USER, session.id))?.clientSessionId);
     });
 
     test("characterizes the first shared-Practice capability boundary", async () => {
@@ -204,14 +206,8 @@ describe("offline trainer data source", () => {
         expect(recorded.submissionId).toBeNull();
         expect(recorded.operationId).not.toBeNull();
 
-        await source.setMastery(
-            problem.id,
-            "confident",
-            recorded.operationId ? [recorded.operationId] : undefined,
-        );
-        expect((await source.getEffectiveProgress(problem.id))?.mastery).toBe(
-            "confident",
-        );
+        await source.setMastery(problem.id, "confident", recorded.operationId ? [recorded.operationId] : undefined);
+        expect((await source.getEffectiveProgress(problem.id))?.mastery).toBe("confident");
 
         await source.finishSession();
         expect((await source.loadSession())?.row.status).toBe("ended");
@@ -228,11 +224,7 @@ describe("offline trainer data source", () => {
         });
         await source.setCurrentProblem(first.problem!.id, 1234);
 
-        const rebound = await bindOfflinePracticePackage(
-            repository,
-            manifest.packageId,
-            manifest.userId,
-        );
+        const rebound = await bindOfflinePracticePackage(repository, manifest.packageId, manifest.userId);
         const resumed = await rebound.source.loadSession();
         expect(resumed?.row.current_problem_id).toBe(first.problem!.id);
         expect(resumed?.row.current_elapsed_ms).toBe(1234);
@@ -257,11 +249,8 @@ describe("offline trainer data source", () => {
 
         const after = await rebound.source.loadSession();
         expect(after?.row.current_problem_id).toBeNull();
-        expect(after?.localSubmissions.map((row) => row.canonicalId)).toContain(
-            first.problem!.id,
-        );
-        expect((await rebound.source.getEffectiveProgress(first.problem!.id))?.engagement)
-            .toBe("revisit");
+        expect(after?.localSubmissions.map((row) => row.canonicalId)).toContain(first.problem!.id);
+        expect((await rebound.source.getEffectiveProgress(first.problem!.id))?.engagement).toBe("revisit");
     });
 
     test("refuses unsupported modes instead of silently querying New", async () => {

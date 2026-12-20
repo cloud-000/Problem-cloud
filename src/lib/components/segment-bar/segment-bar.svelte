@@ -16,13 +16,7 @@
     let total = $derived(segments.reduce((sum, s) => sum + s.value, 0));
 </script>
 
-<div
-    class={cn(
-        "flex h-2 w-full overflow-hidden rounded-full bg-surface-container",
-        className,
-    )}
-    {...restProps}
->
+<div class={cn("flex h-2 w-full overflow-hidden rounded-full bg-surface-container", className)} {...restProps}>
     {#if total > 0}
         {#each segments as { value, color, label } (label ?? color)}
             {#if value > 0}

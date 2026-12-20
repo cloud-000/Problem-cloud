@@ -1,14 +1,14 @@
 <script lang="ts">
-  import "./layout.css";
-  import { browser } from '$app/env';
-  import { Theme } from "#lib/utils/Theme.svelte.js";
-  import { deviceDetails } from "#lib/mobile.svelte.js";
-  if (browser) {
-    Theme.init(deviceDetails.isKindle ? "kindle" : "light");
-  }
+    import "./layout.css";
+    import { browser } from "$app/env";
+    import { Theme } from "#lib/utils/Theme.svelte.js";
+    import { deviceDetails } from "#lib/mobile.svelte.js";
+    if (browser) {
+        Theme.init(deviceDetails.isKindle ? "kindle" : "light");
+    }
 
-  let { children } = $props();
-  $inspect(deviceDetails.isMobile);
+    let { children } = $props();
+    $inspect(deviceDetails.isMobile);
 </script>
 
 <!--

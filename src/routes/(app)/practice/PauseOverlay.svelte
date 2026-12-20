@@ -13,25 +13,14 @@
         onEndSession: () => void;
     };
 
-    let {
-        timeMs,
-        canEndSession,
-        endingSession,
-        onResume,
-        onOpenSettings,
-        onEndSession,
-    }: Props = $props();
-
+    let { timeMs, canEndSession, endingSession, onResume, onOpenSettings, onEndSession }: Props = $props();
 </script>
 
 <div
     class="absolute inset-0 z-20 flex items-center justify-center bg-background/95 p-4 backdrop-blur-(--backdrop-blur) select-none"
     transition:fade={{ duration: 150 }}
 >
-    <section
-        class="flex w-full max-w-sm flex-col items-center gap-5 text-center"
-        aria-label="Practice paused"
-    >
+    <section class="flex w-full max-w-sm flex-col items-center gap-5 text-center" aria-label="Practice paused">
         <div>
             <h2 class="type-page-title text-foreground">Paused</h2>
             <p class="mt-2 font-mono text-lg tabular-nums text-muted-foreground">
@@ -39,22 +28,13 @@
             </p>
         </div>
 
-        <Button
-            variant="primary"
-            onclick={onResume}
-            class="min-w-40 gap-2"
-        >
+        <Button variant="primary" onclick={onResume} class="min-w-40 gap-2">
             <Icon name="play_arrow" />
             Resume practice
         </Button>
 
         <div class="flex items-center justify-center gap-1">
-            <Button
-                variant="ghost"
-                size="sm"
-                onclick={onOpenSettings}
-                class="text-muted-foreground"
-            >
+            <Button variant="ghost" size="sm" onclick={onOpenSettings} class="text-muted-foreground">
                 <Icon name="tune" />
                 Settings
             </Button>

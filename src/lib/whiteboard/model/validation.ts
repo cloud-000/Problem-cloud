@@ -1,9 +1,5 @@
 import type { Scene } from "../../asy/scene/types";
-import {
-    migrateV1Scene,
-    migrateV2WhiteboardDocument,
-    migrateV3WhiteboardDocument,
-} from "./document";
+import { migrateV1Scene, migrateV2WhiteboardDocument, migrateV3WhiteboardDocument } from "./document";
 import {
     WHITEBOARD_SCHEMA_VERSION,
     type PointFeatureRef,
@@ -27,11 +23,12 @@ function pair(value: unknown): boolean {
 }
 
 function affineBasis(axisX: unknown, axisY: unknown): boolean {
-    return pair(axisX) && pair(axisY) &&
-        Math.abs(
-            (axisX as number[])[0] * (axisY as number[])[1] -
-            (axisX as number[])[1] * (axisY as number[])[0],
-        ) > 1e-12;
+    return (
+        pair(axisX) &&
+        pair(axisY) &&
+        Math.abs((axisX as number[])[0] * (axisY as number[])[1] - (axisX as number[])[1] * (axisY as number[])[0]) >
+            1e-12
+    );
 }
 
 function optionalBoolean(owner: UnknownRecord, key: string): boolean {
@@ -53,7 +50,8 @@ function pen(value: unknown): boolean {
         value.dash !== undefined &&
         !["solid", "dashed", "dotted", "longdashed"].includes(String(value.dash)) &&
         (!record(value.dash) || typeof value.dash.pattern !== "string")
-    ) return false;
+    )
+        return false;
     return true;
 }
 
@@ -62,42 +60,69 @@ function optionalPen(owner: UnknownRecord, key: string): boolean {
 }
 
 function path(value: unknown): boolean {
-    if (!record(value) || !Array.isArray(value.nodes) || !Array.isArray(value.joins) ||
-        typeof value.cyclic !== "boolean") return false;
+    if (
+        !record(value) ||
+        !Array.isArray(value.nodes) ||
+        !Array.isArray(value.joins) ||
+        typeof value.cyclic !== "boolean"
+    )
+        return false;
     if (!value.nodes.every(pair) || !value.joins.every((join) => join === "--" || join === "..")) return false;
     const expected = value.cyclic ? value.nodes.length : Math.max(0, value.nodes.length - 1);
     return value.joins.length === expected;
 }
 
 function sceneMeta(value: unknown): boolean {
-    return record(value) &&
+    return (
+        record(value) &&
         (value.unit === undefined || finite(value.unit)) &&
-        (value.source === undefined || value.source === "authored" || value.source === "import");
+        (value.source === undefined || value.source === "authored" || value.source === "import")
+    );
 }
 
 function sceneElement(value: unknown): boolean {
-    if (!record(value) || typeof value.id !== "string" || value.id.length === 0 ||
-        typeof value.kind !== "string" || !optionalPen(value, "pen") ||
-        !optionalBoolean(value, "strokeEnabled")) return false;
+    if (
+        !record(value) ||
+        typeof value.id !== "string" ||
+        value.id.length === 0 ||
+        typeof value.kind !== "string" ||
+        !optionalPen(value, "pen") ||
+        !optionalBoolean(value, "strokeEnabled")
+    )
+        return false;
     switch (value.kind) {
-        case "dot": return pair(value.at);
-        case "path": return path(value.path) && optionalPen(value, "fillPen");
+        case "dot":
+            return pair(value.at);
+        case "path":
+            return path(value.path) && optionalPen(value, "fillPen");
         case "circle":
             return pair(value.center) && finite(value.radius) && value.radius >= 0 && optionalPen(value, "fillPen");
         case "arc":
-            return pair(value.center) && finite(value.radius) && value.radius >= 0 &&
-                finite(value.angle1) && finite(value.angle2);
+            return (
+                pair(value.center) &&
+                finite(value.radius) &&
+                value.radius >= 0 &&
+                finite(value.angle1) &&
+                finite(value.angle2)
+            );
         case "ellipse":
             return pair(value.center) && pair(value.axisX) && pair(value.axisY) && optionalPen(value, "fillPen");
         case "elliptical-arc":
-            return pair(value.center) && pair(value.axisX) && pair(value.axisY) &&
-                finite(value.angle1) && finite(value.angle2);
+            return (
+                pair(value.center) &&
+                pair(value.axisX) &&
+                pair(value.axisY) &&
+                finite(value.angle1) &&
+                finite(value.angle2)
+            );
         case "label":
-            return typeof value.text === "string" && pair(value.at) &&
-                (value.align === undefined || pair(value.align));
-        case "fill": return path(value.path) && optionalPen(value, "drawPen");
-        case "raw": return typeof value.source === "string";
-        default: return false;
+            return typeof value.text === "string" && pair(value.at) && (value.align === undefined || pair(value.align));
+        case "fill":
+            return path(value.path) && optionalPen(value, "drawPen");
+        case "raw":
+            return typeof value.source === "string";
+        default:
+            return false;
     }
 }
 
@@ -133,17 +158,15 @@ function pointFeature(
         return true;
     }
     if (
-        value.kind === "curve-point" && typeof value.curveId === "string" &&
+        value.kind === "curve-point" &&
+        typeof value.curveId === "string" &&
         (value.feature === "center" || value.feature === "start" || value.feature === "end")
     ) {
         const curve = document.sketch.curves[value.curveId];
         if (!curve) errors.push(`${context} references missing curve ${value.curveId}`);
         else if (curve.kind === "segment" && value.feature === "center") {
             errors.push(`${context} cannot reference center on segment ${curve.id}`);
-        } else if (
-            (curve.kind === "circle" || curve.kind === "ellipse") &&
-            value.feature !== "center"
-        ) {
+        } else if ((curve.kind === "circle" || curve.kind === "ellipse") && value.feature !== "center") {
             errors.push(`${context} cannot reference ${value.feature} on circle ${curve.id}`);
         }
         return true;
@@ -180,16 +203,18 @@ function validateReferences(document: WhiteboardDocument, errors: string[]): voi
             errors.push(`items[${index}] references missing point ${item.pointId}`);
         }
         if (item.kind === "sketch-curve") {
-            if (curveRef(
-                document,
-                item.curveId,
-                ["segment", "circle", "ellipse", "arc", "elliptical-arc"],
-                errors,
-                `items[${index}]`,
-            ) && (
-                document.sketch.curves[item.curveId].kind === "arc" ||
-                document.sketch.curves[item.curveId].kind === "elliptical-arc"
-            ) && item.fillPen) {
+            if (
+                curveRef(
+                    document,
+                    item.curveId,
+                    ["segment", "circle", "ellipse", "arc", "elliptical-arc"],
+                    errors,
+                    `items[${index}]`,
+                ) &&
+                (document.sketch.curves[item.curveId].kind === "arc" ||
+                    document.sketch.curves[item.curveId].kind === "elliptical-arc") &&
+                item.fillPen
+            ) {
                 errors.push(`items[${index}] cannot fill an arc presentation`);
             }
         }
@@ -274,7 +299,8 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
     if (value.schemaVersion !== WHITEBOARD_SCHEMA_VERSION) errors.push("unsupported schemaVersion");
     if (!Array.isArray(value.items)) errors.push("document.items must be an array");
     if (!record(value.sketch)) errors.push("document.sketch must be an object");
-    if (value.dimensions !== undefined && !record(value.dimensions)) errors.push("document.dimensions must be an object");
+    if (value.dimensions !== undefined && !record(value.dimensions))
+        errors.push("document.dimensions must be an object");
     if (value.meta !== undefined && !sceneMeta(value.meta)) errors.push("document.meta is invalid");
     if (errors.length > 0) return { valid: false, errors };
 
@@ -288,19 +314,37 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
         if (item.kind === "baked") {
             if (!sceneElement(item.element)) errors.push(`items[${index}].element is invalid`);
         } else if (item.kind === "sketch-path") {
-            if (typeof item.id !== "string" || !Array.isArray(item.uses) || typeof item.cyclic !== "boolean" ||
-                !item.uses.every((use) => record(use) && typeof use.curveId === "string" && typeof use.reversed === "boolean") ||
-                !optionalPen(item, "pen") || !optionalPen(item, "fillPen") || !optionalBoolean(item, "strokeEnabled")) {
+            if (
+                typeof item.id !== "string" ||
+                !Array.isArray(item.uses) ||
+                typeof item.cyclic !== "boolean" ||
+                !item.uses.every(
+                    (use) => record(use) && typeof use.curveId === "string" && typeof use.reversed === "boolean",
+                ) ||
+                !optionalPen(item, "pen") ||
+                !optionalPen(item, "fillPen") ||
+                !optionalBoolean(item, "strokeEnabled")
+            ) {
                 errors.push(`items[${index}] is an invalid sketch path`);
             }
         } else if (item.kind === "sketch-curve") {
-            if (typeof item.id !== "string" || typeof item.curveId !== "string" || !optionalPen(item, "pen") ||
-                !optionalPen(item, "fillPen") || !optionalBoolean(item, "strokeEnabled")) {
+            if (
+                typeof item.id !== "string" ||
+                typeof item.curveId !== "string" ||
+                !optionalPen(item, "pen") ||
+                !optionalPen(item, "fillPen") ||
+                !optionalBoolean(item, "strokeEnabled")
+            ) {
                 errors.push(`items[${index}] is an invalid sketch curve`);
             }
         } else if (item.kind === "sketch-point-marker") {
-            if (typeof item.id !== "string" || typeof item.pointId !== "string" || !optionalPen(item, "pen") ||
-                !optionalBoolean(item, "strokeEnabled")) errors.push(`items[${index}] is an invalid point marker`);
+            if (
+                typeof item.id !== "string" ||
+                typeof item.pointId !== "string" ||
+                !optionalPen(item, "pen") ||
+                !optionalBoolean(item, "strokeEnabled")
+            )
+                errors.push(`items[${index}] is an invalid point marker`);
         } else errors.push(`items[${index}] has unsupported kind ${item.kind}`);
     }
 
@@ -314,9 +358,14 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
         if (!record(pointValue) || pointValue.id !== id || !pair(pointValue.at)) errors.push(`point ${id} is invalid`);
     }
     for (const [id, parameter] of Object.entries(candidate.sketch.parameters)) {
-        if (!record(parameter) || parameter.id !== id || !finite(parameter.value) ||
+        if (
+            !record(parameter) ||
+            parameter.id !== id ||
+            !finite(parameter.value) ||
             !["length", "angle", "unitless"].includes(String(parameter.unit)) ||
-            (parameter.name !== undefined && typeof parameter.name !== "string")) errors.push(`parameter ${id} is invalid`);
+            (parameter.name !== undefined && typeof parameter.name !== "string")
+        )
+            errors.push(`parameter ${id} is invalid`);
     }
     for (const [id, curve] of Object.entries(candidate.sketch.curves)) {
         if (!record(curve) || curve.id !== id || typeof curve.kind !== "string") {
@@ -324,16 +373,26 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
             continue;
         }
         if (curve.kind === "segment") {
-            if (typeof curve.start !== "string" || typeof curve.end !== "string" ||
-                !candidate.sketch.points[curve.start] || !candidate.sketch.points[curve.end]) errors.push(`curve ${id} has invalid endpoints`);
+            if (
+                typeof curve.start !== "string" ||
+                typeof curve.end !== "string" ||
+                !candidate.sketch.points[curve.start] ||
+                !candidate.sketch.points[curve.end]
+            )
+                errors.push(`curve ${id} has invalid endpoints`);
         } else if (curve.kind === "circle") {
-            if (typeof curve.center !== "string" || !candidate.sketch.points[curve.center] ||
-                !finite(curve.radius) || curve.radius < 0) {
+            if (
+                typeof curve.center !== "string" ||
+                !candidate.sketch.points[curve.center] ||
+                !finite(curve.radius) ||
+                curve.radius < 0
+            ) {
                 errors.push(`curve ${id} is invalid`);
             }
         } else if (curve.kind === "ellipse") {
             if (
-                typeof curve.center !== "string" || !candidate.sketch.points[curve.center] ||
+                typeof curve.center !== "string" ||
+                !candidate.sketch.points[curve.center] ||
                 !affineBasis(curve.axisX, curve.axisY)
             ) {
                 errors.push(`curve ${id} is invalid`);
@@ -341,17 +400,23 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
         } else if (curve.kind === "arc") {
             // A smart arc is three real points; its radius/angles are derived.
             if (
-                typeof curve.center !== "string" || !candidate.sketch.points[curve.center] ||
-                typeof curve.start !== "string" || !candidate.sketch.points[curve.start] ||
-                typeof curve.end !== "string" || !candidate.sketch.points[curve.end]
+                typeof curve.center !== "string" ||
+                !candidate.sketch.points[curve.center] ||
+                typeof curve.start !== "string" ||
+                !candidate.sketch.points[curve.start] ||
+                typeof curve.end !== "string" ||
+                !candidate.sketch.points[curve.end]
             ) {
                 errors.push(`curve ${id} is invalid`);
             }
         } else if (curve.kind === "elliptical-arc") {
             if (
-                typeof curve.center !== "string" || !candidate.sketch.points[curve.center] ||
-                typeof curve.start !== "string" || !candidate.sketch.points[curve.start] ||
-                typeof curve.end !== "string" || !candidate.sketch.points[curve.end] ||
+                typeof curve.center !== "string" ||
+                !candidate.sketch.points[curve.center] ||
+                typeof curve.start !== "string" ||
+                !candidate.sketch.points[curve.start] ||
+                typeof curve.end !== "string" ||
+                !candidate.sketch.points[curve.end] ||
                 !affineBasis(curve.axisX, curve.axisY)
             ) {
                 errors.push(`curve ${id} is invalid`);
@@ -359,15 +424,20 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
         } else errors.push(`curve ${id} has unsupported kind`);
     }
     for (const [id, constraint] of Object.entries(candidate.sketch.constraints)) {
-        if (!record(constraint) || constraint.id !== id || typeof constraint.kind !== "string" ||
+        if (
+            !record(constraint) ||
+            constraint.id !== id ||
+            typeof constraint.kind !== "string" ||
             typeof constraint.enabled !== "boolean" ||
-            (constraint.origin !== "explicit" && constraint.origin !== "inferred")) {
+            (constraint.origin !== "explicit" && constraint.origin !== "inferred")
+        ) {
             errors.push(`constraint ${id} is invalid`);
             continue;
         }
         switch (constraint.kind) {
             case "coincident":
-                if (constraint.a === undefined || constraint.b === undefined) errors.push(`constraint ${id} is invalid`);
+                if (constraint.a === undefined || constraint.b === undefined)
+                    errors.push(`constraint ${id} is invalid`);
                 break;
             case "horizontal":
             case "vertical":
@@ -377,8 +447,11 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
             case "perpendicular":
             case "equal-length":
             case "angle":
-                if (typeof constraint.a !== "string" || typeof constraint.b !== "string" ||
-                    (constraint.kind === "angle" && typeof constraint.value !== "string")) {
+                if (
+                    typeof constraint.a !== "string" ||
+                    typeof constraint.b !== "string" ||
+                    (constraint.kind === "angle" && typeof constraint.value !== "string")
+                ) {
                     errors.push(`constraint ${id} is invalid`);
                 }
                 break;
@@ -391,8 +464,11 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
                 }
                 break;
             case "radial-distance":
-                if (typeof constraint.curveId !== "string" || typeof constraint.value !== "string" ||
-                    (constraint.display !== "radius" && constraint.display !== "diameter")) {
+                if (
+                    typeof constraint.curveId !== "string" ||
+                    typeof constraint.value !== "string" ||
+                    (constraint.display !== "radius" && constraint.display !== "diameter")
+                ) {
                     errors.push(`constraint ${id} is invalid`);
                 }
                 break;
@@ -407,15 +483,22 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
                 }
                 break;
             default:
-                errors.push(`constraint ${id} has unsupported kind ${String((constraint as unknown as UnknownRecord).kind)}`);
+                errors.push(
+                    `constraint ${id} has unsupported kind ${String((constraint as unknown as UnknownRecord).kind)}`,
+                );
         }
     }
     for (const [id, dimension] of Object.entries(candidate.dimensions ?? {})) {
-        if (!record(dimension) || dimension.id !== id || dimension.kind !== "length" ||
+        if (
+            !record(dimension) ||
+            dimension.id !== id ||
+            dimension.kind !== "length" ||
             (dimension.mode !== "driving" && dimension.mode !== "reference") ||
-            dimension.a === undefined || dimension.b === undefined ||
+            dimension.a === undefined ||
+            dimension.b === undefined ||
             (dimension.constraintId !== undefined && typeof dimension.constraintId !== "string") ||
-            (dimension.labelOffset !== undefined && !pair(dimension.labelOffset))) {
+            (dimension.labelOffset !== undefined && !pair(dimension.labelOffset))
+        ) {
             errors.push(`dimension ${id} is invalid`);
             continue;
         }
@@ -437,14 +520,13 @@ export function validateWhiteboardDocument(value: unknown): ValidationResult {
 /** Parse current V4 JSON, migrate V2/V3 documents, or migrate an unversioned V1 Scene. */
 export function parsePersistedWhiteboardDocument(value: unknown): WhiteboardDocument | null {
     if (record(value) && value.schemaVersion !== undefined) {
-        const candidate = value.schemaVersion === 2
-            ? migrateV2WhiteboardDocument(value as unknown as Parameters<typeof migrateV2WhiteboardDocument>[0])
-            : value.schemaVersion === 3
-              ? migrateV3WhiteboardDocument(value as unknown as Parameters<typeof migrateV3WhiteboardDocument>[0])
-              : value;
-        return validateWhiteboardDocument(candidate).valid
-            ? candidate as unknown as WhiteboardDocument
-            : null;
+        const candidate =
+            value.schemaVersion === 2
+                ? migrateV2WhiteboardDocument(value as unknown as Parameters<typeof migrateV2WhiteboardDocument>[0])
+                : value.schemaVersion === 3
+                  ? migrateV3WhiteboardDocument(value as unknown as Parameters<typeof migrateV3WhiteboardDocument>[0])
+                  : value;
+        return validateWhiteboardDocument(candidate).valid ? (candidate as unknown as WhiteboardDocument) : null;
     }
     if (!validateScene(value).valid) return null;
     return migrateV1Scene(value as Scene);

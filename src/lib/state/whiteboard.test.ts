@@ -13,9 +13,11 @@ import {
 import { buildOverlay } from "#lib/components/whiteboard/overlay-model.js";
 import type { Pair } from "#lib/asy/scene/index.js";
 
-const runtimeMock = (bunTest as unknown as {
-    mock: { module(id: string, factory: () => unknown): void };
-}).mock;
+const runtimeMock = (
+    bunTest as unknown as {
+        mock: { module(id: string, factory: () => unknown): void };
+    }
+).mock;
 runtimeMock.module("$app/env", () => ({ browser: false, dev: false, building: false, version: "test" }));
 runtimeMock.module("$app/environment", () => ({ browser: false }));
 
@@ -131,10 +133,23 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("solver-routes a mixed smart/baked whole-selection move as one history transaction", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [4, 0]], false, undefined, undefined, "smart");
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [4, 0],
+            ],
+            false,
+            undefined,
+            undefined,
+            "smart",
+        );
         const document = {
             ...created.document,
-            items: [...created.document.items, { kind: "baked" as const, element: { id: "baked", kind: "dot" as const, at: [10, 10] as const } }],
+            items: [
+                ...created.document.items,
+                { kind: "baked" as const, element: { id: "baked", kind: "dot" as const, at: [10, 10] as const } },
+            ],
         };
         const store = new WhiteboardStore(document);
         store.selection = ["smart", "baked"];
@@ -151,7 +166,10 @@ describe("WhiteboardStore selection gestures", () => {
     test("solver-routes a direct drag of an unselected smart item", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -183,7 +201,10 @@ describe("WhiteboardStore selection gestures", () => {
     test("a direct drag on a selected baked item solver-routes the mixed selection", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -221,7 +242,10 @@ describe("WhiteboardStore selection gestures", () => {
     test("a baked-only drag in a mixed document leaves the smart item and sketch untouched", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -261,7 +285,10 @@ describe("WhiteboardStore selection gestures", () => {
     test("erasing a smart item deletes it and its sketch geometry as one undo step", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -285,7 +312,14 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("feature actions, relation creation, and driving dimension edits are each atomic", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [3, 4]], false);
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [3, 4],
+            ],
+            false,
+        );
         const item = created.document.items[0];
         if (item.kind !== "sketch-path") throw new Error("missing smart path");
         const curve: CurveFeatureRef = { kind: "curve", curveId: item.uses[0].curveId };
@@ -318,7 +352,14 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("conflicting relation creation leaves the store document and history unchanged", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [4, 0]], false);
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [4, 0],
+            ],
+            false,
+        );
         const item = created.document.items[0];
         if (item.kind !== "sketch-path") throw new Error("missing smart path");
         const curve: CurveFeatureRef = { kind: "curve", curveId: item.uses[0].curveId };
@@ -334,7 +375,14 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("contextual relation toggles stay selected and each add or remove is one transaction", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [4, 2]], false);
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [4, 2],
+            ],
+            false,
+        );
         const item = created.document.items[0];
         if (item.kind !== "sketch-path") throw new Error("missing smart path");
         const curve: CurveFeatureRef = { kind: "curve", curveId: item.uses[0].curveId };
@@ -356,7 +404,14 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("switching vertical to horizontal replaces the relation atomically without a degenerate solve", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [0, 4]], false);
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [0, 4],
+            ],
+            false,
+        );
         const item = created.document.items[0];
         if (item.kind !== "sketch-path") throw new Error("missing smart path");
         const curve: CurveFeatureRef = { kind: "curve", curveId: item.uses[0].curveId };
@@ -370,10 +425,12 @@ describe("WhiteboardStore selection gestures", () => {
         expect(store.solverDiagnostic).not.toContain("degenerate");
         const element = store.scene.elements[0];
         if (element.kind !== "path") throw new Error("missing smart path");
-        expect(Math.hypot(
-            element.path.nodes[1][0] - element.path.nodes[0][0],
-            element.path.nodes[1][1] - element.path.nodes[0][1],
-        )).toBeCloseTo(4, 9);
+        expect(
+            Math.hypot(
+                element.path.nodes[1][0] - element.path.nodes[0][0],
+                element.path.nodes[1][1] - element.path.nodes[0][1],
+            ),
+        ).toBeCloseTo(4, 9);
 
         store.undo();
         expect(store.document).toEqual(vertical);
@@ -383,7 +440,14 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("contextual dimensions remain discoverable and remove atomically", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [3, 4]], false);
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [3, 4],
+            ],
+            false,
+        );
         const item = created.document.items[0];
         if (item.kind !== "sketch-path") throw new Error("missing smart path");
         const curve: CurveFeatureRef = { kind: "curve", curveId: item.uses[0].curveId };
@@ -404,7 +468,17 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("short-click feature routing finds smart segments and explicit points", () => {
-        const line = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [4, 0]], false, undefined, undefined, "line");
+        const line = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [4, 0],
+            ],
+            false,
+            undefined,
+            undefined,
+            "line",
+        );
         const point = createSmartPointMarker(line.document, [8, 3], undefined, "point");
         const store = new WhiteboardStore(point.document);
         const lineItem = point.document.items.find((item) => item.kind === "sketch-path" && item.id === "line");
@@ -418,7 +492,17 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("short-click segment routing has a forgiving visual hit target", () => {
-        const line = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [4, 0]], false, undefined, undefined, "line");
+        const line = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [4, 0],
+            ],
+            false,
+            undefined,
+            undefined,
+            "line",
+        );
         const store = new WhiteboardStore(line.document);
         const lineItem = line.document.items[0];
         if (lineItem.kind !== "sketch-path") throw new Error("missing smart path");
@@ -431,7 +515,11 @@ describe("WhiteboardStore selection gestures", () => {
     test("shift-click can select two segments from the same smart path", () => {
         const path = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0], [4, 4]],
+            [
+                [0, 0],
+                [4, 0],
+                [4, 4],
+            ],
             false,
             undefined,
             undefined,
@@ -458,7 +546,17 @@ describe("WhiteboardStore selection gestures", () => {
     });
 
     test("smart presentation property edits update style without copying resolved geometry", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [4, 0]], false, undefined, undefined, "smart");
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [4, 0],
+            ],
+            false,
+            undefined,
+            undefined,
+            "smart",
+        );
         const store = new WhiteboardStore(created.document);
         store.selection = ["smart"];
         store.beginPropertyEdit();
@@ -475,7 +573,10 @@ describe("WhiteboardStore selection gestures", () => {
     test("commits a constrained parallel vertex drag instead of rejecting its residual", () => {
         const first = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -483,7 +584,10 @@ describe("WhiteboardStore selection gestures", () => {
         );
         const second = createSmartPath(
             first.document,
-            [[0, 5], [2, 9]],
+            [
+                [0, 5],
+                [2, 9],
+            ],
             false,
             undefined,
             undefined,
@@ -516,18 +620,15 @@ describe("WhiteboardStore selection gestures", () => {
 
         const lines = store.scene.elements;
         if (lines[0].kind !== "path" || lines[1].kind !== "path") throw new Error("missing resolved lines");
-        const vector = (nodes: readonly (readonly [number, number])[]) => [
-            nodes[1][0] - nodes[0][0],
-            nodes[1][1] - nodes[0][1],
-        ] as const;
+        const vector = (nodes: readonly (readonly [number, number])[]) =>
+            [nodes[1][0] - nodes[0][0], nodes[1][1] - nodes[0][1]] as const;
         const a = vector(lines[0].path.nodes);
         const b = vector(lines[1].path.nodes);
         const cross = (a[0] * b[1] - a[1] * b[0]) / (Math.hypot(...a) * Math.hypot(...b));
         expect(Math.abs(cross)).toBeLessThanOrEqual(1e-7);
-        expect(Math.hypot(
-            lines[0].path.nodes[1][0] - previewEndpoint[0],
-            lines[0].path.nodes[1][1] - previewEndpoint[1],
-        )).toBeLessThan(0.001);
+        expect(
+            Math.hypot(lines[0].path.nodes[1][0] - previewEndpoint[0], lines[0].path.nodes[1][1] - previewEndpoint[1]),
+        ).toBeLessThan(0.001);
         expect(store.solverDiagnostic).not.toContain("hard constraints exceed");
         expect(store.canUndo).toBe(true);
     });
@@ -535,7 +636,11 @@ describe("WhiteboardStore selection gestures", () => {
     test("routes smart and mixed resize and rotation through canonical document transforms", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0], [4, 2]],
+            [
+                [0, 0],
+                [4, 0],
+                [4, 2],
+            ],
             false,
             undefined,
             undefined,
@@ -561,9 +666,17 @@ describe("WhiteboardStore selection gestures", () => {
         resized.pointerMove([8, 6]);
         resized.pointerUp([8, 6]);
         const resizedScene = resized.scene.elements;
-        if (resizedScene[0].kind !== "path" || resizedScene[1].kind !== "dot") throw new Error("missing resized selection");
+        if (resizedScene[0].kind !== "path" || resizedScene[1].kind !== "dot")
+            throw new Error("missing resized selection");
         resizedScene[0].path.nodes.forEach((point, index) =>
-            expectPoint(point, [[0, 0], [8, 0], [8, 6]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [0, 0],
+                    [8, 0],
+                    [8, 6],
+                ][index] as [number, number],
+            ),
         );
         expectPoint(resizedScene[1].at, [4, 9]);
         expect(resized.canUndo).toBe(true);
@@ -574,9 +687,17 @@ describe("WhiteboardStore selection gestures", () => {
         rotated.pointerMove([0, 1]);
         rotated.pointerUp([0, 1]);
         const rotatedScene = rotated.scene.elements;
-        if (rotatedScene[0].kind !== "path" || rotatedScene[1].kind !== "dot") throw new Error("missing rotated selection");
+        if (rotatedScene[0].kind !== "path" || rotatedScene[1].kind !== "dot")
+            throw new Error("missing rotated selection");
         rotatedScene[0].path.nodes.forEach((point, index) =>
-            expectPoint(point, [[3, -1], [3, 3], [1, 3]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [3, -1],
+                    [3, 3],
+                    [1, 3],
+                ][index] as [number, number],
+            ),
         );
         expectPoint(rotatedScene[1].at, [0, 1]);
         expect(rotated.canUndo).toBe(true);
@@ -771,7 +892,10 @@ describe("WhiteboardStore characterization — smart gesture undo", () => {
     test("a solver-resolved smart vertex drag commits once and undoes to the original geometry", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -806,7 +930,10 @@ describe("WhiteboardStore characterization — smart gesture undo", () => {
     test("a smart whole-item translation commits once and undoes to the original geometry", () => {
         const created = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0]],
+            [
+                [0, 0],
+                [4, 0],
+            ],
             false,
             undefined,
             undefined,
@@ -837,7 +964,11 @@ describe("WhiteboardStore characterization — smart gesture undo", () => {
     test("a smart resize and a smart rotation each commit once and undo to the original geometry", () => {
         const source = createSmartPath(
             emptyWhiteboardDocument(),
-            [[0, 0], [4, 0], [4, 2]],
+            [
+                [0, 0],
+                [4, 0],
+                [4, 2],
+            ],
             false,
             undefined,
             undefined,
@@ -858,14 +989,28 @@ describe("WhiteboardStore characterization — smart gesture undo", () => {
         const resizedPath = resized.scene.elements[0];
         if (resizedPath.kind !== "path") throw new Error("missing resized smart path");
         resizedPath.path.nodes.forEach((point, index) =>
-            expectPoint(point, [[0, 0], [8, 0], [8, 4]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [0, 0],
+                    [8, 0],
+                    [8, 4],
+                ][index] as [number, number],
+            ),
         );
         expect(resized.canUndo).toBe(true);
         resized.undo();
         const resizeRestored = resized.scene.elements[0];
         if (resizeRestored.kind !== "path") throw new Error("missing restored resized path");
         resizeRestored.path.nodes.forEach((point, index) =>
-            expectPoint(point, [[0, 0], [4, 0], [4, 2]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [0, 0],
+                    [4, 0],
+                    [4, 2],
+                ][index] as [number, number],
+            ),
         );
         expect(resized.canUndo).toBe(false);
 
@@ -878,14 +1023,28 @@ describe("WhiteboardStore characterization — smart gesture undo", () => {
         if (rotatedPath.kind !== "path") throw new Error("missing rotated smart path");
         // A +90° rotation about the origin maps (x, y) -> (-y, x).
         rotatedPath.path.nodes.forEach((point, index) =>
-            expectPoint(point, [[0, 0], [0, 4], [-2, 4]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [0, 0],
+                    [0, 4],
+                    [-2, 4],
+                ][index] as [number, number],
+            ),
         );
         expect(rotated.canUndo).toBe(true);
         rotated.undo();
         const rotateRestored = rotated.scene.elements[0];
         if (rotateRestored.kind !== "path") throw new Error("missing restored rotated path");
         rotateRestored.path.nodes.forEach((point, index) =>
-            expectPoint(point, [[0, 0], [4, 0], [4, 2]][index] as [number, number])
+            expectPoint(
+                point,
+                [
+                    [0, 0],
+                    [4, 0],
+                    [4, 2],
+                ][index] as [number, number],
+            ),
         );
         expect(rotated.canUndo).toBe(false);
     });
@@ -893,7 +1052,14 @@ describe("WhiteboardStore characterization — smart gesture undo", () => {
 
 describe("WhiteboardStore characterization — relation and dimension as single undo steps", () => {
     test("applyRelation and editDimension each push exactly one history entry", () => {
-        const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [3, 4]], false);
+        const created = createSmartPath(
+            emptyWhiteboardDocument(),
+            [
+                [0, 0],
+                [3, 4],
+            ],
+            false,
+        );
         const item = created.document.items[0];
         if (item.kind !== "sketch-path") throw new Error("missing smart path");
         const curve: CurveFeatureRef = { kind: "curve", curveId: item.uses[0].curveId };
@@ -971,10 +1137,7 @@ describe("WhiteboardStore smart arc points", () => {
         return element;
     }
 
-    function arcGesture(
-        control: "center" | "start" | "end",
-        handle: readonly [number, number],
-    ) {
+    function arcGesture(control: "center" | "start" | "end", handle: readonly [number, number]) {
         return { kind: "arc" as const, elementId: "arc", control, handle, minimumRadius: 0.1 };
     }
 
@@ -1027,15 +1190,7 @@ describe("WhiteboardStore smart arc points", () => {
 
     test("dragging an endpoint onto a nearby point attaches it with an inferred coincidence", () => {
         // Wide geometry so only the marker falls inside the 0.2-unit snap radius.
-        const arc = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [10, 0],
-            [0, 10],
-            undefined,
-            undefined,
-            "arc",
-        );
+        const arc = createSmartArc(emptyWhiteboardDocument(), [0, 0], [10, 0], [0, 10], undefined, undefined, "arc");
         const marked = createSmartPointMarker(arc.document, [-10, 0], undefined, "marker");
         const store = new WhiteboardStore(marked.document);
         store.selection = ["arc"];
@@ -1046,8 +1201,9 @@ describe("WhiteboardStore smart arc points", () => {
         store.pointerMove([-10, 0.05]);
         store.pointerUp([-10, 0.05]);
 
-        const coincident = Object.values(store.document.sketch.constraints)
-            .filter((constraint) => constraint.kind === "coincident");
+        const coincident = Object.values(store.document.sketch.constraints).filter(
+            (constraint) => constraint.kind === "coincident",
+        );
         expect(coincident).toHaveLength(1);
         expect(coincident[0].origin).toBe("inferred");
         // The arc's end point landed exactly on the marker, so the arc now ends at 180°.
@@ -1071,9 +1227,11 @@ describe("WhiteboardStore smart arc points", () => {
         store.pointerUp([2, 0.1]);
 
         expect(resolvedArc(store).angle2 - resolvedArc(store).angle1).toBeCloseTo(360, 9);
-        expect(Object.values(store.document.sketch.constraints).filter(
-            (constraint) => constraint.kind === "coincident" && constraint.origin === "inferred",
-        )).toHaveLength(1);
+        expect(
+            Object.values(store.document.sketch.constraints).filter(
+                (constraint) => constraint.kind === "coincident" && constraint.origin === "inferred",
+            ),
+        ).toHaveLength(1);
 
         // Pulling 0.4 units (16px) clears only that inferred closure and opens
         // the same smart arc; the gesture remains a single undo step.
@@ -1081,19 +1239,16 @@ describe("WhiteboardStore smart arc points", () => {
         store.pointerMove([2, 0.4]);
         store.pointerUp([2, 0.4]);
 
-        expect(resolvedArc(store).angle2).toBeCloseTo(
-            (Math.atan2(0.4, 2) * 180) / Math.PI,
-            6,
-        );
-        expect(Object.values(store.document.sketch.constraints).filter(
-            (constraint) => constraint.kind === "coincident",
-        )).toHaveLength(0);
+        expect(resolvedArc(store).angle2).toBeCloseTo((Math.atan2(0.4, 2) * 180) / Math.PI, 6);
+        expect(
+            Object.values(store.document.sketch.constraints).filter((constraint) => constraint.kind === "coincident"),
+        ).toHaveLength(0);
 
         store.undo();
         expect(resolvedArc(store).angle2 - resolvedArc(store).angle1).toBeCloseTo(360, 9);
-        expect(Object.values(store.document.sketch.constraints).filter(
-            (constraint) => constraint.kind === "coincident",
-        )).toHaveLength(1);
+        expect(
+            Object.values(store.document.sketch.constraints).filter((constraint) => constraint.kind === "coincident"),
+        ).toHaveLength(1);
         store.undo();
         expect(resolvedArc(store).angle2).toBeCloseTo(90, 9);
         expect(store.canUndo).toBe(false);
@@ -1118,47 +1273,35 @@ describe("WhiteboardStore smart arc points", () => {
         // The visible handle lies on the radius-2 rim, although the hidden raw
         // point lies on radius 4. Pressing/releasing that visible near-seam
         // handle must therefore acquire closure inside the 10px window.
-        const visibleEnd: Pair = [
-            2 * Math.cos(radians),
-            2 * Math.sin(radians),
-        ];
+        const visibleEnd: Pair = [2 * Math.cos(radians), 2 * Math.sin(radians)];
         store.pointerDown(visibleEnd, arcGesture("end", visibleEnd));
         store.pointerUp(visibleEnd);
 
         expect(resolvedArc(store).angle2 - resolvedArc(store).angle1).toBeCloseTo(360, 9);
-        expect(Object.values(store.document.sketch.constraints).filter(
-            (constraint) =>
-                constraint.kind === "coincident" && constraint.origin === "inferred",
-        )).toHaveLength(1);
+        expect(
+            Object.values(store.document.sketch.constraints).filter(
+                (constraint) => constraint.kind === "coincident" && constraint.origin === "inferred",
+            ),
+        ).toHaveLength(1);
     });
 
     test("dragging the start closes against the rendered end direction despite radial drift", () => {
-        const created = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [4, 0],
-            [0, 4],
-            undefined,
-            undefined,
-            "arc",
-        );
+        const created = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
         const store = new WhiteboardStore(created.document);
         store.selection = ["arc"];
         const radians = (89.4 * Math.PI) / 180;
-        const offRimTarget: Pair = [
-            4.5 * Math.cos(radians),
-            4.5 * Math.sin(radians),
-        ];
+        const offRimTarget: Pair = [4.5 * Math.cos(radians), 4.5 * Math.sin(radians)];
 
         store.pointerDown([4, 0], arcGesture("start", [4, 0]));
         store.pointerMove(offRimTarget);
         store.pointerUp(offRimTarget);
 
         expect(resolvedArc(store).angle2 - resolvedArc(store).angle1).toBeCloseTo(360, 9);
-        expect(Object.values(store.document.sketch.constraints).filter(
-            (constraint) =>
-                constraint.kind === "coincident" && constraint.origin === "inferred",
-        )).toHaveLength(1);
+        expect(
+            Object.values(store.document.sketch.constraints).filter(
+                (constraint) => constraint.kind === "coincident" && constraint.origin === "inferred",
+            ),
+        ).toHaveLength(1);
     });
 
     test("pull-to-reopen preserves an explicit endpoint coincidence", () => {
@@ -1167,18 +1310,13 @@ describe("WhiteboardStore smart arc points", () => {
         if (!curve || curve.kind !== "arc") throw new Error("expected smart arc");
         const start = { kind: "curve-point" as const, curveId: curve.id, feature: "start" as const };
         const end = { kind: "curve-point" as const, curveId: curve.id, feature: "end" as const };
-        const explicit = addCoincidentConstraint(
-            created.document,
-            start,
-            end,
-            "explicit",
-        );
+        const explicit = addCoincidentConstraint(created.document, start, end, "explicit");
         if (!explicit) throw new Error("expected explicit closure");
 
         const store = new WhiteboardStore(explicit);
         store.selection = ["arc"];
         const closed = resolvedArc(store);
-        const radians = closed.angle2 * Math.PI / 180;
+        const radians = (closed.angle2 * Math.PI) / 180;
         const handle: Pair = [
             closed.center[0] + closed.radius * Math.cos(radians),
             closed.center[1] + closed.radius * Math.sin(radians),
@@ -1188,10 +1326,11 @@ describe("WhiteboardStore smart arc points", () => {
         store.pointerMove(pulled);
         store.pointerUp(pulled);
 
-        expect(Object.values(store.document.sketch.constraints).filter(
-            (constraint) =>
-                constraint.kind === "coincident" && constraint.origin === "explicit",
-        )).toHaveLength(1);
+        expect(
+            Object.values(store.document.sketch.constraints).filter(
+                (constraint) => constraint.kind === "coincident" && constraint.origin === "explicit",
+            ),
+        ).toHaveLength(1);
         expect(resolvedArc(store).angle2 - resolvedArc(store).angle1).toBeCloseTo(360, 9);
     });
 
@@ -1221,11 +1360,7 @@ describe("WhiteboardStore smart arc points", () => {
         const guide = overlayFor(smart).arcGuide;
         expect(guide).not.toBeNull();
         // center / start / end — the three real sketch points, each draggable.
-        expect(guide?.editHandles.map(({ control }) => control)).toEqual([
-            "center",
-            "start",
-            "end",
-        ]);
+        expect(guide?.editHandles.map(({ control }) => control)).toEqual(["center", "start", "end"]);
         // Radius derives from `start`, so there is no standalone radius ring.
         expect(guide?.radiusEditable).toBe(false);
 
@@ -1312,7 +1447,17 @@ describe("WhiteboardStore arc constraints", () => {
 
     test("tangent between an arc and a line commits once and undoes atomically", () => {
         const arc = createSmartArc(emptyWhiteboardDocument(), [0, 0], [4, 0], [0, 4], undefined, undefined, "arc");
-        const seg = createSmartPath(arc.document, [[-10, 7], [10, 7]], false, undefined, undefined, "seg");
+        const seg = createSmartPath(
+            arc.document,
+            [
+                [-10, 7],
+                [10, 7],
+            ],
+            false,
+            undefined,
+            undefined,
+            "seg",
+        );
         const arcItem = seg.document.items.find((item) => item.kind === "sketch-curve" && item.id === "arc");
         const segItem = seg.document.items.find((item) => item.kind === "sketch-path" && item.id === "seg");
         if (arcItem?.kind !== "sketch-curve" || segItem?.kind !== "sketch-path") throw new Error("missing geometry");
@@ -1326,8 +1471,10 @@ describe("WhiteboardStore arc constraints", () => {
         const arcElement = store.scene.elements.find((element) => element.kind === "arc");
         const line = store.scene.elements.find((element) => element.kind === "path");
         if (arcElement?.kind !== "arc" || line?.kind !== "path") throw new Error("missing resolved geometry");
-        expect(lineDistance(arcElement.center, line.path.nodes[0], line.path.nodes[1]))
-            .toBeCloseTo(arcElement.radius, 5);
+        expect(lineDistance(arcElement.center, line.path.nodes[0], line.path.nodes[1])).toBeCloseTo(
+            arcElement.radius,
+            5,
+        );
         expect(store.canUndo).toBe(true);
 
         store.undo();
@@ -1350,8 +1497,10 @@ describe("WhiteboardStore arc constraints", () => {
         const arcElement = store.scene.elements.find((element) => element.kind === "arc");
         const dot = store.scene.elements.find((element) => element.kind === "dot");
         if (arcElement?.kind !== "arc" || dot?.kind !== "dot") throw new Error("missing resolved geometry");
-        expect(Math.hypot(dot.at[0] - arcElement.center[0], dot.at[1] - arcElement.center[1]))
-            .toBeCloseTo(arcElement.radius, 5);
+        expect(Math.hypot(dot.at[0] - arcElement.center[0], dot.at[1] - arcElement.center[1])).toBeCloseTo(
+            arcElement.radius,
+            5,
+        );
         expect(store.canUndo).toBe(true);
 
         store.undo();
@@ -1388,8 +1537,9 @@ describe("WhiteboardStore rectangle constraints + oriented selection box", () =>
 
         expect(store.toolKind).toBe("select");
         expect(store.document.items[0]?.kind).toBe("sketch-path");
-        const perpendiculars = Object.values(store.document.sketch.constraints)
-            .filter((constraint) => constraint.kind === "perpendicular");
+        const perpendiculars = Object.values(store.document.sketch.constraints).filter(
+            (constraint) => constraint.kind === "perpendicular",
+        );
         expect(perpendiculars).toHaveLength(3);
 
         // The whole rectangle — geometry and its constraints — is one undo step.
@@ -1416,8 +1566,9 @@ describe("WhiteboardStore rectangle constraints + oriented selection box", () =>
 
         // The perpendicular constraints survive the transform...
         expect(
-            Object.values(store.document.sketch.constraints)
-                .filter((constraint) => constraint.kind === "perpendicular"),
+            Object.values(store.document.sketch.constraints).filter(
+                (constraint) => constraint.kind === "perpendicular",
+            ),
         ).toHaveLength(3);
 
         // ...and the overlay now hugs the rectangle's orientation.
@@ -1430,9 +1581,7 @@ describe("WhiteboardStore rectangle constraints + oriented selection box", () =>
             quad[(index + 1) % 4][0] - quad[index][0],
             quad[(index + 1) % 4][1] - quad[index][1],
         ];
-        expect(
-            quad.some((_, index) => Math.abs(edge(index)[0]) > 1e-6 && Math.abs(edge(index)[1]) > 1e-6),
-        ).toBe(true);
+        expect(quad.some((_, index) => Math.abs(edge(index)[0]) > 1e-6 && Math.abs(edge(index)[1]) > 1e-6)).toBe(true);
 
         // Rotation is a single undo step back to the axis-aligned rectangle.
         expect(store.canUndo).toBe(true);

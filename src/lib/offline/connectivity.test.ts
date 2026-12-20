@@ -10,12 +10,8 @@ describe("connectivity transitions", () => {
     });
 
     test("a reachable server does not resolve an invalid session", () => {
-        expect(nextConnectivity("auth-required", { type: "probe-succeeded" })).toBe(
-            "auth-required",
-        );
-        expect(nextConnectivity("auth-required", { type: "browser-online" })).toBe(
-            "auth-required",
-        );
+        expect(nextConnectivity("auth-required", { type: "probe-succeeded" })).toBe("auth-required");
+        expect(nextConnectivity("auth-required", { type: "browser-online" })).toBe("auth-required");
         expect(nextConnectivity("auth-required", { type: "auth-restored" })).toBe("online");
     });
 
@@ -24,12 +20,8 @@ describe("connectivity transitions", () => {
     });
 
     test("a non-retryable sync failure asks for sign-in", () => {
-        expect(nextConnectivity("syncing", { type: "sync-failed", retryable: true })).toBe(
-            "sync-error",
-        );
-        expect(
-            nextConnectivity("syncing", { type: "sync-failed", retryable: false }),
-        ).toBe("auth-required");
+        expect(nextConnectivity("syncing", { type: "sync-failed", retryable: true })).toBe("sync-error");
+        expect(nextConnectivity("syncing", { type: "sync-failed", retryable: false })).toBe("auth-required");
     });
 
     test("a flush cannot start while offline", () => {

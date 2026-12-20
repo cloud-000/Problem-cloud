@@ -29,16 +29,13 @@
      fixed scroll container to a shorter viewport and leave a gap below it. -->
 <div class="auth-shell flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
     <header class="border-b border-border">
-        <div
-            class="mx-auto flex h-16 max-w-[760px] items-center justify-between px-4 sm:px-6"
-        >
-            <a
-                href={resolve('welcome')}
-                class="flex items-center gap-2 font-semibold"
-            >
+        <div class="mx-auto flex h-16 max-w-[760px] items-center justify-between px-4 sm:px-6">
+            <a href={resolve("welcome")} class="flex items-center gap-2 font-semibold">
                 <Icon
                     name="cloud"
-                    class={offlineMode.isLocal ? "text-muted-foreground transition-colors" : "text-primary-soft-foreground transition-colors"}
+                    class={offlineMode.isLocal
+                        ? "text-muted-foreground transition-colors"
+                        : "text-primary-soft-foreground transition-colors"}
                     aria-hidden="true"
                 />
                 <span>ProblemCloud</span>
@@ -49,7 +46,7 @@
     <main class="mx-auto flex w-full max-w-[760px] flex-1 items-start justify-center px-4 py-10 sm:px-6 sm:py-16">
         <form
             method="POST"
-            action={action}
+            {action}
             aria-busy={authForm.submitting}
             {@attach fromAction(enhance, () => ({ cancel }) => {
                 if (authForm.submitting) {

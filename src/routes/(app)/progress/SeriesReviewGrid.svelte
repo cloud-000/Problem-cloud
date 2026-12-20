@@ -5,11 +5,7 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { Select } from "#lib/components/select/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
-    import {
-        PROBLEM_STATUS_LABELS,
-        type ProblemDebrief,
-        type ProblemStatus,
-    } from "#lib/debrief.js";
+    import { PROBLEM_STATUS_LABELS, type ProblemDebrief, type ProblemStatus } from "#lib/debrief.js";
     import {
         applySeriesProblemDebrief,
         reviewIsDue,
@@ -24,10 +20,7 @@
     import { SvelteMap } from "svelte/reactivity";
     import { createVirtualizer } from "@tanstack/svelte-virtual";
     import { get } from "svelte/store";
-    import {
-        getAppScrollViewport,
-        observeScrollOffset,
-    } from "#lib/components/virtual-list/context.js";
+    import { getAppScrollViewport, observeScrollOffset } from "#lib/components/virtual-list/context.js";
     import SeriesReviewDetailCard from "./SeriesReviewDetailCard.svelte";
 
     let {
@@ -80,9 +73,7 @@
     let statusFilter = $state("any");
     let dueOnly = $state(false);
     let bookmarkedOnly = $state(false);
-    let hasStateFilters = $derived(
-        statusFilter !== "any" || dueOnly || bookmarkedOnly,
-    );
+    let hasStateFilters = $derived(statusFilter !== "any" || dueOnly || bookmarkedOnly);
 
     let visibleTests = $derived.by(() =>
         tests
@@ -114,9 +105,7 @@
     });
     let showTestColumn = $derived(yearGroups.some(([, rows]) => rows.length > 1));
 
-    let maxTestLabelLength = $derived(
-        Math.max(0, ...tests.map((test) => reviewRowLabel(test).length)),
-    );
+    let maxTestLabelLength = $derived(Math.max(0, ...tests.map((test) => reviewRowLabel(test).length)));
     let testColumnClass = $derived(
         maxTestLabelLength <= 3
             ? { th: "w-12 text-center", cell: "max-w-12 text-center", inner: "max-w-10 text-center" }
@@ -177,30 +166,21 @@
     $effect(() => {
         if (
             selected &&
-            !visibleTests.some((test) =>
-                test.problems.some((problem) => problem.id === selected?.problem.id),
-            )
+            !visibleTests.some((test) => test.problems.some((problem) => problem.id === selected?.problem.id))
         ) {
             selected = null;
         }
     });
 
     let virtualYearGroups = $derived($yearGroupVirtualizer.getVirtualItems());
-    let topSpacerHeight = $derived(
-        Math.max(
-            0,
-            (virtualYearGroups[0]?.start ?? tableScrollMargin) - tableScrollMargin,
-        ),
-    );
+    let topSpacerHeight = $derived(Math.max(0, (virtualYearGroups[0]?.start ?? tableScrollMargin) - tableScrollMargin));
     let bottomSpacerHeight = $derived.by(() => {
         const last = virtualYearGroups.at(-1);
         if (!last) return 0;
         const renderedEnd = last.end - tableScrollMargin;
         return Math.max(0, $yearGroupVirtualizer.getTotalSize() - renderedEnd);
     });
-    let matrixColumnCount = $derived(
-        columns.length + (showTestColumn ? 3 : 2),
-    );
+    let matrixColumnCount = $derived(columns.length + (showTestColumn ? 3 : 2));
 
     function measureYearGroup(node: HTMLElement) {
         get(yearGroupVirtualizer).measureElement(node);
@@ -212,9 +192,7 @@
     function cellIcon(problem: SeriesReviewProblem, status: ProblemStatus): string {
         if (status === "mastered" || status === "in_review") return "check";
         if (status === "needs_work") {
-            return statusForReview(problem.progress) === "skipped_only"
-                ? "remove"
-                : "close";
+            return statusForReview(problem.progress) === "skipped_only" ? "remove" : "close";
         }
         return "";
     }
@@ -249,13 +227,9 @@
         aria-labelledby="problem-filter-heading"
     >
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h3 id="problem-filter-heading" class="text-sm font-semibold text-foreground">
-                Filter grid
-            </h3>
+            <h3 id="problem-filter-heading" class="text-sm font-semibold text-foreground">Filter grid</h3>
             {#if hasStateFilters}
-                <Button variant="ghost" size="sm" onclick={clearStateFilters}>
-                    Clear filters
-                </Button>
+                <Button variant="ghost" size="sm" onclick={clearStateFilters}>Clear filters</Button>
             {/if}
         </div>
 
@@ -278,7 +252,9 @@
             <div class="px-3 text-center sm:px-4">
                 <dt class="type-caption text-muted-foreground">Shown</dt>
                 <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-                    {summary.total}<span class="type-caption font-normal text-muted-foreground"> / {allSummary.total}</span>
+                    {summary.total}<span class="type-caption font-normal text-muted-foreground">
+                        / {allSummary.total}</span
+                    >
                 </dd>
             </div>
             <div class="px-3 text-center sm:px-4">
@@ -301,14 +277,26 @@
                 <div>
                     <h3 id="matrix-heading" class="type-section-title text-foreground">Problem matrix</h3>
                     <p class="mt-0.5 type-caption text-muted-foreground">
-                        {visibleTests.length} test{visibleTests.length === 1 ? "" : "s"} · {summary.total} problem{summary.total === 1 ? "" : "s"}. Select a cell to inspect or re-solve.
+                        {visibleTests.length} test{visibleTests.length === 1 ? "" : "s"} · {summary.total} problem{summary.total ===
+                        1
+                            ? ""
+                            : "s"}. Select a cell to inspect or re-solve.
                     </p>
                 </div>
-                <div class="flex flex-wrap gap-x-4 gap-y-2 type-caption text-muted-foreground" aria-label="Matrix legend">
+                <div
+                    class="flex flex-wrap gap-x-4 gap-y-2 type-caption text-muted-foreground"
+                    aria-label="Matrix legend"
+                >
                     {#each Object.entries(statusMeta) as [key, meta] (key)}
-                        <span class="inline-flex items-center gap-1.5"><span class={cn("size-4 rounded-sm border", meta.class)}></span>{meta.label}</span>
+                        <span class="inline-flex items-center gap-1.5"
+                            ><span class={cn("size-4 rounded-sm border", meta.class)}></span>{meta.label}</span
+                        >
                     {/each}
-                    <span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-sm border border-border/75 bg-surface-container-low/70 ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest"></span>Due</span>
+                    <span class="inline-flex items-center gap-1.5"
+                        ><span
+                            class="size-4 rounded-sm border border-border/75 bg-surface-container-low/70 ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest"
+                        ></span>Due</span
+                    >
                 </div>
             </div>
         </div>
@@ -324,77 +312,125 @@
             </div>
         {:else}
             <div class="overflow-x-auto px-3 py-4 sm:px-5">
-            <table
-                class="w-max min-w-full border-separate border-spacing-1"
-                aria-label="Series problem coverage matrix"
-                aria-rowcount={visibleTests.length + 1}
-                aria-colcount={matrixColumnCount}
-            >
-                <thead bind:this={tableHead}><tr>
-                    <th scope="col" class="sticky left-0 z-30 w-16 bg-surface-container-lowest px-2 py-1 text-left type-caption text-muted-foreground">Year</th>
-                    {#if showTestColumn}<th scope="col" class={cn("sticky left-16 z-30 bg-surface-container-lowest px-2 py-1 type-caption text-muted-foreground", testColumnClass.th)}>Test</th>{/if}
-                    {#each columns as column (column)}<th scope="col" class="size-8 min-w-8 text-center type-caption font-mono text-muted-foreground">{column + 1}</th>{/each}
-                    <th scope="col" class="w-auto p-0 border-none"></th>
-                </tr></thead>
-                {#if topSpacerHeight > 0}
-                    <tbody aria-hidden="true">
-                        <tr>
-                            <td
-                                colspan={matrixColumnCount}
-                                class="border-none p-0"
-                                style:height={`${topSpacerHeight}px`}
-                            ></td>
-                        </tr>
-                    </tbody>
-                {/if}
-                {#each virtualYearGroups as virtualGroup (virtualGroup.key)}
-                    {const [year, yearTests] = $derived(yearGroups[virtualGroup.index])}
-                    <tbody
-                        data-index={virtualGroup.index}
-                        {@attach measureYearGroup}
+                <table
+                    class="w-max min-w-full border-separate border-spacing-1"
+                    aria-label="Series problem coverage matrix"
+                    aria-rowcount={visibleTests.length + 1}
+                    aria-colcount={matrixColumnCount}
+                >
+                    <thead bind:this={tableHead}
+                        ><tr>
+                            <th
+                                scope="col"
+                                class="sticky left-0 z-30 w-16 bg-surface-container-lowest px-2 py-1 text-left type-caption text-muted-foreground"
+                                >Year</th
+                            >
+                            {#if showTestColumn}<th
+                                    scope="col"
+                                    class={cn(
+                                        "sticky left-16 z-30 bg-surface-container-lowest px-2 py-1 type-caption text-muted-foreground",
+                                        testColumnClass.th,
+                                    )}>Test</th
+                                >{/if}
+                            {#each columns as column (column)}<th
+                                    scope="col"
+                                    class="size-8 min-w-8 text-center type-caption font-mono text-muted-foreground"
+                                    >{column + 1}</th
+                                >{/each}
+                            <th scope="col" class="w-auto p-0 border-none"></th>
+                        </tr></thead
                     >
-                        {#each yearTests as test, rowIndex (test.id)}
-                            {const byNumber = $derived(new Map(test.problems.map((problem) => [problem.n, problem])))}
-                            <tr aria-rowindex={yearGroupRowStarts[virtualGroup.index] + rowIndex}>
-                                {#if rowIndex === 0}<th scope="rowgroup" rowspan={yearTests.length} class="sticky left-0 z-20 w-16 bg-surface-container-lowest px-2 text-left align-top type-caption text-foreground">{year ?? "Other"}</th>{/if}
-                                {#if showTestColumn}<th scope="row" class={cn("sticky left-16 z-10 bg-surface-container-lowest px-2 type-caption text-foreground", testColumnClass.cell)} title={test.name}><span class={cn("block truncate", testColumnClass.inner)}>{reviewRowLabel(test)}</span></th>{/if}
-                                {#each columns as column (column)}
-                                    {const problem = $derived(byNumber.get(column))}
-                                    <td class="size-8 min-w-8 p-0 text-center align-middle">
-                                        {#if problem}
-                                            {const status = $derived(seriesProblemStatus(problem))}
-                                            {const meta = $derived(statusMeta[status])}
-                                            {const icon = $derived(cellIcon(problem, status))}
-                                            <button
-                                                type="button"
-                                                class={cn("relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60", meta.class, reviewIsDue(problem.debrief) && "ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest", selected?.problem.id === problem.id && "z-10 border-foreground/70 ring-2 ring-foreground/60 ring-offset-1 ring-offset-surface-container-lowest")}
-                                                aria-label={cellLabel(test, problem)}
-                                                aria-pressed={selected?.problem.id === problem.id}
-                                                onclick={() => (selected = selected?.problem.id === problem.id ? null : { test, problem })}
-                                            >
-                                                {#if icon}<Icon name={icon} fontsize="0.95rem" />{:else}<span class="size-1 rounded-full bg-current opacity-45"></span>{/if}
-                                                {#if problem.debrief?.bookmarked}<Icon name="bookmark" fill fontsize="0.6rem" class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest text-primary-soft-foreground" />{/if}
-                                            </button>
-                                        {/if}
-                                    </td>
-                                {/each}
-                                <td class="p-0 border-none"></td>
+                    {#if topSpacerHeight > 0}
+                        <tbody aria-hidden="true">
+                            <tr>
+                                <td
+                                    colspan={matrixColumnCount}
+                                    class="border-none p-0"
+                                    style:height={`${topSpacerHeight}px`}
+                                ></td>
                             </tr>
-                        {/each}
-                    </tbody>
-                {/each}
-                {#if bottomSpacerHeight > 0}
-                    <tbody aria-hidden="true">
-                        <tr>
-                            <td
-                                colspan={matrixColumnCount}
-                                class="border-none p-0"
-                                style:height={`${bottomSpacerHeight}px`}
-                            ></td>
-                        </tr>
-                    </tbody>
-                {/if}
-            </table>
+                        </tbody>
+                    {/if}
+                    {#each virtualYearGroups as virtualGroup (virtualGroup.key)}
+                        {const [year, yearTests] = $derived(yearGroups[virtualGroup.index])}
+                        <tbody data-index={virtualGroup.index} {@attach measureYearGroup}>
+                            {#each yearTests as test, rowIndex (test.id)}
+                                {const byNumber = $derived(
+                                    new Map(test.problems.map((problem) => [problem.n, problem])),
+                                )}
+                                <tr aria-rowindex={yearGroupRowStarts[virtualGroup.index] + rowIndex}>
+                                    {#if rowIndex === 0}<th
+                                            scope="rowgroup"
+                                            rowspan={yearTests.length}
+                                            class="sticky left-0 z-20 w-16 bg-surface-container-lowest px-2 text-left align-top type-caption text-foreground"
+                                            >{year ?? "Other"}</th
+                                        >{/if}
+                                    {#if showTestColumn}<th
+                                            scope="row"
+                                            class={cn(
+                                                "sticky left-16 z-10 bg-surface-container-lowest px-2 type-caption text-foreground",
+                                                testColumnClass.cell,
+                                            )}
+                                            title={test.name}
+                                            ><span class={cn("block truncate", testColumnClass.inner)}
+                                                >{reviewRowLabel(test)}</span
+                                            ></th
+                                        >{/if}
+                                    {#each columns as column (column)}
+                                        {const problem = $derived(byNumber.get(column))}
+                                        <td class="size-8 min-w-8 p-0 text-center align-middle">
+                                            {#if problem}
+                                                {const status = $derived(seriesProblemStatus(problem))}
+                                                {const meta = $derived(statusMeta[status])}
+                                                {const icon = $derived(cellIcon(problem, status))}
+                                                <button
+                                                    type="button"
+                                                    class={cn(
+                                                        "relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                                                        meta.class,
+                                                        reviewIsDue(problem.debrief) &&
+                                                            "ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest",
+                                                        selected?.problem.id === problem.id &&
+                                                            "z-10 border-foreground/70 ring-2 ring-foreground/60 ring-offset-1 ring-offset-surface-container-lowest",
+                                                    )}
+                                                    aria-label={cellLabel(test, problem)}
+                                                    aria-pressed={selected?.problem.id === problem.id}
+                                                    onclick={() =>
+                                                        (selected =
+                                                            selected?.problem.id === problem.id
+                                                                ? null
+                                                                : { test, problem })}
+                                                >
+                                                    {#if icon}<Icon name={icon} fontsize="0.95rem" />{:else}<span
+                                                            class="size-1 rounded-full bg-current opacity-45"
+                                                        ></span>{/if}
+                                                    {#if problem.debrief?.bookmarked}<Icon
+                                                            name="bookmark"
+                                                            fill
+                                                            fontsize="0.6rem"
+                                                            class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest text-primary-soft-foreground"
+                                                        />{/if}
+                                                </button>
+                                            {/if}
+                                        </td>
+                                    {/each}
+                                    <td class="p-0 border-none"></td>
+                                </tr>
+                            {/each}
+                        </tbody>
+                    {/each}
+                    {#if bottomSpacerHeight > 0}
+                        <tbody aria-hidden="true">
+                            <tr>
+                                <td
+                                    colspan={matrixColumnCount}
+                                    class="border-none p-0"
+                                    style:height={`${bottomSpacerHeight}px`}
+                                ></td>
+                            </tr>
+                        </tbody>
+                    {/if}
+                </table>
             </div>
         {/if}
     </section>
@@ -405,7 +441,7 @@
             {userId}
             {selected}
             {openingProblemId}
-            onOpenProblem={onOpenProblem}
+            {onOpenProblem}
             onProblemDebriefChange={updateSelectedProblemDebrief}
             onClose={() => (selected = null)}
             bind:position={cardPosition}

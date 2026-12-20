@@ -14,11 +14,7 @@
     } from "#lib/library.js";
     import { statusFor } from "#lib/progress.js";
     import { cn, formatElapsed, isMultipleChoice } from "#lib/utils.js";
-    import {
-        inputModeFor,
-        isReferenceAnswerMissing,
-        resolveResponseKind,
-    } from "#lib/problem-response.js";
+    import { inputModeFor, isReferenceAnswerMissing, resolveResponseKind } from "#lib/problem-response.js";
     import type { Snippet } from "svelte";
     import ProblemAnswer from "./problem-answer.svelte";
     import ProblemSolution from "./problem-solution.svelte";
@@ -124,9 +120,7 @@
     let topicName = $derived(topicLabel(problem.topic));
     // The signed-in user's interaction state: "solved" | "attempted" | "unseen".
     let status = $derived(statusFor(problem.progress));
-    let officialSolutionCount = $derived(
-        problem.official_solutions?.length ?? 0,
-    );
+    let officialSolutionCount = $derived(problem.official_solutions?.length ?? 0);
     let mcq = $derived(isMultipleChoice(problem.choices));
     let responseKind = $derived(resolveResponseKind(problem));
     let responseMode = $derived(inputModeFor(responseKind));
@@ -139,12 +133,8 @@
     let problemAnswer = $state<ProblemAnswer | null>(null);
     let detailsAnswerBlocked = $state(true);
 
-    let aopsProblemHref = $derived(
-        externalLinks ? aopsProblemUrl(problem.aops_id) : null,
-    );
-    let aopsTestHref = $derived(
-        externalLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null,
-    );
+    let aopsProblemHref = $derived(externalLinks ? aopsProblemUrl(problem.aops_id) : null);
+    let aopsTestHref = $derived(externalLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null);
 
     export function trigger(useAnimation: boolean): boolean | null {
         return problemAnswer?.trigger(useAnimation) ?? null;
@@ -177,10 +167,7 @@
     </span>
 {/snippet}
 
-{#snippet detail(
-    label: string,
-    value: string | number | boolean | null | undefined,
-)}
+{#snippet detail(label: string, value: string | number | boolean | null | undefined)}
     {#if value !== null && value !== undefined && value !== ""}
         <div class="grid grid-cols-[6rem_1fr] gap-2">
             <span class="text-muted-foreground">{label}</span>
@@ -215,7 +202,9 @@
                         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                             {#if showNumber}
                                 {#if appearance === "row"}
-                                    <span class="shrink-0 font-mono type-caption font-semibold tabular-nums text-muted-foreground">
+                                    <span
+                                        class="shrink-0 font-mono type-caption font-semibold tabular-nums text-muted-foreground"
+                                    >
                                         #{problem.n + 1}
                                     </span>
                                 {:else}
@@ -245,14 +234,18 @@
                                                 <span class="truncate">{problem.tests.name}</span>
                                             </Button>
                                         {:else}
-                                            <span class="min-w-0 truncate type-secondary font-semibold text-foreground">{problem.tests.name}</span>
+                                            <span class="min-w-0 truncate type-secondary font-semibold text-foreground"
+                                                >{problem.tests.name}</span
+                                            >
                                         {/if}
                                         {#if problem.verified}
                                             <Icon name="verified" class="shrink-0 text-correct" fontsize="1rem" fill />
                                         {/if}
                                     </div>
                                 {:else if !showNumber}
-                                    <span class="type-secondary font-semibold text-foreground">Problem {problem.n + 1}</span>
+                                    <span class="type-secondary font-semibold text-foreground"
+                                        >Problem {problem.n + 1}</span
+                                    >
                                 {/if}
                             {/if}
                         </div>
@@ -293,10 +286,7 @@
             </div>
 
             <nav
-                class={cn(
-                    "flex shrink-0 items-center gap-0.5",
-                    appearance === "row" && "w-full justify-end sm:w-auto",
-                )}
+                class={cn("flex shrink-0 items-center gap-0.5", appearance === "row" && "w-full justify-end sm:w-auto")}
                 aria-label="Problem actions"
             >
                 {#if onAsk}
@@ -304,8 +294,7 @@
                         variant="ghost"
                         size="sm"
                         class="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-                        onclick={(event: MouseEvent) =>
-                            onAsk(event.currentTarget as HTMLElement)}
+                        onclick={(event: MouseEvent) => onAsk(event.currentTarget as HTMLElement)}
                         aria-label="Ask about this problem"
                     >
                         <Icon name="auto_awesome" fontsize={16} />
@@ -353,14 +342,8 @@
                             {@render detail("n (0-based)", problem.n)}
                             {#if detailsAnswer !== null}
                                 <div class="grid grid-cols-[6rem_1fr] gap-2">
-                                    <span class="text-muted-foreground"
-                                        >{mcq
-                                            ? "answer index"
-                                            : "answer"}</span
-                                    >
-                                    <HiddenText
-                                        bind:blocked={detailsAnswerBlocked}
-                                    >
+                                    <span class="text-muted-foreground">{mcq ? "answer index" : "answer"}</span>
+                                    <HiddenText bind:blocked={detailsAnswerBlocked}>
                                         <span class="min-w-0 break-words font-mono text-foreground">
                                             {String(detailsAnswer)}
                                         </span>
@@ -400,13 +383,8 @@
                                 }}
                                 aria-pressed={showRaw}
                             >
-                                <Icon
-                                    name={showRaw ? "description" : "code"}
-                                    fontsize="1rem"
-                                />
-                                {showRaw
-                                    ? "Show rendered statement"
-                                    : "Show raw statement"}
+                                <Icon name={showRaw ? "description" : "code"} fontsize="1rem" />
+                                {showRaw ? "Show rendered statement" : "Show raw statement"}
                             </Button>
                         </div>
                     </div>
@@ -428,19 +406,15 @@
                         class="min-w-0 overflow-x-auto rounded-lg border border-border/60 bg-surface-container-low p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground">{problem.statement ??
                             ""}</pre>
                 {:else}
-                    <MathStatement
-                        text={problem.statement ?? ""}
-                        class="min-w-0 type-problem text-foreground"
-                    />
+                    <MathStatement text={problem.statement ?? ""} class="min-w-0 type-problem text-foreground" />
                 {/if}
             </section>
 
-            <section
-                class="flex flex-col gap-2.5 border-t border-border/60 pt-4"
-                aria-label="Your response"
-            >
+            <section class="flex flex-col gap-2.5 border-t border-border/60 pt-4" aria-label="Your response">
                 {#if mcq && !disabled}
-                    <span class="hidden items-center justify-end gap-1 type-caption text-muted-foreground sm:inline-flex">
+                    <span
+                        class="hidden items-center justify-end gap-1 type-caption text-muted-foreground sm:inline-flex"
+                    >
                         <Icon name="ink_eraser" fontsize="0.9rem" />
                         Right-click or use × to eliminate
                     </span>

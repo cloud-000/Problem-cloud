@@ -31,22 +31,24 @@ function successful(document: WhiteboardDocument): GeometryOperationResult {
 
 function pointRefsForCurve(document: WhiteboardDocument, curveId: string): PointFeatureRef[] {
     const curve = document.sketch.curves[curveId];
-    if (curve?.kind === "segment") return [
-        { kind: "curve-point", curveId, feature: "start" },
-        { kind: "curve-point", curveId, feature: "end" },
-    ];
-    if (curve?.kind === "arc") return [
-        { kind: "curve-point", curveId, feature: "center" },
-        { kind: "curve-point", curveId, feature: "start" },
-        { kind: "curve-point", curveId, feature: "end" },
-    ];
+    if (curve?.kind === "segment")
+        return [
+            { kind: "curve-point", curveId, feature: "start" },
+            { kind: "curve-point", curveId, feature: "end" },
+        ];
+    if (curve?.kind === "arc")
+        return [
+            { kind: "curve-point", curveId, feature: "center" },
+            { kind: "curve-point", curveId, feature: "start" },
+            { kind: "curve-point", curveId, feature: "end" },
+        ];
     return [];
 }
 
 function pointRefsForFeatures(document: WhiteboardDocument, features: readonly FeatureRef[]): PointFeatureRef[] {
-    return features.flatMap((feature) => feature.kind === "curve"
-        ? pointRefsForCurve(document, feature.curveId)
-        : [feature]);
+    return features.flatMap((feature) =>
+        feature.kind === "curve" ? pointRefsForCurve(document, feature.curveId) : [feature],
+    );
 }
 
 function operationFromSolve(result: ReturnType<typeof solveWhiteboardDocument>): GeometryOperationResult {
@@ -72,7 +74,10 @@ interface CreationResult {
     endpointFeatures: PointFeatureRef[];
 }
 
-function withPoints(document: WhiteboardDocument, points: Pair[]): {
+function withPoints(
+    document: WhiteboardDocument,
+    points: Pair[],
+): {
     document: WhiteboardDocument;
     pointIds: string[];
 } {
@@ -97,10 +102,7 @@ export function createSmartPath(
 ): CreationResult {
     if (nodes.length < 2) throw new Error("a smart path needs at least two points");
     const created = withPoints(document, nodes);
-    const curveIds = Array.from(
-        { length: cyclic ? nodes.length : nodes.length - 1 },
-        () => newId(),
-    );
+    const curveIds = Array.from({ length: cyclic ? nodes.length : nodes.length - 1 }, () => newId());
     const curves = { ...created.document.sketch.curves };
     curveIds.forEach((id, index) => {
         curves[id] = {
@@ -129,7 +131,7 @@ export function createSmartPath(
                   { kind: "curve-point" as const, curveId, feature: "start" as const },
                   { kind: "curve-point" as const, curveId, feature: "end" as const },
               ]
-            : [{ kind: "curve-point" as const, curveId, feature: "end" as const }]
+            : [{ kind: "curve-point" as const, curveId, feature: "end" as const }],
     );
     if (cyclic) endpointFeatures.pop();
     return { document: next, itemId, endpointFeatures };
@@ -144,13 +146,9 @@ export function createSmartPath(
  * constraints are satisfied as authored (no solve needed); they bind on the next
  * rotate/resize, keeping the shape rectangular. A no-op for any other path.
  */
-export function addDefaultRectangleConstraints(
-    document: WhiteboardDocument,
-    itemId: string,
-): WhiteboardDocument {
+export function addDefaultRectangleConstraints(document: WhiteboardDocument, itemId: string): WhiteboardDocument {
     const item = document.items.find(
-        (candidate): candidate is SketchPathItem =>
-            candidate.kind === "sketch-path" && candidate.id === itemId,
+        (candidate): candidate is SketchPathItem => candidate.kind === "sketch-path" && candidate.id === itemId,
     );
     if (!item || !item.cyclic || item.uses.length !== 4) return document;
     const curveIds = item.uses.map((use) => use.curveId);
@@ -247,9 +245,7 @@ export function appendSmartPathNode(
     itemId: string,
     at: Pair,
 ): { document: WhiteboardDocument; feature: PointFeatureRef } {
-    const itemIndex = document.items.findIndex((item) =>
-        item.kind === "sketch-path" && item.id === itemId
-    );
+    const itemIndex = document.items.findIndex((item) => item.kind === "sketch-path" && item.id === itemId);
     const item = document.items[itemIndex];
     if (!item || item.kind !== "sketch-path" || item.cyclic || item.uses.length === 0) {
         throw new Error("only a non-empty open smart path can be continued");
@@ -284,9 +280,7 @@ export function appendSmartPathNode(
 }
 
 export function closeSmartPath(document: WhiteboardDocument, itemId: string): WhiteboardDocument {
-    const itemIndex = document.items.findIndex((item) =>
-        item.kind === "sketch-path" && item.id === itemId
-    );
+    const itemIndex = document.items.findIndex((item) => item.kind === "sketch-path" && item.id === itemId);
     const item = document.items[itemIndex];
     if (!item || item.kind !== "sketch-path" || item.cyclic || item.uses.length < 2) return document;
     const firstUse = item.uses[0];
@@ -322,11 +316,11 @@ export function addCoincidentConstraint(
     b: PointFeatureRef,
     origin: Constraint["origin"] = "inferred",
 ): WhiteboardDocument | null {
-    const duplicate = Object.values(document.sketch.constraints).some((constraint) =>
-        constraint.kind === "coincident" && (
-            JSON.stringify([constraint.a, constraint.b]) === JSON.stringify([a, b]) ||
-            JSON.stringify([constraint.a, constraint.b]) === JSON.stringify([b, a])
-        )
+    const duplicate = Object.values(document.sketch.constraints).some(
+        (constraint) =>
+            constraint.kind === "coincident" &&
+            (JSON.stringify([constraint.a, constraint.b]) === JSON.stringify([a, b]) ||
+                JSON.stringify([constraint.a, constraint.b]) === JSON.stringify([b, a])),
     );
     if (duplicate) return document;
     const id = newId();
@@ -360,8 +354,11 @@ function relationConstraint(
     }
     if (
         (kind === "parallel" || kind === "perpendicular" || kind === "equal-length") &&
-        features.length === 2 && features[0].kind === "curve" && features[1].kind === "curve"
-    ) return { constraint: { ...base, kind, a: features[0].curveId, b: features[1].curveId } };
+        features.length === 2 &&
+        features[0].kind === "curve" &&
+        features[1].kind === "curve"
+    )
+        return { constraint: { ...base, kind, a: features[0].curveId, b: features[1].curveId } };
     if (kind === "fixed-point" && features.length === 1 && isPointFeature(features[0])) {
         const at = pointFeaturePosition(document, features[0]);
         return at ? { constraint: { ...base, kind, point: features[0], at } } : null;
@@ -395,13 +392,16 @@ function sameConstraint(a: Constraint, b: Constraint): boolean {
     if (
         (a.kind === "parallel" || a.kind === "perpendicular" || a.kind === "equal-length") &&
         (b.kind === "parallel" || b.kind === "perpendicular" || b.kind === "equal-length")
-    ) return (a.a === b.a && a.b === b.b) || (a.a === b.b && a.b === b.a);
+    )
+        return (a.a === b.a && a.b === b.b) || (a.a === b.b && a.b === b.a);
     if (a.kind === "fixed-point" && b.kind === "fixed-point") {
         return JSON.stringify(a.point) === JSON.stringify(b.point);
     }
     if (a.kind === "distance" && b.kind === "distance") {
-        return (JSON.stringify(a.a) === JSON.stringify(b.a) && JSON.stringify(a.b) === JSON.stringify(b.b)) ||
-            (JSON.stringify(a.a) === JSON.stringify(b.b) && JSON.stringify(a.b) === JSON.stringify(b.a));
+        return (
+            (JSON.stringify(a.a) === JSON.stringify(b.a) && JSON.stringify(a.b) === JSON.stringify(b.b)) ||
+            (JSON.stringify(a.a) === JSON.stringify(b.b) && JSON.stringify(a.b) === JSON.stringify(b.a))
+        );
     }
     if (a.kind === "point-on-curve" && b.kind === "point-on-curve") {
         return JSON.stringify(a.point) === JSON.stringify(b.point) && a.curveId === b.curveId;
@@ -420,13 +420,17 @@ export function addRelationConstraint(
     const id = newId();
     const payload = relationConstraint(document, kind, features, id);
     if (!payload) return { status: "failed", conflictingConstraintIds: [], diagnostic: "relation is not applicable" };
-    if (Object.values(document.sketch.constraints).some((constraint) => sameConstraint(constraint, payload.constraint))) {
+    if (
+        Object.values(document.sketch.constraints).some((constraint) => sameConstraint(constraint, payload.constraint))
+    ) {
         return successful(document);
     }
-    const parameters = payload.parameter ? {
-        ...document.sketch.parameters,
-        [payload.parameter.id]: { ...payload.parameter, unit: "length" as const },
-    } : document.sketch.parameters;
+    const parameters = payload.parameter
+        ? {
+              ...document.sketch.parameters,
+              [payload.parameter.id]: { ...payload.parameter, unit: "length" as const },
+          }
+        : document.sketch.parameters;
     const candidate: WhiteboardDocument = {
         ...document,
         sketch: {
@@ -436,11 +440,13 @@ export function addRelationConstraint(
         },
     };
     try {
-        const result = operationFromSolve(solveWhiteboardDocument(candidate, {
-            affected: pointRefsForFeatures(document, features),
-            drivers: [],
-            mode: "commit",
-        }));
+        const result = operationFromSolve(
+            solveWhiteboardDocument(candidate, {
+                affected: pointRefsForFeatures(document, features),
+                drivers: [],
+                mode: "commit",
+            }),
+        );
         return !result.document && result.conflictingConstraintIds.length === 0
             ? { ...result, conflictingConstraintIds: [...Object.keys(document.sketch.constraints).sort(), id] }
             : result;
@@ -468,9 +474,11 @@ export function switchDirectionalRelationConstraint(
     const curve = feature ? document.sketch.curves[feature.curveId] : null;
     const replaced = document.sketch.constraints[replacedConstraintId];
     if (
-        !feature || curve?.kind !== "segment" ||
+        !feature ||
+        curve?.kind !== "segment" ||
         (replaced?.kind !== "horizontal" && replaced?.kind !== "vertical") ||
-        replaced.curveId !== curve.id || replaced.kind === kind
+        replaced.curveId !== curve.id ||
+        replaced.kind === kind
     ) {
         return { status: "failed", conflictingConstraintIds: [], diagnostic: "direction switch is not applicable" };
     }
@@ -484,18 +492,20 @@ export function switchDirectionalRelationConstraint(
     const dy = end[1] - start[1];
     const length = Math.hypot(dx, dy);
     if (length <= 1e-9) {
-        return { status: "failed", conflictingConstraintIds: [replacedConstraintId], diagnostic: "cannot switch a degenerate segment direction" };
+        return {
+            status: "failed",
+            conflictingConstraintIds: [replacedConstraintId],
+            diagnostic: "cannot switch a degenerate segment direction",
+        };
     }
 
     const midpoint: Pair = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
-    const sign = Math.sign(kind === "horizontal" ? (dx || dy) : (dy || dx)) || 1;
+    const sign = Math.sign(kind === "horizontal" ? dx || dy : dy || dx) || 1;
     const half = length / 2;
-    const nextStart: Pair = kind === "horizontal"
-        ? [midpoint[0] - sign * half, midpoint[1]]
-        : [midpoint[0], midpoint[1] - sign * half];
-    const nextEnd: Pair = kind === "horizontal"
-        ? [midpoint[0] + sign * half, midpoint[1]]
-        : [midpoint[0], midpoint[1] + sign * half];
+    const nextStart: Pair =
+        kind === "horizontal" ? [midpoint[0] - sign * half, midpoint[1]] : [midpoint[0], midpoint[1] - sign * half];
+    const nextEnd: Pair =
+        kind === "horizontal" ? [midpoint[0] + sign * half, midpoint[1]] : [midpoint[0], midpoint[1] + sign * half];
     const withoutReplaced = removeConstraint(document, replacedConstraintId);
     const seeded: WhiteboardDocument = {
         ...withoutReplaced,
@@ -511,14 +521,15 @@ export function switchDirectionalRelationConstraint(
     return addRelationConstraint(seeded, kind, features);
 }
 
-function dimensionEndpoints(document: WhiteboardDocument, features: readonly FeatureRef[]): [PointFeatureRef, PointFeatureRef] | null {
+function dimensionEndpoints(
+    document: WhiteboardDocument,
+    features: readonly FeatureRef[],
+): [PointFeatureRef, PointFeatureRef] | null {
     if (features.length === 1 && features[0].kind === "curve") {
         const refs = pointRefsForCurve(document, features[0].curveId);
         return refs.length === 2 ? [refs[0], refs[1]] : null;
     }
-    return features.length === 2 && features.every(isPointFeature)
-        ? [features[0], features[1]]
-        : null;
+    return features.length === 2 && features.every(isPointFeature) ? [features[0], features[1]] : null;
 }
 
 /** Length dimensions whose endpoints are the currently selected segment or point pair. */
@@ -542,7 +553,8 @@ export function addLengthDimension(
     mode: LengthDimension["mode"],
 ): GeometryOperationResult {
     const endpoints = dimensionEndpoints(document, features);
-    if (!endpoints) return { status: "failed", conflictingConstraintIds: [], diagnostic: "length dimension is not applicable" };
+    if (!endpoints)
+        return { status: "failed", conflictingConstraintIds: [], diagnostic: "length dimension is not applicable" };
     const dimensionId = newId();
     if (mode === "reference") {
         return successful({
@@ -553,11 +565,13 @@ export function addLengthDimension(
             },
         });
     }
-    const existingConstraintId = Object.values(document.sketch.constraints).find((constraint) =>
-        constraint.kind === "distance" && (
-            (JSON.stringify(constraint.a) === JSON.stringify(endpoints[0]) && JSON.stringify(constraint.b) === JSON.stringify(endpoints[1])) ||
-            (JSON.stringify(constraint.a) === JSON.stringify(endpoints[1]) && JSON.stringify(constraint.b) === JSON.stringify(endpoints[0]))
-        )
+    const existingConstraintId = Object.values(document.sketch.constraints).find(
+        (constraint) =>
+            constraint.kind === "distance" &&
+            ((JSON.stringify(constraint.a) === JSON.stringify(endpoints[0]) &&
+                JSON.stringify(constraint.b) === JSON.stringify(endpoints[1])) ||
+                (JSON.stringify(constraint.a) === JSON.stringify(endpoints[1]) &&
+                    JSON.stringify(constraint.b) === JSON.stringify(endpoints[0]))),
     )?.id;
     if (existingConstraintId) {
         return successful({
@@ -577,9 +591,11 @@ export function addLengthDimension(
     }
     const relation = addRelationConstraint(document, "distance", endpoints);
     if (!relation.document) return relation;
-    const constraintId = Object.keys(relation.document.sketch.constraints)
-        .find((id) => !document.sketch.constraints[id]);
-    if (!constraintId) return { status: "failed", conflictingConstraintIds: [], diagnostic: "dimension constraint was not created" };
+    const constraintId = Object.keys(relation.document.sketch.constraints).find(
+        (id) => !document.sketch.constraints[id],
+    );
+    if (!constraintId)
+        return { status: "failed", conflictingConstraintIds: [], diagnostic: "dimension constraint was not created" };
     return {
         ...relation,
         document: {
@@ -617,9 +633,9 @@ export function removeLengthDimension(document: WhiteboardDocument, dimensionId:
     const dimensions = { ...document.dimensions };
     delete dimensions[dimensionId];
     const withoutDimension = { ...document, dimensions };
-    const shared = dimension.constraintId && Object.values(dimensions).some((candidate) =>
-        candidate.constraintId === dimension.constraintId
-    );
+    const shared =
+        dimension.constraintId &&
+        Object.values(dimensions).some((candidate) => candidate.constraintId === dimension.constraintId);
     return dimension.constraintId && !shared
         ? removeConstraint(withoutDimension, dimension.constraintId)
         : withoutDimension;
@@ -632,11 +648,19 @@ export function editDrivingLengthDimension(
 ): GeometryOperationResult {
     const dimension = document.dimensions?.[dimensionId];
     if (!dimension || dimension.mode !== "driving" || !dimension.constraintId || !Number.isFinite(value) || value < 0) {
-        return { status: "failed", conflictingConstraintIds: [], diagnostic: "dimension value must be a finite non-negative length" };
+        return {
+            status: "failed",
+            conflictingConstraintIds: [],
+            diagnostic: "dimension value must be a finite non-negative length",
+        };
     }
     const constraint = document.sketch.constraints[dimension.constraintId];
     if (!constraint || constraint.kind !== "distance") {
-        return { status: "failed", conflictingConstraintIds: [], diagnostic: "driving dimension is missing its distance constraint" };
+        return {
+            status: "failed",
+            conflictingConstraintIds: [],
+            diagnostic: "driving dimension is missing its distance constraint",
+        };
     }
     const candidate: WhiteboardDocument = {
         ...document,
@@ -648,11 +672,13 @@ export function editDrivingLengthDimension(
             },
         },
     };
-    return operationFromSolve(solveWhiteboardDocument(candidate, {
-        affected: [dimension.a, dimension.b],
-        drivers: [],
-        mode: "commit",
-    }));
+    return operationFromSolve(
+        solveWhiteboardDocument(candidate, {
+            affected: [dimension.a, dimension.b],
+            drivers: [],
+            mode: "commit",
+        }),
+    );
 }
 
 function itemId(item: WhiteboardItem): string {
@@ -661,9 +687,12 @@ function itemId(item: WhiteboardItem): string {
 
 function smartItemPointIds(document: WhiteboardDocument, item: WhiteboardItem): string[] {
     if (item.kind === "sketch-point-marker") return [item.pointId];
-    const curveIds = item.kind === "sketch-path"
-        ? item.uses.map((use) => use.curveId)
-        : item.kind === "sketch-curve" ? [item.curveId] : [];
+    const curveIds =
+        item.kind === "sketch-path"
+            ? item.uses.map((use) => use.curveId)
+            : item.kind === "sketch-curve"
+              ? [item.curveId]
+              : [];
     return curveIds.flatMap((curveId) => {
         const curve = document.sketch.curves[curveId];
         if (!curve) return [];
@@ -682,9 +711,13 @@ export function translateWhiteboardItems(
     mode: "preview" | "commit" = "commit",
 ): GeometryOperationResult {
     const selected = new Set(itemIds);
-    const pointIds = [...new Set(document.items
-        .filter((item) => selected.has(itemId(item)) && item.kind !== "baked")
-        .flatMap((item) => smartItemPointIds(document, item)))].sort();
+    const pointIds = [
+        ...new Set(
+            document.items
+                .filter((item) => selected.has(itemId(item)) && item.kind !== "baked")
+                .flatMap((item) => smartItemPointIds(document, item)),
+        ),
+    ].sort();
     let next = document;
     let result: GeometryOperationResult = successful(document);
     if (pointIds.length > 0) {
@@ -707,7 +740,7 @@ export function translateWhiteboardItems(
     const items = next.items.map((item) =>
         item.kind === "baked" && selected.has(item.element.id)
             ? { ...item, element: translateElement(item.element, delta[0], delta[1]) }
-            : item
+            : item,
     );
     return { ...result, document: { ...next, items } };
 }
@@ -721,15 +754,11 @@ function transformWhiteboardItems(
     mode: "preview" | "commit",
 ): GeometryOperationResult {
     const selected = new Set(itemIds);
-    const selectedSmartItems = document.items.filter((item) =>
-        item.kind !== "baked" && selected.has(item.id)
+    const selectedSmartItems = document.items.filter((item) => item.kind !== "baked" && selected.has(item.id));
+    const pointIds = [...new Set(selectedSmartItems.flatMap((item) => smartItemPointIds(document, item)))].sort();
+    const selectedCurveIds = new Set(
+        selectedSmartItems.flatMap((item) => (item.kind === "sketch-curve" ? [item.curveId] : [])),
     );
-    const pointIds = [...new Set(selectedSmartItems.flatMap((item) =>
-        smartItemPointIds(document, item)
-    ))].sort();
-    const selectedCurveIds = new Set(selectedSmartItems.flatMap((item) =>
-        item.kind === "sketch-curve" ? [item.curveId] : []
-    ));
     const candidateCurves = Object.fromEntries(
         Object.entries(document.sketch.curves).map(([id, curve]) => [
             id,
@@ -760,7 +789,7 @@ function transformWhiteboardItems(
     const items = next.items.map((item) =>
         item.kind === "baked" && selected.has(item.element.id)
             ? { ...item, element: bakedTransform(item.element) }
-            : item
+            : item,
     );
     return { ...result, document: { ...next, items } };
 }
@@ -782,32 +811,15 @@ function resizeVector(vector: Pair, factors: Pair, frame: ResizeFrame): Pair {
 }
 
 function resizePoint(point: Pair, anchor: Pair, factors: Pair, frame: ResizeFrame): Pair {
-    const transformed = resizeVector(
-        [point[0] - anchor[0], point[1] - anchor[1]],
-        factors,
-        frame,
-    );
+    const transformed = resizeVector([point[0] - anchor[0], point[1] - anchor[1]], factors, frame);
     return [anchor[0] + transformed[0], anchor[1] + transformed[1]];
 }
 
-function resizeBakedElement(
-    element: SceneElement,
-    anchor: Pair,
-    factors: Pair,
-    frame: ResizeFrame,
-): SceneElement {
+function resizeBakedElement(element: SceneElement, anchor: Pair, factors: Pair, frame: ResizeFrame): SceneElement {
     if (frame === WORLD_RESIZE_FRAME) return scaleElementBy(element, anchor, factors);
-    const rotated = rotateElement(
-        element,
-        anchor,
-        -Math.atan2(frame.x[1], frame.x[0]) * 180 / Math.PI,
-    );
+    const rotated = rotateElement(element, anchor, (-Math.atan2(frame.x[1], frame.x[0]) * 180) / Math.PI);
     const scaled = scaleElementBy(rotated, anchor, factors);
-    return rotateElement(
-        scaled,
-        anchor,
-        Math.atan2(frame.x[1], frame.x[0]) * 180 / Math.PI,
-    );
+    return rotateElement(scaled, anchor, (Math.atan2(frame.x[1], frame.x[0]) * 180) / Math.PI);
 }
 
 /** Affinely resize a smart, baked, or mixed selection in the supplied frame. */
@@ -841,16 +853,17 @@ export function resizeWhiteboardItems(
     }
 
     const selected = new Set(itemIds);
-    const selectedCurveIds = new Set(document.items.flatMap((item) =>
-        item.kind === "sketch-curve" && selected.has(item.id) ? [item.curveId] : []
-    ));
+    const selectedCurveIds = new Set(
+        document.items.flatMap((item) => (item.kind === "sketch-curve" && selected.has(item.id) ? [item.curveId] : [])),
+    );
     const anisotropic = Math.abs(factors[0] - factors[1]) > 1e-9;
     if (anisotropic) {
         const radialConflicts = Object.values(document.sketch.constraints)
-            .filter((constraint) =>
-                constraint.enabled &&
-                constraint.kind === "radial-distance" &&
-                selectedCurveIds.has(constraint.curveId)
+            .filter(
+                (constraint) =>
+                    constraint.enabled &&
+                    constraint.kind === "radial-distance" &&
+                    selectedCurveIds.has(constraint.curveId),
             )
             .map(({ id }) => id);
         if (radialConflicts.length > 0) {
@@ -880,14 +893,13 @@ export function resizeWhiteboardItems(
                 return { ...curve, radius: curve.radius * uniformFactor };
             }
             if (!anisotropic || (curve.kind !== "circle" && curve.kind !== "arc")) return curve;
-            const radius = curve.kind === "circle"
-                ? curve.radius
-                : Math.hypot(
-                      document.sketch.points[curve.start].at[0] -
-                          document.sketch.points[curve.center].at[0],
-                      document.sketch.points[curve.start].at[1] -
-                          document.sketch.points[curve.center].at[1],
-                  );
+            const radius =
+                curve.kind === "circle"
+                    ? curve.radius
+                    : Math.hypot(
+                          document.sketch.points[curve.start].at[0] - document.sketch.points[curve.center].at[0],
+                          document.sketch.points[curve.start].at[1] - document.sketch.points[curve.center].at[1],
+                      );
             const basis = {
                 axisX: resizeVector([radius, 0], factors, frame),
                 axisY: resizeVector([0, radius], factors, frame),
@@ -915,9 +927,7 @@ export function editWhiteboardEllipseAxis(
     target: Pair,
     mode: "preview" | "commit" = "commit",
 ): GeometryOperationResult {
-    const item = document.items.find((candidate) =>
-        candidate.kind === "sketch-curve" && candidate.id === itemId
-    );
+    const item = document.items.find((candidate) => candidate.kind === "sketch-curve" && candidate.id === itemId);
     if (!item || item.kind !== "sketch-curve") {
         return { status: "failed", conflictingConstraintIds: [], diagnostic: "ellipse item is missing" };
     }
@@ -937,9 +947,7 @@ export function editWhiteboardEllipseAxis(
         ...curve,
         ...(axis === "axis-x" ? { axisX: vector } : { axisY: vector }),
     };
-    const determinant =
-        nextCurve.axisX[0] * nextCurve.axisY[1] -
-        nextCurve.axisX[1] * nextCurve.axisY[0];
+    const determinant = nextCurve.axisX[0] * nextCurve.axisY[1] - nextCurve.axisX[1] * nextCurve.axisY[0];
     if (Math.abs(determinant) <= 1e-9) {
         return { status: "failed", conflictingConstraintIds: [], diagnostic: "ellipse axes cannot be collinear" };
     }
@@ -950,13 +958,16 @@ export function editWhiteboardEllipseAxis(
             curves: { ...document.sketch.curves, [curve.id]: nextCurve },
         },
     };
-    const affected = [curve.center, ...(curve.kind === "elliptical-arc" ? [curve.start, curve.end] : [])]
-        .map((pointId) => ({ kind: "point" as const, pointId }));
-    return operationFromSolve(solveWhiteboardDocument(candidate, {
-        affected,
-        drivers: [],
-        mode,
-    }));
+    const affected = [curve.center, ...(curve.kind === "elliptical-arc" ? [curve.start, curve.end] : [])].map(
+        (pointId) => ({ kind: "point" as const, pointId }),
+    );
+    return operationFromSolve(
+        solveWhiteboardDocument(candidate, {
+            affected,
+            drivers: [],
+            mode,
+        }),
+    );
 }
 
 /** Uniformly scale a smart/mixed selection while preserving its constraint component. */
@@ -970,14 +981,7 @@ export function scaleWhiteboardItems(
     if (!Number.isFinite(factor) || factor <= 0) {
         return { status: "failed", conflictingConstraintIds: [], diagnostic: "scale must be finite and positive" };
     }
-    return resizeWhiteboardItems(
-        document,
-        itemIds,
-        anchor,
-        [factor, factor],
-        WORLD_RESIZE_FRAME,
-        mode,
-    );
+    return resizeWhiteboardItems(document, itemIds, anchor, [factor, factor], WORLD_RESIZE_FRAME, mode);
 }
 
 /** Rotate a smart/mixed selection while preserving its constraint component. */
@@ -991,7 +995,7 @@ export function rotateWhiteboardItems(
     if (!Number.isFinite(degrees)) {
         return { status: "failed", conflictingConstraintIds: [], diagnostic: "rotation must be finite" };
     }
-    const radians = degrees * Math.PI / 180;
+    const radians = (degrees * Math.PI) / 180;
     const cosine = Math.cos(radians);
     const sine = Math.sin(radians);
     return transformWhiteboardItems(
@@ -1000,25 +1004,23 @@ export function rotateWhiteboardItems(
         (point) => {
             const dx = point[0] - pivot[0];
             const dy = point[1] - pivot[1];
-            return [
-                pivot[0] + dx * cosine - dy * sine,
-                pivot[1] + dx * sine + dy * cosine,
-            ];
+            return [pivot[0] + dx * cosine - dy * sine, pivot[1] + dx * sine + dy * cosine];
         },
         (element) => rotateElement(element, pivot, degrees),
-        (curve) => curve.kind === "ellipse" || curve.kind === "elliptical-arc"
-            ? {
-                  ...curve,
-                  axisX: [
-                      curve.axisX[0] * cosine - curve.axisX[1] * sine,
-                      curve.axisX[0] * sine + curve.axisX[1] * cosine,
-                  ],
-                  axisY: [
-                      curve.axisY[0] * cosine - curve.axisY[1] * sine,
-                      curve.axisY[0] * sine + curve.axisY[1] * cosine,
-                  ],
-              }
-            : curve,
+        (curve) =>
+            curve.kind === "ellipse" || curve.kind === "elliptical-arc"
+                ? {
+                      ...curve,
+                      axisX: [
+                          curve.axisX[0] * cosine - curve.axisX[1] * sine,
+                          curve.axisX[0] * sine + curve.axisX[1] * cosine,
+                      ],
+                      axisY: [
+                          curve.axisY[0] * cosine - curve.axisY[1] * sine,
+                          curve.axisY[0] * sine + curve.axisY[1] * cosine,
+                      ],
+                  }
+                : curve,
         mode,
     );
 }
@@ -1039,31 +1041,31 @@ export function updateSmartPresentationStyle(
             ...item,
             ...style,
             ...(resolved.kind === "path" || resolved.kind === "circle" || resolved.kind === "ellipse"
-                ? (resolved.fillPen ? { fillPen: resolved.fillPen } : { fillPen: undefined })
+                ? resolved.fillPen
+                    ? { fillPen: resolved.fillPen }
+                    : { fillPen: undefined }
                 : {}),
         };
     });
     return { ...document, items };
 }
 
-export function removeConstraint(
-    document: WhiteboardDocument,
-    constraintId: string,
-): WhiteboardDocument {
+export function removeConstraint(document: WhiteboardDocument, constraintId: string): WhiteboardDocument {
     if (!document.sketch.constraints[constraintId]) return document;
     const constraints = { ...document.sketch.constraints };
     const removed = constraints[constraintId];
     delete constraints[constraintId];
-    const dimensions = Object.fromEntries(Object.entries(document.dimensions ?? {}).filter(([, dimension]) =>
-        dimension.constraintId !== constraintId
-    ));
+    const dimensions = Object.fromEntries(
+        Object.entries(document.dimensions ?? {}).filter(([, dimension]) => dimension.constraintId !== constraintId),
+    );
     const parameters = { ...document.sketch.parameters };
-    if (
-        removed.kind === "distance" || removed.kind === "angle" || removed.kind === "radial-distance"
-    ) {
-        const stillUsed = Object.values(constraints).some((constraint) =>
-            (constraint.kind === "distance" || constraint.kind === "angle" || constraint.kind === "radial-distance") &&
-            constraint.value === removed.value
+    if (removed.kind === "distance" || removed.kind === "angle" || removed.kind === "radial-distance") {
+        const stillUsed = Object.values(constraints).some(
+            (constraint) =>
+                (constraint.kind === "distance" ||
+                    constraint.kind === "angle" ||
+                    constraint.kind === "radial-distance") &&
+                constraint.value === removed.value,
         );
         if (!stillUsed) delete parameters[removed.value];
     }
@@ -1092,10 +1094,7 @@ function referencedPointIds(document: WhiteboardDocument): Set<string> {
     return ids;
 }
 
-export function deleteWhiteboardItems(
-    document: WhiteboardDocument,
-    itemIds: readonly string[],
-): WhiteboardDocument {
+export function deleteWhiteboardItems(document: WhiteboardDocument, itemIds: readonly string[]): WhiteboardDocument {
     const removed = new Set(itemIds);
     const items = document.items.filter((item) => {
         const id = item.kind === "baked" ? item.element.id : item.id;
@@ -1106,40 +1105,54 @@ export function deleteWhiteboardItems(
         if (item.kind === "sketch-curve") usedCurves.add(item.curveId);
         if (item.kind === "sketch-path") item.uses.forEach((use) => usedCurves.add(use.curveId));
     }
-    const curves = Object.fromEntries(Object.entries(document.sketch.curves).filter(([id]) =>
-        usedCurves.has(id)
-    ));
+    const curves = Object.fromEntries(Object.entries(document.sketch.curves).filter(([id]) => usedCurves.has(id)));
     let next: WhiteboardDocument = { ...document, items, sketch: { ...document.sketch, curves } };
     const retainedPointIds = referencedPointIds(next);
     const points = Object.fromEntries(Object.entries(next.sketch.points).filter(([id]) => retainedPointIds.has(id)));
     const withPoints = { ...next, sketch: { ...next.sketch, points } };
     const featureExists = (ref: PointFeatureRef) => pointFeaturePosition(withPoints, ref) !== null;
-    const constraints = Object.fromEntries(Object.entries(next.sketch.constraints).filter(([, constraint]) => {
-        switch (constraint.kind) {
-            case "coincident":
-            case "distance": return featureExists(constraint.a) && featureExists(constraint.b);
-            case "fixed-point": return featureExists(constraint.point);
-            case "horizontal":
-            case "vertical": return Boolean(curves[constraint.curveId]);
-            case "parallel":
-            case "perpendicular":
-            case "equal-length":
-            case "angle":
-            case "tangent": return Boolean(curves[constraint.a] && curves[constraint.b]);
-            case "radial-distance": return Boolean(curves[constraint.curveId]);
-            case "point-on-curve": return featureExists(constraint.point) && Boolean(curves[constraint.curveId]);
-        }
-    }));
-    const dimensions = Object.fromEntries(Object.entries(document.dimensions ?? {}).filter(([, dimension]) =>
-        featureExists(dimension.a) && featureExists(dimension.b) &&
-        (!dimension.constraintId || Boolean(constraints[dimension.constraintId]))
-    ));
-    const usedParameters = new Set(Object.values(constraints).flatMap((constraint) =>
-        constraint.kind === "distance" || constraint.kind === "radial-distance" || constraint.kind === "angle"
-            ? [constraint.value]
-            : []
-    ));
-    const parameters = Object.fromEntries(Object.entries(next.sketch.parameters).filter(([id]) => usedParameters.has(id)));
+    const constraints = Object.fromEntries(
+        Object.entries(next.sketch.constraints).filter(([, constraint]) => {
+            switch (constraint.kind) {
+                case "coincident":
+                case "distance":
+                    return featureExists(constraint.a) && featureExists(constraint.b);
+                case "fixed-point":
+                    return featureExists(constraint.point);
+                case "horizontal":
+                case "vertical":
+                    return Boolean(curves[constraint.curveId]);
+                case "parallel":
+                case "perpendicular":
+                case "equal-length":
+                case "angle":
+                case "tangent":
+                    return Boolean(curves[constraint.a] && curves[constraint.b]);
+                case "radial-distance":
+                    return Boolean(curves[constraint.curveId]);
+                case "point-on-curve":
+                    return featureExists(constraint.point) && Boolean(curves[constraint.curveId]);
+            }
+        }),
+    );
+    const dimensions = Object.fromEntries(
+        Object.entries(document.dimensions ?? {}).filter(
+            ([, dimension]) =>
+                featureExists(dimension.a) &&
+                featureExists(dimension.b) &&
+                (!dimension.constraintId || Boolean(constraints[dimension.constraintId])),
+        ),
+    );
+    const usedParameters = new Set(
+        Object.values(constraints).flatMap((constraint) =>
+            constraint.kind === "distance" || constraint.kind === "radial-distance" || constraint.kind === "angle"
+                ? [constraint.value]
+                : [],
+        ),
+    );
+    const parameters = Object.fromEntries(
+        Object.entries(next.sketch.parameters).filter(([id]) => usedParameters.has(id)),
+    );
     next = {
         ...next,
         ...(document.dimensions ? { dimensions } : {}),

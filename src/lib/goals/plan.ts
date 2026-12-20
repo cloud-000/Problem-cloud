@@ -23,12 +23,7 @@ import type {
     SeriesScope,
 } from "./types";
 
-export const GOAL_FAMILIES: GoalFamily[] = [
-    "set",
-    "window",
-    "accumulation",
-    "period",
-];
+export const GOAL_FAMILIES: GoalFamily[] = ["set", "window", "accumulation", "period"];
 
 /**
  * Requests per family, deduped, plus where each goal's answer will be found.
@@ -57,14 +52,9 @@ export function scopeKey(scope: GoalScope): string {
     for (const id of Object.keys(scope.seriesScopes ?? {}).sort()) {
         const entry = scope.seriesScopes[id];
         const problemNumbers = entry?.problemNumbers
-            ? ([entry.problemNumbers[0], entry.problemNumbers[1]] as [
-                  number,
-                  number,
-              ])
+            ? ([entry.problemNumbers[0], entry.problemNumbers[1]] as [number, number])
             : undefined;
-        const years = entry?.yearRange
-            ? ([entry.yearRange[0], entry.yearRange[1]] as [number, number])
-            : undefined;
+        const years = entry?.yearRange ? ([entry.yearRange[0], entry.yearRange[1]] as [number, number]) : undefined;
         scopes[id] = {
             divisions: [...(entry?.divisions ?? [])].sort(),
             formats: [...(entry?.formats ?? [])].sort(),
@@ -100,10 +90,7 @@ function requestKey(request: DataRequest): string {
  * notion of "now" — two volume goals whose rolling windows started a
  * millisecond apart would defeat the dedupe for no reason.
  */
-export function planGoalRequests(
-    goals: Goal[],
-    ctx: { now: Date },
-): GoalRequestPlan {
+export function planGoalRequests(goals: Goal[], ctx: { now: Date }): GoalRequestPlan {
     const plan: GoalRequestPlan = {
         requests: { set: [], window: [], accumulation: [], period: [] },
         slots: new Map(),
@@ -175,11 +162,7 @@ export function evaluateGoals(
  * set coverage, speed accuracy, and today's streak count all live in the
  * family response by design.
  */
-export function dataForGoal(
-    goal: Goal,
-    plan: GoalRequestPlan,
-    results: GoalFamilyResults,
-): GoalProgressData {
+export function dataForGoal(goal: Goal, plan: GoalRequestPlan, results: GoalFamilyResults): GoalProgressData {
     const slot = plan.slots.get(goal.id);
     if (!slot) return {};
 
@@ -206,10 +189,7 @@ export function dataForGoal(
  * evidence of achievement. Neither is an archived goal, which is no longer
  * promoted, nor an `insufficient_data` result.
  */
-export function newlyAchieved(
-    goals: Goal[],
-    results: Map<number, GoalProgressResult | null>,
-): number[] {
+export function newlyAchieved(goals: Goal[], results: Map<number, GoalProgressResult | null>): number[] {
     const out: number[] = [];
     for (const goal of goals) {
         if (goal.achievedAt || goal.archivedAt) continue;

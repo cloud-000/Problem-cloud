@@ -180,9 +180,7 @@
         if (startingTourPractice) return;
         startingTourPractice = true;
         try {
-            const persistTask = writesWelcome()
-                ? persist(completeWelcome(onboarding, nowIso()))
-                : Promise.resolve();
+            const persistTask = writesWelcome() ? persist(completeWelcome(onboarding, nowIso())) : Promise.resolve();
             if (focusId) {
                 const rows = await fetchAllSeries(supabase).catch(() => []);
                 const handoff = buildFocusPracticeHandoff(
@@ -200,16 +198,12 @@
     }
 </script>
 
-<svelte:window onhashchange={() => scrollToHash(window.location.hash)}></svelte:window>
+<svelte:window onhashchange={() => scrollToHash(window.location.hash)} />
 
 <svelte:head><title>Help · ProblemCloud</title></svelte:head>
 
 <Page.Root width="narrow" class="gap-8">
-    <Page.Header
-        id="start"
-        title="Help"
-        description="Where things live and how to get started."
-    >
+    <Page.Header id="start" title="Help" description="Where things live and how to get started.">
         {#snippet actions()}
             <Button variant="outline" onclick={openReplay}>
                 <Icon name="play_arrow" fontsize={18} />
@@ -231,7 +225,9 @@
             >
                 <div class="flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="inline-flex size-8 items-center justify-center rounded-lg bg-surface-container text-primary-soft-foreground">
+                        <span
+                            class="inline-flex size-8 items-center justify-center rounded-lg bg-surface-container text-primary-soft-foreground"
+                        >
                             <Icon name={area.icon} fontsize={18} />
                         </span>
                         <Icon
@@ -248,13 +244,17 @@
     </section>
 
     <Page.Section id="tools" title="Tools">
-        <div class="overflow-hidden rounded-xl border border-border/70 bg-surface-container-lowest divide-y divide-border/60">
+        <div
+            class="overflow-hidden rounded-xl border border-border/70 bg-surface-container-lowest divide-y divide-border/60"
+        >
             {#each tools as tool (tool.href)}
                 <a
                     href={resolve(tool.href as "")}
                     class="group flex items-center gap-3 px-4 py-3.5 transition-colors outline-none hover:bg-surface-container-low focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                    <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-container text-muted-foreground transition-colors group-hover:text-foreground">
+                    <span
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-container text-muted-foreground transition-colors group-hover:text-foreground"
+                    >
                         <Icon name={tool.icon} fontsize={18} />
                     </span>
                     <div class="min-w-0 flex-1">
@@ -272,12 +272,7 @@
     </Page.Section>
 </Page.Root>
 
-<Modal
-    bind:open={replayOpen}
-    title="Get started"
-    size="lg"
-    onClose={closeReplay}
->
+<Modal bind:open={replayOpen} title="Get started" size="lg" onClose={closeReplay}>
     {#if replayOpen}
         <TourView
             layout="dialog"

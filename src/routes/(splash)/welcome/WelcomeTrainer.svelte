@@ -8,10 +8,7 @@
     import { answersMatch } from "#lib/utils/answer-matcher.js";
     import { prefersReducedMotion } from "svelte/motion";
     import { fade } from "svelte/transition";
-    import {
-        welcomeProblemSource,
-        type WelcomeProblem,
-    } from "./welcome-trainer";
+    import { welcomeProblemSource, type WelcomeProblem } from "./welcome-trainer";
 
     /**
      * A self-contained trainer sit for the public splash. Chrome, answer
@@ -50,10 +47,7 @@
     let correct = $derived.by(() => {
         if (!submitted) return null;
         if (mcq) return selectedChoice === problem.answer_index;
-        const expected =
-            problem.answer_index != null
-                ? problem.choices?.[problem.answer_index]
-                : null;
+        const expected = problem.answer_index != null ? problem.choices?.[problem.answer_index] : null;
         if (expected == null) return null;
         return answersMatch(answer, expected);
     });
@@ -90,21 +84,13 @@
     }
 </script>
 
-<div
-    class="border-border bg-background flex h-[22rem] min-w-0 flex-col overflow-hidden rounded-xl border sm:h-[26rem]"
->
+<div class="border-border bg-background flex h-[22rem] min-w-0 flex-col overflow-hidden rounded-xl border sm:h-[26rem]">
     <div class="flex min-h-0 flex-1 flex-col">
         {#key problem.id}
-            <div
-                class="flex h-full min-h-0 flex-col"
-                in:fade={{ duration: 140 * motion }}
-            >
+            <div class="flex h-full min-h-0 flex-col" in:fade={{ duration: 140 * motion }}>
                 <div class="border-border/60 w-full shrink-0 border-b">
                     <div class="flex min-h-11 items-center justify-between gap-4 px-4 py-2 sm:px-5">
-                        <p
-                            class="type-caption text-muted-foreground min-w-0 truncate"
-                            title={source}
-                        >
+                        <p class="type-caption text-muted-foreground min-w-0 truncate" title={source}>
                             {source}
                         </p>
                         {#if many}
@@ -128,14 +114,10 @@
                     {#if coachMode}
                         <div class="flex w-full max-w-[48rem] flex-col gap-3">
                             <p class="type-caption text-muted-foreground">Coach</p>
-                            <div
-                                class="bg-muted/60 text-foreground ml-auto max-w-[85%] rounded-lg px-3 py-2 text-sm"
-                            >
+                            <div class="bg-muted/60 text-foreground ml-auto max-w-[85%] rounded-lg px-3 py-2 text-sm">
                                 {coach.prompt}
                             </div>
-                            <div
-                                class="border-border max-w-[92%] rounded-lg border px-3 py-2 text-sm"
-                            >
+                            <div class="border-border max-w-[92%] rounded-lg border px-3 py-2 text-sm">
                                 <LaTeX class="font-serif text-foreground">
                                     {coach.reply}
                                 </LaTeX>
@@ -204,12 +186,7 @@
                 >
                     Answer
                 </span>
-                <span
-                    class={cn(
-                        "rounded-md px-2 py-1 transition-colors",
-                        coachMode && "bg-muted text-foreground",
-                    )}
-                >
+                <span class={cn("rounded-md px-2 py-1 transition-colors", coachMode && "bg-muted text-foreground")}>
                     Coach
                 </span>
             </Button>
@@ -226,11 +203,7 @@
                 >
                     {correct === true ? "Correct" : "Incorrect"}
                 </span>
-                <Button
-                    variant="primary"
-                    onclick={next}
-                    class="h-9 gap-1.5 rounded-lg px-4 text-xs font-semibold"
-                >
+                <Button variant="primary" onclick={next} class="h-9 gap-1.5 rounded-lg px-4 text-xs font-semibold">
                     Next
                     <Icon name="arrow_forward" />
                 </Button>
@@ -238,11 +211,7 @@
                 {#if empty}
                     <span class="type-caption text-muted-foreground">Enter an answer first</span>
                 {/if}
-                <Button
-                    variant="primary"
-                    onclick={submit}
-                    class="h-9 rounded-lg px-4 text-xs font-semibold"
-                >
+                <Button variant="primary" onclick={submit} class="h-9 rounded-lg px-4 text-xs font-semibold">
                     Submit
                 </Button>
             {/if}

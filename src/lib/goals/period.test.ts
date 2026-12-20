@@ -40,84 +40,64 @@ describe("rolling and since-creation periods", () => {
 describe("calendar periods", () => {
     test("a week starts on the preceding Monday, at local midnight", () => {
         // 2026-08-10T12:00Z is a Monday; the week starts that same morning.
-        expect(
-            calendarPeriodStart("week", at("2026-08-10T12:00:00Z"), "UTC").toISOString(),
-        ).toBe("2026-08-10T00:00:00.000Z");
+        expect(calendarPeriodStart("week", at("2026-08-10T12:00:00Z"), "UTC").toISOString()).toBe(
+            "2026-08-10T00:00:00.000Z",
+        );
         // A Sunday belongs to the week that began six days earlier, not the
         // one starting tomorrow.
-        expect(
-            calendarPeriodStart("week", at("2026-08-16T23:00:00Z"), "UTC").toISOString(),
-        ).toBe("2026-08-10T00:00:00.000Z");
+        expect(calendarPeriodStart("week", at("2026-08-16T23:00:00Z"), "UTC").toISOString()).toBe(
+            "2026-08-10T00:00:00.000Z",
+        );
     });
 
     test("a month starts on the first, at local midnight", () => {
-        expect(
-            calendarPeriodStart("month", at("2026-08-10T12:00:00Z"), "UTC").toISOString(),
-        ).toBe("2026-08-01T00:00:00.000Z");
+        expect(calendarPeriodStart("month", at("2026-08-10T12:00:00Z"), "UTC").toISOString()).toBe(
+            "2026-08-01T00:00:00.000Z",
+        );
     });
 
     test("the boundary is the zone's midnight, not UTC's", () => {
         // 2026-08-01T03:00Z is still 31 July in New York, so the August window
         // has not opened there yet.
-        expect(
-            calendarPeriodStart(
-                "month",
-                at("2026-08-01T03:00:00Z"),
-                "America/New_York",
-            ).toISOString(),
-        ).toBe("2026-07-01T04:00:00.000Z");
+        expect(calendarPeriodStart("month", at("2026-08-01T03:00:00Z"), "America/New_York").toISOString()).toBe(
+            "2026-07-01T04:00:00.000Z",
+        );
         // An hour later it is 1 August locally.
-        expect(
-            calendarPeriodStart(
-                "month",
-                at("2026-08-01T05:00:00Z"),
-                "America/New_York",
-            ).toISOString(),
-        ).toBe("2026-08-01T04:00:00.000Z");
+        expect(calendarPeriodStart("month", at("2026-08-01T05:00:00Z"), "America/New_York").toISOString()).toBe(
+            "2026-08-01T04:00:00.000Z",
+        );
     });
 
     test("zones ahead of UTC open their period earlier in UTC terms", () => {
         // Tokyo is UTC+9 year-round: 1 August there begins 2026-07-31T15:00Z.
-        expect(
-            calendarPeriodStart("month", at("2026-08-05T00:00:00Z"), "Asia/Tokyo").toISOString(),
-        ).toBe("2026-07-31T15:00:00.000Z");
+        expect(calendarPeriodStart("month", at("2026-08-05T00:00:00Z"), "Asia/Tokyo").toISOString()).toBe(
+            "2026-07-31T15:00:00.000Z",
+        );
     });
 
     test("a month spanning a DST change still starts at local midnight", () => {
         // US DST began 2026-03-08. A month start computed with March's offset
         // applied to a pre-transition date would land an hour out.
-        expect(
-            calendarPeriodStart(
-                "month",
-                at("2026-03-20T12:00:00Z"),
-                "America/New_York",
-            ).toISOString(),
-        ).toBe("2026-03-01T05:00:00.000Z");
-        expect(
-            calendarPeriodStart(
-                "month",
-                at("2026-11-20T12:00:00Z"),
-                "America/New_York",
-            ).toISOString(),
-        ).toBe("2026-11-01T04:00:00.000Z");
+        expect(calendarPeriodStart("month", at("2026-03-20T12:00:00Z"), "America/New_York").toISOString()).toBe(
+            "2026-03-01T05:00:00.000Z",
+        );
+        expect(calendarPeriodStart("month", at("2026-11-20T12:00:00Z"), "America/New_York").toISOString()).toBe(
+            "2026-11-01T04:00:00.000Z",
+        );
     });
 
     test("a week whose Monday sits on the other side of a DST change", () => {
         // 2026-03-08 (the transition, a Sunday) belongs to the week starting
         // Monday 2026-03-02, which was still on standard time.
-        expect(
-            calendarPeriodStart(
-                "week",
-                at("2026-03-08T18:00:00Z"),
-                "America/New_York",
-            ).toISOString(),
-        ).toBe("2026-03-02T05:00:00.000Z");
+        expect(calendarPeriodStart("week", at("2026-03-08T18:00:00Z"), "America/New_York").toISOString()).toBe(
+            "2026-03-02T05:00:00.000Z",
+        );
     });
 
     test("a half-hour zone is handled like any other", () => {
-        expect(
-            calendarPeriodStart("month", at("2026-08-10T12:00:00Z"), "Asia/Kolkata").toISOString(),
-        ).toBe("2026-07-31T18:30:00.000Z");
+        expect(calendarPeriodStart("month", at("2026-08-10T12:00:00Z"), "Asia/Kolkata").toISOString()).toBe(
+            "2026-07-31T18:30:00.000Z",
+        );
     });
 
     test("volumeRange routes a calendar period through the same arithmetic", () => {

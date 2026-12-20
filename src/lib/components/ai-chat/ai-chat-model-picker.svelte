@@ -40,11 +40,7 @@
 >
     {#snippet triggerContent(option)}
         <span class="flex min-w-0 items-center gap-1.5">
-            <Icon
-                name="tune"
-                fontsize={18}
-                class="shrink-0 text-muted-foreground"
-            />
+            <Icon name="tune" fontsize={18} class="shrink-0 text-muted-foreground" />
             {#if !compact}
                 <span class="truncate text-[13px] md:text-xs font-medium">
                     {option.value === "auto" ? "Auto" : option.label}
@@ -94,10 +90,7 @@
 
     /* Compact sits at the *right* end of a single-row composer, next to Send, so
        a left-anchored 17rem popover would open off the edge of the viewport. */
-    :global(
-        [data-slot="ai-chat-model-picker"][data-compact]
-            + [data-slot="select-popover"]
-    ) {
+    :global([data-slot="ai-chat-model-picker"][data-compact] + [data-slot="select-popover"]) {
         right: 0;
         left: auto;
     }

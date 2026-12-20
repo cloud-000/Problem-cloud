@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    decodeProfileCacheToken,
-    encodeProfileCacheToken,
-    type CachedProfile,
-} from "./profile-cache";
+import { decodeProfileCacheToken, encodeProfileCacheToken, type CachedProfile } from "./profile-cache";
 
 const SAMPLE_PROFILE: CachedProfile = {
     id: "user-123",

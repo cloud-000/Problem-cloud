@@ -134,11 +134,7 @@ function splitMarkdownImages(text: string): ASTNode[] {
 }
 
 // Inline tags that wrap children and map directly to a node type.
-function makeInlineNode(
-    tagName: string,
-    attribute: string | undefined,
-    children: ASTNode[],
-): ASTNode | null {
+function makeInlineNode(tagName: string, attribute: string | undefined, children: ASTNode[]): ASTNode | null {
     switch (tagName) {
         case "b":
             return { type: "bold", children };
@@ -261,11 +257,7 @@ function parseBBCode(text: string): ASTNode[] {
         let content = "";
         while (index < tokens.length) {
             const current = tokens[index];
-            if (
-                current.type === "tag" &&
-                current.name === closeName &&
-                current.isClose
-            ) {
+            if (current.type === "tag" && current.name === closeName && current.isClose) {
                 index++; // Consume close tag
                 break;
             }
@@ -309,9 +301,10 @@ function parseBBCode(text: string): ASTNode[] {
                 nodes.push({ type: "code", content: captureVerbatim("code") });
             } else if (tagName === "asy") {
                 const parsed = parseAsyAttributes(attribute);
-                const dims = parsed.width && parsed.height
-                    ? { width: parsed.width, height: parsed.height }
-                    : getKnownImageDimensions(parsed.imageSrc);
+                const dims =
+                    parsed.width && parsed.height
+                        ? { width: parsed.width, height: parsed.height }
+                        : getKnownImageDimensions(parsed.imageSrc);
                 nodes.push({
                     type: "asy",
                     imageSrc: parsed.imageSrc,
@@ -323,9 +316,10 @@ function parseBBCode(text: string): ASTNode[] {
                 // verbatim body so it is never re-parsed for BBCode.
                 const parsed = parseImageAttributes(attribute);
                 const src = captureVerbatim("img").trim();
-                const dims = parsed.width && parsed.height
-                    ? { width: parsed.width, height: parsed.height }
-                    : getKnownImageDimensions(src);
+                const dims =
+                    parsed.width && parsed.height
+                        ? { width: parsed.width, height: parsed.height }
+                        : getKnownImageDimensions(src);
                 nodes.push({
                     type: "img",
                     label: parsed.label || "",
@@ -356,8 +350,7 @@ function parseBBCode(text: string): ASTNode[] {
 // This is intentionally an open-tag matcher rather than an HTML parser. The
 // input is authored contest content, and the output is rebuilt from fixed
 // templates below; attributes are only consumed so they can never reach HTML.
-const HTML_FRAGMENT_REGEX =
-    /<table\b[^>]*>|<center\b[^>]*>|<br\b[^>]*\/?>|<(?:ul|ol)\b[^>]*>/i;
+const HTML_FRAGMENT_REGEX = /<table\b[^>]*>|<center\b[^>]*>|<br\b[^>]*\/?>|<(?:ul|ol)\b[^>]*>/i;
 
 // HTML-looking text inside a BBCode verbatim block belongs to the code/asy
 // payload, not to the statement markup. The normal BBCode parser already
@@ -394,10 +387,7 @@ function nextHtmlFragment(text: string): RegExpExecArray | null {
 // Find the matching `</center>`, accounting for nested centers. Returns the
 // inner markup and the index just past the close tag, or `end: -1` when the
 // fragment is unterminated.
-function matchCenter(
-    text: string,
-    from: number,
-): { end: number; inner: string } {
+function matchCenter(text: string, from: number): { end: number; inner: string } {
     const re = /<(\/?)center\b[^>]*>/gi;
     re.lastIndex = from;
     let depth = 1;
@@ -421,10 +411,7 @@ function matchCenter(
 // Given the offset just past a `<table…>` open tag, find the matching
 // `</table>`, accounting for (unlikely) nested tables. Returns the inner markup
 // and the index just past the close tag, or `end: -1` if unterminated.
-function matchTable(
-    text: string,
-    from: number,
-): { end: number; inner: string } {
+function matchTable(text: string, from: number): { end: number; inner: string } {
     const re = /<(\/?)table\b[^>]*>/gi;
     re.lastIndex = from;
     let depth = 1;
@@ -445,11 +432,7 @@ function matchTable(
     return { end: -1, inner: "" };
 }
 
-function matchHtmlList(
-    text: string,
-    startIndex: number,
-    tag: "ul" | "ol",
-): { end: number; inner: string } {
+function matchHtmlList(text: string, startIndex: number, tag: "ul" | "ol"): { end: number; inner: string } {
     const openTag = new RegExp(`<${tag}\\b[^>]*>`, "gi");
     const closeTag = new RegExp(`</${tag}\\s*>`, "gi");
     openTag.lastIndex = startIndex;
@@ -803,10 +786,7 @@ function parseWithHtml(text: string): ASTNode[] {
         }
 
         if (/^<center\b/i.test(raw)) {
-            const { end, inner } = matchCenter(
-                rest,
-                open.index + raw.length,
-            );
+            const { end, inner } = matchCenter(rest, open.index + raw.length);
             if (end === -1) {
                 nodes.push(...parseBlocksAndBBCode(rest.slice(open.index)));
                 return nodes;
@@ -847,9 +827,7 @@ export const MATH_REGION_REGEX =
 export function preprocessTabular(text: string): string {
     if (!text.includes("tabular")) return text;
     return text.replace(MATH_REGION_REGEX, (region) =>
-        region
-            .replace(/\\begin\{tabular\}/g, "\\begin{array}")
-            .replace(/\\end\{tabular\}/g, "\\end{array}"),
+        region.replace(/\\begin\{tabular\}/g, "\\begin{array}").replace(/\\end\{tabular\}/g, "\\end{array}"),
     );
 }
 
@@ -892,18 +870,10 @@ export function preprocessFormatting(text: string): string {
     masked = masked.replace(/\*\*([^\s*](?:[\s\S]*?[^\s*])?)\*\*/g, "[b]$1[/b]");
 
     // HTML inline tags: <b>, <strong>, <i>, <em>, <u>, <s>, <strike>, <del>, <p>
-    masked = masked.replace(/<\/?(?:b|strong)\b[^>]*>/gi, (m) =>
-        m.startsWith("</") ? "[/b]" : "[b]",
-    );
-    masked = masked.replace(/<\/?(?:i|em)\b[^>]*>/gi, (m) =>
-        m.startsWith("</") ? "[/i]" : "[i]",
-    );
-    masked = masked.replace(/<\/?u\b[^>]*>/gi, (m) =>
-        m.startsWith("</") ? "[/u]" : "[u]",
-    );
-    masked = masked.replace(/<\/?(?:s|strike|del)\b[^>]*>/gi, (m) =>
-        m.startsWith("</") ? "[/s]" : "[s]",
-    );
+    masked = masked.replace(/<\/?(?:b|strong)\b[^>]*>/gi, (m) => (m.startsWith("</") ? "[/b]" : "[b]"));
+    masked = masked.replace(/<\/?(?:i|em)\b[^>]*>/gi, (m) => (m.startsWith("</") ? "[/i]" : "[i]"));
+    masked = masked.replace(/<\/?u\b[^>]*>/gi, (m) => (m.startsWith("</") ? "[/u]" : "[u]"));
+    masked = masked.replace(/<\/?(?:s|strike|del)\b[^>]*>/gi, (m) => (m.startsWith("</") ? "[/s]" : "[s]"));
     masked = masked.replace(/<\/?p\b[^>]*>/gi, "\n\n");
 
     masked = masked.replace(/@@VERBATIM_(\d+)@@/g, (_, idx) => verbatimMasked[+idx]);
@@ -930,8 +900,7 @@ export function parseMathStatement(text: string): ASTNode[] {
 const URL_CLASS = "text-primary-soft-foreground hover:underline transition-all";
 const CODE_CLASS =
     "katex-ignore px-1.5 py-0.5 rounded bg-surface-container-low text-foreground font-mono text-xs border border-border";
-const IMG_CLASS =
-    "katex-ignore block max-w-full max-h-[300px] object-contain mx-auto my-3 rounded-lg";
+const IMG_CLASS = "katex-ignore block max-w-full max-h-[300px] object-contain mx-auto my-3 rounded-lg";
 // Fenced code from the markdown dialect. `katex-ignore` for the same reason
 // `[code]` carries it: a `$` inside code is not math.
 const CODE_BLOCK_CLASS =
@@ -1015,11 +984,7 @@ export function astToHtml(nodes: ASTNode[]): string {
                 html += `<s>${astToHtml(node.children)}</s>`;
                 break;
             case "url": {
-                const href = sanitizeUrl(
-                    node.href || astText(node.children),
-                    ["http", "https", "mailto"],
-                    "#",
-                );
+                const href = sanitizeUrl(node.href || astText(node.children), ["http", "https", "mailto"], "#");
                 html += `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="${URL_CLASS}">${astToHtml(node.children)}</a>`;
                 break;
             }
@@ -1027,20 +992,14 @@ export function astToHtml(nodes: ASTNode[]): string {
                 html += `<code class="${CODE_CLASS}">${escapeHtml(node.content)}</code>`;
                 break;
             case "img": {
-                const src = sanitizeUrl(
-                    node.src,
-                    ["http", "https", "data"],
-                    "",
-                );
+                const src = sanitizeUrl(node.src, ["http", "https", "data"], "");
                 if (src) {
                     const alt = escapeHtml(node.label || "Image");
                     const renderedSrc = toProxyMediaUrl(src);
                     const dims = [
                         node.width ? `width="${node.width}"` : "",
                         node.height ? `height="${node.height}"` : "",
-                        node.width && node.height
-                            ? `style="aspect-ratio: ${node.width} / ${node.height};"`
-                            : "",
+                        node.width && node.height ? `style="aspect-ratio: ${node.width} / ${node.height};"` : "",
                     ]
                         .filter(Boolean)
                         .join(" ");
@@ -1049,17 +1008,13 @@ export function astToHtml(nodes: ASTNode[]): string {
                 break;
             }
             case "asy": {
-                const src = node.imageSrc
-                    ? sanitizeUrl(node.imageSrc, ["http", "https", "data"], "")
-                    : "";
+                const src = node.imageSrc ? sanitizeUrl(node.imageSrc, ["http", "https", "data"], "") : "";
                 if (src) {
                     const renderedSrc = toProxyMediaUrl(src);
                     const dims = [
                         node.width ? `width="${node.width}"` : "",
                         node.height ? `height="${node.height}"` : "",
-                        node.width && node.height
-                            ? `style="aspect-ratio: ${node.width} / ${node.height};"`
-                            : "",
+                        node.width && node.height ? `style="aspect-ratio: ${node.width} / ${node.height};"` : "",
                     ]
                         .filter(Boolean)
                         .join(" ");
@@ -1086,9 +1041,7 @@ export function astToHtml(nodes: ASTNode[]): string {
             }
             case "list": {
                 const tag = node.ordered ? "ol" : "ul";
-                const items = node.items
-                    .map((item) => `<li>${astToHtml(item)}</li>`)
-                    .join("");
+                const items = node.items.map((item) => `<li>${astToHtml(item)}</li>`).join("");
                 html += `<${tag}>${items}</${tag}>`;
                 break;
             }
@@ -1168,19 +1121,13 @@ function isWhitespaceOnly(nodes: ASTNode[]): boolean {
 
 function getInteractiveSegment(node: ASTNode): StatementSegment | null {
     if (node.type === "asy") {
-        const src = sanitizeUrl(
-            node.imageSrc,
-            ["http", "https", "data"],
-            "",
-        );
+        const src = sanitizeUrl(node.imageSrc, ["http", "https", "data"], "");
         if (src) {
             return {
                 kind: "asy",
                 imageSrc: src,
                 code: node.code,
-                ...(node.width && node.height
-                    ? { width: node.width, height: node.height }
-                    : {}),
+                ...(node.width && node.height ? { width: node.width, height: node.height } : {}),
             };
         }
     } else if (node.type === "img") {
@@ -1190,9 +1137,7 @@ function getInteractiveSegment(node: ASTNode): StatementSegment | null {
                 kind: "img",
                 src,
                 alt: node.label || "Image",
-                ...(node.width && node.height
-                    ? { width: node.width, height: node.height }
-                    : {}),
+                ...(node.width && node.height ? { width: node.width, height: node.height } : {}),
             };
         }
     }

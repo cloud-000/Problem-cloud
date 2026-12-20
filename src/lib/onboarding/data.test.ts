@@ -6,10 +6,7 @@ import { skipWelcome } from "./welcome";
 type InsertResult = { error: { code: string; message: string } | null };
 type UpdateResult = { error: { code: string; message: string } | null };
 
-function mockClient(options: {
-    insert: InsertResult;
-    update?: UpdateResult;
-}) {
+function mockClient(options: { insert: InsertResult; update?: UpdateResult }) {
     const calls: { method: "add-row" | "patch-row"; payload: unknown }[] = [];
     const client = {
         calls,

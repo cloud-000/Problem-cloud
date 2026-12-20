@@ -82,10 +82,7 @@
     }}
 >
     {#key ctrl.whiteboardPersistKey}
-        <WhiteboardPanel
-            store={ctrl.whiteboardStore}
-            persistKey={ctrl.whiteboardPersistKey}
-        />
+        <WhiteboardPanel store={ctrl.whiteboardStore} persistKey={ctrl.whiteboardPersistKey} />
     {/key}
 </UtilityPanelRegister>
 
@@ -100,9 +97,7 @@
     loadSeriesDimensions={ctrl.trainerSource.getSeriesDimensions}
     loadSeriesNumberLine={ctrl.trainerSource.getSeriesNumberLine}
     loadSeriesYearSpan={ctrl.trainerSource.getSeriesYearSpan}
-    countMatches={ctrl.trainerSource.countMatches
-        ? (s) => ctrl.handleCountMatches(s)
-        : undefined}
+    countMatches={ctrl.trainerSource.countMatches ? (s) => ctrl.handleCountMatches(s) : undefined}
     historyAvailable={ctrl.review.isOnlineAuth}
     adaptiveAvailable={ctrl.capabilities.adaptive}
     onSelectPreset={(presetKey) => void ctrl.selectPresetSession(presetKey)}
@@ -147,10 +142,10 @@
     focusMode={ctrl.settingsForm.focusMode}
     showSkipInFocus={Boolean(
         !ctrl.loading &&
-            !ctrl.answerState.submitted &&
-            ctrl.problem &&
-            ctrl.settingsForm.focusMode &&
-            ctrl.transientOverlay?.kind !== "problem",
+        !ctrl.answerState.submitted &&
+        ctrl.problem &&
+        ctrl.settingsForm.focusMode &&
+        ctrl.transientOverlay?.kind !== "problem",
     )}
     canBookmark={Boolean(ctrl.review.isOnlineAuth && ctrl.problem)}
     bookmarked={ctrl.review.isBookmarked}
@@ -163,8 +158,7 @@
         void goto(resolve("tests"));
     }}
     onOpenReview={() => void ctrl.openReviewModal(ctrl.moreAnchorEl)}
-    onOpenProblems={() =>
-        ctrl.openProblemsModal("all", ctrl.problemsAnchorEl ?? ctrl.moreAnchorEl)}
+    onOpenProblems={() => ctrl.openProblemsModal("all", ctrl.problemsAnchorEl ?? ctrl.moreAnchorEl)}
     onToggleBookmark={() => void ctrl.review.toggleBookmark()}
     onOpenSessionSettings={ctrl.hasSessionUI && ctrl.activeSession
         ? () => {

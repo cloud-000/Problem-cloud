@@ -78,11 +78,7 @@ describe("formatting", () => {
 describe("progress summary", () => {
     test("reads as x of y for an at_least target", () => {
         expect(progressSummary(ok())).toBe("20 of 50 problems");
-        expect(
-            progressSummary(
-                ok({ unit: "percent", currentValue: 78.2, targetValue: 85 }),
-            ),
-        ).toBe("78% of 85%");
+        expect(progressSummary(ok({ unit: "percent", currentValue: 78.2, targetValue: 85 }))).toBe("78% of 85%");
     });
 
     test("reads as a ceiling for an at_most target", () => {
@@ -111,8 +107,9 @@ describe("progress summary", () => {
         );
         expect(summary).toBe("7 of 30 attempts measured");
         expect(summary).not.toContain("%");
-        expect(sampleNote({ ...ok(), status: "insufficient_data", requiredSample: 30 }))
-            .toBe("Not enough data yet — measured once 30 attempts are in.");
+        expect(sampleNote({ ...ok(), status: "insufficient_data", requiredSample: 30 })).toBe(
+            "Not enough data yet — measured once 30 attempts are in.",
+        );
     });
 });
 
@@ -144,13 +141,9 @@ describe("family-specific progress", () => {
             new Date("2026-08-10T12:00:00.000Z"),
         );
         expect(view?.family).toBe("volume");
-        expect(view && "primary" in view ? view.primary : "").toBe(
-            "63 of 100 attempts this month",
-        );
+        expect(view && "primary" in view ? view.primary : "").toBe("63 of 100 attempts this month");
         expect(volumePeriodLabel(target.period)).toBe("this month");
-        expect(volumePeriodNote(target.period, new Date("2026-08-10T12:00:00.000Z"))).toContain(
-            "Resets",
-        );
+        expect(volumePeriodNote(target.period, new Date("2026-08-10T12:00:00.000Z"))).toContain("Resets");
     });
 
     test("accuracy never turns an incomplete sample into a percentage", () => {
@@ -162,7 +155,16 @@ describe("family-specific progress", () => {
                 sampleSize: 18,
                 requiredSample: 30,
             }),
-            { window: { freshSample: 18, freshCorrect: 15, gradedSample: 18, gradedCorrect: 15, timedSample: 0, timedTotalMs: 0 } },
+            {
+                window: {
+                    freshSample: 18,
+                    freshCorrect: 15,
+                    gradedSample: 18,
+                    gradedCorrect: 15,
+                    timedSample: 0,
+                    timedTotalMs: 0,
+                },
+            },
         );
         expect(view).toMatchObject({
             family: "accuracy",
@@ -177,7 +179,16 @@ describe("family-specific progress", () => {
         const view = goalProgressView(
             goal({ target: { type: "speed", maxSeconds: 120, sampleSize: 30, minAccuracy: 70 } }),
             ok({ direction: "at_most", currentValue: 103, targetValue: 120, unit: "seconds" }),
-            { window: { freshSample: 0, freshCorrect: 0, gradedSample: 30, gradedCorrect: 23, timedSample: 30, timedTotalMs: 3_090_000 } },
+            {
+                window: {
+                    freshSample: 0,
+                    freshCorrect: 0,
+                    gradedSample: 30,
+                    gradedCorrect: 23,
+                    timedSample: 30,
+                    timedTotalMs: 3_090_000,
+                },
+            },
         );
         expect(view).toMatchObject({
             family: "speed",
@@ -206,9 +217,7 @@ describe("family-specific progress", () => {
 
 describe("scope description", () => {
     test("empty scope is the whole catalog", () => {
-        expect(
-            describeScope({ topic: [], seriesIds: [], seriesScopes: {} }, NAMES),
-        ).toBe("the whole catalog");
+        expect(describeScope({ topic: [], seriesIds: [], seriesScopes: {} }, NAMES)).toBe("the whole catalog");
     });
 
     test("per-series narrowing stays attached to its own series", () => {
@@ -228,12 +237,7 @@ describe("scope description", () => {
     });
 
     test("an unknown series id still renders", () => {
-        expect(
-            describeScope(
-                { topic: [], seriesIds: ["404"], seriesScopes: {} },
-                NAMES,
-            ),
-        ).toBe("Series 404");
+        expect(describeScope({ topic: [], seriesIds: ["404"], seriesScopes: {} }, NAMES)).toBe("Series 404");
     });
 
     test("problem-number ranges stay attached to their series", () => {
@@ -334,9 +338,7 @@ describe("dates and status", () => {
         const label = deadlineLabel(goal({ deadline: "2026-08-06" }), now);
         expect(label?.overdue).toBe(true);
         expect(label?.text).toContain("4 days past due");
-        expect(statusChip(goal({ deadline: "2026-08-06" }), now).tone).toBe(
-            "overdue",
-        );
+        expect(statusChip(goal({ deadline: "2026-08-06" }), now).tone).toBe("overdue");
     });
 
     test("a finished goal's deadline stops applying pressure", () => {
@@ -397,12 +399,7 @@ describe("dates and status", () => {
     });
 
     test("a passed deadline says past planning date, not failed", () => {
-        const status = consequentialStatus(
-            goal({ deadline: "2026-08-06" }),
-            ok(),
-            {},
-            now,
-        );
+        const status = consequentialStatus(goal({ deadline: "2026-08-06" }), ok(), {}, now);
         expect(status).toEqual({ label: "Past planning date", tone: "attention" });
     });
 

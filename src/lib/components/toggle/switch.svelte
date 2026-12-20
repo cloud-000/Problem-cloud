@@ -68,8 +68,5 @@
     onclick={handleToggle}
     {...restProps}
 >
-    <span
-        data-state={checked ? "checked" : "unchecked"}
-        class={thumbVariants({ size })}
-    ></span>
+    <span data-state={checked ? "checked" : "unchecked"} class={thumbVariants({ size })}></span>
 </button>

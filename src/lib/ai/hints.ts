@@ -41,8 +41,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         label: "Nudge",
         escalatingLabel: "Give me a hint",
         description: "Point out what to notice, nothing more.",
-        prompt:
-            "Point me at the one thing in this problem I should be noticing — a structure, a constraint, a quantity worth naming. Do not tell me what to do with it, and do not name a technique yet.",
+        prompt: "Point me at the one thing in this problem I should be noticing — a structure, a constraint, a quantity worth naming. Do not tell me what to do with it, and do not name a technique yet.",
         icon: "search",
     },
     {
@@ -50,8 +49,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         label: "Strategy",
         escalatingLabel: "Still stuck — more",
         description: "Name the technique and why it fits.",
-        prompt:
-            "Name the technique or idea this problem is built around and say in one or two sentences why it fits here. Do not apply it or set anything up — I want to try that part myself.",
+        prompt: "Name the technique or idea this problem is built around and say in one or two sentences why it fits here. Do not apply it or set anything up — I want to try that part myself.",
         icon: "route",
     },
     {
@@ -59,8 +57,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         label: "First step",
         escalatingLabel: "Show me the first step",
         description: "One concrete step, worked out, then stop.",
-        prompt:
-            "Work out just the first concrete step for me — set it up and carry it out — then stop and tell me what I should be doing next without doing it. Do not continue past that step.",
+        prompt: "Work out just the first concrete step for me — set it up and carry it out — then stop and tell me what I should be doing next without doing it. Do not continue past that step.",
         icon: "step",
     },
     {
@@ -68,8 +65,7 @@ export const HINT_LADDER: readonly HintRung[] = [
         label: "Walk through",
         escalatingLabel: "Walk me through it",
         description: "The full path, step by step.",
-        prompt:
-            "Walk me through this problem step by step. Explain the reasoning behind each step rather than just the algebra, and pause at the points where I could have found the next step myself.",
+        prompt: "Walk me through this problem step by step. Explain the reasoning behind each step rather than just the algebra, and pause at the points where I could have found the next step myself.",
         icon: "checklist",
     },
 ];

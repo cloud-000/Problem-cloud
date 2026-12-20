@@ -45,14 +45,19 @@ export function timeRangeGesture(
         },
         move(event: TouchPoint) {
             if (!pointer || pointer.pointerId !== event.pointerId) return;
-            if (Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) > MOVEMENT_TOLERANCE) cancel();
+            if (Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) > MOVEMENT_TOLERANCE)
+                cancel();
         },
         consumeClick(index: number) {
             const suppressed = suppressedIndex === index;
             suppressedIndex = null;
             return suppressed;
         },
-        resetClick() { suppressedIndex = null; },
-        preventContextMenu(index: number) { return pointer !== null || suppressedIndex === index; },
+        resetClick() {
+            suppressedIndex = null;
+        },
+        preventContextMenu(index: number) {
+            return pointer !== null || suppressedIndex === index;
+        },
     };
 }

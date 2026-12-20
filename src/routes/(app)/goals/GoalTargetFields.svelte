@@ -45,10 +45,7 @@
             <Input
                 type="text"
                 inputmode="numeric"
-                bind:value={
-                    () => field.value,
-                    (raw) => field.onchange(raw ?? "")
-                }
+                bind:value={() => field.value, (raw) => field.onchange(raw ?? "")}
                 aria-invalid={Boolean(field.error)}
             />
             {#if field.suffix}
@@ -70,10 +67,7 @@
             value: fields.count,
             onchange: (v) => (fields.count = v),
             error: errors.count,
-            suffix:
-                eligibleTotal != null
-                    ? `of ${eligibleTotal} in ${scopeNoun}`
-                    : undefined,
+            suffix: eligibleTotal != null ? `of ${eligibleTotal} in ${scopeNoun}` : undefined,
         })}
     {:else if type === "attempted_percent" || type === "solved_percent"}
         {@render numberField({
@@ -132,9 +126,7 @@
             suffix: "fresh problems",
         })}
         {#if mode === "create"}
-            <p class="text-xs text-muted-foreground">
-                Fresh problems are ones you have not already graded.
-            </p>
+            <p class="text-xs text-muted-foreground">Fresh problems are ones you have not already graded.</p>
         {/if}
     {:else if type === "speed"}
         {@render numberField({

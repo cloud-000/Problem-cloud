@@ -365,9 +365,7 @@ export function defaultTimedSetSettings(
 }
 
 /** A stored 1-based problem-number pair that actually narrows that series. */
-function storedProblemNumbers(
-    scope: { problemNumbers?: [number, number] } | undefined,
-): [number, number] | null {
+function storedProblemNumbers(scope: { problemNumbers?: [number, number] } | undefined): [number, number] | null {
     const range = scope?.problemNumbers;
     if (!range) return null;
     const lo = range[0];
@@ -379,9 +377,7 @@ function storedProblemNumbers(
 }
 
 /** A stored inclusive year pair that actually narrows that series. */
-function storedYearRange(
-    scope: { yearRange?: [number, number] } | undefined,
-): [number, number] | null {
+function storedYearRange(scope: { yearRange?: [number, number] } | undefined): [number, number] | null {
     const range = scope?.yearRange;
     if (!range) return null;
     const lo = range[0];
@@ -404,9 +400,7 @@ export function hasSeriesScope(settings: PracticeSettings): boolean {
     return (settings.seriesIds ?? []).some((id) => {
         const scope = scopes[id];
         return (
-            (scope?.divisions?.length ?? 0) > 0 ||
-            (scope?.formats?.length ?? 0) > 0 ||
-            storedYearRange(scope) != null
+            (scope?.divisions?.length ?? 0) > 0 || (scope?.formats?.length ?? 0) > 0 || storedYearRange(scope) != null
         );
     });
 }
@@ -451,9 +445,7 @@ export function seriesScopeEmbedAlias(seriesId: string): string {
  */
 export function seriesScopeSelectAliases(settings: PracticeSettings): string {
     if (!hasProblemNumberScope(settings)) return "";
-    return (settings.seriesIds ?? [])
-        .map((id) => `, ${seriesScopeEmbedAlias(id)}:tests()`)
-        .join("");
+    return (settings.seriesIds ?? []).map((id) => `, ${seriesScopeEmbedAlias(id)}:tests()`).join("");
 }
 
 /**
@@ -472,12 +464,8 @@ export function seriesScopeSelectAliases(settings: PracticeSettings): string {
  * series has no number range). Otherwise the unprefixed tests-column form is
  * consumed via `.or(body, { referencedTable })` as before.
  */
-export function seriesScopeFilter(
-    settings: PracticeSettings,
-    options: SeriesScopeFilterOptions = {},
-): string {
-    const qualify =
-        options.qualifyForProblemNumbers ?? hasProblemNumberScope(settings);
+export function seriesScopeFilter(settings: PracticeSettings, options: SeriesScopeFilterOptions = {}): string {
+    const qualify = options.qualifyForProblemNumbers ?? hasProblemNumberScope(settings);
     const scopes = settings.seriesScopes ?? {};
     if (qualify) {
         return (settings.seriesIds ?? [])
@@ -486,10 +474,7 @@ export function seriesScopeFilter(
                 const numbers = storedProblemNumbers(scopes[id]);
                 const terms: string[] = [`${alias}.not.is.null`];
                 if (numbers) {
-                    terms.unshift(
-                        `n.gte.${numbers[0] - 1}`,
-                        `n.lte.${numbers[1] - 1}`,
-                    );
+                    terms.unshift(`n.gte.${numbers[0] - 1}`, `n.lte.${numbers[1] - 1}`);
                 }
                 return terms.length === 1 ? terms[0] : `and(${terms.join(",")})`;
             })
@@ -500,9 +485,7 @@ export function seriesScopeFilter(
             const scope = scopes[id];
             const terms = [`series_id.eq.${Number(id)}`];
             if (scope?.divisions?.length) {
-                terms.push(
-                    `division.in.(${scope.divisions.map(pgQuote).join(",")})`,
-                );
+                terms.push(`division.in.(${scope.divisions.map(pgQuote).join(",")})`);
             }
             if (scope?.formats?.length) {
                 terms.push(`format.in.(${scope.formats.map(pgQuote).join(",")})`);
@@ -521,11 +504,7 @@ export function seriesScopeFilter(
  * PostgREST query. Shared with the goals scope-contract test so the two cannot
  * drift.
  */
-export function applySeriesScopeFilter(
-    query: any,
-    settings: PracticeSettings,
-    prefix: "" | "problems." = "",
-): any {
+export function applySeriesScopeFilter(query: any, settings: PracticeSettings, prefix: "" | "problems." = ""): any {
     if (!settings.seriesIds?.length) return query;
     const embed = prefix === "" ? "tests" : "problems.tests";
     if (hasProblemNumberScope(settings)) {
@@ -548,9 +527,7 @@ export function applySeriesScopeFilter(
         const body = seriesScopeFilter(settings, {
             qualifyForProblemNumbers: true,
         });
-        return prefix === "problems."
-            ? next.or(body, { referencedTable: "problems" })
-            : next.or(body);
+        return prefix === "problems." ? next.or(body, { referencedTable: "problems" }) : next.or(body);
     }
     if (hasSeriesScope(settings)) {
         return query.or(seriesScopeFilter(settings), {
@@ -572,14 +549,20 @@ export function normalizePracticeHistory(raw: Partial<PracticeSettings>): Practi
     if (raw.historyVersion !== 1 && raw.mode) {
         if (raw.mode === "new") settings.timesReviewed ??= [0, 0];
         if (raw.mode === "review") {
-            settings.timesReviewed = [Math.max(1, settings.timesReviewed?.[0] ?? 1), settings.timesReviewed?.[1] ?? MAX_HISTORY_COUNT];
+            settings.timesReviewed = [
+                Math.max(1, settings.timesReviewed?.[0] ?? 1),
+                settings.timesReviewed?.[1] ?? MAX_HISTORY_COUNT,
+            ];
             if (raw.lastSubmissionDays == null) {
                 settings.lastSubmissionDays = 7;
                 settings.lastSubmissionWindow = "outside";
             }
         }
         if (raw.mode === "skipped") {
-            settings.timesSkipped = [Math.max(1, settings.timesSkipped?.[0] ?? 1), settings.timesSkipped?.[1] ?? MAX_HISTORY_COUNT];
+            settings.timesSkipped = [
+                Math.max(1, settings.timesSkipped?.[0] ?? 1),
+                settings.timesSkipped?.[1] ?? MAX_HISTORY_COUNT,
+            ];
             settings.timesCorrect ??= [0, 0];
         }
         if (raw.mode === "list") settings.historyEngagement = raw.listEngagement ?? "working";
@@ -609,11 +592,7 @@ function applyMasteryFilter(query: any, mastery: PracticeSettings["mastery"]) {
 }
 
 /** One history contract, applied before counting, ordering or paging. */
-export function applyPracticeHistoryFilters(
-    query: any,
-    settings: PracticeSettings,
-    now = Date.now(),
-): any {
+export function applyPracticeHistoryFilters(query: any, settings: PracticeSettings, now = Date.now()): any {
     let next = applyMasteryFilter(query, settings.mastery);
     for (const [column, range] of [
         ["times_seen", settings.timesSeen],
@@ -625,9 +604,10 @@ export function applyPracticeHistoryFilters(
     }
     if (settings.lastSubmissionDays != null) {
         const cutoff = new Date(now - settings.lastSubmissionDays * 86_400_000).toISOString();
-        next = settings.lastSubmissionWindow === "outside"
-            ? next.or(`last_submission_at.is.null,last_submission_at.lt.${cutoff}`)
-            : next.gte("last_submission_at", cutoff);
+        next =
+            settings.lastSubmissionWindow === "outside"
+                ? next.or(`last_submission_at.is.null,last_submission_at.lt.${cutoff}`)
+                : next.gte("last_submission_at", cutoff);
     }
     if (settings.lastOutcome === "correct") next = next.eq("last_correct", true);
     if (settings.lastOutcome === "incorrect") next = next.eq("last_correct", false);
@@ -667,7 +647,8 @@ function practiceIndexQuery(
     if (settings.topic.length) query = query.in("topic", settings.topic);
     if (settings.verifiedOnly) query = query.eq("verified", true);
     if (settings.computational != null) query = query.eq("is_computational", settings.computational);
-    if (settings.answerAvailability === "without") query = query.in("answer_status", ["source_missing", "needs_review"]);
+    if (settings.answerAvailability === "without")
+        query = query.in("answer_status", ["source_missing", "needs_review"]);
     else if ((settings.answerAvailability ?? "with") === "with") {
         query = query.eq("answer_status", "known").gte("answer_index", 0).eq("has_choices", true);
     }
@@ -686,16 +667,22 @@ function practiceIndexQuery(
 
 async function eligibleIndexRows(supabase: Supabase, ids: number[], settings: PracticeSettings) {
     if (!ids.length) return [];
-    const { data, error } = await supabase.from("problems")
+    const { data, error } = await supabase
+        .from("problems")
         .select(`*, ${TESTS_EMBED}, ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`)
         .in("id", ids);
     if (error) throw error;
-    const rows = ((data ?? []) as unknown as (ProblemRow & Parameters<typeof normalizeEmbeds>[0])[]).map(normalizeEmbeds);
-    const byId = new Map<number, ProblemRow>(rows.map((row) => [row.id, row]));
-    return ids.map((id) => byId.get(id)).filter((row): row is ProblemRow =>
-        Boolean(row?.statement?.trim()) &&
-        ((settings.answerAvailability ?? "with") !== "with" || hasComparableAnswer(row!)),
+    const rows = ((data ?? []) as unknown as (ProblemRow & Parameters<typeof normalizeEmbeds>[0])[]).map(
+        normalizeEmbeds,
     );
+    const byId = new Map<number, ProblemRow>(rows.map((row) => [row.id, row]));
+    return ids
+        .map((id) => byId.get(id))
+        .filter(
+            (row): row is ProblemRow =>
+                Boolean(row?.statement?.trim()) &&
+                ((settings.answerAvailability ?? "with") !== "with" || hasComparableAnswer(row!)),
+        );
 }
 
 async function drawMatchingProblem(
@@ -712,7 +699,10 @@ async function drawMatchingProblem(
         if (error) throw error;
         if (!count) return null;
         const offset = Math.floor(Math.random() * count);
-        ranges = [[offset, count], [0, offset]];
+        ranges = [
+            [offset, count],
+            [0, offset],
+        ];
     }
     // Scan beyond an invalid reference key/blank statement instead of allowing
     // one malformed candidate to hide later eligible results. Hydrate only the
@@ -722,7 +712,8 @@ async function drawMatchingProblem(
         for (let from = start; from < end; from += FALLBACK_PAGE_SIZE) {
             let query = practiceIndexQuery(supabase, settings, session);
             if (oldest) query = query.order("last_submission_at", { ascending: true, nullsFirst: true });
-            const { data, error: pageError } = await query.order("problem_id")
+            const { data, error: pageError } = await query
+                .order("problem_id")
                 .range(from, Math.min(end, from + FALLBACK_PAGE_SIZE) - 1);
             if (pageError) throw pageError;
             const ids = (data ?? []).map((row: { problem_id: number }) => row.problem_id);
@@ -744,9 +735,7 @@ export async function nextGuestPracticeProblem(
 ): Promise<PracticeResult> {
     const scoped = Boolean(settings.seriesIds?.length);
     const ratingBand = manualRatingBand(settings.difficulty);
-    const testsEmbed = scoped && !hasProblemNumberScope(settings)
-        ? TESTS_EMBED_INNER
-        : TESTS_EMBED;
+    const testsEmbed = scoped && !hasProblemNumberScope(settings) ? TESTS_EMBED_INNER : TESTS_EMBED;
     const ratingEmbed = ratingBand ? ", problem_ratings!inner(scope, rating)" : "";
     const select = `*, ${testsEmbed}${ratingEmbed}${seriesScopeSelectAliases(settings)}`;
     const answerAvailability = settings.answerAvailability ?? "with";
@@ -786,14 +775,17 @@ export async function nextGuestPracticeProblem(
     if (error) throw error;
     if (count) {
         const offset = Math.floor(Math.random() * count);
-        for (const [start, end] of [[offset, count], [0, offset]]) {
+        for (const [start, end] of [
+            [offset, count],
+            [0, offset],
+        ]) {
             for (let from = start; from < end; from += FALLBACK_PAGE_SIZE) {
-                const { data, error: pageError } = await candidates().order("id")
+                const { data, error: pageError } = await candidates()
+                    .order("id")
                     .range(from, Math.min(end, from + FALLBACK_PAGE_SIZE) - 1);
                 if (pageError) throw pageError;
-                const problem = ((data ?? []) as unknown as ProblemRow[]).find((row) =>
-                    row.statement?.trim() &&
-                    (answerAvailability !== "with" || hasComparableAnswer(row)),
+                const problem = ((data ?? []) as unknown as ProblemRow[]).find(
+                    (row) => row.statement?.trim() && (answerAvailability !== "with" || hasComparableAnswer(row)),
                 );
                 if (problem) return { problem, source: "practice", progress: null };
             }
@@ -817,22 +809,29 @@ async function nearestMatchingProblem(
     if (above.error) throw above.error;
     if (below.error) throw below.error;
     const ordered = [...(above.data ?? []), ...(below.data ?? [])];
-    const rows = await eligibleIndexRows(supabase, ordered.map((row) => row.problem_id!), settings);
-    return rows.sort((a, b) => Math.abs((a.rating?.rating ?? Infinity) - center) - Math.abs((b.rating?.rating ?? Infinity) - center))[0] ?? null;
+    const rows = await eligibleIndexRows(
+        supabase,
+        ordered.map((row) => row.problem_id!),
+        settings,
+    );
+    return (
+        rows.sort(
+            (a, b) =>
+                Math.abs((a.rating?.rating ?? Infinity) - center) - Math.abs((b.rating?.rating ?? Infinity) - center),
+        )[0] ?? null
+    );
 }
 
-function resolvePracticeSettings(
-    raw: PracticeSettings,
-    playerRating: number | null = null,
-): ResolvedSettings {
+function resolvePracticeSettings(raw: PracticeSettings, playerRating: number | null = null): ResolvedSettings {
     const settings = normalizePracticeHistory(raw);
     const center = settings.adaptive && playerRating != null ? playerRating : null;
     const range = settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
-    const ratingBand = center != null
-        ? ([center - range, center + range] as Range)
-        : settings.adaptive
-          ? null
-          : manualRatingBand(settings.difficulty);
+    const ratingBand =
+        center != null
+            ? ([center - range, center + range] as Range)
+            : settings.adaptive
+              ? null
+              : manualRatingBand(settings.difficulty);
     return { ...settings, ratingBand, historyNow: Date.now() };
 }
 
@@ -921,8 +920,9 @@ export async function nextPracticeProblem(
     const center = resolved.adaptive && playerRating != null ? playerRating : null;
     let problem = await drawMatchingProblem(supabase, resolved, session);
     if (!problem && center != null) {
-        problem = await nearestMatchingProblem(supabase, resolved, session, center)
-            ?? await drawMatchingProblem(supabase, { ...resolved, ratingBand: null }, session);
+        problem =
+            (await nearestMatchingProblem(supabase, resolved, session, center)) ??
+            (await drawMatchingProblem(supabase, { ...resolved, ratingBand: null }, session));
     }
     const progress = problem?.progress ?? null;
     return { problem, progress, source: (progress?.times_reviewed ?? 0) > 0 ? "review" : "practice" };
@@ -935,10 +935,7 @@ export async function nextPracticeProblem(
  * navigable history. Only blank statements are dropped: unsupported capture and
  * ungraded response kinds stay visible instead of silently shortening the test.
  */
-export async function fetchTestProblems(
-    supabase: Supabase,
-    testId: number,
-): Promise<ProblemRow[]> {
+export async function fetchTestProblems(supabase: Supabase, testId: number): Promise<ProblemRow[]> {
     const { data, error } = await supabase
         .from("problems")
         .select(PROBLEM_SELECT)
@@ -946,34 +943,22 @@ export async function fetchTestProblems(
         .order("n")
         .order("id");
     if (error) throw error;
-    return ((data ?? []) as unknown as ProblemRow[]).filter((p) =>
-        Boolean(p.statement?.trim()),
-    );
+    return ((data ?? []) as unknown as ProblemRow[]).filter((p) => Boolean(p.statement?.trim()));
 }
 
 /**
  * Load an explicit ordered list of problems for a custom Timed Set, preserving
  * the exact sequence stored in `settings.problemIds`. Blank statements are dropped.
  */
-export async function fetchProblemsByIds(
-    supabase: Supabase,
-    problemIds: number[],
-): Promise<ProblemRow[]> {
+export async function fetchProblemsByIds(supabase: Supabase, problemIds: number[]): Promise<ProblemRow[]> {
     const uniqueIds = [...new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0))];
     if (uniqueIds.length === 0) return [];
-    const { data, error } = await supabase
-        .from("problems")
-        .select(PROBLEM_SELECT)
-        .in("id", uniqueIds);
+    const { data, error } = await supabase.from("problems").select(PROBLEM_SELECT).in("id", uniqueIds);
     if (error) throw error;
     const byId = new Map<number, ProblemRow>(
-        ((data ?? []) as unknown as ProblemRow[])
-            .filter((p) => Boolean(p.statement?.trim()))
-            .map((p) => [p.id, p]),
+        ((data ?? []) as unknown as ProblemRow[]).filter((p) => Boolean(p.statement?.trim())).map((p) => [p.id, p]),
     );
-    return problemIds
-        .map((id) => byId.get(id))
-        .filter((row): row is ProblemRow => Boolean(row));
+    return problemIds.map((id) => byId.get(id)).filter((row): row is ProblemRow => Boolean(row));
 }
 
 function shuffleInPlace<T>(items: T[]): T[] {
@@ -1022,9 +1007,7 @@ export async function drawProblemSet(
         if (!oldest && total && total > fetchLimit) {
             start = Math.floor(Math.random() * (total - fetchLimit + 1));
         }
-        const { data, error } = await query
-            .order("problem_id")
-            .range(start, start + fetchLimit - 1);
+        const { data, error } = await query.order("problem_id").range(start, start + fetchLimit - 1);
         if (error) throw error;
 
         const candidates = (data ?? []) as { problem_id: number | null; canonical_id: number | null }[];

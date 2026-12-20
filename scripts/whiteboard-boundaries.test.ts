@@ -45,10 +45,7 @@ test("whiteboard core modules only import from their own or lower layers", () =>
                     : fileName.startsWith(".")
                       ? resolve(dirname(source), fileName)
                       : null;
-                if (
-                    !imported ||
-                    !allowed.some((root) => imported === root || imported.startsWith(root + sep))
-                ) {
+                if (!imported || !allowed.some((root) => imported === root || imported.startsWith(root + sep))) {
                     violations.push(`${source} imports ${fileName}`);
                 }
             }

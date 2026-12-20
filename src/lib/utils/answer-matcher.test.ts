@@ -159,9 +159,7 @@ describe("units, labels and decoration", () => {
         expect(matches("$30 or 30.00", "30")).toBe(true);
         expect(matches("0.3 or .3", ".3")).toBe(true);
         expect(matches("$60$ or $60.00$", "60")).toBe(true);
-        expect(matches("2 + \\sqrt{3} or \\sqrt{3} + 2", "2 + \\sqrt{3}")).toBe(
-            true,
-        );
+        expect(matches("2 + \\sqrt{3} or \\sqrt{3} + 2", "2 + \\sqrt{3}")).toBe(true);
         expect(matches("30 or 30.00", "31")).toBe(false);
         expect(matches("($80 or 80.00", "80")).toBe(true);
         // `or` inside a label describes the unit; it is not an answer separator.
@@ -212,9 +210,7 @@ describe("compound symbolic expressions", () => {
     // rather than merely deleting the command.
 
     test("a fraction of full expressions", () => {
-        expect(
-            matches("\\frac{1 + x^{y} + z}{3x^2 + 54}", "(1 + x^y + z)/(3x^2 + 54)"),
-        ).toBe(true);
+        expect(matches("\\frac{1 + x^{y} + z}{3x^2 + 54}", "(1 + x^y + z)/(3x^2 + 54)")).toBe(true);
         expect(matches("\\frac{a+b}{c}", "(a+b)/c")).toBe(true);
         expect(matches("\\frac{a}{b+c}", "a/(b+c)")).toBe(true);
         expect(matches("\\dfrac{x^{2}+1}{x-1}", "(x^2+1)/(x-1)")).toBe(true);

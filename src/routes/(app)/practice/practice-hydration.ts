@@ -72,9 +72,7 @@ export async function hydratePracticeOnlineWorkspace(input: {
     openTransientProblem: (problemId: number) => Promise<void>;
     startBlindRetry: (problemId: number) => Promise<void>;
     startReviewQueuePass: (ids: readonly number[]) => Promise<void>;
-    openHandoffSession: (
-        handoff: NonNullable<ReturnType<typeof consumePracticeHandoff>>,
-    ) => Promise<void>;
+    openHandoffSession: (handoff: NonNullable<ReturnType<typeof consumePracticeHandoff>>) => Promise<void>;
     onError: (message: string) => void;
 }): Promise<void> {
     const activeStore = input.user
@@ -98,16 +96,11 @@ export async function hydratePracticeOnlineWorkspace(input: {
 
         if (input.requestedSessionId != null && activeStore.loadLegacySessionById) {
             const state = input.getStoreState();
-            const existing = state.sessions.find(
-                (s) => s.id === String(input.requestedSessionId),
-            );
+            const existing = state.sessions.find((s) => s.id === String(input.requestedSessionId));
             if (existing) {
                 await input.activateSession(existing);
             } else {
-                const loadedLegacy = await activeStore.loadLegacySessionById(
-                    input.requestedSessionId,
-                    series,
-                );
+                const loadedLegacy = await activeStore.loadLegacySessionById(input.requestedSessionId, series);
                 if (loadedLegacy) {
                     state.sessions = [loadedLegacy, ...state.sessions];
                     await input.activateSession(loadedLegacy);
@@ -154,9 +147,7 @@ export async function hydratePracticeOnlineWorkspace(input: {
         if (current) await input.activateSession(current);
         else await input.selectPresetSession("aime_10_plus");
     } catch (e) {
-        input.onError(
-            (e as Error | null)?.message || "Could not load practice session.",
-        );
+        input.onError((e as Error | null)?.message || "Could not load practice session.");
     }
 }
 
@@ -171,14 +162,10 @@ export async function hydratePracticeFallbackRoute(input: {
     onApplySettings: (settings: PracticeSettings, focusMode: boolean) => void;
     getCurrentSettings: () => PracticeSettings;
     getFormat: () => keyof TrainerDataSource["capabilities"]["formats"];
-    onSettingsAutosave: (
-        saver: ReturnType<typeof createSettingsAutosave<PracticeSettings>>,
-    ) => void;
+    onSettingsAutosave: (saver: ReturnType<typeof createSettingsAutosave<PracticeSettings>>) => void;
     onStoreState: (state: PracticeStoreState) => void;
     onSeedShownIds: (ids: readonly number[]) => void;
-    fetchProblemCached: (
-        id: number,
-    ) => Promise<{ problem: ProblemRow; progress: ProblemProgress | null } | null>;
+    fetchProblemCached: (id: number) => Promise<{ problem: ProblemRow; progress: ProblemProgress | null } | null>;
     mountSessionCurrentEntry: (session: PracticeSessionModel) => Promise<void>;
     drawAndAppendNext: () => Promise<void>;
     onError: (message: string) => void;
@@ -190,10 +177,7 @@ export async function hydratePracticeFallbackRoute(input: {
     input.onSessionStore(localFallbackStore);
 
     try {
-        const [loadedSeries, loaded] = await Promise.all([
-            input.seriesPromise,
-            input.trainerSource.loadSession(),
-        ]);
+        const [loadedSeries, loaded] = await Promise.all([input.seriesPromise, input.trainerSource.loadSession()]);
         input.onSeriesOptions(loadedSeries);
 
         const s = loaded?.row ?? null;
@@ -203,9 +187,7 @@ export async function hydratePracticeFallbackRoute(input: {
         }
         input.onFallbackRouteSession(s);
         const rawSettings = s.settings as unknown as PracticeSettings;
-        const effectiveSettings = isDefaultUnconfiguredSettings(
-            rawSettings ?? ({} as PracticeSettings),
-        )
+        const effectiveSettings = isDefaultUnconfiguredSettings(rawSettings ?? ({} as PracticeSettings))
             ? initialPracticeSettings(rawSettings, loadedSeries)
             : rawSettings;
 
@@ -221,8 +203,7 @@ export async function hydratePracticeFallbackRoute(input: {
             input.onSettingsAutosave(
                 createSettingsAutosave({
                     initial: input.getCurrentSettings(),
-                    write: (snapshot) =>
-                        input.trainerSource.updateSettings(snapshot),
+                    write: (snapshot) => input.trainerSource.updateSettings(snapshot),
                     onError: (e) => {
                         console.error("Failed to persist session settings:", e);
                     },
@@ -231,9 +212,7 @@ export async function hydratePracticeFallbackRoute(input: {
         }
 
         if (!input.trainerSource.capabilities.formats[input.getFormat()]) {
-            throw new Error(
-                "This downloaded session supports New-mode practice only.",
-            );
+            throw new Error("This downloaded session supports New-mode practice only.");
         }
 
         const localSessionModel = await localFallbackStore.createSession({
@@ -253,16 +232,13 @@ export async function hydratePracticeFallbackRoute(input: {
         if (s.current_problem_id != null) {
             const pending = await input.fetchProblemCached(s.current_problem_id);
             if (pending) {
-                const entry = await localFallbackStore.appendEntry(
-                    localSessionModel.id,
-                    {
-                        position: 1,
-                        problemId: pending.problem.id,
-                        canonicalId: canonicalProblemId(pending.problem),
-                        sourceLabel: formatProblemSourceLabel(pending.problem),
-                        elapsedMs: s.current_elapsed_ms ?? 0,
-                    },
-                );
+                const entry = await localFallbackStore.appendEntry(localSessionModel.id, {
+                    position: 1,
+                    problemId: pending.problem.id,
+                    canonicalId: canonicalProblemId(pending.problem),
+                    sourceLabel: formatProblemSourceLabel(pending.problem),
+                    elapsedMs: s.current_elapsed_ms ?? 0,
+                });
                 appendSessionEntry(localSessionModel, entry);
                 await input.mountSessionCurrentEntry(localSessionModel);
                 return;
@@ -270,8 +246,6 @@ export async function hydratePracticeFallbackRoute(input: {
         }
         await input.drawAndAppendNext();
     } catch (e) {
-        input.onError(
-            (e as Error | null)?.message || "Could not load practice session.",
-        );
+        input.onError((e as Error | null)?.message || "Could not load practice session.");
     }
 }

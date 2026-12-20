@@ -24,10 +24,7 @@ export interface Report {
 }
 
 /** Write both files; returns their paths so the caller can report them. */
-export function writeReport(
-    routes: RouteSample[],
-    actions: ActionSample[],
-): { jsonPath: string; csvPath: string } {
+export function writeReport(routes: RouteSample[], actions: ActionSample[]): { jsonPath: string; csvPath: string } {
     const report: Report = {
         meta: {
             label: LABEL,
@@ -59,9 +56,7 @@ export function writeReport(
             if (k === "payloadByCategory") {
                 for (const g of r.median.payloadByCategory) {
                     csvRows.push(`route,median,${csvCell(r.route)},payload.${g.group}.bytes,${g.bytes}`);
-                    csvRows.push(
-                        `route,median,${csvCell(r.route)},payload.${g.group}.requests,${g.requests}`,
-                    );
+                    csvRows.push(`route,median,${csvCell(r.route)},payload.${g.group}.requests,${g.requests}`);
                 }
                 continue;
             }

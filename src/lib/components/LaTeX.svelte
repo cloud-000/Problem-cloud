@@ -3,10 +3,7 @@
     import { ensureKaTeX, isKaTeXReady } from "#lib/utils/katex-loader.js";
     import { onMount, type Snippet } from "svelte";
 
-    let {
-        class: className = "",
-        children,
-    }: { class?: string; children?: Snippet } = $props();
+    let { class: className = "", children }: { class?: string; children?: Snippet } = $props();
 
     // Svelte renders `children` into `sourceEl` (hidden); KaTeX never touches
     // it, so Svelte's reactive updates there stay intact. We mirror its HTML
@@ -111,4 +108,6 @@
     bind:this={renderEl}
     class="font-serif leading-relaxed select-text min-w-0 max-w-full {className}"
     style:font-size={`${settings.readingTextScale}em`}
->{@render children?.()}</div>
+>
+    {@render children?.()}
+</div>

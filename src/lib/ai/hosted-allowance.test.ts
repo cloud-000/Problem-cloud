@@ -9,36 +9,22 @@ import {
 
 describe("hosted remaining percent", () => {
     test("is 100 when nothing has been spent", () => {
-        expect(hostedRemainingPct({ credits: 0, turns: 0 }, { creditLimit: 200, turnLimit: 50 })).toBe(
-            100,
-        );
+        expect(hostedRemainingPct({ credits: 0, turns: 0 }, { creditLimit: 200, turnLimit: 50 })).toBe(100);
     });
 
     test("follows the tighter of credits and turns", () => {
-        expect(
-            hostedRemainingPct({ credits: 100, turns: 5 }, { creditLimit: 200, turnLimit: 50 }),
-        ).toBe(50);
-        expect(
-            hostedRemainingPct({ credits: 10, turns: 40 }, { creditLimit: 200, turnLimit: 50 }),
-        ).toBe(20);
+        expect(hostedRemainingPct({ credits: 100, turns: 5 }, { creditLimit: 200, turnLimit: 50 })).toBe(50);
+        expect(hostedRemainingPct({ credits: 10, turns: 40 }, { creditLimit: 200, turnLimit: 50 })).toBe(20);
     });
 
     test("is 0 at or past either cap", () => {
-        expect(
-            hostedRemainingPct({ credits: 200, turns: 1 }, { creditLimit: 200, turnLimit: 50 }),
-        ).toBe(0);
-        expect(
-            hostedRemainingPct({ credits: 0, turns: 50 }, { creditLimit: 200, turnLimit: 50 }),
-        ).toBe(0);
-        expect(
-            hostedRemainingPct({ credits: 250, turns: 1 }, { creditLimit: 200, turnLimit: 50 }),
-        ).toBe(0);
+        expect(hostedRemainingPct({ credits: 200, turns: 1 }, { creditLimit: 200, turnLimit: 50 })).toBe(0);
+        expect(hostedRemainingPct({ credits: 0, turns: 50 }, { creditLimit: 200, turnLimit: 50 })).toBe(0);
+        expect(hostedRemainingPct({ credits: 250, turns: 1 }, { creditLimit: 200, turnLimit: 50 })).toBe(0);
     });
 
     test("does not round a sliver of remaining allowance down to exhausted", () => {
-        expect(
-            hostedRemainingPct({ credits: 199, turns: 0 }, { creditLimit: 200, turnLimit: 50 }),
-        ).toBe(1);
+        expect(hostedRemainingPct({ credits: 199, turns: 0 }, { creditLimit: 200, turnLimit: 50 })).toBe(1);
     });
 });
 

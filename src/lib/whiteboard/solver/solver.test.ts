@@ -26,10 +26,7 @@ function graph(
     };
 }
 
-function request(
-    value: SolverGraph,
-    overrides: Partial<Omit<SolveRequest, "graph">> = {},
-): SolveRequest {
+function request(value: SolverGraph, overrides: Partial<Omit<SolveRequest, "graph">> = {}): SolveRequest {
     return {
         graph: value,
         affected: [],
@@ -69,22 +66,20 @@ function expectSatisfied(result: SolveResult, constraintId: string): void {
 
 describe("DampedLeastSquaresSolver individual constraints", () => {
     test("fixed point", () => {
-        const result = solver.solve(request(graph(
-            { a: [4, 7] },
-            [],
-            [{ id: "fixed", kind: "fixed-point", point: "a", at: [1, 2] }],
-        ), { affected: [{ kind: "point", pointId: "a" }] }));
+        const result = solver.solve(
+            request(graph({ a: [4, 7] }, [], [{ id: "fixed", kind: "fixed-point", point: "a", at: [1, 2] }]), {
+                affected: [{ kind: "point", pointId: "a" }],
+            }),
+        );
         expect(result.status).toBe("solved");
         expect(result.pointUpdates.a[0]).toBeCloseTo(1, 7);
         expect(result.pointUpdates.a[1]).toBeCloseTo(2, 7);
         expectSatisfied(result, "fixed");
     });
     test("coincidence", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [2, 1] },
-            [],
-            [{ id: "coincident", kind: "coincident", a: "a", b: "b" }],
-        )));
+        const result = solver.solve(
+            request(graph({ a: [0, 0], b: [2, 1] }, [], [{ id: "coincident", kind: "coincident", a: "a", b: "b" }])),
+        );
 
         expectSatisfied(result, "coincident");
         expect(point(result, "a")[0]).toBeCloseTo(point(result, "b")[0], 7);
@@ -92,47 +87,63 @@ describe("DampedLeastSquaresSolver individual constraints", () => {
     });
 
     test("distance", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [3, 0] },
-            [],
-            [{ id: "distance", kind: "distance", a: "a", b: "b", distance: 5 }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [3, 0] },
+                    [],
+                    [{ id: "distance", kind: "distance", a: "a", b: "b", distance: 5 }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "distance");
         expect(distance(point(result, "a"), point(result, "b"))).toBeCloseTo(5, 6);
     });
 
     test("horizontal", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [2, 2] },
-            [{ id: "ab", start: "a", end: "b" }],
-            [{ id: "horizontal", kind: "horizontal", segment: "ab" }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [2, 2] },
+                    [{ id: "ab", start: "a", end: "b" }],
+                    [{ id: "horizontal", kind: "horizontal", segment: "ab" }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "horizontal");
         expect(point(result, "a")[1]).toBeCloseTo(point(result, "b")[1], 7);
     });
 
     test("vertical", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [2, 2] },
-            [{ id: "ab", start: "a", end: "b" }],
-            [{ id: "vertical", kind: "vertical", segment: "ab" }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [2, 2] },
+                    [{ id: "ab", start: "a", end: "b" }],
+                    [{ id: "vertical", kind: "vertical", segment: "ab" }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "vertical");
         expect(point(result, "a")[0]).toBeCloseTo(point(result, "b")[0], 7);
     });
 
     test("parallel", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [2, 0], c: [0, 2], d: [1, 3] },
-            [
-                { id: "ab", start: "a", end: "b" },
-                { id: "cd", start: "c", end: "d" },
-            ],
-            [{ id: "parallel", kind: "parallel", a: "ab", b: "cd" }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [2, 0], c: [0, 2], d: [1, 3] },
+                    [
+                        { id: "ab", start: "a", end: "b" },
+                        { id: "cd", start: "c", end: "d" },
+                    ],
+                    [{ id: "parallel", kind: "parallel", a: "ab", b: "cd" }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "parallel");
         const u = direction(point(result, "a"), point(result, "b"));
@@ -141,14 +152,18 @@ describe("DampedLeastSquaresSolver individual constraints", () => {
     });
 
     test("perpendicular", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [2, 0], c: [0, 2], d: [1, 3] },
-            [
-                { id: "ab", start: "a", end: "b" },
-                { id: "cd", start: "c", end: "d" },
-            ],
-            [{ id: "perpendicular", kind: "perpendicular", a: "ab", b: "cd" }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [2, 0], c: [0, 2], d: [1, 3] },
+                    [
+                        { id: "ab", start: "a", end: "b" },
+                        { id: "cd", start: "c", end: "d" },
+                    ],
+                    [{ id: "perpendicular", kind: "perpendicular", a: "ab", b: "cd" }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "perpendicular");
         const u = direction(point(result, "a"), point(result, "b"));
@@ -157,14 +172,18 @@ describe("DampedLeastSquaresSolver individual constraints", () => {
     });
 
     test("equal length", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [3, 0], c: [0, 2], d: [1, 2] },
-            [
-                { id: "ab", start: "a", end: "b" },
-                { id: "cd", start: "c", end: "d" },
-            ],
-            [{ id: "equal", kind: "equal-length", a: "ab", b: "cd" }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [3, 0], c: [0, 2], d: [1, 2] },
+                    [
+                        { id: "ab", start: "a", end: "b" },
+                        { id: "cd", start: "c", end: "d" },
+                    ],
+                    [{ id: "equal", kind: "equal-length", a: "ab", b: "cd" }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "equal");
         expect(distance(point(result, "a"), point(result, "b"))).toBeCloseTo(
@@ -174,34 +193,37 @@ describe("DampedLeastSquaresSolver individual constraints", () => {
     });
 
     test("angle", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [2, 0], c: [0, 2], d: [1, 3] },
-            [
-                { id: "ab", start: "a", end: "b" },
-                { id: "cd", start: "c", end: "d" },
-            ],
-            [{ id: "angle", kind: "angle", a: "ab", b: "cd", angle: Math.PI / 3 }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [2, 0], c: [0, 2], d: [1, 3] },
+                    [
+                        { id: "ab", start: "a", end: "b" },
+                        { id: "cd", start: "c", end: "d" },
+                    ],
+                    [{ id: "angle", kind: "angle", a: "ab", b: "cd", angle: Math.PI / 3 }],
+                ),
+            ),
+        );
 
         expectSatisfied(result, "angle");
-        expect(angleBetween(
-            point(result, "a"),
-            point(result, "b"),
-            point(result, "c"),
-            point(result, "d"),
-        )).toBeCloseTo(Math.PI / 3, 6);
+        expect(
+            angleBetween(point(result, "a"), point(result, "b"), point(result, "c"), point(result, "d")),
+        ).toBeCloseTo(Math.PI / 3, 6);
     });
 
     test("point on line", () => {
         // p starts off the x-axis line a→b; only p is free, so it drops onto y = 0.
-        const result = solver.solve(request(
-            graph(
-                { a: [0, 0], b: [10, 0], p: [3, 3] },
-                [],
-                [{ id: "on-line", kind: "point-on-line", point: "p", a: "a", b: "b" }],
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [10, 0], p: [3, 3] },
+                    [],
+                    [{ id: "on-line", kind: "point-on-line", point: "p", a: "a", b: "b" }],
+                ),
+                { affected: [{ kind: "point", pointId: "p" }], stays: [{ pointId: "a" }, { pointId: "b" }] },
             ),
-            { affected: [{ kind: "point", pointId: "p" }], stays: [{ pointId: "a" }, { pointId: "b" }] },
-        ));
+        );
 
         expectSatisfied(result, "on-line");
         expect(point(result, "p")[1]).toBeCloseTo(0, 6);
@@ -210,14 +232,16 @@ describe("DampedLeastSquaresSolver individual constraints", () => {
     test("point on circle", () => {
         // The circle is fixed by staying its center and rim (radius 10); p must
         // land on it, so its distance from the center becomes the radius.
-        const result = solver.solve(request(
-            graph(
-                { c: [0, 0], rim: [10, 0], p: [5, 5] },
-                [],
-                [{ id: "on-circle", kind: "point-on-circle", point: "p", center: "c", rim: "rim" }],
+        const result = solver.solve(
+            request(
+                graph(
+                    { c: [0, 0], rim: [10, 0], p: [5, 5] },
+                    [],
+                    [{ id: "on-circle", kind: "point-on-circle", point: "p", center: "c", rim: "rim" }],
+                ),
+                { affected: [{ kind: "point", pointId: "p" }], stays: [{ pointId: "c" }, { pointId: "rim" }] },
             ),
-            { affected: [{ kind: "point", pointId: "p" }], stays: [{ pointId: "c" }, { pointId: "rim" }] },
-        ));
+        );
 
         expectSatisfied(result, "on-circle");
         expect(distance(point(result, "c"), point(result, "p"))).toBeCloseTo(10, 5);
@@ -226,17 +250,22 @@ describe("DampedLeastSquaresSolver individual constraints", () => {
     test("tangent line and circle", () => {
         // A horizontal line at y = 5 above a fixed radius-3 circle drops to y = 3,
         // where distance(center, line) equals the radius.
-        const result = solver.solve(request(
-            graph(
-                { c: [0, 0], rim: [3, 0], a: [-4, 5], b: [4, 5] },
-                [],
-                [{ id: "tangent", kind: "tangent-line-circle", a: "a", b: "b", center: "c", rim: "rim" }],
+        const result = solver.solve(
+            request(
+                graph(
+                    { c: [0, 0], rim: [3, 0], a: [-4, 5], b: [4, 5] },
+                    [],
+                    [{ id: "tangent", kind: "tangent-line-circle", a: "a", b: "b", center: "c", rim: "rim" }],
+                ),
+                {
+                    affected: [
+                        { kind: "point", pointId: "a" },
+                        { kind: "point", pointId: "b" },
+                    ],
+                    stays: [{ pointId: "c" }, { pointId: "rim" }],
+                },
             ),
-            {
-                affected: [{ kind: "point", pointId: "a" }, { kind: "point", pointId: "b" }],
-                stays: [{ pointId: "c" }, { pointId: "rim" }],
-            },
-        ));
+        );
 
         expectSatisfied(result, "tangent");
         const pa = point(result, "a");
@@ -260,18 +289,16 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
         const preferences = {
             affected: [{ kind: "point", pointId: "b" }],
             drivers: [{ pointId: "b", target: [4, 3] }],
-            stays: [
-                { pointId: "a" },
-                { pointId: "c" },
-                { pointId: "d" },
-            ],
+            stays: [{ pointId: "a" }, { pointId: "c" }, { pointId: "d" }],
         } satisfies Pick<SolveRequest, "affected" | "drivers" | "stays">;
         const preview = solver.solve(request(value, { ...preferences, mode: "preview" }));
-        const result = solver.solve(request(value, {
-            ...preferences,
-            initialPoints: preview.pointUpdates,
-            mode: "commit",
-        }));
+        const result = solver.solve(
+            request(value, {
+                ...preferences,
+                initialPoints: preview.pointUpdates,
+                mode: "commit",
+            }),
+        );
 
         expectSatisfied(preview, "parallel");
         expectSatisfied(result, "parallel");
@@ -295,14 +322,13 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
                 { id: "ac-length", kind: "distance", a: "a", b: "c", distance: 4 },
             ],
         );
-        const result = solver.solve(request(value, {
-            affected: [{ kind: "point", pointId: "a" }],
-            drivers: [{ pointId: "a", target: [0, 0] }],
-            stays: [
-                { pointId: "b" },
-                { pointId: "c" },
-            ],
-        }));
+        const result = solver.solve(
+            request(value, {
+                affected: [{ kind: "point", pointId: "a" }],
+                drivers: [{ pointId: "a", target: [0, 0] }],
+                stays: [{ pointId: "b" }, { pointId: "c" }],
+            }),
+        );
 
         expect(result.status).toBe("solved");
         expect(result.degreesOfFreedom).toBe(0);
@@ -313,12 +339,9 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
         expect(point(result, "a")[1]).toBeCloseTo(0, 3);
         expect(distance(point(result, "a"), point(result, "b"))).toBeCloseTo(3, 6);
         expect(distance(point(result, "a"), point(result, "c"))).toBeCloseTo(4, 6);
-        expect(angleBetween(
-            point(result, "a"),
-            point(result, "b"),
-            point(result, "a"),
-            point(result, "c"),
-        )).toBeCloseTo(Math.PI / 2, 6);
+        expect(
+            angleBetween(point(result, "a"), point(result, "b"), point(result, "a"), point(result, "c")),
+        ).toBeCloseTo(Math.PI / 2, 6);
     });
 
     test("under-constrained dragging preserves free coordinates and ignores unrelated components", () => {
@@ -333,11 +356,13 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
                 { id: "uv-vertical", kind: "vertical", segment: "uv" },
             ],
         );
-        const result = solver.solve(request(value, {
-            affected: [{ kind: "segment", segmentId: "ab" }],
-            drivers: [{ pointId: "b", target: [3, 0] }],
-            stays: [{ pointId: "a" }],
-        }));
+        const result = solver.solve(
+            request(value, {
+                affected: [{ kind: "segment", segmentId: "ab" }],
+                drivers: [{ pointId: "b", target: [3, 0] }],
+                stays: [{ pointId: "a" }],
+            }),
+        );
 
         expect(result.status).toBe("under-constrained");
         expect(result.degreesOfFreedom).toBe(1);
@@ -351,14 +376,18 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
     });
 
     test("reports impossible hard constraints without returning a geometry patch", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [1, 0] },
-            [],
-            [
-                { id: "distance-one", kind: "distance", a: "a", b: "b", distance: 1 },
-                { id: "distance-two", kind: "distance", a: "a", b: "b", distance: 2 },
-            ],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [1, 0] },
+                    [],
+                    [
+                        { id: "distance-one", kind: "distance", a: "a", b: "b", distance: 1 },
+                        { id: "distance-two", kind: "distance", a: "a", b: "b", distance: 2 },
+                    ],
+                ),
+            ),
+        );
 
         expect(result.status).toBe("conflicting");
         expect(result.pointUpdates).toEqual({});
@@ -368,14 +397,18 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
     });
 
     test("reports direction constraints on a zero-length segment as failed", () => {
-        const result = solver.solve(request(graph(
-            { a: [0, 0], b: [0, 0], c: [0, 1], d: [1, 1] },
-            [
-                { id: "ab", start: "a", end: "b" },
-                { id: "cd", start: "c", end: "d" },
-            ],
-            [{ id: "parallel", kind: "parallel", a: "ab", b: "cd" }],
-        )));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [0, 0], b: [0, 0], c: [0, 1], d: [1, 1] },
+                    [
+                        { id: "ab", start: "a", end: "b" },
+                        { id: "cd", start: "c", end: "d" },
+                    ],
+                    [{ id: "parallel", kind: "parallel", a: "ab", b: "cd" }],
+                ),
+            ),
+        );
 
         expect(result.status).toBe("failed");
         expect(result.pointUpdates).toEqual({});
@@ -415,12 +448,14 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
 
         for (let frame = 1; frame <= 40; frame++) {
             const target: SolverPoint = [2 + frame * 0.005, frame * 0.001];
-            const result = solver.solve(request(value, {
-                affected: [{ kind: "segment", segmentId: "ab" }],
-                drivers: [{ pointId: "b", target }],
-                stays: [{ pointId: "a", weight: 0.1 }],
-                mode: "preview",
-            }));
+            const result = solver.solve(
+                request(value, {
+                    affected: [{ kind: "segment", segmentId: "ab" }],
+                    drivers: [{ pointId: "b", target }],
+                    stays: [{ pointId: "a", weight: 0.1 }],
+                    mode: "preview",
+                }),
+            );
             expect(["solved", "under-constrained"]).toContain(result.status);
             expect(result.maxResidual).toBeLessThanOrEqual(1e-5);
             for (const update of Object.values(result.pointUpdates)) {
@@ -440,16 +475,21 @@ describe("DampedLeastSquaresSolver connected behavior", () => {
     });
 
     test("all successful outputs and diagnostics remain finite at large coordinates", () => {
-        const result = solver.solve(request(graph(
-            { a: [1_000_000, -1_000_000], b: [1_000_003, -999_996] },
-            [{ id: "ab", start: "a", end: "b" }],
-            [
-                { id: "distance", kind: "distance", a: "a", b: "b", distance: 10 },
-                { id: "horizontal", kind: "horizontal", segment: "ab" },
-            ],
-        ), {
-            drivers: [{ pointId: "a", target: [1_000_000, -1_000_000] }],
-        }));
+        const result = solver.solve(
+            request(
+                graph(
+                    { a: [1_000_000, -1_000_000], b: [1_000_003, -999_996] },
+                    [{ id: "ab", start: "a", end: "b" }],
+                    [
+                        { id: "distance", kind: "distance", a: "a", b: "b", distance: 10 },
+                        { id: "horizontal", kind: "horizontal", segment: "ab" },
+                    ],
+                ),
+                {
+                    drivers: [{ pointId: "a", target: [1_000_000, -1_000_000] }],
+                },
+            ),
+        );
 
         expect(["solved", "under-constrained"]).toContain(result.status);
         expect(Number.isFinite(result.objective)).toBe(true);

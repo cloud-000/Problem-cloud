@@ -39,10 +39,7 @@
 {#if settings.debugMode}
     <section
         data-slot="coach-request-inspector"
-        class={cn(
-            "shrink-0 border-b border-dashed border-border/50 bg-surface-container-lowest",
-            className,
-        )}
+        class={cn("shrink-0 border-b border-dashed border-border/50 bg-surface-container-lowest", className)}
         aria-label="Debug messages JSON"
     >
         <div class="flex min-h-9 items-center gap-2 px-3 py-1.5 sm:px-4">
@@ -53,18 +50,14 @@
                 aria-expanded={expanded}
             >
                 <Icon name="data_object" fontsize={13} class="shrink-0 text-muted-foreground" />
-                <span class="shrink-0 font-mono text-[11px] font-medium text-foreground">
-                    messages
-                </span>
+                <span class="shrink-0 font-mono text-[11px] font-medium text-foreground"> messages </span>
                 {#if snapshot}
                     <span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground">
                         {snapshot.model} · {snapshot.messages.length}
                         {coach.lastRequestSnapshotSource === "reconstructed" ? " (reconstructed)" : ""}
                     </span>
                 {:else}
-                    <span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground">
-                        no request yet
-                    </span>
+                    <span class="min-w-0 truncate font-mono text-[10px] text-muted-foreground"> no request yet </span>
                 {/if}
                 <Icon
                     name={expanded ? "expand_less" : "expand_more"}
@@ -92,7 +85,8 @@
         {#if expanded}
             <div class="max-h-[28rem] overflow-auto border-t border-border/40 bg-background px-3 py-2 sm:px-4">
                 {#if payloadJson}
-                    <pre class="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-muted-foreground">{payloadJson}</pre>
+                    <pre
+                        class="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-muted-foreground">{payloadJson}</pre>
                 {:else}
                     <p class="font-mono text-[11px] text-muted-foreground">
                         Send a message to inspect the exact messages JSON sent to the model.

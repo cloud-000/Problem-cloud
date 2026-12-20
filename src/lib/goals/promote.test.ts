@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    attentionGoal,
-    primaryGoal,
-    promoteGoals,
-    type GoalSnapshot,
-} from "./promote";
+import { attentionGoal, primaryGoal, promoteGoals, type GoalSnapshot } from "./promote";
 import type { Goal, GoalProgressResult, GoalTargetData } from "./types";
 
 const NOW = new Date("2026-08-10T18:00:00.000Z");
@@ -40,12 +35,7 @@ function result(overrides: Partial<GoalProgressResult> = {}): GoalProgressResult
 }
 
 /** A streak goal plus its period row. */
-function streak(
-    days: number,
-    perDay: number,
-    todayCount: number,
-    streakDays = days - 1,
-): GoalSnapshot {
+function streak(days: number, perDay: number, todayCount: number, streakDays = days - 1): GoalSnapshot {
     return {
         goal: goal({ target: { type: "streak", days, perDay, timeZone: "UTC" } }),
         result: result({ unit: "days", currentValue: streakDays, targetValue: days }),
@@ -66,11 +56,7 @@ describe("what gets promoted", () => {
         };
 
         const order = promoteGoals([nearlyDone, dueTomorrow, unfed], NOW);
-        expect(order.map((entry) => entry.reason)).toEqual([
-            "streak_today",
-            "deadline",
-            "remaining",
-        ]);
+        expect(order.map((entry) => entry.reason)).toEqual(["streak_today", "deadline", "remaining"]);
         expect(order[0].todayShortfall).toBe(3);
         expect(order[1].daysLeft).toBe(1);
     });
@@ -108,9 +94,7 @@ describe("stable destination and today's attention", () => {
         routine.goal.createdAt = "2026-08-01T00:00:00.000Z";
 
         expect(primaryGoal([routine.goal, destination])?.id).toBe(destination.id);
-        expect(attentionGoal([{ goal: destination, result: result() }, routine], NOW)?.goal.id).toBe(
-            routine.goal.id,
-        );
+        expect(attentionGoal([{ goal: destination, result: result() }, routine], NOW)?.goal.id).toBe(routine.goal.id);
     });
 
     test("the oldest active goal is the deterministic fallback until selected", () => {
@@ -155,9 +139,7 @@ describe("what stays off the home page", () => {
             goal: goal({ achievedAt: "2026-07-01T12:00:00.000Z" }),
             result: result({ isTargetMet: true }),
         };
-        expect(promoteGoals([fresh, stale], NOW).map((e) => e.reason)).toEqual([
-            "achieved",
-        ]);
+        expect(promoteGoals([fresh, stale], NOW).map((e) => e.reason)).toEqual(["achieved"]);
     });
 
     test("an unreadable or unevaluated goal says nothing here", () => {
@@ -174,9 +156,7 @@ describe("ordering inside a reason", () => {
     test("the longest streak has the most to lose", () => {
         const short = streak(30, 3, 0, 4);
         const long = streak(30, 3, 0, 21);
-        expect(
-            promoteGoals([short, long], NOW).map((e) => e.result?.currentValue),
-        ).toEqual([21, 4]);
+        expect(promoteGoals([short, long], NOW).map((e) => e.result?.currentValue)).toEqual([21, 4]);
     });
 
     test("ordinary goals lead with momentum", () => {
@@ -188,9 +168,7 @@ describe("ordering inside a reason", () => {
             goal: goal(),
             result: result({ percentToTarget: 88 }),
         };
-        expect(
-            promoteGoals([early, late], NOW).map((e) => e.result?.percentToTarget),
-        ).toEqual([88, 10]);
+        expect(promoteGoals([early, late], NOW).map((e) => e.result?.percentToTarget)).toEqual([88, 10]);
     });
 
     test("identical stakes keep a stable order between renders", () => {

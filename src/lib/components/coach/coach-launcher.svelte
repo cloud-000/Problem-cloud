@@ -14,9 +14,7 @@
 
     let { class: className }: CoachLauncherProps = $props();
     let blocked = $derived(coachShell.initialized && coachShell.connectionBlocked);
-    let visible = $derived(
-        coachShell.enabled && shell.coachLauncherVisible && utilityPanel.activeView === null,
-    );
+    let visible = $derived(coachShell.enabled && shell.coachLauncherVisible && utilityPanel.activeView === null);
 </script>
 
 {#if visible}
@@ -27,8 +25,7 @@
             "coach-fab fixed bottom-4 right-4 z-50 size-12 rounded-full shadow-xl transition-transform active:scale-95",
             className,
         )}
-        onclick={(event: MouseEvent) =>
-            coachShell.toggleQuickAsk(event.currentTarget as HTMLElement)}
+        onclick={(event: MouseEvent) => coachShell.toggleQuickAsk(event.currentTarget as HTMLElement)}
         onpointerdown={(event: PointerEvent) => event.stopPropagation()}
         aria-label="Ask Coach"
         aria-expanded={coachShell.quickAskOpen}

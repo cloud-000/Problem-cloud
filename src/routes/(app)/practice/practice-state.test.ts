@@ -38,13 +38,15 @@ describe("practice answer deduplication", () => {
         ["2\\frac{1}{2}", "2.5"],
     ]) {
         test(`dedupes ${first} against ${second} in either order`, () => {
-            for (const [previous, current] of [[first, second], [second, first]]) {
+            for (const [previous, current] of [
+                [first, second],
+                [second, first],
+            ]) {
                 const key = practiceAnswerKey({ answer: previous, selectedChoice: null }, false)!;
                 expect(key).toBe(`a:${previous}`);
-                expect(hasTriedPracticeAnswer(
-                    [key],
-                    practiceAnswerKey({ answer: current, selectedChoice: null }, false),
-                )).toBe(true);
+                expect(
+                    hasTriedPracticeAnswer([key], practiceAnswerKey({ answer: current, selectedChoice: null }, false)),
+                ).toBe(true);
             }
         });
     }

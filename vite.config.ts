@@ -16,56 +16,47 @@ export default defineConfig(({ mode }) => {
     }
 
     return {
-    plugins: [
-        tailwindcss(),
-        sveltekit({
-            inlineStyleThreshold: 10240,
-            compilerOptions: {
-                // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-                runes: ({ filename }) =>
-                    filename.split(/[/\\]/).includes("node_modules")
-                        ? undefined
-                        : true,
-            },
-
-            adapter: adapter({
-                routes: {
-                    // Pages allows 100 include/exclude rules combined. Avoid
-                    // <files>/<all>, which expand every icon into its own rule.
-                    exclude: [
-                        "<build>",
-                        "<prerendered>",
-                        "<redirects>",
-                        "/fonts/*",
-                        "/vendor/*",
-                        "/icons/*",
-                        "/favicon.svg",
-                        "/apple-touch-icon.png",
-                        "/manifest.webmanifest",
-                        "/robots.txt",
-                        "/service-worker.js",
-                    ],
+        plugins: [
+            tailwindcss(),
+            sveltekit({
+                inlineStyleThreshold: 10240,
+                compilerOptions: {
+                    // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
+                    runes: ({ filename }) => (filename.split(/[/\\]/).includes("node_modules") ? undefined : true),
                 },
+
+                adapter: adapter({
+                    routes: {
+                        // Pages allows 100 include/exclude rules combined. Avoid
+                        // <files>/<all>, which expand every icon into its own rule.
+                        exclude: [
+                            "<build>",
+                            "<prerendered>",
+                            "<redirects>",
+                            "/fonts/*",
+                            "/vendor/*",
+                            "/icons/*",
+                            "/favicon.svg",
+                            "/apple-touch-icon.png",
+                            "/manifest.webmanifest",
+                            "/robots.txt",
+                            "/service-worker.js",
+                        ],
+                    },
+                }),
             }),
-        }),
-    ],
-    environments: {
-        ssr: {
-            optimizeDeps: {
-                // Keep SvelteKit out of Vite's SSR pre-bundle so `sequence()` and
-                // the server runtime share one request-store (AsyncLocalStorage) module.
-                exclude: [
-                    "@sveltejs/kit",
-                    "@sveltejs/kit/hooks",
-                    "@sveltejs/kit/internal/server",
-                    "$app",
-                    "$env",
-                ],
+        ],
+        environments: {
+            ssr: {
+                optimizeDeps: {
+                    // Keep SvelteKit out of Vite's SSR pre-bundle so `sequence()` and
+                    // the server runtime share one request-store (AsyncLocalStorage) module.
+                    exclude: ["@sveltejs/kit", "@sveltejs/kit/hooks", "@sveltejs/kit/internal/server", "$app", "$env"],
+                },
             },
         },
-    },
-    server: {
-        allowedHosts: ["clouds-macbook-air.local"],
-    },
+        server: {
+            allowedHosts: ["clouds-macbook-air.local"],
+        },
     };
 });

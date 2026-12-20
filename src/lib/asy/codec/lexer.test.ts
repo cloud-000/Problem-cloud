@@ -39,35 +39,11 @@ describe("tokenize", () => {
     });
 
     test("distinguishes -- join from negative numbers", () => {
-        expect(values("(0,0)--(-1,-2)")).toEqual([
-            "(",
-            "0",
-            ",",
-            "0",
-            ")",
-            "--",
-            "(",
-            "-1",
-            ",",
-            "-2",
-            ")",
-        ]);
+        expect(values("(0,0)--(-1,-2)")).toEqual(["(", "0", ",", "0", ")", "--", "(", "-1", ",", "-2", ")"]);
     });
 
     test("distinguishes .. join from decimals", () => {
-        expect(values("(0,0)..(1.5,2.25)")).toEqual([
-            "(",
-            "0",
-            ",",
-            "0",
-            ")",
-            "..",
-            "(",
-            "1.5",
-            ",",
-            "2.25",
-            ")",
-        ]);
+        expect(values("(0,0)..(1.5,2.25)")).toEqual(["(", "0", ",", "0", ")", "..", "(", "1.5", ",", "2.25", ")"]);
     });
 
     test("leading-dot decimals and scientific notation", () => {
@@ -105,15 +81,7 @@ describe("tokenize", () => {
     });
 
     test("multiplication is tokenized while unknown chars still allow recovery", () => {
-        expect(kinds("x = a*b;")).toEqual([
-            "ident",
-            "equals",
-            "ident",
-            "star",
-            "ident",
-            "semi",
-            "eof",
-        ]);
+        expect(kinds("x = a*b;")).toEqual(["ident", "equals", "ident", "star", "ident", "semi", "eof"]);
         expect(kinds("x = a/b;")).toContain("other");
     });
 

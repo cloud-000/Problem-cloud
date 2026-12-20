@@ -142,9 +142,7 @@ describe("configsForSelectedSeries", () => {
 
     test("drops loaded rows the moment a series leaves the selection", () => {
         expect(configsForSelectedSeries(loaded, [])).toEqual([]);
-        expect(configsForSelectedSeries(loaded, ["2"]).map((c) => c.id)).toEqual(
-            ["2"],
-        );
+        expect(configsForSelectedSeries(loaded, ["2"]).map((c) => c.id)).toEqual(["2"]);
     });
 });
 
@@ -153,12 +151,8 @@ describe("problem-number helpers", () => {
         expect(problemNumberRange(undefined)).toBeNull();
         expect(problemNumberRange({ problemNumbers: [1, 25] }, 25)).toBeNull();
         expect(problemNumberRange({ problemNumbers: [1, 30] }, 25)).toBeNull();
-        expect(problemNumberRange({ problemNumbers: [21, 25] }, 25)).toEqual([
-            21, 25,
-        ]);
-        expect(problemNumberRange({ problemNumbers: [21, 25] })).toEqual([
-            21, 25,
-        ]);
+        expect(problemNumberRange({ problemNumbers: [21, 25] }, 25)).toEqual([21, 25]);
+        expect(problemNumberRange({ problemNumbers: [21, 25] })).toEqual([21, 25]);
     });
 
     test("rejects inverted or non-positive stored ranges", () => {
@@ -181,9 +175,7 @@ describe("year-range helpers", () => {
         expect(yearRange(undefined)).toBeNull();
         expect(yearRange({ yearRange: [2010, 2024] }, { min: 2010, max: 2024 })).toBeNull();
         expect(yearRange({ yearRange: [1990, 2030] }, { min: 2000, max: 2020 })).toBeNull();
-        expect(yearRange({ yearRange: [2015, 2018] }, { min: 2010, max: 2024 })).toEqual([
-            2015, 2018,
-        ]);
+        expect(yearRange({ yearRange: [2015, 2018] }, { min: 2010, max: 2024 })).toEqual([2015, 2018]);
         expect(yearRange({ yearRange: [2015, 2018] })).toEqual([2015, 2018]);
     });
 
@@ -192,15 +184,11 @@ describe("year-range helpers", () => {
     });
 
     test("clamps onto a shorter span and resets ranges past it", () => {
-        expect(clampYearRange([2015, 2018], { min: 2010, max: 2024 })).toEqual([
-            2015, 2018,
-        ]);
+        expect(clampYearRange([2015, 2018], { min: 2010, max: 2024 })).toEqual([2015, 2018]);
         expect(clampYearRange([2010, 2024], { min: 2010, max: 2024 })).toBeUndefined();
         expect(clampYearRange([2020, 2024], { min: 2010, max: 2015 })).toBeUndefined();
         expect(clampYearRange([2000, 2005], { min: 2010, max: 2024 })).toBeUndefined();
-        expect(clampYearRange([2008, 2012], { min: 2010, max: 2015 })).toEqual([
-            2010, 2012,
-        ]);
+        expect(clampYearRange([2008, 2012], { min: 2010, max: 2015 })).toEqual([2010, 2012]);
         expect(clampYearRange(undefined, { min: 2010, max: 2024 })).toBeUndefined();
     });
 });
@@ -235,7 +223,9 @@ describe("history form", () => {
         expect(resumed.lastSubmissionWindow).toBe("outside");
         expect(resumed.historyEngagement).toBe("revisit");
         expect(resumed.historyOrder).toBe("oldest");
-        expect(historyFilterSummary(resumed)).toBe("Attempted before · Needs work or Learning · No submission in the last 14 days · Revisit");
+        expect(historyFilterSummary(resumed)).toBe(
+            "Attempted before · Needs work or Learning · No submission in the last 14 days · Revisit",
+        );
         expect(resumed.counterRanges.reviewed).toEqual([1, MAX_HISTORY_COUNT]);
     });
 });

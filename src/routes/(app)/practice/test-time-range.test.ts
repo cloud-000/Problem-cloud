@@ -5,12 +5,17 @@ import { TIME_RANGE_HOLD_MS, timeRangeGesture } from "./test-time-range-gesture"
 describe("test review time range", () => {
     test("keeps the first endpoint fixed, orders reverse ranges, and includes both endpoints", () => {
         const start = selectTimeEndpoint(null, 3);
-        expect(summarizeTimeRange([{}, {}, {}, { elapsedMs: 500 }], start)).toEqual({ from: 3, to: 3, count: 1, totalMs: 500 });
+        expect(summarizeTimeRange([{}, {}, {}, { elapsedMs: 500 }], start)).toEqual({
+            from: 3,
+            to: 3,
+            count: 1,
+            totalMs: 500,
+        });
         const range = selectTimeEndpoint(start, 1);
         expect(range).toEqual({ start: 3, end: 1 });
-        expect(summarizeTimeRange([
-            { elapsedMs: 9000 }, { elapsedMs: 1200 }, { elapsedMs: 0 }, { elapsedMs: 500 },
-        ], range)).toEqual({ from: 1, to: 3, count: 3, totalMs: 1700 });
+        expect(
+            summarizeTimeRange([{ elapsedMs: 9000 }, { elapsedMs: 1200 }, { elapsedMs: 0 }, { elapsedMs: 500 }], range),
+        ).toEqual({ from: 1, to: 3, count: 3, totalMs: 1700 });
         expect(selectTimeEndpoint(range, 0)).toEqual({ start: 3, end: 0 });
     });
 
@@ -24,9 +29,7 @@ describe("test review time range", () => {
     });
 
     test("counts skipped, ungraded, and missing durations without changing the records", () => {
-        const history = [
-            { elapsedMs: 1000, skipped: true }, { elapsedMs: 0, correct: null }, {}, { elapsedMs: null },
-        ];
+        const history = [{ elapsedMs: 1000, skipped: true }, { elapsedMs: 0, correct: null }, {}, { elapsedMs: null }];
         const before = structuredClone(history);
         expect(summarizeTimeRange(history, { start: 0, end: 3 })).toEqual({ from: 0, to: 3, count: 4, totalMs: 1000 });
         expect(history).toEqual(before);
@@ -39,14 +42,29 @@ function harness() {
     let pending: (() => void) | null = null;
     const endpoints: number[] = [];
     const held: (number | null)[] = [];
-    const gesture = timeRangeGesture(index => endpoints.push(index), index => held.push(index), {
-        schedule(callback, ms) {
-            expect(ms).toBe(TIME_RANGE_HOLD_MS);
-            pending = callback;
-            return () => { pending = null; };
+    const gesture = timeRangeGesture(
+        (index) => endpoints.push(index),
+        (index) => held.push(index),
+        {
+            schedule(callback, ms) {
+                expect(ms).toBe(TIME_RANGE_HOLD_MS);
+                pending = callback;
+                return () => {
+                    pending = null;
+                };
+            },
         },
-    });
-    return { gesture, endpoints, held, completeHold: () => { const callback = pending; pending = null; callback?.(); } };
+    );
+    return {
+        gesture,
+        endpoints,
+        held,
+        completeHold: () => {
+            const callback = pending;
+            pending = null;
+            callback?.();
+        },
+    };
 }
 
 const touch = { pointerId: 1, clientX: 10, clientY: 10, pointerType: "touch", isPrimary: true };

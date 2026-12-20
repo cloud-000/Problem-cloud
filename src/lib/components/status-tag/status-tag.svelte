@@ -7,13 +7,10 @@
         variants: {
             tone: {
                 correct: "bg-correct/12 text-correct border-correct/25",
-                destructive:
-                    "bg-destructive/12 text-destructive border-destructive/25",
+                destructive: "bg-destructive/12 text-destructive border-destructive/25",
                 unsure: "bg-unsure/12 text-unsure border-unsure/25",
-                neutral:
-                    "bg-surface-container text-muted-foreground border-border/70",
-                primary:
-                    "bg-primary-soft text-primary-soft-foreground border-primary/20 shadow-xs",
+                neutral: "bg-surface-container text-muted-foreground border-border/70",
+                primary: "bg-primary-soft text-primary-soft-foreground border-primary/20 shadow-xs",
                 accent: "bg-primary-soft text-primary-soft-foreground border-primary/20",
             },
             size: {
@@ -24,9 +21,7 @@
         defaultVariants: { size: "md" },
     });
 
-    export type StatusTagTone = NonNullable<
-        VariantProps<typeof statusTagVariants>["tone"]
-    >;
+    export type StatusTagTone = NonNullable<VariantProps<typeof statusTagVariants>["tone"]>;
     export type StatusTagSize = VariantProps<typeof statusTagVariants>["size"];
 
     /** The reusable outcome/state kinds used across practice, history, and explore. */
@@ -192,18 +187,10 @@
     >
         <!-- Resting: the status -->
         <span
-            class={cn(
-                "inline-flex items-center leading-none group-hover:hidden group-focus-visible:hidden",
-                gapClass,
-            )}
+            class={cn("inline-flex items-center leading-none group-hover:hidden group-focus-visible:hidden", gapClass)}
         >
             {#if icon}
-                <Icon
-                    name={meta.icon}
-                    fill={meta.fill}
-                    fontsize={iconSize}
-                    class="shrink-0 leading-none"
-                />
+                <Icon name={meta.icon} fill={meta.fill} fontsize={iconSize} class="shrink-0 leading-none" />
             {/if}
             {label ?? meta.label}
         </span>
@@ -214,26 +201,14 @@
                 gapClass,
             )}
         >
-            <Icon
-                name={action.icon}
-                fontsize={iconSize}
-                class="shrink-0 leading-none"
-            />
+            <Icon name={action.icon} fontsize={iconSize} class="shrink-0 leading-none" />
             {action.label}
         </span>
     </button>
 {:else}
-    <span
-        class={cn(statusTagVariants({ tone: resolvedTone, size }), className)}
-        {...restProps}
-    >
+    <span class={cn(statusTagVariants({ tone: resolvedTone, size }), className)} {...restProps}>
         {#if icon}
-            <Icon
-                name={meta.icon}
-                fill={meta.fill}
-                fontsize={iconSize}
-                class="shrink-0 leading-none"
-            />
+            <Icon name={meta.icon} fill={meta.fill} fontsize={iconSize} class="shrink-0 leading-none" />
         {/if}
         {#if children}{@render children()}{:else}{label ?? meta.label}{/if}
     </span>

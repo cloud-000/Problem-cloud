@@ -1,10 +1,6 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import {
-    assertOfflineOrigin,
-    offlineErrorResponse,
-    requireOfflineUser,
-} from "#lib/server/offline/http.js";
+import { assertOfflineOrigin, offlineErrorResponse, requireOfflineUser } from "#lib/server/offline/http.js";
 
 const ACTIONS = {
     ready: "offline_mark_checkout_ready",

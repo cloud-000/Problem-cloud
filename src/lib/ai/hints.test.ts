@@ -42,9 +42,7 @@ describe("hintLadderState", () => {
             expect(takeable).toHaveLength(1);
             expect(takeable[0].index).toBe(level);
         }
-        expect(hintLadderState(HINT_LADDER_LENGTH).some((state) => state.next)).toBe(
-            false,
-        );
+        expect(hintLadderState(HINT_LADDER_LENGTH).some((state) => state.next)).toBe(false);
     });
 
     test("every rung is exactly one of used, next, or locked", () => {
@@ -58,12 +56,8 @@ describe("hintLadderState", () => {
 
     test("taken rungs accumulate behind the next one", () => {
         const state = hintLadderState(2);
-        expect(state.filter((rung) => rung.used).map((rung) => rung.index)).toEqual([
-            0, 1,
-        ]);
-        expect(state.filter((rung) => rung.locked).map((rung) => rung.index)).toEqual([
-            3,
-        ]);
+        expect(state.filter((rung) => rung.used).map((rung) => rung.index)).toEqual([0, 1]);
+        expect(state.filter((rung) => rung.locked).map((rung) => rung.index)).toEqual([3]);
     });
 
     test("the whole ladder stays visible at every level", () => {
@@ -123,9 +117,7 @@ describe("shared quick actions", () => {
     });
 
     test("support actions carry no hint of their own", () => {
-        expect(PROBLEM_SUPPORT_ACTIONS.some((action) => action.id === "hint")).toBe(
-            false,
-        );
+        expect(PROBLEM_SUPPORT_ACTIONS.some((action) => action.id === "hint")).toBe(false);
         expect(PROBLEM_QUICK_ACTIONS).toHaveLength(PROBLEM_SUPPORT_ACTIONS.length + 1);
     });
 });

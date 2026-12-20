@@ -20,12 +20,7 @@ interface RateEntry {
 
 const rateEntries = new Map<string, RateEntry>();
 
-export function assertRateLimit(
-    userId: string,
-    operation: string,
-    limit = 30,
-    windowMs = 60_000,
-): void {
+export function assertRateLimit(userId: string, operation: string, limit = 30, windowMs = 60_000): void {
     const key = `${operation}:${userId}`;
     const now = Date.now();
     const current = rateEntries.get(key);
@@ -54,10 +49,7 @@ export function stableError(
  * importing the error, to keep the service-role client out of this module.
  */
 export function anchorConflictResponse(conflict: { conversationId: string }): Response {
-    return stableError(
-        "work_anchor_conflict",
-        "Another Coach thread already owns this problem in this session",
-        409,
-        { conversationId: conflict.conversationId },
-    );
+    return stableError("work_anchor_conflict", "Another Coach thread already owns this problem in this session", 409, {
+        conversationId: conflict.conversationId,
+    });
 }

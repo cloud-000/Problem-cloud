@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Goal, GoalScope, GoalTargetData } from "./types";
-import {
-    hasRemainingSet,
-    practiceActionLabel,
-    practiceSessionName,
-    practiceSettingsForGoal,
-} from "./practice";
+import { hasRemainingSet, practiceActionLabel, practiceSessionName, practiceSettingsForGoal } from "./practice";
 
 function goal(target: GoalTargetData): Pick<Goal, "scope" | "target"> {
     return {
@@ -20,12 +15,8 @@ function goal(target: GoalTargetData): Pick<Goal, "scope" | "target"> {
 
 describe("practice handoff", () => {
     test("names the work each handoff starts", () => {
-        expect(
-            practiceActionLabel({ target: { type: "attempted_count", count: 5 } }),
-        ).toBe("Practice what's left");
-        expect(
-            practiceActionLabel({ target: { type: "solved_count", count: 5 } }),
-        ).toBe("Practice unsolved problems");
+        expect(practiceActionLabel({ target: { type: "attempted_count", count: 5 } })).toBe("Practice what's left");
+        expect(practiceActionLabel({ target: { type: "solved_count", count: 5 } })).toBe("Practice unsolved problems");
         expect(
             practiceActionLabel({
                 target: { type: "volume", count: 20, period: { kind: "since_creation" } },
@@ -44,9 +35,7 @@ describe("practice handoff", () => {
     });
 
     test("hands the goal's scope to the trainer unchanged", () => {
-        const settings = practiceSettingsForGoal(
-            goal({ type: "attempted_count", count: 40 }),
-        );
+        const settings = practiceSettingsForGoal(goal({ type: "attempted_count", count: 40 }));
         expect(settings.topic).toEqual(["G"]);
         expect(settings.seriesIds).toEqual(["7"]);
         expect(settings.seriesScopes).toEqual({
@@ -107,9 +96,7 @@ describe("practice handoff", () => {
             expect(settings.timesCorrect).toBeNull();
             expect(hasRemainingSet({ target })).toBe(false);
         }
-        expect(hasRemainingSet({ target: { type: "solved_count", count: 1 } })).toBe(
-            true,
-        );
+        expect(hasRemainingSet({ target: { type: "solved_count", count: 1 } })).toBe(true);
     });
 
     test("an unreadable target still practises the scope", () => {
@@ -122,9 +109,7 @@ describe("practice handoff", () => {
     });
 
     test("the session is named after the goal, and bounded", () => {
-        expect(practiceSessionName({ title: "Cover AMC 10" })).toBe(
-            "Goal: Cover AMC 10",
-        );
+        expect(practiceSessionName({ title: "Cover AMC 10" })).toBe("Goal: Cover AMC 10");
         expect(practiceSessionName({ title: "x".repeat(120) })).toHaveLength(80);
     });
 });

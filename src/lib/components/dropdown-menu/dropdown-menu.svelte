@@ -15,12 +15,7 @@
         children?: Snippet;
     }
 
-    let {
-        options,
-        class: className = "",
-        triggerClass = "",
-        children,
-    }: Props = $props();
+    let { options, class: className = "", triggerClass = "", children }: Props = $props();
 
     let open = $state(false);
     let activePath = $state<number[]>([]); // Tracks highlighted item path: [rootIndex, subIndex, subSubIndex, ...]
@@ -61,10 +56,10 @@
     function nextSelectable(list: DropdownOption[], current: number, dir: 1 | -1): number {
         const n = list.length;
         if (n === 0) return -1;
-        
+
         let start = current === -1 ? (dir === 1 ? -1 : n) : current;
         let i = (start + dir + n) % n;
-        
+
         for (let step = 0; step < n; step++) {
             const option = list[i];
             if (option.type !== "divider" && option.type !== "header" && !option.disabled) {
@@ -79,7 +74,7 @@
     function getOptionsAtActivePath(): { list: DropdownOption[]; pathPrefix: number[] } {
         let currentList = options;
         let pathPrefix: number[] = [];
-        
+
         for (let depth = 0; depth < activePath.length - 1; depth++) {
             const index = activePath[depth];
             const option = currentList[index];
@@ -110,7 +105,7 @@
         if (option.disabled || option.type === "divider" || option.type === "header") return;
         option.onclick?.(option as any); // Pass option to click handler
         open = false;
-        
+
         // Return focus to the trigger element if focusable
         const focusable = triggerEl?.querySelector("button, a, [tabindex]") as HTMLElement | null;
         if (focusable) {
@@ -223,18 +218,10 @@
     }
 </script>
 
-<svelte:window
-    onclick={handleWindowClick}
-    onscroll={handleWindowScroll}
-    onresize={handleWindowResize}
-/>
+<svelte:window onclick={handleWindowClick} onscroll={handleWindowScroll} onresize={handleWindowResize} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-    bind:this={containerEl}
-    class={cn("relative inline-block", className)}
-    onkeydown={handleKeydown}
->
+<div bind:this={containerEl} class={cn("relative inline-block", className)} onkeydown={handleKeydown}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -247,7 +234,7 @@
 
     {#if open}
         <DropdownMenuList
-            options={options}
+            {options}
             parentEl={triggerEl}
             isRoot={true}
             {activePath}
@@ -255,7 +242,7 @@
             pathPrefix={[]}
             onSelect={handleSelect}
             onHover={handleHover}
-            onClose={() => open = false}
+            onClose={() => (open = false)}
         />
     {/if}
 </div>

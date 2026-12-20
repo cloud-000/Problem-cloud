@@ -36,9 +36,7 @@ export function pointerPoint(input: PointerInput): Pair {
 }
 
 export function pointerSample(input: PointerInput, fallbackTimestamp = 0): PointerSample {
-    return "point" in input
-        ? input
-        : { point: input, timestamp: fallbackTimestamp, pointerType: "mouse" };
+    return "point" in input ? input : { point: input, timestamp: fallbackTimestamp, pointerType: "mouse" };
 }
 
 export interface LineContinuation {
@@ -93,30 +91,14 @@ export type SelectionTransformGesture =
     | {
           kind: "arc";
           elementId: string;
-          control:
-              | "center"
-              | "start"
-              | "end"
-              | "radius"
-              | "focus1"
-              | "focus2"
-              | "axis-x"
-              | "axis-y";
+          control: "center" | "start" | "end" | "radius" | "focus1" | "focus2" | "axis-x" | "axis-y";
           /** Semantic geometry point, used to keep center drags from jumping. */
           handle: Pair;
           /** Smallest radius allowed by a radius drag. */
           minimumRadius: number;
       };
 
-export type ToolKind =
-    | "select"
-    | "pen"
-    | "line"
-    | "rectangle"
-    | "arc"
-    | "point"
-    | "label"
-    | "eraser";
+export type ToolKind = "select" | "pen" | "line" | "rectangle" | "arc" | "point" | "label" | "eraser";
 
 export interface ToolContext {
     /** Pen applied to newly created elements. */
@@ -216,10 +198,7 @@ export function removeElementById(scene: Scene, id: string): Scene {
     return { ...scene, elements: scene.elements.filter((e) => e.id !== id) };
 }
 
-export function mapElements(
-    scene: Scene,
-    fn: (el: Scene["elements"][number]) => Scene["elements"][number]
-): Scene {
+export function mapElements(scene: Scene, fn: (el: Scene["elements"][number]) => Scene["elements"][number]): Scene {
     return { ...scene, elements: scene.elements.map(fn) };
 }
 

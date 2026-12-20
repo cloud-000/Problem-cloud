@@ -25,9 +25,7 @@
 
     const mobileQuery = new MediaQuery("(max-width: 767px)", false);
 
-    let effectivePlacement = $derived<FloatingPlacement>(
-        mobileQuery.current ? "sheet" : placement,
-    );
+    let effectivePlacement = $derived<FloatingPlacement>(mobileQuery.current ? "sheet" : placement);
 
     let input = $state<HTMLInputElement | null>(null);
     let visible = $derived(coach.quickAskVisible);
@@ -38,14 +36,10 @@
     // the quick-ask reopen on a new problem still displaying the old problem's answer,
     // and it puts the quick actions for the *current* problem behind a stale reply.
     let latestAnswer = $derived(
-        coach.oneShotStale
-            ? undefined
-            : coach.messages.findLast((message) => message.role === "assistant"),
+        coach.oneShotStale ? undefined : coach.messages.findLast((message) => message.role === "assistant"),
     );
     let proposals = $derived(
-        (latestAnswer?.parts ?? []).filter(
-            (part) => part.type === "tool" && part.status === "proposed",
-        ),
+        (latestAnswer?.parts ?? []).filter((part) => part.type === "tool" && part.status === "proposed"),
     );
 
     $effect(() => {
@@ -85,9 +79,7 @@
                 <Icon name="auto_awesome" fontsize={16} fill />
             </div>
             {#if booting}
-                <span class="py-1.5 text-sm text-muted-foreground" aria-live="polite">
-                    Waking Coach…
-                </span>
+                <span class="py-1.5 text-sm text-muted-foreground" aria-live="polite"> Waking Coach… </span>
             {:else}
                 <Input
                     bind:ref={input}
@@ -124,11 +116,7 @@
             <div class="flex items-center justify-between gap-2 bg-destructive/5 px-3.5 py-2 text-xs text-destructive">
                 <span>{coach.error.message}</span>
                 {#if coach.error.retryable}
-                    <button
-                        type="button"
-                        class="shrink-0 font-medium hover:underline"
-                        onclick={() => coach.retry()}
-                    >
+                    <button type="button" class="shrink-0 font-medium hover:underline" onclick={() => coach.retry()}>
                         Retry
                     </button>
                 {/if}
@@ -153,9 +141,7 @@
         <!-- Answer / Quick Actions slot -->
         {#if latestAnswer}
             <div class="px-3.5 py-3">
-                <div
-                    class="max-h-52 overflow-y-auto"
-                >
+                <div class="max-h-52 overflow-y-auto">
                     <AIChatMessage message={latestAnswer} assistantLabel="Coach" />
                 </div>
                 {#if proposals.length > 0}
@@ -189,10 +175,7 @@
             <button
                 type="button"
                 class="inline-flex min-h-11 md:min-h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-container hover:text-foreground"
-                onclick={() =>
-                    coach.inlineTargetAvailable
-                        ? coach.continueInInline()
-                        : coach.escalateToPanel()}
+                onclick={() => (coach.inlineTargetAvailable ? coach.continueInInline() : coach.escalateToPanel())}
             >
                 <Icon name="open_in_full" fontsize={14} />
                 <span>{coach.inlineTargetAvailable ? "Continue in Coach mode" : "Continue in panel"}</span>
@@ -209,7 +192,10 @@
                     <Icon name="history" fontsize={15} />
                     <span>History</span>
                 </button>
-                <kbd class="ml-1.5 hidden md:inline-block rounded bg-surface-container px-1.5 py-0.5 text-[11px] font-mono font-medium text-muted-foreground/80">Esc</kbd>
+                <kbd
+                    class="ml-1.5 hidden md:inline-block rounded bg-surface-container px-1.5 py-0.5 text-[11px] font-mono font-medium text-muted-foreground/80"
+                    >Esc</kbd
+                >
             </div>
         </div>
     </div>

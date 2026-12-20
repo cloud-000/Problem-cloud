@@ -9,9 +9,11 @@ import {
 } from "#lib/whiteboard/model/index.js";
 import type { VertexRef, WhiteboardOverlay } from "./overlay-model";
 
-const runtimeMock = (bunTest as unknown as {
-    mock: { module(id: string, factory: () => unknown): void };
-}).mock;
+const runtimeMock = (
+    bunTest as unknown as {
+        mock: { module(id: string, factory: () => unknown): void };
+    }
+).mock;
 runtimeMock.module("$app/env", () => ({ browser: false, dev: false, building: false, version: "test" }));
 runtimeMock.module("$app/environment", () => ({ browser: false }));
 
@@ -37,10 +39,7 @@ function fakeSurface(): HTMLCanvasElement {
     } as unknown as HTMLCanvasElement;
 }
 
-function pressAt(
-    [clientX, clientY]: Pair,
-    overrides: Partial<PointerEvent> = {},
-): PointerEvent {
+function pressAt([clientX, clientY]: Pair, overrides: Partial<PointerEvent> = {}): PointerEvent {
     return {
         clientX,
         clientY,
@@ -106,10 +105,7 @@ function wire(store: InstanceType<typeof WhiteboardStore>) {
             return overlayOf();
         },
         get activeSelectedVertex(): VertexRef | null {
-            return activeSelectedVertexOf(
-                overlayOf().straightVertexEditablePath,
-                controller.selectedVertex,
-            );
+            return activeSelectedVertexOf(overlayOf().straightVertexEditablePath, controller.selectedVertex);
         },
         onSurfaceActivated() {},
         closeLengthMenu() {
@@ -132,7 +128,14 @@ function wire(store: InstanceType<typeof WhiteboardStore>) {
  * wired to a controller through a host that rebuilds the overlay on every read.
  */
 function harness() {
-    const created = createSmartPath(emptyWhiteboardDocument(), [[0, 0], [3, 4]], false);
+    const created = createSmartPath(
+        emptyWhiteboardDocument(),
+        [
+            [0, 0],
+            [3, 4],
+        ],
+        false,
+    );
     const item = created.document.items[0];
     if (item.kind !== "sketch-path") throw new Error("missing smart path");
     const store = new WhiteboardStore(created.document);
@@ -152,29 +155,20 @@ function harness() {
 
 describe("PointerInputController pointer-down routing", () => {
     test("arc-to-line feature selection tolerates click jitter and exposes tangency", () => {
-        const arc = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [2, 0],
-            [0, 2],
-            undefined,
-            undefined,
-            "arc",
-        );
+        const arc = createSmartArc(emptyWhiteboardDocument(), [0, 0], [2, 0], [0, 2], undefined, undefined, "arc");
         const line = createSmartPath(
             arc.document,
-            [[-4, 4], [4, 4]],
+            [
+                [-4, 4],
+                [4, 4],
+            ],
             false,
             undefined,
             undefined,
             "line",
         );
-        const arcItem = line.document.items.find((item) =>
-            item.kind !== "baked" && item.id === "arc"
-        );
-        const lineItem = line.document.items.find((item) =>
-            item.kind !== "baked" && item.id === "line"
-        );
+        const arcItem = line.document.items.find((item) => item.kind !== "baked" && item.id === "arc");
+        const lineItem = line.document.items.find((item) => item.kind !== "baked" && item.id === "line");
         if (arcItem?.kind !== "sketch-curve" || lineItem?.kind !== "sketch-path") {
             throw new Error("missing smart arc/line");
         }
@@ -188,9 +182,7 @@ describe("PointerInputController pointer-down routing", () => {
 
         expect(scope.store.document).toEqual(before);
         expect(scope.store.canUndo).toBe(false);
-        expect(scope.store.featureSelection).toEqual([
-            { kind: "curve", curveId: arcItem.curveId },
-        ]);
+        expect(scope.store.featureSelection).toEqual([{ kind: "curve", curveId: arcItem.curveId }]);
         expect(scope.overlay().featurePoints).toEqual([]);
         expect(scope.overlay().featureArcs).toHaveLength(1);
 
@@ -202,31 +194,23 @@ describe("PointerInputController pointer-down routing", () => {
             { kind: "curve", curveId: arcItem.curveId },
             { kind: "curve", curveId: lineItem.uses[0].curveId },
         ]);
-        expect(scope.store.contextualRelationActions.map(({ kind }) => kind))
-            .toEqual(["tangent"]);
+        expect(scope.store.contextualRelationActions.map(({ kind }) => kind)).toEqual(["tangent"]);
     });
 
     test("normal curve clicks still replace selection and real drags move the arc", () => {
-        const arc = createSmartArc(
-            emptyWhiteboardDocument(),
-            [0, 0],
-            [2, 0],
-            [0, 2],
-            undefined,
-            undefined,
-            "arc",
-        );
+        const arc = createSmartArc(emptyWhiteboardDocument(), [0, 0], [2, 0], [0, 2], undefined, undefined, "arc");
         const line = createSmartPath(
             arc.document,
-            [[-4, 4], [4, 4]],
+            [
+                [-4, 4],
+                [4, 4],
+            ],
             false,
             undefined,
             undefined,
             "line",
         );
-        const lineItem = line.document.items.find((item) =>
-            item.kind !== "baked" && item.id === "line"
-        );
+        const lineItem = line.document.items.find((item) => item.kind !== "baked" && item.id === "line");
         if (lineItem?.kind !== "sketch-path") throw new Error("missing smart line");
         const scope = wire(new WhiteboardStore(line.document));
         const arcStroke: Pair = [457, 243];
@@ -237,11 +221,8 @@ describe("PointerInputController pointer-down routing", () => {
         scope.controller.pointerDown(pressAt(lineStroke));
         scope.controller.pointerUp(pressAt(lineStroke));
 
-        expect(scope.store.featureSelection).toEqual([
-            { kind: "curve", curveId: lineItem.uses[0].curveId },
-        ]);
-        expect(scope.store.contextualRelationActions.map(({ kind }) => kind))
-            .toEqual(["horizontal", "vertical"]);
+        expect(scope.store.featureSelection).toEqual([{ kind: "curve", curveId: lineItem.uses[0].curveId }]);
+        expect(scope.store.contextualRelationActions.map(({ kind }) => kind)).toEqual(["horizontal", "vertical"]);
 
         scope.controller.pointerDown(pressAt(arcStroke));
         scope.controller.pointerMove(pressAt([465, 243]));
@@ -292,9 +273,7 @@ describe("PointerInputController pointer-down routing", () => {
         click([500, 300]); // start
         click([400, 200]); // open quarter-turn end
 
-        const quarterEnd = scope.overlay().arcGuide?.editHandles.find(
-            ({ control }) => control === "end",
-        );
+        const quarterEnd = scope.overlay().arcGuide?.editHandles.find(({ control }) => control === "end");
         expect(quarterEnd).toBeDefined();
         if (!quarterEnd) return;
 
@@ -303,10 +282,7 @@ describe("PointerInputController pointer-down routing", () => {
         // separates the two handles by 7px each to keep both selectable.
         const gap = 360 - 359.920341454506;
         const radians = (-gap * Math.PI) / 180;
-        const nearStart: Pair = [
-            400 + 100 * Math.cos(radians),
-            300 - 100 * Math.sin(radians),
-        ];
+        const nearStart: Pair = [400 + 100 * Math.cos(radians), 300 - 100 * Math.sin(radians)];
         scope.controller.pointerDown(pressAt(quarterEnd.screen, { altKey: true }));
         scope.controller.pointerMove(pressAt(nearStart, { altKey: true }));
         scope.controller.pointerUp(pressAt(nearStart, { altKey: true }));
@@ -320,8 +296,7 @@ describe("PointerInputController pointer-down routing", () => {
         expect(start).toBeDefined();
         expect(end).toBeDefined();
         if (!start || !end) return;
-        expect(Math.hypot(start.screen[0] - end.screen[0], start.screen[1] - end.screen[1]))
-            .toBeGreaterThan(10);
+        expect(Math.hypot(start.screen[0] - end.screen[0], start.screen[1] - end.screen[1])).toBeGreaterThan(10);
 
         scope.controller.pointerDown(pressAt(end.screen));
         expect(scope.store.featureSelection).toHaveLength(1);
@@ -333,21 +308,21 @@ describe("PointerInputController pointer-down routing", () => {
         scope.controller.pointerUp(pressAt(start.screen));
 
         expect(scope.store.inspectorClosed).toBe(true);
-        expect(scope.store.inspectorProperties.find(({ id }) => id === "arcAngle")?.value)
-            .toBe(360);
-        expect(Object.values(scope.store.document.sketch.constraints).filter(
-            (constraint) => {
+        expect(scope.store.inspectorProperties.find(({ id }) => id === "arcAngle")?.value).toBe(360);
+        expect(
+            Object.values(scope.store.document.sketch.constraints).filter((constraint) => {
                 if (
                     constraint.kind !== "coincident" ||
                     constraint.origin !== "inferred" ||
                     constraint.a.kind !== "curve-point" ||
                     constraint.b.kind !== "curve-point" ||
                     constraint.a.curveId !== constraint.b.curveId
-                ) return false;
+                )
+                    return false;
                 const features = [constraint.a.feature, constraint.b.feature];
                 return features.includes("start") && features.includes("end");
-            },
-        )).toHaveLength(1);
+            }),
+        ).toHaveLength(1);
     });
 
     test("an off-rim pointer closes by the rendered arc endpoint without leaving a stale point", () => {
@@ -364,9 +339,7 @@ describe("PointerInputController pointer-down routing", () => {
         click([500, 300]); // start
         click([400, 200]); // open quarter-turn end
 
-        const end = scope.overlay().arcGuide?.editHandles.find(
-            ({ control }) => control === "end",
-        );
+        const end = scope.overlay().arcGuide?.editHandles.find(({ control }) => control === "end");
         expect(end).toBeDefined();
         if (!end) return;
 
@@ -374,10 +347,7 @@ describe("PointerInputController pointer-down routing", () => {
         const radians = (-gap * Math.PI) / 180;
         // The pointer is a normal 20px outside the radius, while the rendered
         // endpoint projects onto the radius-100 circle only ~1px from `start`.
-        const pointer: Pair = [
-            400 + 120 * Math.cos(radians),
-            300 - 120 * Math.sin(radians),
-        ];
+        const pointer: Pair = [400 + 120 * Math.cos(radians), 300 - 120 * Math.sin(radians)];
         scope.controller.pointerDown(pressAt(end.screen));
         scope.controller.pointerMove(pressAt(pointer));
         const featurePointsDuringDrag = scope.overlay().featurePoints;
@@ -385,8 +355,7 @@ describe("PointerInputController pointer-down routing", () => {
         scope.controller.pointerUp(pressAt(pointer));
 
         expect(scope.store.inspectorClosed).toBe(true);
-        expect(scope.store.inspectorProperties.find(({ id }) => id === "arcAngle")?.value)
-            .toBe(360);
+        expect(scope.store.inspectorProperties.find(({ id }) => id === "arcAngle")?.value).toBe(360);
         expect(featurePointsDuringDrag).toHaveLength(0);
     });
 

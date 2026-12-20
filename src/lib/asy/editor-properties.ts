@@ -59,16 +59,28 @@ export const EDITOR_PROPERTY_DEFINITIONS: Record<EditorPropertyId, EditorPropert
     pointSize: { id: "pointSize", label: "Point size", control: "number", min: 1, max: 12, step: 0.5 },
     eraserSize: { id: "eraserSize", label: "Eraser size", control: "number", min: 4, max: 32, step: 1 },
     radius: { id: "radius", label: "Radius", control: "number", min: 0.01, max: 1000, step: 0.1 },
-    semiMajorAxis: { id: "semiMajorAxis", label: "Semi-major axis", control: "number", min: 0.01, max: 1000, step: 0.1 },
-    semiMinorAxis: { id: "semiMinorAxis", label: "Semi-minor axis", control: "number", min: 0.01, max: 1000, step: 0.1 },
+    semiMajorAxis: {
+        id: "semiMajorAxis",
+        label: "Semi-major axis",
+        control: "number",
+        min: 0.01,
+        max: 1000,
+        step: 0.1,
+    },
+    semiMinorAxis: {
+        id: "semiMinorAxis",
+        label: "Semi-minor axis",
+        control: "number",
+        min: 0.01,
+        max: 1000,
+        step: 0.1,
+    },
     eccentricity: { id: "eccentricity", label: "Eccentricity", control: "number", min: 0, max: 0.999, step: 0.01 },
     startAngle: { id: "startAngle", label: "Start angle", control: "number", min: -360, max: 360, step: 1 },
     arcAngle: { id: "arcAngle", label: "Arc angle", control: "number", min: 1, max: 360, step: 1 },
 };
 
-const STROKE_PROPERTIES: EditorPropertyId[] = [
-    "strokeColor", "lineWidth", "dash", "strokeOpacity",
-];
+const STROKE_PROPERTIES: EditorPropertyId[] = ["strokeColor", "lineWidth", "dash", "strokeOpacity"];
 
 export function toolPropertyIds(tool: ToolKind): EditorPropertyId[] {
     switch (tool) {
@@ -98,9 +110,7 @@ export function elementPropertyIds(element: SceneElement): EditorPropertyId[] {
         case "dot":
             return ["strokeColor", "strokeOpacity", "pointSize"];
         case "fill":
-            return element.drawPen
-                ? [...STROKE_PROPERTIES, "fillColor", "fillOpacity"]
-                : ["fillColor", "fillOpacity"];
+            return element.drawPen ? [...STROKE_PROPERTIES, "fillColor", "fillOpacity"] : ["fillColor", "fillOpacity"];
         case "path":
             if (element.strokeEnabled === false) return ["fillColor", "fillOpacity"];
             return element.path.cyclic
@@ -113,14 +123,7 @@ export function elementPropertyIds(element: SceneElement): EditorPropertyId[] {
         case "arc":
             return [...STROKE_PROPERTIES, "radius", "eccentricity", "startAngle", "arcAngle"];
         case "elliptical-arc":
-            return [
-                ...STROKE_PROPERTIES,
-                "semiMajorAxis",
-                "semiMinorAxis",
-                "eccentricity",
-                "startAngle",
-                "arcAngle",
-            ];
+            return [...STROKE_PROPERTIES, "semiMajorAxis", "semiMinorAxis", "eccentricity", "startAngle", "arcAngle"];
     }
 }
 
@@ -132,8 +135,10 @@ export function commonElementPropertyIds(elements: readonly SceneElement[]): Edi
 
 function rgbToHex(rgb: RGB | undefined): string {
     if (!rgb) return "#000000";
-    const channel = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 255)
-        .toString(16).padStart(2, "0");
+    const channel = (value: number) =>
+        Math.round(Math.max(0, Math.min(1, value)) * 255)
+            .toString(16)
+            .padStart(2, "0");
     return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
 }
 
@@ -187,14 +192,22 @@ export function readElementProperty(element: SceneElement, id: EditorPropertyId)
     const stroke = strokePen(element);
     const fill = fillPen(element);
     switch (id) {
-        case "strokeColor": return penColorHex(stroke);
-        case "fillEnabled": return fill !== undefined;
-        case "fillColor": return penColorHex(fill ?? { namedColor: "gray" });
-        case "lineWidth": return sceneUnitsToPt(stroke?.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS);
-        case "dash": return typeof stroke?.dash === "string" ? stroke.dash : "solid";
-        case "strokeOpacity": return stroke?.opacity ?? 1;
-        case "fillOpacity": return fill?.opacity ?? 0.2;
-        case "labelText": return element.kind === "label" ? element.text : "";
+        case "strokeColor":
+            return penColorHex(stroke);
+        case "fillEnabled":
+            return fill !== undefined;
+        case "fillColor":
+            return penColorHex(fill ?? { namedColor: "gray" });
+        case "lineWidth":
+            return sceneUnitsToPt(stroke?.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS);
+        case "dash":
+            return typeof stroke?.dash === "string" ? stroke.dash : "solid";
+        case "strokeOpacity":
+            return stroke?.opacity ?? 1;
+        case "fillOpacity":
+            return fill?.opacity ?? 0.2;
+        case "labelText":
+            return element.kind === "label" ? element.text : "";
         case "fontSize":
             return element.kind === "label"
                 ? sceneUnitsToPt(element.pen?.fontSize ?? DEFAULT_FONT_SIZE_UNITS)
@@ -203,8 +216,10 @@ export function readElementProperty(element: SceneElement, id: EditorPropertyId)
             return element.kind === "dot"
                 ? sceneUnitsToPt(element.pen?.lineWidth ?? DEFAULT_LINE_WIDTH_UNITS)
                 : sceneUnitsToPt(DEFAULT_LINE_WIDTH_UNITS);
-        case "eraserSize": return 8;
-        case "radius": return element.kind === "arc" ? Math.abs(element.radius) : 0;
+        case "eraserSize":
+            return 8;
+        case "radius":
+            return element.kind === "arc" ? Math.abs(element.radius) : 0;
         case "semiMajorAxis":
             return element.kind === "arc" || element.kind === "elliptical-arc"
                 ? principalEllipseGeometry(element).semiMajor
@@ -240,7 +255,7 @@ function withArcAxes(
     const major = Math.max(0.01, semiMajor);
     const minor = Math.max(0.01, Math.min(major, semiMinor));
     if (Math.abs(major - minor) <= 1e-9) {
-        const orientation = Math.atan2(geometry.majorDirection[1], geometry.majorDirection[0]) * 180 / Math.PI;
+        const orientation = (Math.atan2(geometry.majorDirection[1], geometry.majorDirection[0]) * 180) / Math.PI;
         const angleOffset = element.kind === "elliptical-arc" ? orientation : 0;
         return {
             id: element.id,
@@ -310,19 +325,22 @@ export function writeElementProperty(
             return patchStroke(element, {
                 lineWidth: ptToSceneUnits(finiteClamped(value, 1, 24)),
             });
-        case "dash": return patchStroke(element, { dash: value as Dash });
-        case "strokeOpacity": return patchStroke(element, { opacity: Number(value) });
-        case "fillOpacity": return patchFill(element, { opacity: Number(value) });
-        case "labelText": return element.kind === "label" ? { ...element, text: String(value) } : element;
+        case "dash":
+            return patchStroke(element, { dash: value as Dash });
+        case "strokeOpacity":
+            return patchStroke(element, { opacity: Number(value) });
+        case "fillOpacity":
+            return patchFill(element, { opacity: Number(value) });
+        case "labelText":
+            return element.kind === "label" ? { ...element, text: String(value) } : element;
         case "fontSize":
             return patchStroke(element, { fontSize: ptToSceneUnits(finiteClamped(value, 8, 48)) });
         case "pointSize":
             return patchStroke(element, { lineWidth: ptToSceneUnits(finiteClamped(value, 1, 12)) });
-        case "eraserSize": return element;
+        case "eraserSize":
+            return element;
         case "radius":
-            return element.kind === "arc"
-                ? { ...element, radius: finiteClamped(value, 0.01, 1000) }
-                : element;
+            return element.kind === "arc" ? { ...element, radius: finiteClamped(value, 0.01, 1000) } : element;
         case "semiMajorAxis": {
             if (element.kind !== "arc" && element.kind !== "elliptical-arc") return element;
             const geometry = principalEllipseGeometry(element);

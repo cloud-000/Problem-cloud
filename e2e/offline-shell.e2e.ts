@@ -36,9 +36,7 @@ test.describe("the offline entry document", () => {
     test("renders without any server data", async ({ page }) => {
         const response = await page.goto("/offline-shell");
         expect(response?.ok()).toBe(true);
-        await expect(
-            page.getByRole("heading", { name: /No account is open|Nothing is downloaded/ }),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: /No account is open|Nothing is downloaded/ })).toBeVisible();
 
         const html = await page.content();
         // A prerendered, ssr:false document has no `__data` payload to leak.
@@ -50,9 +48,7 @@ test.describe("the offline entry document", () => {
         await page.goto("/offline-shell");
         // With no local account marker there is nothing to open, and a cached
         // response is never used to decide otherwise.
-        await expect(
-            page.getByRole("heading", { name: /No account is open|Nothing is downloaded/ }),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: /No account is open|Nothing is downloaded/ })).toBeVisible();
     });
 
     test("caches no personalized or credentialed response", async ({ page }) => {
@@ -70,9 +66,7 @@ test.describe("the offline entry document", () => {
 });
 
 test.describe("the service worker", () => {
-    test("precaches the offline document and the vendored render assets", async ({
-        page,
-    }) => {
+    test("precaches the offline document and the vendored render assets", async ({ page }) => {
         await page.goto("/offline-shell");
         // The worker is only registered in a production build; skip rather than
         // pretend when running against the dev server.
@@ -86,10 +80,7 @@ test.describe("the service worker", () => {
         expect(urls.some((url) => url.includes("/fonts/"))).toBe(true);
     });
 
-    test("uses the unified shell for downloaded Practice", async ({
-        page,
-        context,
-    }) => {
+    test("uses the unified shell for downloaded Practice", async ({ page, context }) => {
         await page.goto("/offline-shell");
         test.skip(!(await serviceWorkerReady(page)), "no service worker (dev server)");
 
@@ -97,32 +88,23 @@ test.describe("the service worker", () => {
         try {
             await page.goto("/practice?offlinePackage=missing-package");
             await expect(page).toHaveURL(/\/practice\?offlinePackage=missing-package/);
-            await expect(
-                page.getByRole("heading", { name: "Could not open this download" }),
-            ).toBeVisible();
+            await expect(page.getByRole("heading", { name: "Could not open this download" })).toBeVisible();
 
             await page.goto("/practice");
-            await expect(
-                page.getByRole("heading", { name: "No downloaded practice is ready" }),
-            ).toBeVisible();
+            await expect(page.getByRole("heading", { name: "No downloaded practice is ready" })).toBeVisible();
         } finally {
             await context.setOffline(false);
         }
     });
 
-    test("serves the offline document when a navigation cannot reach the server", async ({
-        page,
-        context,
-    }) => {
+    test("serves the offline document when a navigation cannot reach the server", async ({ page, context }) => {
         await page.goto("/offline-shell");
         test.skip(!(await serviceWorkerReady(page)), "no service worker (dev server)");
 
         await context.setOffline(true);
         try {
             await page.goto("/library");
-            await expect(
-                page.getByRole("heading", { name: "Library" }),
-            ).toBeVisible();
+            await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 
             // And a reload while still offline stays on that document.
             await page.reload();

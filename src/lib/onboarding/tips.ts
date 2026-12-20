@@ -20,39 +20,26 @@ export const CONTEXTUAL_TIP = {
     firstGoal: "tip:first-goal",
 } as const;
 
-export type GettingStartedTipId =
-    (typeof GETTING_STARTED_TIP)[keyof typeof GETTING_STARTED_TIP];
+export type GettingStartedTipId = (typeof GETTING_STARTED_TIP)[keyof typeof GETTING_STARTED_TIP];
 export type ContextualTipId = (typeof CONTEXTUAL_TIP)[keyof typeof CONTEXTUAL_TIP];
 export type OnboardingTipId = GettingStartedTipId | ContextualTipId;
 
-export const WHITEBOARD_ONBOARDING_KEYS = [
-    "whiteboard:scratch",
-    "whiteboard:page",
-] as const;
+export const WHITEBOARD_ONBOARDING_KEYS = ["whiteboard:scratch", "whiteboard:page"] as const;
 
 export function isWhiteboardOnboardingKey(key: string): boolean {
     return (WHITEBOARD_ONBOARDING_KEYS as readonly string[]).includes(key);
 }
 
-export function hasAcknowledgedTip(
-    acknowledgedTips: readonly string[],
-    tipId: OnboardingTipId,
-): boolean {
+export function hasAcknowledgedTip(acknowledgedTips: readonly string[], tipId: OnboardingTipId): boolean {
     return acknowledgedTips.includes(tipId);
 }
 
-export function withAcknowledgedTip(
-    acknowledgedTips: readonly string[],
-    tipId: OnboardingTipId,
-): string[] {
+export function withAcknowledgedTip(acknowledgedTips: readonly string[], tipId: OnboardingTipId): string[] {
     if (acknowledgedTips.includes(tipId)) return [...acknowledgedTips];
     return [...acknowledgedTips, tipId];
 }
 
-export function acknowledgeTipInState(
-    state: OnboardingState,
-    tipId: OnboardingTipId,
-): OnboardingState {
+export function acknowledgeTipInState(state: OnboardingState, tipId: OnboardingTipId): OnboardingState {
     if (hasAcknowledgedTip(state.acknowledgedTips, tipId)) return state;
     return {
         ...state,
@@ -66,14 +53,11 @@ export type ContextualTipCopy = {
 };
 
 const TIP_COPY: Record<ContextualTipId, string> = {
-    [CONTEXTUAL_TIP.firstProgress]:
-        "Each graded attempt is counted on Progress.",
+    [CONTEXTUAL_TIP.firstProgress]: "Each graded attempt is counted on Progress.",
     [CONTEXTUAL_TIP.firstReview]:
         "Debrief missed or slow problems to note what went wrong, then come back when they are due to re-solve.",
-    [CONTEXTUAL_TIP.firstMatrix]:
-        "Each cell is one problem. Color is how it went; select a cell to open it.",
-    [CONTEXTUAL_TIP.firstGoal]:
-        "Practicing this goal starts a session in that material, not the whole catalog.",
+    [CONTEXTUAL_TIP.firstMatrix]: "Each cell is one problem. Color is how it went; select a cell to open it.",
+    [CONTEXTUAL_TIP.firstGoal]: "Practicing this goal starts a session in that material, not the whole catalog.",
 };
 
 export function contextualTipCopy(id: ContextualTipId): ContextualTipCopy {
@@ -92,17 +76,12 @@ export type HomeContextualTipInput = {
  * more specific than the first Progress appearance; a new goal is quieter
  * than either.
  */
-export function homeContextualTip(
-    input: HomeContextualTipInput,
-): ContextualTipId | null {
+export function homeContextualTip(input: HomeContextualTipInput): ContextualTipId | null {
     const { acknowledgedTips, attempted, reviewDue, hasGoal } = input;
     if (reviewDue > 0 && !hasAcknowledgedTip(acknowledgedTips, CONTEXTUAL_TIP.firstReview)) {
         return CONTEXTUAL_TIP.firstReview;
     }
-    if (
-        attempted > 0 &&
-        !hasAcknowledgedTip(acknowledgedTips, CONTEXTUAL_TIP.firstProgress)
-    ) {
+    if (attempted > 0 && !hasAcknowledgedTip(acknowledgedTips, CONTEXTUAL_TIP.firstProgress)) {
         return CONTEXTUAL_TIP.firstProgress;
     }
     if (hasGoal && !hasAcknowledgedTip(acknowledgedTips, CONTEXTUAL_TIP.firstGoal)) {
@@ -111,10 +90,6 @@ export function homeContextualTip(
     return null;
 }
 
-export function shouldShowTip(
-    acknowledgedTips: readonly string[],
-    tipId: ContextualTipId,
-    ready: boolean,
-): boolean {
+export function shouldShowTip(acknowledgedTips: readonly string[], tipId: ContextualTipId, ready: boolean): boolean {
     return ready && !hasAcknowledgedTip(acknowledgedTips, tipId);
 }

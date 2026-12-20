@@ -2,17 +2,8 @@ import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { PracticeSettings } from "#lib/trainer.js";
 import { randomUUID } from "#lib/uuid.js";
 import { normalizeScope } from "./contracts";
-import {
-    DOWNLOAD_DEFAULT_PROBLEMS,
-    PACKAGE_MAX_CANONICALS,
-    PACKAGE_MAX_TOTAL_BYTES,
-} from "./limits";
-import {
-    createOfflinePackage,
-    fetchOfflinePackagePage,
-    checkoutAction,
-    OfflineNetworkError,
-} from "./network";
+import { DOWNLOAD_DEFAULT_PROBLEMS, PACKAGE_MAX_CANONICALS, PACKAGE_MAX_TOTAL_BYTES } from "./limits";
+import { createOfflinePackage, fetchOfflinePackagePage, checkoutAction, OfflineNetworkError } from "./network";
 import type { OfflineRepository } from "./repository";
 import type { OfflineScope, UUID } from "./types";
 import type { OfflinePackageCreatedV1 } from "./types";
@@ -49,7 +40,10 @@ export function downloadFailureMessage(error: unknown): string {
     return error instanceof Error ? error.message : "The offline download failed. Try again.";
 }
 
-async function storageRoom(required: number, refreshing: boolean): Promise<{ enough: boolean; persistent: boolean | null }> {
+async function storageRoom(
+    required: number,
+    refreshing: boolean,
+): Promise<{ enough: boolean; persistent: boolean | null }> {
     const storage = navigator.storage;
     const persistent = storage?.persist ? await storage.persist().catch(() => false) : null;
     const estimate = await storage?.estimate?.().catch(() => null);
@@ -84,14 +78,11 @@ export async function downloadOfflinePackage(input: {
         throw new Error(message);
     }
     const existing = await repository.listPackages(userId);
-    const prior = input.packageId
-        ? existing.find((entry) => entry.packageId === input.packageId)
-        : null;
+    const prior = input.packageId ? existing.find((entry) => entry.packageId === input.packageId) : null;
     const packageId = input.packageId ?? randomUUID();
-    const problemLimit = prior?.problemCount ?? Math.min(
-        PACKAGE_MAX_CANONICALS,
-        Math.max(1, Math.round(input.problemLimit ?? DOWNLOAD_DEFAULT_PROBLEMS)),
-    );
+    const problemLimit =
+        prior?.problemCount ??
+        Math.min(PACKAGE_MAX_CANONICALS, Math.max(1, Math.round(input.problemLimit ?? DOWNLOAD_DEFAULT_PROBLEMS)));
     let created: OfflinePackageCreatedV1 | null = null;
     let committed = false;
     try {
@@ -118,12 +109,14 @@ export async function downloadOfflinePackage(input: {
         );
         // Third-party media can make the server total unknowable. The repository
         // still counts actual bytes page by page and aborts before the hard limit.
-        const required = (created.estimatedBytes.total ?? created.estimatedBytes.json) +
-            (prior?.byteCount ?? 0);
+        const required = (created.estimatedBytes.total ?? created.estimatedBytes.json) + (prior?.byteCount ?? 0);
         const storage = await storageRoom(required, Boolean(prior));
         if (required > PACKAGE_MAX_TOTAL_BYTES || !storage.enough) {
             await checkoutAction(created.checkoutId, "abandon").catch(() => undefined);
-            onProgress?.({ state: "storage-full", message: "There is not enough reliable storage for this download and its safety copy." });
+            onProgress?.({
+                state: "storage-full",
+                message: "There is not enough reliable storage for this download and its safety copy.",
+            });
             return;
         }
         if (input.confirm && !(await input.confirm(created, required, storage.persistent))) {

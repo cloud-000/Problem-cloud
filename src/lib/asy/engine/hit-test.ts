@@ -7,31 +7,12 @@
 import type { Pair, Path, Scene, SceneElement } from "../scene/types";
 import { strokePadUnits } from "../scene/pen";
 import { ellipsePointAt, positiveArcSweep } from "../scene/ellipse-geometry";
-import {
-    distance,
-    pointInPolygon,
-    pointToArc,
-    pointToPolyline,
-    pointToRing,
-} from "./geometry";
+import { distance, pointInPolygon, pointToArc, pointToPolyline, pointToRing } from "./geometry";
 
-function ellipsePoints(
-    center: Pair,
-    axisX: Pair,
-    axisY: Pair,
-    angle1 = 0,
-    angle2 = 360,
-    steps = 96,
-): Pair[] {
+function ellipsePoints(center: Pair, axisX: Pair, axisY: Pair, angle1 = 0, angle2 = 360, steps = 96): Pair[] {
     const sweep = positiveArcSweep(angle1, angle2);
-    return Array.from(
-        { length: steps + 1 },
-        (_, index) => ellipsePointAt(
-            center,
-            axisX,
-            axisY,
-            angle1 + (sweep * index) / steps,
-        ),
+    return Array.from({ length: steps + 1 }, (_, index) =>
+        ellipsePointAt(center, axisX, axisY, angle1 + (sweep * index) / steps),
     );
 }
 
@@ -60,16 +41,18 @@ export function distanceToElement(p: Pair, el: SceneElement, flattenTolerance = 
             return pointToPolyline(p, path, flattenTolerance);
         }
         case "elliptical-arc":
-            return pointToPolyline(p, {
-                nodes: ellipsePoints(el.center, el.axisX, el.axisY, el.angle1, el.angle2),
-                joins: Array.from({ length: 96 }, () => "--"),
-                cyclic: false,
-            }, flattenTolerance);
+            return pointToPolyline(
+                p,
+                {
+                    nodes: ellipsePoints(el.center, el.axisX, el.axisY, el.angle1, el.angle2),
+                    joins: Array.from({ length: 96 }, () => "--"),
+                    cyclic: false,
+                },
+                flattenTolerance,
+            );
         case "fill":
             // Inside the region counts as a direct hit; otherwise use the outline.
-            return pointInPolygon(p, el.path, flattenTolerance)
-                ? 0
-                : pointToPolyline(p, el.path, flattenTolerance);
+            return pointInPolygon(p, el.path, flattenTolerance) ? 0 : pointToPolyline(p, el.path, flattenTolerance);
         case "raw":
             return Infinity;
     }
@@ -88,7 +71,9 @@ export function hitTest(scene: Scene, p: Pair, tolerance: number): SceneElement 
         const el = scene.elements[i];
         if (el.kind === "dot" || el.kind === "label") {
             const d = distance(p, el.at);
-            console.log(`[hit-test] dot/label ${el.id} at ${el.at}, click at ${p}, distance: ${d}, tolerance: ${d <= tolerance}`);
+            console.log(
+                `[hit-test] dot/label ${el.id} at ${el.at}, click at ${p}, distance: ${d}, tolerance: ${d <= tolerance}`,
+            );
             if (d <= tolerance + strokePadUnits(el)) return el;
         }
     }

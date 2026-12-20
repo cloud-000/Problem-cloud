@@ -40,16 +40,9 @@ import {
     PAGE_MAX_PROBLEMS,
     SYNC_MAX_DEPENDENCIES,
 } from "./limits";
-import {
-    createMemoryMediaStore,
-    type OfflineMediaStore,
-} from "./media";
+import { createMemoryMediaStore, type OfflineMediaStore } from "./media";
 import { rewriteProblemMedia } from "./media";
-import {
-    effectiveProgress,
-    groupByCanonical,
-    type OrganizationOverride,
-} from "./overlay";
+import { effectiveProgress, groupByCanonical, type OrganizationOverride } from "./overlay";
 import { runBrowseQuery, runPracticeQuery, coverageOf, missingCoverage, type QueryCandidate } from "./query";
 import {
     META,
@@ -183,15 +176,9 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
      * reported so the caller can tell the user, because the resident data may
      * hold work the other account has not synced.
      */
-    async claimAccount(
-        userId: UUID,
-        label: string | null = null,
-    ): Promise<"claimed" | "current" | "owner-mismatch"> {
+    async claimAccount(userId: UUID, label: string | null = null): Promise<"claimed" | "current" | "owner-mismatch"> {
         return this.#storage.transaction([STORE.meta], "readwrite", async (tx) => {
-            const row = await tx.get<MetaRecord & { label?: string | null }>(
-                STORE.meta,
-                [META.activeUser],
-            );
+            const row = await tx.get<MetaRecord & { label?: string | null }>(STORE.meta, [META.activeUser]);
             const active = (row?.value as UUID | null) ?? null;
             if (active && active !== userId) return "owner-mismatch";
             await tx.put(STORE.meta, {
@@ -211,10 +198,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
     /** The local account marker: an id and a display label, and nothing else. */
     async getAccountMarker(): Promise<{ userId: UUID; label: string | null } | null> {
         return this.#storage.transaction([STORE.meta], "readonly", async (tx) => {
-            const row = await tx.get<MetaRecord & { label?: string | null }>(
-                STORE.meta,
-                [META.activeUser],
-            );
+            const row = await tx.get<MetaRecord & { label?: string | null }>(STORE.meta, [META.activeUser]);
             const userId = (row?.value as UUID | null) ?? null;
             return userId ? { userId, label: row?.label ?? null } : null;
         });
@@ -253,21 +237,23 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
             );
         }
         if (parsed.estimatedBytes.json > PACKAGE_MAX_JSON_BYTES) {
-            throw new OfflinePackageTooLarge(
-                `${parsed.estimatedBytes.json} bytes of JSON exceeds the package limit`,
-            );
+            throw new OfflinePackageTooLarge(`${parsed.estimatedBytes.json} bytes of JSON exceeds the package limit`);
         }
 
         await this.#storage.transaction(
-            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.placements,
-             STORE.assets, STORE.stagedRatings, STORE.stagedPersonalState],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.packageMembership,
+                STORE.placements,
+                STORE.assets,
+                STORE.stagedRatings,
+                STORE.stagedPersonalState,
+            ],
             "readwrite",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
-                const existing = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    parsed.packageId,
-                ]);
+                const existing = await tx.get<PackageRecord>(STORE.packages, [userId, parsed.packageId]);
 
                 // Re-beginning discards a previous incomplete attempt's staging
                 // rows. The active revision is untouched — that is the whole
@@ -324,9 +310,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
     async stagePackagePage(page: OfflinePackagePageV1): Promise<void> {
         const parsed = parsePackagePage(page, "page");
         if (!countsAgree(parsed)) {
-            throw new OfflinePackageInconsistent(
-                `page ${parsed.pageIndex} declares counts its records do not match`,
-            );
+            throw new OfflinePackageInconsistent(`page ${parsed.pageIndex} declares counts its records do not match`);
         }
         if (parsed.records.problems.length > PAGE_MAX_PROBLEMS) {
             throw new OfflinePackageTooLarge(
@@ -337,9 +321,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         // Everything async and non-IDB happens here, before the transaction.
         const decodedBytes = canonicalByteLength(parsed.records);
         if (decodedBytes > PAGE_MAX_DECODED_BYTES) {
-            throw new OfflinePackageTooLarge(
-                `page ${parsed.pageIndex} is ${decodedBytes} decoded bytes`,
-            );
+            throw new OfflinePackageTooLarge(`page ${parsed.pageIndex} is ${decodedBytes} decoded bytes`);
         }
         const checksum = await pageChecksum({
             packageId: parsed.packageId,
@@ -349,9 +331,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
             records: parsed.records,
         });
         if (checksum !== parsed.checksum) {
-            throw new OfflinePackageInconsistent(
-                `page ${parsed.pageIndex} failed its checksum`,
-            );
+            throw new OfflinePackageInconsistent(`page ${parsed.pageIndex} failed its checksum`);
         }
 
         // A page already staged with this checksum is a retry: its assets are
@@ -359,44 +339,35 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         const alreadyStaged = await this.#pageAlreadyStaged(parsed, checksum);
         if (alreadyStaged) return;
 
-        const staged = await this.#media.stage(
-            parsed.packageRevision,
-            parsed.records.assets,
-            parsed.checkoutId,
-        );
+        const staged = await this.#media.stage(parsed.packageRevision, parsed.records.assets, parsed.checkoutId);
 
         await this.#storage.transaction(
             // Staging writes only revision-scoped rows. The session snapshot is
             // not one of them: it is promoted at commit, so that it cannot
             // become visible before the revision it belongs to.
-            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.problems,
-             STORE.placements, STORE.assets, STORE.stagedRatings,
-             STORE.stagedPersonalState],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.packageMembership,
+                STORE.problems,
+                STORE.placements,
+                STORE.assets,
+                STORE.stagedRatings,
+                STORE.stagedPersonalState,
+            ],
             "readwrite",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
-                const record = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    parsed.packageId,
-                ]);
+                const record = await tx.get<PackageRecord>(STORE.packages, [userId, parsed.packageId]);
                 const staging = record?.staging;
                 if (!record || !staging) {
-                    throw new OfflinePackageInconsistent(
-                        `no staging revision is open for package ${parsed.packageId}`,
-                    );
+                    throw new OfflinePackageInconsistent(`no staging revision is open for package ${parsed.packageId}`);
                 }
-                if (
-                    staging.packageRevision !== parsed.packageRevision ||
-                    staging.checkoutId !== parsed.checkoutId
-                ) {
-                    throw new OfflinePackageInconsistent(
-                        `page ${parsed.pageIndex} belongs to another revision`,
-                    );
+                if (staging.packageRevision !== parsed.packageRevision || staging.checkoutId !== parsed.checkoutId) {
+                    throw new OfflinePackageInconsistent(`page ${parsed.pageIndex} belongs to another revision`);
                 }
 
-                const previous = staging.pages.find(
-                    (entry) => entry.pageIndex === parsed.pageIndex,
-                );
+                const previous = staging.pages.find((entry) => entry.pageIndex === parsed.pageIndex);
                 if (previous) {
                     if (previous.checksum === checksum) return;
                     throw new OfflinePackageInconsistent(
@@ -418,9 +389,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
                 for (const membership of parsed.records.memberships) {
                     if (membership.packageRevision !== parsed.packageRevision) {
-                        throw new OfflinePackageInconsistent(
-                            "a membership record names another revision",
-                        );
+                        throw new OfflinePackageInconsistent("a membership record names another revision");
                     }
                     await tx.put(STORE.packageMembership, {
                         userId,
@@ -476,9 +445,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
                 for (const state of parsed.records.personalStates) {
                     if (state.userId !== userId) {
-                        throw new OfflinePackageInconsistent(
-                            "a personal-state record belongs to another user",
-                        );
+                        throw new OfflinePackageInconsistent("a personal-state record belongs to another user");
                     }
                     await tx.put(STORE.stagedPersonalState, {
                         ...personalStateRecord(userId, state),
@@ -493,13 +460,11 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     complete: parsed.nextCursor === null,
                     bytes,
                     staged: {
-                        memberships:
-                            staging.staged.memberships + parsed.counts.memberships,
+                        memberships: staging.staged.memberships + parsed.counts.memberships,
                         problems: staging.staged.problems + parsed.counts.problems,
                         placements: staging.staged.placements + parsed.counts.placements,
                         assets: staging.staged.assets + parsed.counts.assets,
-                        personalStates:
-                            staging.staged.personalStates + parsed.counts.personalStates,
+                        personalStates: staging.staged.personalStates + parsed.counts.personalStates,
                         ratings: staging.staged.ratings + parsed.counts.ratings,
                     },
                 };
@@ -508,31 +473,17 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         );
     }
 
-    async #pageAlreadyStaged(
-        page: OfflinePackagePageV1,
-        checksum: string,
-    ): Promise<boolean> {
-        return this.#storage.transaction(
-            [STORE.meta, STORE.packages],
-            "readonly",
-            async (tx) => {
-                const userId = await this.#activeUser(tx);
-                const record = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    page.packageId,
-                ]);
-                const entry = record?.staging?.pages.find(
-                    (candidate) => candidate.pageIndex === page.pageIndex,
-                );
-                if (!entry) return false;
-                if (entry.checksum !== checksum) {
-                    throw new OfflinePackageInconsistent(
-                        `page ${page.pageIndex} arrived twice with different contents`,
-                    );
-                }
-                return true;
-            },
-        );
+    async #pageAlreadyStaged(page: OfflinePackagePageV1, checksum: string): Promise<boolean> {
+        return this.#storage.transaction([STORE.meta, STORE.packages], "readonly", async (tx) => {
+            const userId = await this.#activeUser(tx);
+            const record = await tx.get<PackageRecord>(STORE.packages, [userId, page.packageId]);
+            const entry = record?.staging?.pages.find((candidate) => candidate.pageIndex === page.pageIndex);
+            if (!entry) return false;
+            if (entry.checksum !== checksum) {
+                throw new OfflinePackageInconsistent(`page ${page.pageIndex} arrived twice with different contents`);
+            }
+            return true;
+        });
     }
 
     async commitPackage(input: OfflineCommitPackageInputV1): Promise<void> {
@@ -543,14 +494,9 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
             "readonly",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
-                const record = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    input.packageId,
-                ]);
+                const record = await tx.get<PackageRecord>(STORE.packages, [userId, input.packageId]);
                 if (!record?.staging) {
-                    throw new OfflinePackageInconsistent(
-                        `no staging revision is open for package ${input.packageId}`,
-                    );
+                    throw new OfflinePackageInconsistent(`no staging revision is open for package ${input.packageId}`);
                 }
                 const rows = await tx.getAll<AssetRecord>(STORE.assets, {
                     index: "byRevision",
@@ -582,52 +528,44 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
             // `placements` and `assets`). Every one of those has to be in scope,
             // or the promotion is half-applied — which is precisely what the
             // atomic commit exists to prevent.
-            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.problems,
-             STORE.placements, STORE.assets, STORE.ratings, STORE.personalState,
-             STORE.stagedRatings, STORE.stagedPersonalState, STORE.sessions,
-             STORE.localSubmissions],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.packageMembership,
+                STORE.problems,
+                STORE.placements,
+                STORE.assets,
+                STORE.ratings,
+                STORE.personalState,
+                STORE.stagedRatings,
+                STORE.stagedPersonalState,
+                STORE.sessions,
+                STORE.localSubmissions,
+            ],
             "readwrite",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
-                const record = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    input.packageId,
-                ]);
+                const record = await tx.get<PackageRecord>(STORE.packages, [userId, input.packageId]);
                 const staging = record?.staging;
                 if (!record || !staging) {
-                    throw new OfflinePackageInconsistent(
-                        `no staging revision is open for package ${input.packageId}`,
-                    );
+                    throw new OfflinePackageInconsistent(`no staging revision is open for package ${input.packageId}`);
                 }
-                if (
-                    staging.packageRevision !== input.packageRevision ||
-                    staging.checkoutId !== input.checkoutId
-                ) {
-                    throw new OfflinePackageInconsistent(
-                        "the staging revision does not match the commit request",
-                    );
+                if (staging.packageRevision !== input.packageRevision || staging.checkoutId !== input.checkoutId) {
+                    throw new OfflinePackageInconsistent("the staging revision does not match the commit request");
                 }
                 if (!staging.complete) {
-                    throw new OfflinePackageInconsistent(
-                        "the final page has not been staged",
-                    );
+                    throw new OfflinePackageInconsistent("the final page has not been staged");
                 }
 
                 const indexes = staging.pages.map((page) => page.pageIndex).sort((a, b) => a - b);
                 for (let i = 0; i < indexes.length; i += 1) {
                     if (indexes[i] !== i) {
-                        throw new OfflinePackageInconsistent(
-                            `page indexes are not contiguous (missing ${i})`,
-                        );
+                        throw new OfflinePackageInconsistent(`page indexes are not contiguous (missing ${i})`);
                     }
                 }
 
                 assertCount("problems", staging.staged.problems, input.expectedProblems);
-                assertCount(
-                    "placements",
-                    staging.staged.placements,
-                    input.expectedPlacements,
-                );
+                assertCount("placements", staging.staged.placements, input.expectedPlacements);
                 assertCount("assets", staging.staged.assets, input.expectedAssets);
                 assertCount("problems", staging.staged.problems, staging.problemCount);
                 assertCount("placements", staging.staged.placements, staging.placementCount);
@@ -635,10 +573,10 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                 // Every membership must have content behind it at this revision's
                 // content revision, or the package verifies as complete while a
                 // problem it claims to contain is unreadable.
-                const memberships = await tx.getAll<MembershipRecord>(
-                    STORE.packageMembership,
-                    { index: "byRevision", only: [userId, input.packageRevision] },
-                );
+                const memberships = await tx.getAll<MembershipRecord>(STORE.packageMembership, {
+                    index: "byRevision",
+                    only: [userId, input.packageRevision],
+                });
                 for (const membership of memberships) {
                     const problem = await tx.get<ProblemRecord>(STORE.problems, [
                         userId,
@@ -655,10 +593,10 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                 // Promote the staged shared state. This is the point at which a
                 // refresh's server truth becomes visible — to every overlapping
                 // package at once, which is why it is shared rather than copied.
-                const stagedRatings = await tx.getAll<StagedRatingRecord>(
-                    STORE.stagedRatings,
-                    { index: "byRevision", only: [userId, input.packageRevision] },
-                );
+                const stagedRatings = await tx.getAll<StagedRatingRecord>(STORE.stagedRatings, {
+                    index: "byRevision",
+                    only: [userId, input.packageRevision],
+                });
                 for (const staged of stagedRatings) {
                     await tx.put(STORE.ratings, {
                         userId,
@@ -668,15 +606,15 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                         attempts: staged.attempts,
                     } satisfies RatingRecord);
                 }
-                const stagedStates = await tx.getAll<StagedPersonalStateRecord>(
-                    STORE.stagedPersonalState,
-                    { index: "byRevision", only: [userId, input.packageRevision] },
-                );
+                const stagedStates = await tx.getAll<StagedPersonalStateRecord>(STORE.stagedPersonalState, {
+                    index: "byRevision",
+                    only: [userId, input.packageRevision],
+                });
                 for (const staged of stagedStates) {
-                    const existing = await tx.get<PersonalStateRecord>(
-                        STORE.personalState,
-                        [userId, staged.canonicalId],
-                    );
+                    const existing = await tx.get<PersonalStateRecord>(STORE.personalState, [
+                        userId,
+                        staged.canonicalId,
+                    ]);
                     await tx.put(STORE.personalState, {
                         userId,
                         canonicalId: staged.canonicalId,
@@ -700,29 +638,17 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
                 const snapshot = staging.baseState.session;
                 if (snapshot) {
-                    const existingSession = await tx.get<SessionRecord>(STORE.sessions, [
-                        userId,
-                        snapshot.id,
-                    ]);
-                    const localSessionWork = await tx.getAll<LocalSubmissionV1>(
-                        STORE.localSubmissions,
-                        {
-                            index: "byUserSession",
-                            only: [userId, snapshot.id],
-                        },
-                    );
+                    const existingSession = await tx.get<SessionRecord>(STORE.sessions, [userId, snapshot.id]);
+                    const localSessionWork = await tx.getAll<LocalSubmissionV1>(STORE.localSubmissions, {
+                        index: "byUserSession",
+                        only: [userId, snapshot.id],
+                    });
                     await tx.put(STORE.sessions, {
                         userId,
                         sessionId: snapshot.id,
                         packageId: input.packageId,
-                        status:
-                            localSessionWork.length && existingSession
-                                ? existingSession.status
-                                : snapshot.status,
-                        row:
-                            localSessionWork.length && existingSession
-                                ? existingSession.row
-                                : snapshot,
+                        status: localSessionWork.length && existingSession ? existingSession.status : snapshot.status,
+                        row: localSessionWork.length && existingSession ? existingSession.row : snapshot,
                         playerRating: staging.baseState.playerRating,
                     } satisfies SessionRecord);
                 }
@@ -741,8 +667,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     },
                 } satisfies MetaRecord);
 
-                const { nextPageIndex, pages, complete, staged, bytes, baseState, ...revision } =
-                    staging;
+                const { nextPageIndex, pages, complete, staged, bytes, baseState, ...revision } = staging;
                 void nextPageIndex;
                 void pages;
                 void complete;
@@ -770,15 +695,19 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
     async abortStagingPackage(packageId: UUID): Promise<void> {
         const revision = await this.#storage.transaction(
-            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.placements,
-             STORE.assets, STORE.stagedRatings, STORE.stagedPersonalState],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.packageMembership,
+                STORE.placements,
+                STORE.assets,
+                STORE.stagedRatings,
+                STORE.stagedPersonalState,
+            ],
             "readwrite",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
-                const record = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    packageId,
-                ]);
+                const record = await tx.get<PackageRecord>(STORE.packages, [userId, packageId]);
                 if (!record?.staging) return null;
                 const staged = record.staging.packageRevision;
                 await this.#dropRevision(tx, userId, staged);
@@ -812,21 +741,25 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
      * because a delete that silently drops unsynced submissions is data loss
      * dressed as housekeeping.
      */
-    async deletePackage(
-        packageId: UUID,
-        options: { discardPending?: boolean } = {},
-    ): Promise<void> {
+    async deletePackage(packageId: UUID, options: { discardPending?: boolean } = {}): Promise<void> {
         const revisions = await this.#storage.transaction(
-            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.placements,
-             STORE.assets, STORE.stagedRatings, STORE.stagedPersonalState, STORE.outbox,
-             STORE.sessions, STORE.localSubmissions, STORE.organizationOverrides],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.packageMembership,
+                STORE.placements,
+                STORE.assets,
+                STORE.stagedRatings,
+                STORE.stagedPersonalState,
+                STORE.outbox,
+                STORE.sessions,
+                STORE.localSubmissions,
+                STORE.organizationOverrides,
+            ],
             "readwrite",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
-                const record = await tx.get<PackageRecord>(STORE.packages, [
-                    userId,
-                    packageId,
-                ]);
+                const record = await tx.get<PackageRecord>(STORE.packages, [userId, packageId]);
                 if (!record) return [];
 
                 const pending = (
@@ -845,18 +778,18 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     for (const operation of pending) {
                         await tx.delete(STORE.outbox, [userId, operation.sequence]);
                     }
-                    for (const submission of await tx.getAll<LocalSubmissionV1>(
-                        STORE.localSubmissions,
-                        { index: "byUserSession", only: [userId, record.active?.sessionId ?? -1] },
-                    )) {
+                    for (const submission of await tx.getAll<LocalSubmissionV1>(STORE.localSubmissions, {
+                        index: "byUserSession",
+                        only: [userId, record.active?.sessionId ?? -1],
+                    })) {
                         if (pendingIds.has(submission.operationId)) {
                             await tx.delete(STORE.localSubmissions, [userId, submission.clientKey]);
                         }
                     }
-                    for (const override of await tx.getAll<OrganizationOverrideRecord>(
-                        STORE.organizationOverrides,
-                        { index: "byUser", only: [userId] },
-                    )) {
+                    for (const override of await tx.getAll<OrganizationOverrideRecord>(STORE.organizationOverrides, {
+                        index: "byUser",
+                        only: [userId],
+                    })) {
                         if (pendingIds.has(override.operationId)) {
                             await tx.delete(STORE.organizationOverrides, [userId, override.canonicalId, override.axis]);
                         }
@@ -881,76 +814,67 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
     /** Remove media caches no package revision references any more. */
     async collectMediaGarbage(): Promise<string[]> {
-        const keep = await this.#storage.transaction(
-            [STORE.packages],
-            "readonly",
-            async (tx) => {
-                const records = await tx.getAll<PackageRecord>(STORE.packages);
-                const revisions: string[] = [];
-                for (const record of records) {
-                    if (record.activeRevision) revisions.push(record.activeRevision);
-                    if (record.staging) revisions.push(record.staging.packageRevision);
-                }
-                return revisions;
-            },
-        );
+        const keep = await this.#storage.transaction([STORE.packages], "readonly", async (tx) => {
+            const records = await tx.getAll<PackageRecord>(STORE.packages);
+            const revisions: string[] = [];
+            for (const record of records) {
+                if (record.activeRevision) revisions.push(record.activeRevision);
+                if (record.staging) revisions.push(record.staging.packageRevision);
+            }
+            return revisions;
+        });
         return this.#media.collectGarbage(keep);
     }
 
     // --- Package metadata ----------------------------------------------------
 
     async listPackages(userId: UUID): Promise<OfflinePackageManifestV1[]> {
-        return this.#storage.transaction(
-            [STORE.meta, STORE.packages, STORE.outbox],
-            "readonly",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                const records = await tx.getAll<PackageRecord>(STORE.packages, {
-                    index: "byUser",
-                    only: [userId],
+        return this.#storage.transaction([STORE.meta, STORE.packages, STORE.outbox], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const records = await tx.getAll<PackageRecord>(STORE.packages, {
+                index: "byUser",
+                only: [userId],
+            });
+            const operations = await tx.getAll<OfflineOperationV1>(STORE.outbox, {
+                index: "byUser",
+                only: [userId],
+            });
+            const now = this.#now().getTime();
+            return records
+                .filter((record) => record.active !== null)
+                .map((record) => {
+                    const active = record.active!;
+                    const age = now - Date.parse(active.downloadedAt);
+                    return {
+                        packageId: record.packageId,
+                        userId,
+                        scope: active.scope,
+                        contentRevision: active.contentRevision,
+                        packageRevision: active.packageRevision,
+                        requestId: active.requestId,
+                        checkoutId: active.checkoutId,
+                        sessionId: active.sessionId,
+                        personalStateAt: active.personalStateAt,
+                        downloadedAt: active.downloadedAt,
+                        schemaVersion: record.schemaVersion,
+                        problemCount: active.problemCount,
+                        placementCount: active.placementCount,
+                        assetCount: active.assetCount,
+                        byteCount: active.byteCount,
+                        // Staleness warns; it never blocks opening a package
+                        // and never deletes pending work.
+                        state:
+                            record.state === "incompatible"
+                                ? "incompatible"
+                                : age > PACKAGE_FRESHNESS_MS
+                                  ? "stale"
+                                  : "ready",
+                        lastSyncedAt: record.lastSyncedAt,
+                        pendingOperations: operations.filter((operation) => operation.packageId === record.packageId)
+                            .length,
+                    } satisfies OfflinePackageManifestV1;
                 });
-                const operations = await tx.getAll<OfflineOperationV1>(STORE.outbox, {
-                    index: "byUser",
-                    only: [userId],
-                });
-                const now = this.#now().getTime();
-                return records
-                    .filter((record) => record.active !== null)
-                    .map((record) => {
-                        const active = record.active!;
-                        const age = now - Date.parse(active.downloadedAt);
-                        return {
-                            packageId: record.packageId,
-                            userId,
-                            scope: active.scope,
-                            contentRevision: active.contentRevision,
-                            packageRevision: active.packageRevision,
-                            requestId: active.requestId,
-                            checkoutId: active.checkoutId,
-                            sessionId: active.sessionId,
-                            personalStateAt: active.personalStateAt,
-                            downloadedAt: active.downloadedAt,
-                            schemaVersion: record.schemaVersion,
-                            problemCount: active.problemCount,
-                            placementCount: active.placementCount,
-                            assetCount: active.assetCount,
-                            byteCount: active.byteCount,
-                            // Staleness warns; it never blocks opening a package
-                            // and never deletes pending work.
-                            state:
-                                record.state === "incompatible"
-                                    ? "incompatible"
-                                    : age > PACKAGE_FRESHNESS_MS
-                                      ? "stale"
-                                      : "ready",
-                            lastSyncedAt: record.lastSyncedAt,
-                            pendingOperations: operations.filter(
-                                (operation) => operation.packageId === record.packageId,
-                            ).length,
-                        } satisfies OfflinePackageManifestV1;
-                    });
-            },
-        );
+        });
     }
 
     // --- Queries -------------------------------------------------------------
@@ -999,9 +923,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
     }): Promise<OfflinePracticeProblemV1 | null> {
         const loaded = await this.#loadCandidates(input.userId, input.packageIds);
         if ("unavailable" in loaded) return null;
-        const candidate = loaded.candidates.find(
-            (entry) => entry.canonicalId === input.canonicalId,
-        );
+        const candidate = loaded.candidates.find((entry) => entry.canonicalId === input.canonicalId);
         return candidate
             ? {
                   canonicalId: candidate.canonicalId,
@@ -1026,9 +948,18 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         packageIds: UUID[],
     ): Promise<Loaded | { unavailable: "missing" | "staging" | "incompatible" }> {
         return this.#storage.transaction(
-            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.problems,
-             STORE.placements, STORE.ratings, STORE.personalState,
-             STORE.localSubmissions, STORE.organizationOverrides, STORE.assets],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.packageMembership,
+                STORE.problems,
+                STORE.placements,
+                STORE.ratings,
+                STORE.personalState,
+                STORE.localSubmissions,
+                STORE.organizationOverrides,
+                STORE.assets,
+            ],
             "readonly",
             async (tx) => {
                 await this.#requireActiveUser(tx, userId);
@@ -1077,18 +1008,16 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                 );
                 const overrides = groupByCanonical(
                     (
-                        await tx.getAll<OrganizationOverrideRecord>(
-                            STORE.organizationOverrides,
-                            { index: "byUser", only: [userId] },
-                        )
-                    ).map(
-                        (row): OrganizationOverride & { canonicalId: number } => ({
-                            canonicalId: row.canonicalId,
-                            axis: row.axis,
-                            value: row.value,
-                            sequence: row.sequence,
-                        }),
-                    ),
+                        await tx.getAll<OrganizationOverrideRecord>(STORE.organizationOverrides, {
+                            index: "byUser",
+                            only: [userId],
+                        })
+                    ).map((row): OrganizationOverride & { canonicalId: number } => ({
+                        canonicalId: row.canonicalId,
+                        axis: row.axis,
+                        value: row.value,
+                        sequence: row.sequence,
+                    })),
                 );
 
                 const candidates = new Map<number, QueryCandidate>();
@@ -1098,12 +1027,17 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                         index: "byRevision",
                         only: [userId, active.packageRevision],
                     });
-                    const assetsByKey = new Map(revisionAssets.map((asset) => [asset.key, {
-                        key: asset.key,
-                        url: asset.url,
-                        kind: "problem-image" as const,
-                        required: true as const,
-                    }]));
+                    const assetsByKey = new Map(
+                        revisionAssets.map((asset) => [
+                            asset.key,
+                            {
+                                key: asset.key,
+                                url: asset.url,
+                                kind: "problem-image" as const,
+                                required: true as const,
+                            },
+                        ]),
+                    );
                     const content = new Map(
                         (
                             await tx.getAll<ProblemRecord>(STORE.problems, {
@@ -1122,19 +1056,17 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                         else placements.set(row.canonicalId, [row]);
                     }
 
-                    const memberships = await tx.getAll<MembershipRecord>(
-                        STORE.packageMembership,
-                        { index: "byRevision", only: [userId, active.packageRevision] },
-                    );
+                    const memberships = await tx.getAll<MembershipRecord>(STORE.packageMembership, {
+                        index: "byRevision",
+                        only: [userId, active.packageRevision],
+                    });
                     for (const membership of memberships) {
                         const problem = content.get(membership.canonicalId);
                         // A membership without content cannot survive commit, so
                         // this only fires for a package being torn down.
                         if (!problem) continue;
                         const existing = candidates.get(membership.canonicalId);
-                        const own = (placements.get(membership.canonicalId) ?? []).map(
-                            (row) => row.placement,
-                        );
+                        const own = (placements.get(membership.canonicalId) ?? []).map((row) => row.placement);
                         if (existing) {
                             // Overlapping packages contribute placements to one
                             // shared candidate; personal state is shared already.
@@ -1154,14 +1086,14 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                         candidates.set(membership.canonicalId, {
                             canonicalId: membership.canonicalId,
                             sourcePackageIds: [record.packageId],
-                                problem: rewriteProblemMedia(
-                                    problem.problem,
-                                    active.packageRevision,
-                                    problem.problem.assetKeys.flatMap((key) => {
-                                        const asset = assetsByKey.get(key);
-                                        return asset ? [asset] : [];
-                                    }),
-                                ),
+                            problem: rewriteProblemMedia(
+                                problem.problem,
+                                active.packageRevision,
+                                problem.problem.assetKeys.flatMap((key) => {
+                                    const asset = assetsByKey.get(key);
+                                    return asset ? [asset] : [];
+                                }),
+                            ),
                             placements: own,
                             rating: rating
                                 ? {
@@ -1194,91 +1126,84 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
     ): Promise<PracticeSessionRow> {
         const clientSessionId = this.#newId();
         const now = this.#now().toISOString();
-        return this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readwrite",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                const key = META.localSessionSequence(userId);
-                const previous = await tx.get<MetaRecord>(STORE.meta, [key]);
-                const sessionId = ((previous?.value as number | undefined) ?? 0) - 1;
-                await tx.put(STORE.meta, { key, value: sessionId } satisfies MetaRecord);
-                const rating = await tx.get<MetaRecord>(STORE.meta, [META.playerRating(userId)]);
-                const row: PracticeSessionRow = {
-                    id: sessionId,
-                    user_id: userId,
-                    name: input.name,
-                    is_root: input.isRoot ?? false,
-                    preset_key: null,
-                    goal_id: null,
-                    is_ephemeral: false,
-                    settings: input.settings as PracticeSessionRow["settings"],
-                    status: "active",
-                    started_at: now,
-                    created_at: now,
-                    updated_at: now,
-                    last_active_at: now,
-                    ended_at: null,
-                    current_problem_id: null,
-                    current_elapsed_ms: 0,
-                    current_position: 0,
-                    last_submission_at: null,
-                    times_seen: 0,
-                    times_reviewed: 0,
-                    times_correct: 0,
-                    times_skipped: 0,
-                    total_time_ms: 0,
-                };
-                await tx.put(STORE.sessions, {
-                    userId,
-                    sessionId,
-                    packageId: null,
-                    clientSessionId,
-                    serverSessionId: null,
-                    status: row.status,
-                    row,
-                    playerRating: (rating?.value as PlayerRating | null) ?? null,
-                } satisfies SessionRecord);
-                return row;
-            },
-        );
+        return this.#storage.transaction([STORE.meta, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const key = META.localSessionSequence(userId);
+            const previous = await tx.get<MetaRecord>(STORE.meta, [key]);
+            const sessionId = ((previous?.value as number | undefined) ?? 0) - 1;
+            await tx.put(STORE.meta, { key, value: sessionId } satisfies MetaRecord);
+            const rating = await tx.get<MetaRecord>(STORE.meta, [META.playerRating(userId)]);
+            const row: PracticeSessionRow = {
+                id: sessionId,
+                user_id: userId,
+                name: input.name,
+                is_root: input.isRoot ?? false,
+                preset_key: null,
+                goal_id: null,
+                is_ephemeral: false,
+                settings: input.settings as PracticeSessionRow["settings"],
+                status: "active",
+                started_at: now,
+                created_at: now,
+                updated_at: now,
+                last_active_at: now,
+                ended_at: null,
+                current_problem_id: null,
+                current_elapsed_ms: 0,
+                current_position: 0,
+                last_submission_at: null,
+                times_seen: 0,
+                times_reviewed: 0,
+                times_correct: 0,
+                times_skipped: 0,
+                total_time_ms: 0,
+            };
+            await tx.put(STORE.sessions, {
+                userId,
+                sessionId,
+                packageId: null,
+                clientSessionId,
+                serverSessionId: null,
+                status: row.status,
+                row,
+                playerRating: (rating?.value as PlayerRating | null) ?? null,
+            } satisfies SessionRecord);
+            return row;
+        });
     }
 
     async getOrCreateLocalRootSession(
         userId: UUID,
         settings: PracticeSettings = defaultPracticeSettings(),
     ): Promise<PracticeSessionRow> {
-        const existing = await this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readonly",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                return (await tx.getAll<SessionRecord>(STORE.sessions, {
-                    index: "byUser",
-                    only: [userId],
-                })).find((record) => Boolean(record.clientSessionId) && record.row.is_root)?.row
-                    ?? null;
-            },
-        );
+        const existing = await this.#storage.transaction([STORE.meta, STORE.sessions], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            return (
+                (
+                    await tx.getAll<SessionRecord>(STORE.sessions, {
+                        index: "byUser",
+                        only: [userId],
+                    })
+                ).find((record) => Boolean(record.clientSessionId) && record.row.is_root)?.row ?? null
+            );
+        });
         if (existing) return existing;
         return this.createLocalSession(userId, { name: null, settings, isRoot: true });
     }
 
     async listLocalSessions(userId: UUID): Promise<PracticeSessionRow[]> {
-        return this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readonly",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                return (await tx.getAll<SessionRecord>(STORE.sessions, {
+        return this.#storage.transaction([STORE.meta, STORE.sessions], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            return (
+                await tx.getAll<SessionRecord>(STORE.sessions, {
                     index: "byUser",
                     only: [userId],
-                }))
-                    .filter((record) => Boolean(record.clientSessionId) && !record.row.is_root)
-                    .map((record) => record.row)
-                    .sort((a, b) => b.started_at.localeCompare(a.started_at));
-            },
-        );
+                })
+            )
+                .filter((record) => Boolean(record.clientSessionId) && !record.row.is_root)
+                .map((record) => record.row)
+                .sort((a, b) => b.started_at.localeCompare(a.started_at));
+        });
     }
 
     async deleteLocalSession(
@@ -1310,10 +1235,10 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                 for (const operation of pending) {
                     await tx.delete(STORE.outbox, [userId, operation.sequence]);
                 }
-                for (const submission of await tx.getAll<LocalSubmissionV1>(
-                    STORE.localSubmissions,
-                    { index: "byUserSession", only: [userId, sessionId] },
-                )) {
+                for (const submission of await tx.getAll<LocalSubmissionV1>(STORE.localSubmissions, {
+                    index: "byUserSession",
+                    only: [userId, sessionId],
+                })) {
                     await tx.delete(STORE.localSubmissions, [userId, submission.clientKey]);
                 }
                 await tx.delete(STORE.sessions, [userId, sessionId]);
@@ -1323,27 +1248,19 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
     }
 
     /** Store the session and player-rating snapshot a package downloaded with. */
-    async putSessionSnapshot(
-        userId: UUID,
-        packageId: UUID,
-        base: OfflinePackageBaseStateV1,
-    ): Promise<void> {
-        await this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readwrite",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                if (!base.session) return;
-                await tx.put(STORE.sessions, {
-                    userId,
-                    sessionId: base.session.id,
-                    packageId,
-                    status: base.session.status,
-                    row: base.session,
-                    playerRating: base.playerRating,
-                } satisfies SessionRecord);
-            },
-        );
+    async putSessionSnapshot(userId: UUID, packageId: UUID, base: OfflinePackageBaseStateV1): Promise<void> {
+        await this.#storage.transaction([STORE.meta, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            if (!base.session) return;
+            await tx.put(STORE.sessions, {
+                userId,
+                sessionId: base.session.id,
+                packageId,
+                status: base.session.status,
+                row: base.session,
+                playerRating: base.playerRating,
+            } satisfies SessionRecord);
+        });
     }
 
     async loadSession(userId: UUID, sessionId: number): Promise<OfflineSessionV1 | null> {
@@ -1352,10 +1269,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
             "readonly",
             async (tx) => {
                 await this.#requireActiveUser(tx, userId);
-                const record = await tx.get<SessionRecord>(STORE.sessions, [
-                    userId,
-                    sessionId,
-                ]);
+                const record = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
                 if (!record) return null;
                 const localSubmissions = (
                     await tx.getAll<LocalSubmissionV1>(STORE.localSubmissions, {
@@ -1378,74 +1292,48 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
     /** The frozen player rating a package downloaded with. Never synced back. */
     async getPlayerRating(userId: UUID, sessionId: number): Promise<PlayerRating | null> {
-        return this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readonly",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                const record = await tx.get<SessionRecord>(STORE.sessions, [
-                    userId,
-                    sessionId,
-                ]);
-                if (record?.playerRating) return record.playerRating;
-                const fallback = await tx.get<MetaRecord>(STORE.meta, [
-                    META.playerRating(userId),
-                ]);
-                return (fallback?.value as PlayerRating | null) ?? null;
-            },
-        );
+        return this.#storage.transaction([STORE.meta, STORE.sessions], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const record = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+            if (record?.playerRating) return record.playerRating;
+            const fallback = await tx.get<MetaRecord>(STORE.meta, [META.playerRating(userId)]);
+            return (fallback?.value as PlayerRating | null) ?? null;
+        });
     }
 
-    async updateSessionSettings(
-        userId: UUID,
-        sessionId: number,
-        settings: PracticeSettings,
-    ): Promise<void> {
-        await this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readwrite",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                const record = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
-                if (!record) throw new Error(`Unknown offline session ${sessionId}`);
-                await tx.put(STORE.sessions, {
-                    ...record,
-                    row: {
-                        ...record.row,
-                        settings: settings as PracticeSessionRow["settings"],
-                        updated_at: this.#now().toISOString(),
-                    },
-                });
-            },
-        );
+    async updateSessionSettings(userId: UUID, sessionId: number, settings: PracticeSettings): Promise<void> {
+        await this.#storage.transaction([STORE.meta, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const record = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+            if (!record) throw new Error(`Unknown offline session ${sessionId}`);
+            await tx.put(STORE.sessions, {
+                ...record,
+                row: {
+                    ...record.row,
+                    settings: settings as PracticeSessionRow["settings"],
+                    updated_at: this.#now().toISOString(),
+                },
+            });
+        });
     }
 
     async setCurrentProblem(input: OfflineCurrentProblemInputV1): Promise<void> {
-        await this.#storage.transaction(
-            [STORE.meta, STORE.sessions],
-            "readwrite",
-            async (tx) => {
-                await this.#requireActiveUser(tx, input.userId);
-                const record = await tx.get<SessionRecord>(STORE.sessions, [
-                    input.userId,
-                    input.sessionId,
-                ]);
-                if (!record) throw new Error(`Unknown offline session ${input.sessionId}`);
-                await tx.put(STORE.sessions, {
-                    ...record,
-                    row: {
-                        ...record.row,
-                        current_problem_id: input.canonicalId,
-                        current_elapsed_ms: Math.max(0, Math.round(input.elapsedMs)),
-                    },
-                });
-            },
-        );
+        await this.#storage.transaction([STORE.meta, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, input.userId);
+            const record = await tx.get<SessionRecord>(STORE.sessions, [input.userId, input.sessionId]);
+            if (!record) throw new Error(`Unknown offline session ${input.sessionId}`);
+            await tx.put(STORE.sessions, {
+                ...record,
+                row: {
+                    ...record.row,
+                    current_problem_id: input.canonicalId,
+                    current_elapsed_ms: Math.max(0, Math.round(input.elapsedMs)),
+                },
+            });
+        });
     }
 
-    async recordSubmission(
-        input: OfflineSubmissionInputV1,
-    ): Promise<LocalSubmissionV1> {
+    async recordSubmission(input: OfflineSubmissionInputV1): Promise<LocalSubmissionV1> {
         // Identity and the stamp are minted before the transaction: nothing
         // inside one may await, and both are pure.
         const clientKey = this.#newId();
@@ -1453,15 +1341,11 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         const stamp = this.#clock.stamp(this.#now());
 
         return this.#storage.transaction(
-            [STORE.meta, STORE.sessions, STORE.localSubmissions, STORE.outbox,
-             STORE.personalState],
+            [STORE.meta, STORE.sessions, STORE.localSubmissions, STORE.outbox, STORE.personalState],
             "readwrite",
             async (tx) => {
                 await this.#requireActiveUser(tx, input.userId);
-                const session = await tx.get<SessionRecord>(STORE.sessions, [
-                    input.userId,
-                    input.sessionId,
-                ]);
+                const session = await tx.get<SessionRecord>(STORE.sessions, [input.userId, input.sessionId]);
                 if (!session) throw new Error(`Unknown offline session ${input.sessionId}`);
 
                 const sequence = await this.#nextSequence(tx, input.userId);
@@ -1518,9 +1402,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     ...session.row,
                     times_seen: session.row.times_seen + 1,
                     times_skipped: session.row.times_skipped + (input.skipped ? 1 : 0),
-                    times_reviewed:
-                        session.row.times_reviewed +
-                        (!input.skipped && input.isCorrect !== null ? 1 : 0),
+                    times_reviewed: session.row.times_reviewed + (!input.skipped && input.isCorrect !== null ? 1 : 0),
                     times_correct: session.row.times_correct + (input.isCorrect ? 1 : 0),
                     total_time_ms: session.row.total_time_ms + submission.elapsedMs,
                     last_submission_at: stamp.occurredAt,
@@ -1599,12 +1481,12 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                         operation.payload.canonicalId === input.canonicalId,
                 );
 
-                const dependsOn = [
-                    ...new Set([...(existing?.dependsOn ?? []), ...(input.dependsOn ?? [])]),
-                ].slice(0, SYNC_MAX_DEPENDENCIES);
+                const dependsOn = [...new Set([...(existing?.dependsOn ?? []), ...(input.dependsOn ?? [])])].slice(
+                    0,
+                    SYNC_MAX_DEPENDENCIES,
+                );
 
-                const sequence =
-                    existing?.sequence ?? (await this.#nextSequence(tx, input.userId));
+                const sequence = existing?.sequence ?? (await this.#nextSequence(tx, input.userId));
 
                 const operation = {
                     version: 1,
@@ -1648,43 +1530,36 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         const stamp = this.#clock.stamp(this.#now());
         const endedAt = input.endedAt ?? stamp.occurredAt;
 
-        await this.#storage.transaction(
-            [STORE.meta, STORE.sessions, STORE.outbox],
-            "readwrite",
-            async (tx) => {
-                await this.#requireActiveUser(tx, input.userId);
-                const session = await tx.get<SessionRecord>(STORE.sessions, [
-                    input.userId,
-                    input.sessionId,
-                ]);
-                if (!session) throw new Error(`Unknown offline session ${input.sessionId}`);
+        await this.#storage.transaction([STORE.meta, STORE.sessions, STORE.outbox], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, input.userId);
+            const session = await tx.get<SessionRecord>(STORE.sessions, [input.userId, input.sessionId]);
+            if (!session) throw new Error(`Unknown offline session ${input.sessionId}`);
 
-                const sequence = await this.#nextSequence(tx, input.userId);
-                await tx.put(STORE.outbox, {
-                    version: 1,
-                    id: operationId,
-                    userId: input.userId,
-                    checkoutId: input.checkoutId,
-                    packageId: input.packageId,
-                    sessionId: input.sessionId,
-                    clientSessionId: input.clientSessionId,
-                    sequence,
-                    runtimeId: stamp.runtimeId,
-                    monotonicOffsetMs: stamp.monotonicOffsetMs,
-                    occurredAt: stamp.occurredAt,
-                    dependsOn: [],
-                    state: "pending",
-                    type: "session-finish",
-                    payload: { endedAt },
-                } satisfies OfflineOperationV1);
+            const sequence = await this.#nextSequence(tx, input.userId);
+            await tx.put(STORE.outbox, {
+                version: 1,
+                id: operationId,
+                userId: input.userId,
+                checkoutId: input.checkoutId,
+                packageId: input.packageId,
+                sessionId: input.sessionId,
+                clientSessionId: input.clientSessionId,
+                sequence,
+                runtimeId: stamp.runtimeId,
+                monotonicOffsetMs: stamp.monotonicOffsetMs,
+                occurredAt: stamp.occurredAt,
+                dependsOn: [],
+                state: "pending",
+                type: "session-finish",
+                payload: { endedAt },
+            } satisfies OfflineOperationV1);
 
-                await tx.put(STORE.sessions, {
-                    ...session,
-                    status: "ended",
-                    row: { ...session.row, status: "ended", ended_at: endedAt },
-                });
-            },
-        );
+            await tx.put(STORE.sessions, {
+                ...session,
+                status: "ended",
+                row: { ...session.row, status: "ended", ended_at: endedAt },
+            });
+        });
     }
 
     async #nextSequence(tx: OfflineTx, userId: UUID): Promise<number> {
@@ -1706,42 +1581,44 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
      * server never reached.
      */
     async pendingOperations(userId: UUID, limit: number): Promise<OfflineOperationV1[]> {
-        return this.#storage.transaction(
-            [STORE.meta, STORE.outbox],
-            "readonly",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                const all = (
-                    await tx.getAll<OfflineOperationV1>(STORE.outbox, {
-                        index: "byUser",
-                        only: [userId],
-                    })
-                ).sort((a, b) => a.sequence - b.sequence);
+        return this.#storage.transaction([STORE.meta, STORE.outbox], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const all = (
+                await tx.getAll<OfflineOperationV1>(STORE.outbox, {
+                    index: "byUser",
+                    only: [userId],
+                })
+            ).sort((a, b) => a.sequence - b.sequence);
 
-                const batch: OfflineOperationV1[] = [];
-                for (const operation of all) {
-                    if (operation.state === "failed") break;
-                    batch.push(operation);
-                    if (batch.length >= limit) break;
-                }
-                return batch;
-            },
-        );
+            const batch: OfflineOperationV1[] = [];
+            for (const operation of all) {
+                if (operation.state === "failed") break;
+                batch.push(operation);
+                if (batch.length >= limit) break;
+            }
+            return batch;
+        });
     }
 
-    async pendingSyncBatches(userId: UUID, limit: number): Promise<{
-        checkoutId: UUID;
-        packageId: UUID;
-        packageRevision: string;
-        clientSession?: import("./types").OfflineSyncRequestV1["clientSession"];
-        operations: OfflineOperationV1[];
-    }[]> {
+    async pendingSyncBatches(
+        userId: UUID,
+        limit: number,
+    ): Promise<
+        {
+            checkoutId: UUID;
+            packageId: UUID;
+            packageRevision: string;
+            clientSession?: import("./types").OfflineSyncRequestV1["clientSession"];
+            operations: OfflineOperationV1[];
+        }[]
+    > {
         const operations = await this.pendingOperations(userId, limit);
         return this.#storage.transaction([STORE.meta, STORE.packages, STORE.sessions], "readonly", async (tx) => {
             const groups: OfflineOperationV1[][] = [];
             for (const operation of operations) {
                 const previous = groups.at(-1);
-                const sameBatch = previous?.[0].checkoutId === operation.checkoutId &&
+                const sameBatch =
+                    previous?.[0].checkoutId === operation.checkoutId &&
                     previous?.[0].clientSessionId === operation.clientSessionId;
                 if (sameBatch && previous) previous.push(operation);
                 else groups.push([operation]);
@@ -1750,21 +1627,20 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
             for (const batch of groups) {
                 const checkoutId = batch[0].checkoutId;
                 const row = await tx.get<MetaRecord>(STORE.meta, [META.checkout(checkoutId)]);
-                const value = row?.value as {
-                    userId?: string;
-                    packageId?: string;
-                    packageRevision?: string;
-                } | undefined;
+                const value = row?.value as
+                    | {
+                          userId?: string;
+                          packageId?: string;
+                          packageRevision?: string;
+                      }
+                    | undefined;
                 let revision = value?.packageRevision;
                 if (!revision) {
                     // Session 1 packages predate checkout provenance in meta.
                     // They cannot have been refreshed through the then-absent
                     // network orchestrator, so their active checkout is safe to
                     // use as the one-time compatibility source.
-                    const pkg = await tx.get<PackageRecord>(STORE.packages, [
-                        userId,
-                        batch[0].packageId,
-                    ]);
+                    const pkg = await tx.get<PackageRecord>(STORE.packages, [userId, batch[0].packageId]);
                     if (pkg?.active?.checkoutId === checkoutId) {
                         revision = pkg.active.packageRevision;
                     }
@@ -1773,13 +1649,11 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     (value?.userId !== undefined && value.userId !== userId) ||
                     (value?.packageId !== undefined && value.packageId !== batch[0].packageId) ||
                     typeof revision !== "string"
-                ) continue;
+                )
+                    continue;
                 let clientSession: import("./types").OfflineSyncRequestV1["clientSession"];
                 if (batch[0].clientSessionId) {
-                    const session = await tx.get<SessionRecord>(STORE.sessions, [
-                        userId,
-                        batch[0].sessionId,
-                    ]);
+                    const session = await tx.get<SessionRecord>(STORE.sessions, [userId, batch[0].sessionId]);
                     if (session?.clientSessionId !== batch[0].clientSessionId) continue;
                     clientSession = {
                         clientSessionId: session.clientSessionId,
@@ -1814,27 +1688,19 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         await this.#setOperationState(userId, operationIds, "failed");
     }
 
-    async #setOperationState(
-        userId: UUID,
-        operationIds: UUID[],
-        state: OfflineOperationV1["state"],
-    ): Promise<void> {
+    async #setOperationState(userId: UUID, operationIds: UUID[], state: OfflineOperationV1["state"]): Promise<void> {
         const wanted = new Set(operationIds);
-        await this.#storage.transaction(
-            [STORE.meta, STORE.outbox],
-            "readwrite",
-            async (tx) => {
-                await this.#requireActiveUser(tx, userId);
-                const all = await tx.getAll<OfflineOperationV1>(STORE.outbox, {
-                    index: "byUser",
-                    only: [userId],
-                });
-                for (const operation of all) {
-                    if (!wanted.has(operation.id)) continue;
-                    await tx.put(STORE.outbox, { ...operation, state });
-                }
-            },
-        );
+        await this.#storage.transaction([STORE.meta, STORE.outbox], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const all = await tx.getAll<OfflineOperationV1>(STORE.outbox, {
+                index: "byUser",
+                only: [userId],
+            });
+            for (const operation of all) {
+                if (!wanted.has(operation.id)) continue;
+                await tx.put(STORE.outbox, { ...operation, state });
+            }
+        });
     }
 
     /**
@@ -1849,9 +1715,16 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         const acknowledged = new Set(result.acknowledgedOperationIds);
 
         await this.#storage.transaction(
-            [STORE.meta, STORE.packages, STORE.sessions, STORE.localSubmissions,
-             STORE.outbox, STORE.organizationOverrides, STORE.personalState,
-             STORE.ratings],
+            [
+                STORE.meta,
+                STORE.packages,
+                STORE.sessions,
+                STORE.localSubmissions,
+                STORE.outbox,
+                STORE.organizationOverrides,
+                STORE.personalState,
+                STORE.ratings,
+            ],
             "readwrite",
             async (tx) => {
                 const userId = await this.#activeUser(tx);
@@ -1860,10 +1733,7 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     if (state.userId !== userId) {
                         throw new OfflineUserMismatch(userId, state.userId);
                     }
-                    await tx.put(
-                        STORE.personalState,
-                        personalStateRecord(userId, state),
-                    );
+                    await tx.put(STORE.personalState, personalStateRecord(userId, state));
                 }
                 for (const rating of result.authoritative.problemRatings) {
                     await tx.put(STORE.ratings, {
@@ -1875,35 +1745,34 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     } satisfies RatingRecord);
                 }
 
-                const submissions = await tx.getAll<LocalSubmissionV1>(
-                    STORE.localSubmissions,
-                    { index: "byUser", only: [userId] },
-                );
+                const submissions = await tx.getAll<LocalSubmissionV1>(STORE.localSubmissions, {
+                    index: "byUser",
+                    only: [userId],
+                });
 
                 const serverSessionId = result.authoritative.session.id;
                 let session: SessionRecord | undefined;
                 if (result.clientSessionId) {
-                    session = (await tx.getAll<SessionRecord>(STORE.sessions, {
-                        index: "byUser",
-                        only: [userId],
-                    })).find((record) => record.clientSessionId === result.clientSessionId);
+                    session = (
+                        await tx.getAll<SessionRecord>(STORE.sessions, {
+                            index: "byUser",
+                            only: [userId],
+                        })
+                    ).find((record) => record.clientSessionId === result.clientSessionId);
                 } else {
-                    session = await tx.get<SessionRecord>(STORE.sessions, [
-                        userId,
-                        serverSessionId,
-                    ]);
+                    session = await tx.get<SessionRecord>(STORE.sessions, [userId, serverSessionId]);
                 }
                 if (session) {
                     const pending = submissions.filter(
                         (submission) =>
-                            submission.sessionId === session.sessionId &&
-                            !acknowledged.has(submission.operationId),
+                            submission.sessionId === session.sessionId && !acknowledged.has(submission.operationId),
                     );
                     const authoritative = result.authoritative.session;
-                    const lastPending = pending
-                        .map((submission) => submission.occurredAt)
-                        .sort()
-                        .at(-1) ?? null;
+                    const lastPending =
+                        pending
+                            .map((submission) => submission.occurredAt)
+                            .sort()
+                            .at(-1) ?? null;
                     await tx.put(STORE.sessions, {
                         ...session,
                         serverSessionId,
@@ -1915,21 +1784,21 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                             current_problem_id: session.row.current_problem_id,
                             current_elapsed_ms: session.row.current_elapsed_ms,
                             times_seen: authoritative.times_seen + pending.length,
-                            times_skipped: authoritative.times_skipped +
-                                pending.filter((item) => item.skipped).length,
-                            times_reviewed: authoritative.times_reviewed +
+                            times_skipped: authoritative.times_skipped + pending.filter((item) => item.skipped).length,
+                            times_reviewed:
+                                authoritative.times_reviewed +
                                 pending.filter((item) => !item.skipped && item.isCorrect !== null).length,
-                            times_correct: authoritative.times_correct +
-                                pending.filter((item) => item.isCorrect === true).length,
-                            total_time_ms: authoritative.total_time_ms +
-                                pending.reduce((sum, item) => sum + item.elapsedMs, 0),
-                            last_submission_at: [authoritative.last_submission_at, lastPending]
-                                .filter((value): value is string => value != null)
-                                .sort()
-                                .at(-1) ?? null,
+                            times_correct:
+                                authoritative.times_correct + pending.filter((item) => item.isCorrect === true).length,
+                            total_time_ms:
+                                authoritative.total_time_ms + pending.reduce((sum, item) => sum + item.elapsedMs, 0),
+                            last_submission_at:
+                                [authoritative.last_submission_at, lastPending]
+                                    .filter((value): value is string => value != null)
+                                    .sort()
+                                    .at(-1) ?? null,
                         },
-                        playerRating:
-                            result.authoritative.playerRating ?? session.playerRating,
+                        playerRating: result.authoritative.playerRating ?? session.playerRating,
                     });
                 }
 
@@ -1949,24 +1818,17 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                     await tx.delete(STORE.localSubmissions, [userId, submission.clientKey]);
                 }
 
-                const overrides = await tx.getAll<OrganizationOverrideRecord>(
-                    STORE.organizationOverrides,
-                    { index: "byUser", only: [userId] },
-                );
+                const overrides = await tx.getAll<OrganizationOverrideRecord>(STORE.organizationOverrides, {
+                    index: "byUser",
+                    only: [userId],
+                });
                 for (const override of overrides) {
                     if (!acknowledged.has(override.operationId)) continue;
-                    await tx.delete(STORE.organizationOverrides, [
-                        userId,
-                        override.canonicalId,
-                        override.axis,
-                    ]);
+                    await tx.delete(STORE.organizationOverrides, [userId, override.canonicalId, override.axis]);
                 }
 
                 for (const packageId of clearedPackages) {
-                    const record = await tx.get<PackageRecord>(STORE.packages, [
-                        userId,
-                        packageId,
-                    ]);
+                    const record = await tx.get<PackageRecord>(STORE.packages, [userId, packageId]);
                     if (record) {
                         await tx.put(STORE.packages, {
                             ...record,
@@ -1981,16 +1843,11 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
 
 function assertCount(label: string, actual: number, expected: number): void {
     if (actual !== expected) {
-        throw new OfflinePackageInconsistent(
-            `staged ${actual} ${label} but the package declared ${expected}`,
-        );
+        throw new OfflinePackageInconsistent(`staged ${actual} ${label} but the package declared ${expected}`);
     }
 }
 
-function personalStateRecord(
-    userId: UUID,
-    state: OfflinePersonalStateV1,
-): PersonalStateRecord {
+function personalStateRecord(userId: UUID, state: OfflinePersonalStateV1): PersonalStateRecord {
     const progress: ProblemProgress | null = state.progress;
     return {
         userId,

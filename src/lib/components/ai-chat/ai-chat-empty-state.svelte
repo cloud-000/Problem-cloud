@@ -28,9 +28,7 @@
     style="padding-bottom: calc(var(--ai-chat-composer-h, 0px) + 2rem);"
 >
     <div class="flex w-full max-w-2xl flex-col items-center text-center">
-        <div
-            class="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-foreground"
-        >
+        <div class="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-foreground">
             <Icon name={icon} fontsize={22} fill />
         </div>
         <h3 class="mt-4 text-lg md:text-base font-semibold tracking-tight text-foreground">{title}</h3>

@@ -30,14 +30,19 @@ function requiredPointId(document: WhiteboardDocument, ref: PointFeatureRef): st
 }
 
 function documentToSolverGraph(document: WhiteboardDocument): SolverGraph {
-    const points = Object.fromEntries(Object.keys(document.sketch.points).sort().map((id) => [
-        id,
-        { id, at: document.sketch.points[id].at },
-    ]));
-    const segments = Object.fromEntries(Object.keys(document.sketch.curves).sort().flatMap((id) => {
-        const curve = document.sketch.curves[id];
-        return curve.kind === "segment" ? [[id, { id, start: curve.start, end: curve.end }]] : [];
-    }));
+    const points = Object.fromEntries(
+        Object.keys(document.sketch.points)
+            .sort()
+            .map((id) => [id, { id, at: document.sketch.points[id].at }]),
+    );
+    const segments = Object.fromEntries(
+        Object.keys(document.sketch.curves)
+            .sort()
+            .flatMap((id) => {
+                const curve = document.sketch.curves[id];
+                return curve.kind === "segment" ? [[id, { id, start: curve.start, end: curve.end }]] : [];
+            }),
+    );
     const constraints: SolverConstraint[] = [];
     for (const id of Object.keys(document.sketch.constraints).sort()) {
         const constraint = document.sketch.constraints[id];
@@ -121,24 +126,26 @@ function documentToSolverGraph(document: WhiteboardDocument): SolverGraph {
                 if (!segment || !arc) {
                     throw new Error("tangent requires one segment and one arc in the point/segment solver adapter");
                 }
-                constraints.push(arc.kind === "arc"
-                    ? {
-                          id,
-                          kind: "tangent-line-circle",
-                          a: segment.start,
-                          b: segment.end,
-                          center: arc.center,
-                          rim: arc.start,
-                      }
-                    : {
-                          id,
-                          kind: "tangent-line-ellipse",
-                          a: segment.start,
-                          b: segment.end,
-                          center: arc.center,
-                          axisX: arc.axisX,
-                          axisY: arc.axisY,
-                      });
+                constraints.push(
+                    arc.kind === "arc"
+                        ? {
+                              id,
+                              kind: "tangent-line-circle",
+                              a: segment.start,
+                              b: segment.end,
+                              center: arc.center,
+                              rim: arc.start,
+                          }
+                        : {
+                              id,
+                              kind: "tangent-line-ellipse",
+                              a: segment.start,
+                              b: segment.end,
+                              center: arc.center,
+                              axisX: arc.axisX,
+                              axisY: arc.axisY,
+                          },
+                );
                 break;
             }
             case "radial-distance":
@@ -148,10 +155,7 @@ function documentToSolverGraph(document: WhiteboardDocument): SolverGraph {
     return { points, segments, constraints };
 }
 
-function patchedDocument(
-    document: WhiteboardDocument,
-    pointUpdates: SolveResult["pointUpdates"],
-): WhiteboardDocument {
+function patchedDocument(document: WhiteboardDocument, pointUpdates: SolveResult["pointUpdates"]): WhiteboardDocument {
     const points = { ...document.sketch.points };
     for (const [id, at] of Object.entries(pointUpdates)) {
         if (points[id]) points[id] = { ...points[id], at };
@@ -170,9 +174,12 @@ export function solveWhiteboardDocument(
         ...(driver.weight === undefined ? {} : { weight: driver.weight }),
     }));
     const drivenPointIds = new Set(drivers.map((driver) => driver.pointId));
-    const stayRefs = request.stays ?? Object.keys(document.sketch.points).sort()
-        .filter((pointId) => !drivenPointIds.has(pointId))
-        .map((pointId) => ({ kind: "point" as const, pointId }));
+    const stayRefs =
+        request.stays ??
+        Object.keys(document.sketch.points)
+            .sort()
+            .filter((pointId) => !drivenPointIds.has(pointId))
+            .map((pointId) => ({ kind: "point" as const, pointId }));
     const stays: StayPreference[] = stayRefs.map((ref) => ({
         pointId: requiredPointId(document, ref),
     }));

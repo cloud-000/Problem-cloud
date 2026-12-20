@@ -81,9 +81,7 @@
     let dockFilters = $state(false);
     let searchValue = $derived(filters.search ?? "");
     let searchPlaceholder = $derived(
-        view.tab === "problems"
-            ? "Search by problem ID, e.g. 42, 108, 316"
-            : `Search ${view.tab} by name or ID`,
+        view.tab === "problems" ? "Search by problem ID, e.g. 42, 108, 316" : `Search ${view.tab} by name or ID`,
     );
     let searchHint = $derived(
         view.tab === "problems" && searchValue.trim()
@@ -92,12 +90,7 @@
     );
     let activeFilterCount = $derived.by(() => {
         return Object.entries(filters).filter(([key, value]) => {
-            if (
-                key === "search" ||
-                key === "name" ||
-                key === "seriesId" || key === "testId"
-            )
-                return false;
+            if (key === "search" || key === "name" || key === "seriesId" || key === "testId") return false;
             if (value === undefined || value === null) return false;
             return !Array.isArray(value) || value.length > 0;
         }).length;
@@ -109,8 +102,7 @@
         const add = (key: keyof FilterValues, label: string, active = true) => {
             if (active) chips.push({ key, label });
         };
-        const readable = (value: string) =>
-            value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+        const readable = (value: string) => value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
 
         add(
             "topic",
@@ -118,55 +110,27 @@
             Boolean(filters.topic?.length),
         );
         add("tags", `Tags: ${filters.tags?.join(", ")}`, Boolean(filters.tags?.length));
-        add(
-            "divisions",
-            `Division: ${filters.divisions?.join(", ")}`,
-            Boolean(filters.divisions?.length),
-        );
-        add(
-            "formats",
-            `Format: ${filters.formats?.join(", ")}`,
-            Boolean(filters.formats?.length),
-        );
+        add("divisions", `Division: ${filters.divisions?.join(", ")}`, Boolean(filters.divisions?.length));
+        add("formats", `Format: ${filters.formats?.join(", ")}`, Boolean(filters.formats?.length));
         if (filters.problemNumbers) {
             const [lo, hi] = filters.problemNumbers;
-            add(
-                "problemNumbers",
-                lo === hi ? `Problem #${lo}` : `Problems #${lo}–${hi}`,
-            );
+            add("problemNumbers", lo === hi ? `Problem #${lo}` : `Problems #${lo}–${hi}`);
         }
         add("year", `Years: ${filters.year?.[0]}–${filters.year?.[1]}`, Boolean(filters.year));
         add("type", `Types: ${filters.type?.join(", ")}`, Boolean(filters.type?.length));
-        add(
-            "difficulty",
-            `Rating: ${filters.difficulty?.[0]}–${filters.difficulty?.[1]}`,
-            Boolean(filters.difficulty),
-        );
+        add("difficulty", `Rating: ${filters.difficulty?.[0]}–${filters.difficulty?.[1]}`, Boolean(filters.difficulty));
         add("quality", `Quality: ${filters.quality?.[0]}–${filters.quality?.[1]}`, Boolean(filters.quality));
         add(
             "reviewStatus",
             `Status: ${filters.reviewStatus?.map(readable).join(", ")}`,
             Boolean(filters.reviewStatus?.length),
         );
-        add(
-            "mastery",
-            `Mastery: ${filters.mastery?.map(readable).join(", ")}`,
-            Boolean(filters.mastery?.length),
-        );
-        add(
-            "engagement",
-            `Plan: ${filters.engagement?.map(readable).join(", ")}`,
-            Boolean(filters.engagement?.length),
-        );
-        if (filters.isOfficial != null)
-            add("isOfficial", filters.isOfficial ? "Official" : "Not official");
+        add("mastery", `Mastery: ${filters.mastery?.map(readable).join(", ")}`, Boolean(filters.mastery?.length));
+        add("engagement", `Plan: ${filters.engagement?.map(readable).join(", ")}`, Boolean(filters.engagement?.length));
+        if (filters.isOfficial != null) add("isOfficial", filters.isOfficial ? "Official" : "Not official");
         if (filters.isComputational != null)
-            add(
-                "isComputational",
-                filters.isComputational ? "Computational" : "Not computational",
-            );
-        if (filters.verified != null)
-            add("verified", filters.verified ? "Verified" : "Not verified");
+            add("isComputational", filters.isComputational ? "Computational" : "Not computational");
+        if (filters.verified != null) add("verified", filters.verified ? "Verified" : "Not verified");
         return chips;
     });
 
@@ -176,9 +140,10 @@
     const scopedTest = $derived.by(() => {
         if (testMetadata?.id === scopedTestId) return testMetadata;
         // Downloaded problem placements carry enough metadata to label test-only links.
-        const row = resultsLevel === "problems"
-            ? (results as ProblemRow[]).find((row) => row.test_id === scopedTestId)
-            : undefined;
+        const row =
+            resultsLevel === "problems"
+                ? (results as ProblemRow[]).find((row) => row.test_id === scopedTestId)
+                : undefined;
         return row?.tests ? { id: row.test_id, name: row.tests.name, series_id: row.tests.series_id } : undefined;
     });
     const seriesName = $derived.by(() => {
@@ -189,10 +154,14 @@
     const testName = $derived(scopedTest?.name ?? `Test ${filters.testId}`);
     $effect(() => {
         let cancelled = false;
-        fetchAllSeries(supabase).then((rows) => {
-            if (!cancelled) seriesOptions = rows.map((row) => ({ value: String(row.id), label: row.name }));
-        }).catch(() => {});
-        return () => { cancelled = true; };
+        fetchAllSeries(supabase)
+            .then((rows) => {
+                if (!cancelled) seriesOptions = rows.map((row) => ({ value: String(row.id), label: row.name }));
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
     });
     $effect(() => {
         const id = scopedTestId;
@@ -200,11 +169,15 @@
         let cancelled = false;
         testMetadata = undefined;
         if (id != null && !local) {
-            fetchByIds(supabase, "tests", [id]).then((rows) => {
-                if (!cancelled) testMetadata = rows[0] as TestRow | undefined;
-            }).catch(() => {});
+            fetchByIds(supabase, "tests", [id])
+                .then((rows) => {
+                    if (!cancelled) testMetadata = rows[0] as TestRow | undefined;
+                })
+                .catch(() => {});
         }
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+        };
     });
 
     let results = $state<(SeriesRow | TestRow | ProblemRow)[]>([]);
@@ -232,9 +205,12 @@
     }
 
     function updateSearch(event: Event) {
-        dispatch({ type: "patch", filters: {
-            search: (event.currentTarget as HTMLInputElement).value || undefined,
-        } });
+        dispatch({
+            type: "patch",
+            filters: {
+                search: (event.currentTarget as HTMLInputElement).value || undefined,
+            },
+        });
     }
 
     function closeFilters() {
@@ -242,12 +218,7 @@
     }
 
     function handleFilterPointerdown(event: PointerEvent) {
-        if (
-            filtersOpen &&
-            !dockFilters &&
-            filterAnchor &&
-            !filterAnchor.contains(event.target as Node)
-        ) {
+        if (filtersOpen && !dockFilters && filterAnchor && !filterAnchor.contains(event.target as Node)) {
             closeFilters();
         }
     }
@@ -355,32 +326,24 @@
 {#snippet filterContents(showDone: boolean)}
     <div class="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
         <div>
-            <h2 id="library-filters-title" class="type-section-title text-foreground">
-                Filters
-            </h2>
+            <h2 id="library-filters-title" class="type-section-title text-foreground">Filters</h2>
         </div>
         <div class="flex items-center gap-1">
-            <Button
-                variant="ghost"
-                size="sm"
-                disabled={activeFilterCount === 0}
-                onclick={clearFilters}
-            >
-                Clear
-            </Button>
-            <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close filters"
-                onclick={closeFilters}
-            >
+            <Button variant="ghost" size="sm" disabled={activeFilterCount === 0} onclick={clearFilters}>Clear</Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Close filters" onclick={closeFilters}>
                 <Icon name="close" />
             </Button>
         </div>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <Filters {view} onaction={dispatch} {seriesOptions} {supabase} testSeriesId={scopedTest?.series_id ?? undefined} />
+        <Filters
+            {view}
+            onaction={dispatch}
+            {seriesOptions}
+            {supabase}
+            testSeriesId={scopedTest?.series_id ?? undefined}
+        />
     </div>
 
     {#if showDone}
@@ -390,13 +353,16 @@
     {/if}
 {/snippet}
 
-<svelte:window
-    onpointerdown={handleFilterPointerdown}
-    onkeydown={handleFilterKeydown}
-/>
+<svelte:window onpointerdown={handleFilterPointerdown} onkeydown={handleFilterKeydown} />
 
 <svelte:head>
-    <link rel="preload" href="/fonts/source-serif-4-200-900-normal-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+    <link
+        rel="preload"
+        href="/fonts/source-serif-4-200-900-normal-latin.woff2"
+        as="font"
+        type="font/woff2"
+        crossorigin="anonymous"
+    />
     <title>Library · ProblemCloud</title>
 </svelte:head>
 
@@ -404,16 +370,17 @@
     <h1 class="sr-only">Library</h1>
 
     {#if offlineMode.lastLocalRead || offlineMode.effective === "local"}
-        <div class="mb-4 rounded-lg border border-border bg-surface-container-low px-4 py-3 type-secondary" role="status">
+        <div
+            class="mb-4 rounded-lg border border-border bg-surface-container-low px-4 py-3 type-secondary"
+            role="status"
+        >
             <span class="font-medium">Showing downloaded content.</span>
-            Results, counts, rating filters, and empty states describe this device’s downloaded subset; ratings are frozen at download time.
+            Results, counts, rating filters, and empty states describe this device’s downloaded subset; ratings are frozen
+            at download time.
         </div>
     {/if}
 
-    <Page.Toolbar
-        sticky
-        class="-mx-4 items-stretch px-4 sm:-mx-6 sm:flex-nowrap sm:px-6 lg:-mx-8 lg:px-8"
-    >
+    <Page.Toolbar sticky class="-mx-4 items-stretch px-4 sm:-mx-6 sm:flex-nowrap sm:px-6 lg:-mx-8 lg:px-8">
         <label class="relative min-w-0 flex-1">
             <span class="sr-only">Search Library</span>
             <Icon
@@ -468,11 +435,7 @@
         </p>
     {/if}
 
-    <Subtabs.Root
-        value={view.tab}
-        onchange={(value) => selectTab(value as string)}
-        class="mt-8 gap-0"
-    >
+    <Subtabs.Root value={view.tab} onchange={(value) => selectTab(value as string)} class="mt-8 gap-0">
         <div class="flex min-w-0 items-end border-b border-border">
             <Subtabs.List
                 class="min-w-0 flex-1 shrink gap-3 overflow-x-auto overflow-y-hidden border-b-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-6"
@@ -496,7 +459,9 @@
         {#if filters.seriesId != null || filters.testId != null || activeFilterChips.length}
             <div class="flex flex-wrap items-center gap-1.5 border-b border-border py-3">
                 {#if filters.seriesId != null}
-                    <span class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-soft pl-2.5 pr-1 py-0.5 type-caption font-medium text-primary-soft-foreground">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-soft pl-2.5 pr-1 py-0.5 type-caption font-medium text-primary-soft-foreground"
+                    >
                         {seriesName}
                         <Button
                             variant="ghost"
@@ -510,7 +475,9 @@
                     </span>
                 {/if}
                 {#if filters.testId != null}
-                    <span class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-soft pl-2.5 pr-1 py-0.5 type-caption font-medium text-primary-soft-foreground">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-soft pl-2.5 pr-1 py-0.5 type-caption font-medium text-primary-soft-foreground"
+                    >
                         {testName}
                         <Button
                             variant="ghost"
@@ -524,7 +491,9 @@
                     </span>
                 {/if}
                 {#each activeFilterChips as chip (chip.key)}
-                    <span class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-container-lowest pl-2.5 pr-1 py-0.5 type-caption text-foreground shadow-xs">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-border bg-surface-container-lowest pl-2.5 pr-1 py-0.5 type-caption text-foreground shadow-xs"
+                    >
                         {chip.label}
                         <Button
                             variant="ghost"

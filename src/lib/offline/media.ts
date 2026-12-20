@@ -54,12 +54,8 @@ export function rewriteProblemMedia(
             /(!\[[^\]]*\]\(\s*)([^\s)]+)(\s*\))/g,
             (whole, before: string, target: string, after: string) => {
                 const resolved = normalizeAssetUrl(resolveImageSrc(target));
-                const asset = assets.find(
-                    (candidate) => normalizeAssetUrl(candidate.url) === resolved,
-                );
-                return asset
-                    ? `${before}${offlineMediaUrl(packageRevision, asset.url)}${after}`
-                    : whole;
+                const asset = assets.find((candidate) => normalizeAssetUrl(candidate.url) === resolved);
+                return asset ? `${before}${offlineMediaUrl(packageRevision, asset.url)}${after}` : whole;
             },
         );
         return next;
@@ -68,8 +64,7 @@ export function rewriteProblemMedia(
         ...problem,
         statement: rewrite(problem.statement),
         choices: problem.choices?.map((choice) => rewrite(choice) ?? "") ?? null,
-        officialSolutions:
-            problem.officialSolutions?.map((solution) => rewrite(solution) ?? "") ?? null,
+        officialSolutions: problem.officialSolutions?.map((solution) => rewrite(solution) ?? "") ?? null,
     };
 }
 
@@ -82,11 +77,7 @@ export type StageAssetsResult = {
 
 export interface OfflineMediaStore {
     /** Fetch any not-yet-present asset into the revision's cache. */
-    stage(
-        packageRevision: string,
-        assets: OfflineAssetV1[],
-        checkoutId?: string,
-    ): Promise<StageAssetsResult>;
+    stage(packageRevision: string, assets: OfflineAssetV1[], checkoutId?: string): Promise<StageAssetsResult>;
     /** Which of `assets` are still absent — the package-ready precondition. */
     missing(packageRevision: string, assets: OfflineAssetV1[]): Promise<OfflineAssetV1[]>;
     /** Drop a revision's cache entirely (an aborted or superseded revision). */
@@ -139,16 +130,10 @@ export async function fetchRequiredAsset(
             { credentials: "same-origin" },
         );
     } catch (error) {
-        throw new OfflineAssetUnavailable(
-            url,
-            `${directDetail}; server fallback failed: ${String(error)}`,
-        );
+        throw new OfflineAssetUnavailable(url, `${directDetail}; server fallback failed: ${String(error)}`);
     }
     if (!proxied.ok) {
-        throw new OfflineAssetUnavailable(
-            url,
-            `${directDetail}; server fallback returned HTTP ${proxied.status}`,
-        );
+        throw new OfflineAssetUnavailable(url, `${directDetail}; server fallback returned HTTP ${proxied.status}`);
     }
     return proxied;
 }

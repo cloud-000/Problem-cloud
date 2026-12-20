@@ -231,21 +231,23 @@ function parseAtom(c: Cursor): Factor | null {
  * evaluation, which is the intended conservative outcome.
  */
 function prepare(raw: string): string {
-    return raw
-        .replace(/\\left(?![a-zA-Z])/g, "")
-        .replace(/\\right(?![a-zA-Z])/g, "")
-        .replace(/\\displaystyle(?![a-zA-Z])/g, "")
-        .replace(/\\(?:dfrac|tfrac)(?![a-zA-Z])/g, "\\frac")
-        .replace(/\\(?:qquad|quad)(?![a-zA-Z])/g, "")
-        .replace(/\\[!,;: ]/g, "")
-        .replace(/[−‒–—]/g, "-")
-        .replace(/\\ast(?![a-zA-Z])/g, "*")
-        .replace(/[·⋅×]/g, "*")
-        .replace(/\s+/g, "")
-        // Thousands separators only. Any other comma is left in place so it
-        // fails the parse, because a comma is also how tuples and sets are
-        // written and `(1,2)` must never be evaluated as the number 12.
-        .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
+    return (
+        raw
+            .replace(/\\left(?![a-zA-Z])/g, "")
+            .replace(/\\right(?![a-zA-Z])/g, "")
+            .replace(/\\displaystyle(?![a-zA-Z])/g, "")
+            .replace(/\\(?:dfrac|tfrac)(?![a-zA-Z])/g, "\\frac")
+            .replace(/\\(?:qquad|quad)(?![a-zA-Z])/g, "")
+            .replace(/\\[!,;: ]/g, "")
+            .replace(/[−‒–—]/g, "-")
+            .replace(/\\ast(?![a-zA-Z])/g, "*")
+            .replace(/[·⋅×]/g, "*")
+            .replace(/\s+/g, "")
+            // Thousands separators only. Any other comma is left in place so it
+            // fails the parse, because a comma is also how tuples and sets are
+            // written and `(1,2)` must never be evaluated as the number 12.
+            .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
+    );
 }
 
 /**

@@ -42,18 +42,14 @@ const MEDIA_CACHE_PREFIX = "offline-media-";
 /** The credential-free document a generic failed navigation falls back to. */
 const OFFLINE_DOCUMENT = "/offline-shell";
 
-const IMMUTABLE_PATHS = new Set(
-    immutable.map((entry) => workerAssetPath(entry.path, self.location.href)),
-);
+const IMMUTABLE_PATHS = new Set(immutable.map((entry) => workerAssetPath(entry.path, self.location.href)));
 
 // Include per-icon SVGs and shared text fonts, excluding obsolete weight copies
 // even if an older generated file survives in a developer's static directory.
 
 const PRECACHE: string[] = [
     ...IMMUTABLE_PATHS,
-    ...assets
-        .map((entry) => workerAssetPath(entry.path, self.location.href))
-        .filter(shouldPrecacheRenderAsset),
+    ...assets.map((entry) => workerAssetPath(entry.path, self.location.href)).filter(shouldPrecacheRenderAsset),
     ...prerendered
         .map((entry) => workerAssetPath(entry.path, self.location.href))
         .filter((path) => path === OFFLINE_DOCUMENT),
@@ -92,19 +88,16 @@ async function precacheAssets(cache: Cache): Promise<void> {
     // Fetch remaining entries in bounded concurrent batches instead of opening
     // 400+ simultaneous streams that compete with the active page load.
     let cursor = 0;
-    const workers = Array.from(
-        { length: Math.min(PRECACHE_CONCURRENCY, toFetch.length) },
-        async () => {
-            while (cursor < toFetch.length) {
-                const path = toFetch[cursor++];
-                const response = await fetch(path);
-                if (!response.ok) {
-                    throw new Error(`Failed to precache ${path}: ${response.status}`);
-                }
-                await cache.put(path, response);
+    const workers = Array.from({ length: Math.min(PRECACHE_CONCURRENCY, toFetch.length) }, async () => {
+        while (cursor < toFetch.length) {
+            const path = toFetch[cursor++];
+            const response = await fetch(path);
+            if (!response.ok) {
+                throw new Error(`Failed to precache ${path}: ${response.status}`);
             }
-        },
-    );
+            await cache.put(path, response);
+        }
+    });
     await Promise.all(workers);
 }
 
@@ -173,11 +166,7 @@ async function matchMedia(url: URL): Promise<Response> {
  * SvelteKit starts. The shell receives the original URL, selects only a declared
  * presentation, and restores the address after local state has bound.
  */
-async function bootFallback(
-    documentPath: string,
-    requestedUrl: URL,
-    presentationAllowed: boolean,
-): Promise<Response> {
+async function bootFallback(documentPath: string, requestedUrl: URL, presentationAllowed: boolean): Promise<Response> {
     const cached = await caches.match(documentPath);
     if (!cached) {
         return new Response("Offline", {

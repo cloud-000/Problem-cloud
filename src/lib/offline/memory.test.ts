@@ -26,14 +26,10 @@ describe("the memory storage backend", () => {
 
     test("reads see the transaction's own uncommitted writes", async () => {
         const storage = createMemoryStorage();
-        const seen = await storage.transaction(
-            [STORE.meta],
-            "readwrite",
-            async (tx) => {
-                await tx.put(STORE.meta, { key: "a", value: 7 });
-                return tx.get<{ value: number }>(STORE.meta, ["a"]);
-            },
-        );
+        const seen = await storage.transaction([STORE.meta], "readwrite", async (tx) => {
+            await tx.put(STORE.meta, { key: "a", value: 7 });
+            return tx.get<{ value: number }>(STORE.meta, ["a"]);
+        });
         expect(seen?.value).toBe(7);
     });
 
@@ -82,14 +78,11 @@ describe("the memory storage backend", () => {
                 lastSyncedAt: null,
             });
         });
-        const indexed = await storage.transaction(
-            [STORE.packages],
-            "readonly",
-            (tx) =>
-                tx.getAll(STORE.packages, {
-                    index: "byUserActiveRevision",
-                    only: ["u", "anything"],
-                }),
+        const indexed = await storage.transaction([STORE.packages], "readonly", (tx) =>
+            tx.getAll(STORE.packages, {
+                index: "byUserActiveRevision",
+                only: ["u", "anything"],
+            }),
         );
         // IndexedDB skips a record whose index key path yields null, and the
         // memory backend has to agree or the two disagree about query results.
@@ -148,9 +141,7 @@ describe("the schema", () => {
 
         upgradeSchema(db, transaction, 0, 1);
         expect(created).toEqual(OFFLINE_STORES.map((entry) => entry.name));
-        expect(indexes).toHaveLength(
-            OFFLINE_STORES.reduce((total, entry) => total + entry.indexes.length, 0),
-        );
+        expect(indexes).toHaveLength(OFFLINE_STORES.reduce((total, entry) => total + entry.indexes.length, 0));
     });
 
     test("v3 repairs an incomplete v1 database without recreating existing stores", () => {
@@ -177,10 +168,6 @@ describe("the schema", () => {
 
         upgradeSchema(db, transaction, 1, 2);
 
-        expect(created).toEqual(
-            OFFLINE_STORES.filter((entry) => entry.name !== existing).map(
-                (entry) => entry.name,
-            ),
-        );
+        expect(created).toEqual(OFFLINE_STORES.filter((entry) => entry.name !== existing).map((entry) => entry.name));
     });
 });

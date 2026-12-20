@@ -1,10 +1,5 @@
 import type { Pair } from "../../asy/scene/types";
-import type {
-    PointFeatureRef,
-    PointId,
-    SketchCurve,
-    WhiteboardDocument,
-} from "./types";
+import type { PointFeatureRef, PointId, SketchCurve, WhiteboardDocument } from "./types";
 
 export type PointFeatureKind = "endpoint" | "center" | "explicit-point";
 
@@ -23,7 +18,7 @@ export interface PointSnapCandidate extends DiscoveredPointFeature {
 
 function curvePointId(
     curve: SketchCurve,
-    feature: Extract<PointFeatureRef, { kind: "curve-point" }>['feature'],
+    feature: Extract<PointFeatureRef, { kind: "curve-point" }>["feature"],
 ): PointId | null {
     if (curve.kind === "segment") {
         if (feature === "start") return curve.start;
@@ -38,13 +33,7 @@ function curvePointId(
     return feature === "center" ? curve.center : null;
 }
 
-function pointProjectedToEllipse(
-    center: Pair,
-    point: Pair,
-    axisX: Pair,
-    axisY: Pair,
-    fallback: Pair,
-): Pair {
+function pointProjectedToEllipse(center: Pair, point: Pair, axisX: Pair, axisY: Pair, fallback: Pair): Pair {
     const determinant = axisX[0] * axisY[1] - axisX[1] * axisY[0];
     if (Math.abs(determinant) <= 1e-12) return fallback;
     const dx = point[0] - center[0];
@@ -54,45 +43,31 @@ function pointProjectedToEllipse(
     const length = Math.hypot(localX, localY);
     if (length <= 1e-12) return fallback;
     return [
-        center[0] + axisX[0] * localX / length + axisY[0] * localY / length,
-        center[1] + axisX[1] * localX / length + axisY[1] * localY / length,
+        center[0] + (axisX[0] * localX) / length + (axisY[0] * localY) / length,
+        center[1] + (axisX[1] * localX) / length + (axisY[1] * localY) / length,
     ];
 }
 
 /** Resolve an independent or curve-owned point feature through one registry. */
-export function pointFeaturePointId(
-    document: WhiteboardDocument,
-    ref: PointFeatureRef,
-): PointId | null {
+export function pointFeaturePointId(document: WhiteboardDocument, ref: PointFeatureRef): PointId | null {
     if (ref.kind === "point") return document.sketch.points[ref.pointId] ? ref.pointId : null;
     const curve = document.sketch.curves[ref.curveId];
     return curve ? curvePointId(curve, ref.feature) : null;
 }
 
-export function pointFeaturePosition(
-    document: WhiteboardDocument,
-    ref: PointFeatureRef,
-): Pair | null {
+export function pointFeaturePosition(document: WhiteboardDocument, ref: PointFeatureRef): Pair | null {
     // Every point feature — including an arc's center/start/end — now resolves to
     // a real sketch point, so a single registry lookup suffices.
     const pointId = pointFeaturePointId(document, ref);
-    return pointId ? document.sketch.points[pointId]?.at ?? null : null;
+    return pointId ? (document.sketch.points[pointId]?.at ?? null) : null;
 }
 
-function pointProjectedToRadius(
-    center: Pair,
-    point: readonly [number, number],
-    radius: number,
-    fallback: Pair,
-): Pair {
+function pointProjectedToRadius(center: Pair, point: readonly [number, number], radius: number, fallback: Pair): Pair {
     const dx = point[0] - center[0];
     const dy = point[1] - center[1];
     const pointRadius = Math.hypot(dx, dy);
     if (pointRadius <= 1e-12) return fallback;
-    return [
-        center[0] + (dx / pointRadius) * radius,
-        center[1] + (dy / pointRadius) * radius,
-    ];
+    return [center[0] + (dx / pointRadius) * radius, center[1] + (dy / pointRadius) * radius];
 }
 
 /**
@@ -100,26 +75,16 @@ function pointProjectedToRadius(
  * raw sketch point; a smart arc's end exposes the rim point actually rendered:
  * its raw point contributes only the angle, while the start defines the radius.
  */
-export function pointFeatureInteractionPosition(
-    document: WhiteboardDocument,
-    ref: PointFeatureRef,
-): Pair | null {
+export function pointFeatureInteractionPosition(document: WhiteboardDocument, ref: PointFeatureRef): Pair | null {
     const raw = pointFeaturePosition(document, ref);
-    if (
-        !raw ||
-        ref.kind !== "curve-point" ||
-        (ref.feature !== "start" && ref.feature !== "end")
-    ) return raw;
+    if (!raw || ref.kind !== "curve-point" || (ref.feature !== "start" && ref.feature !== "end")) return raw;
     const curve = document.sketch.curves[ref.curveId];
     if (!curve || (curve.kind !== "arc" && curve.kind !== "elliptical-arc")) return raw;
     const center = document.sketch.points[curve.center]?.at;
     const start = document.sketch.points[curve.start]?.at;
     if (!center || !start) return raw;
     if (curve.kind === "elliptical-arc") {
-        const fallback = [
-            center[0] + curve.axisX[0],
-            center[1] + curve.axisX[1],
-        ] as Pair;
+        const fallback = [center[0] + curve.axisX[0], center[1] + curve.axisX[1]] as Pair;
         return pointProjectedToEllipse(center, raw, curve.axisX, curve.axisY, fallback);
     }
     if (ref.feature === "start") return raw;
@@ -137,10 +102,7 @@ export function arcEndpointInteractionGap(
     ref: PointFeatureRef,
     target: readonly [number, number],
 ): number | null {
-    if (
-        ref.kind !== "curve-point" ||
-        (ref.feature !== "start" && ref.feature !== "end")
-    ) return null;
+    if (ref.kind !== "curve-point" || (ref.feature !== "start" && ref.feature !== "end")) return null;
     const curve = document.sketch.curves[ref.curveId];
     if (!curve || (curve.kind !== "arc" && curve.kind !== "elliptical-arc")) return null;
     const center = document.sketch.points[curve.center]?.at;
@@ -149,10 +111,7 @@ export function arcEndpointInteractionGap(
     if (!center || !start || !end) return null;
 
     if (curve.kind === "elliptical-arc") {
-        const fallback = [
-            center[0] + curve.axisX[0],
-            center[1] + curve.axisX[1],
-        ] as Pair;
+        const fallback = [center[0] + curve.axisX[0], center[1] + curve.axisX[1]] as Pair;
         const visibleStart = pointProjectedToEllipse(
             center,
             ref.feature === "start" ? target : start,
@@ -193,9 +152,7 @@ export function arcControlFeature(
     control: string,
 ): PointFeatureRef | null {
     if (control !== "center" && control !== "start" && control !== "end") return null;
-    const item = document.items.find(
-        (candidate) => candidate.kind === "sketch-curve" && candidate.id === itemId,
-    );
+    const item = document.items.find((candidate) => candidate.kind === "sketch-curve" && candidate.id === itemId);
     if (!item || item.kind !== "sketch-curve") return null;
     const curve = document.sketch.curves[item.curveId];
     if (!curve || (curve.kind !== "arc" && curve.kind !== "elliptical-arc")) return null;
@@ -212,14 +169,8 @@ export interface ArcEndpointClosure {
  * Describe the other rim endpoint of a smart arc and any inferred coincidence
  * currently closing the pair. Centers and non-arc features have no closure.
  */
-export function arcEndpointClosure(
-    document: WhiteboardDocument,
-    ref: PointFeatureRef,
-): ArcEndpointClosure | null {
-    if (
-        ref.kind !== "curve-point" ||
-        (ref.feature !== "start" && ref.feature !== "end")
-    ) return null;
+export function arcEndpointClosure(document: WhiteboardDocument, ref: PointFeatureRef): ArcEndpointClosure | null {
+    if (ref.kind !== "curve-point" || (ref.feature !== "start" && ref.feature !== "end")) return null;
     const curve = document.sketch.curves[ref.curveId];
     if (!curve || (curve.kind !== "arc" && curve.kind !== "elliptical-arc")) return null;
     const counterpart: PointFeatureRef = {
@@ -232,20 +183,16 @@ export function arcEndpointClosure(
     if (!sourcePointId || !targetPointId) {
         return { counterpart, inferredConstraintId: null };
     }
-    const inferredConstraintId = Object.values(document.sketch.constraints).find((constraint) =>
-        constraint.kind === "coincident" &&
-        constraint.origin === "inferred" &&
-        (
-            (
-                pointFeaturePointId(document, constraint.a) === sourcePointId &&
-                pointFeaturePointId(document, constraint.b) === targetPointId
-            ) ||
-            (
-                pointFeaturePointId(document, constraint.a) === targetPointId &&
-                pointFeaturePointId(document, constraint.b) === sourcePointId
-            )
-        )
-    )?.id ?? null;
+    const inferredConstraintId =
+        Object.values(document.sketch.constraints).find(
+            (constraint) =>
+                constraint.kind === "coincident" &&
+                constraint.origin === "inferred" &&
+                ((pointFeaturePointId(document, constraint.a) === sourcePointId &&
+                    pointFeaturePointId(document, constraint.b) === targetPointId) ||
+                    (pointFeaturePointId(document, constraint.a) === targetPointId &&
+                        pointFeaturePointId(document, constraint.b) === sourcePointId)),
+        )?.id ?? null;
     return { counterpart, inferredConstraintId };
 }
 
@@ -280,14 +227,15 @@ export function discoverPointFeatures(document: WhiteboardDocument): DiscoveredP
             for (const feature of ["start", "end"] as const) {
                 const pointId = curve[feature];
                 const at = document.sketch.points[pointId]?.at;
-                if (at) features.push({
-                    ref: { kind: "curve-point", curveId, feature },
-                    at,
-                    pointId,
-                    kind: "endpoint",
-                    itemIds,
-                    zIndex,
-                });
+                if (at)
+                    features.push({
+                        ref: { kind: "curve-point", curveId, feature },
+                        at,
+                        pointId,
+                        kind: "endpoint",
+                        itemIds,
+                        zIndex,
+                    });
             }
         } else if (curve.kind === "arc" || curve.kind === "elliptical-arc") {
             // A smart arc surfaces all three of its real points, so they can be
@@ -299,39 +247,42 @@ export function discoverPointFeatures(document: WhiteboardDocument): DiscoveredP
             ] as const;
             for (const { feature, pointId, kind } of arcFeatures) {
                 const at = document.sketch.points[pointId]?.at;
-                if (at) features.push({
-                    ref: { kind: "curve-point", curveId, feature },
-                    at,
-                    pointId,
-                    kind,
-                    itemIds,
-                    zIndex,
-                });
+                if (at)
+                    features.push({
+                        ref: { kind: "curve-point", curveId, feature },
+                        at,
+                        pointId,
+                        kind,
+                        itemIds,
+                        zIndex,
+                    });
             }
         } else {
             const at = document.sketch.points[curve.center]?.at;
-            if (at) features.push({
-                ref: { kind: "curve-point", curveId, feature: "center" },
-                at,
-                pointId: curve.center,
-                kind: "center",
-                itemIds,
-                zIndex,
-            });
+            if (at)
+                features.push({
+                    ref: { kind: "curve-point", curveId, feature: "center" },
+                    at,
+                    pointId: curve.center,
+                    kind: "center",
+                    itemIds,
+                    zIndex,
+                });
         }
     }
     for (let index = 0; index < document.items.length; index += 1) {
         const item = document.items[index];
         if (item.kind !== "sketch-point-marker") continue;
         const at = document.sketch.points[item.pointId]?.at;
-        if (at) features.push({
-            ref: { kind: "point", pointId: item.pointId },
-            at,
-            pointId: item.pointId,
-            kind: "explicit-point",
-            itemIds: [item.id],
-            zIndex: index,
-        });
+        if (at)
+            features.push({
+                ref: { kind: "point", pointId: item.pointId },
+                at,
+                pointId: item.pointId,
+                kind: "explicit-point",
+                itemIds: [item.id],
+                zIndex: index,
+            });
     }
     return features;
 }
@@ -354,11 +305,12 @@ export function nearestPointFeature(
         const distance = Math.hypot(feature.at[0] - at[0], feature.at[1] - at[1]);
         return distance <= radius ? [{ ...feature, distance }] : [];
     });
-    candidates.sort((a, b) =>
-        a.distance - b.distance ||
-        FEATURE_PRIORITY[a.kind] - FEATURE_PRIORITY[b.kind] ||
-        b.zIndex - a.zIndex ||
-        JSON.stringify(a.ref).localeCompare(JSON.stringify(b.ref))
+    candidates.sort(
+        (a, b) =>
+            a.distance - b.distance ||
+            FEATURE_PRIORITY[a.kind] - FEATURE_PRIORITY[b.kind] ||
+            b.zIndex - a.zIndex ||
+            JSON.stringify(a.ref).localeCompare(JSON.stringify(b.ref)),
     );
     return candidates[0] ?? null;
 }
@@ -368,9 +320,7 @@ export function pathNodeFeature(
     itemId: string,
     nodeIndex: number,
 ): PointFeatureRef | null {
-    const item = document.items.find((candidate) =>
-        candidate.kind === "sketch-path" && candidate.id === itemId
-    );
+    const item = document.items.find((candidate) => candidate.kind === "sketch-path" && candidate.id === itemId);
     if (!item || item.kind !== "sketch-path" || nodeIndex < 0) return null;
     if (nodeIndex === 0) {
         const use = item.uses[0];
@@ -397,9 +347,10 @@ export function nearestSegmentFeature(
             const dx = end[0] - start[0];
             const dy = end[1] - start[1];
             const lengthSquared = dx * dx + dy * dy;
-            const t = lengthSquared <= 1e-20 ? 0 : Math.max(0, Math.min(1,
-                ((at[0] - start[0]) * dx + (at[1] - start[1]) * dy) / lengthSquared,
-            ));
+            const t =
+                lengthSquared <= 1e-20
+                    ? 0
+                    : Math.max(0, Math.min(1, ((at[0] - start[0]) * dx + (at[1] - start[1]) * dy) / lengthSquared));
             const distance = Math.hypot(at[0] - (start[0] + t * dx), at[1] - (start[1] + t * dy));
             return distance <= radius ? [{ ref: { kind: "curve" as const, curveId: curve.id }, distance }] : [];
         }
@@ -407,27 +358,24 @@ export function nearestSegmentFeature(
             const center = document.sketch.points[curve.center]?.at;
             const start = document.sketch.points[curve.start]?.at;
             if (!center || !start) return [];
-            const distance = curve.kind === "arc"
-                ? Math.abs(
-                      Math.hypot(at[0] - center[0], at[1] - center[1]) -
-                      Math.hypot(start[0] - center[0], start[1] - center[1]),
-                  )
-                : Math.hypot(
-                      at[0] - pointProjectedToEllipse(
-                          center,
-                          at,
-                          curve.axisX,
-                          curve.axisY,
-                          [center[0] + curve.axisX[0], center[1] + curve.axisX[1]],
-                      )[0],
-                      at[1] - pointProjectedToEllipse(
-                          center,
-                          at,
-                          curve.axisX,
-                          curve.axisY,
-                          [center[0] + curve.axisX[0], center[1] + curve.axisX[1]],
-                      )[1],
-                  );
+            const distance =
+                curve.kind === "arc"
+                    ? Math.abs(
+                          Math.hypot(at[0] - center[0], at[1] - center[1]) -
+                              Math.hypot(start[0] - center[0], start[1] - center[1]),
+                      )
+                    : Math.hypot(
+                          at[0] -
+                              pointProjectedToEllipse(center, at, curve.axisX, curve.axisY, [
+                                  center[0] + curve.axisX[0],
+                                  center[1] + curve.axisX[1],
+                              ])[0],
+                          at[1] -
+                              pointProjectedToEllipse(center, at, curve.axisX, curve.axisY, [
+                                  center[0] + curve.axisX[0],
+                                  center[1] + curve.axisX[1],
+                              ])[1],
+                      );
             return distance <= radius ? [{ ref: { kind: "curve" as const, curveId: curve.id }, distance }] : [];
         }
         return [];

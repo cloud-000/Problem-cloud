@@ -65,11 +65,7 @@ export type ProblemProgress = Omit<ProblemProgressRow, "mastery" | "engagement">
 export function statusFor(progress?: ProblemProgress | null): ActivityStatus {
     if (!progress || progress.times_seen === 0) return "unseen";
     if (progress.solved) return "solved";
-    if (
-        progress.times_reviewed === 0 &&
-        progress.times_skipped === progress.times_seen
-    )
-        return "skipped_only";
+    if (progress.times_reviewed === 0 && progress.times_skipped === progress.times_seen) return "skipped_only";
     return "attempted";
 }
 
@@ -265,10 +261,7 @@ export type RecentSubmissionRow = Tables<"submissions"> & {
  * `problem` is taken separately because callers already narrow `sub.problems`
  * (it is nullable when the embed fails) before they have anything to render.
  */
-export function reviewEntryFromSubmission(
-    sub: RecentSubmissionRow,
-    problem: ProblemRow,
-): ProblemReviewEntry {
+export function reviewEntryFromSubmission(sub: RecentSubmissionRow, problem: ProblemRow): ProblemReviewEntry {
     return {
         problem,
         selectedChoice: sub.selected_choice,
@@ -283,10 +276,7 @@ export function reviewEntryFromSubmission(
  * Fetch the current user's submissions with embedded problem + test + series data.
  * RLS scopes the query to only return the authenticated user's records.
  */
-export async function fetchRecentSubmissions(
-    supabase: Supabase,
-    limit = 100,
-): Promise<RecentSubmissionRow[]> {
+export async function fetchRecentSubmissions(supabase: Supabase, limit = 100): Promise<RecentSubmissionRow[]> {
     const { data, error } = await supabase
         .from("submissions")
         .select(`*, ${PROBLEM_EMBED}`)

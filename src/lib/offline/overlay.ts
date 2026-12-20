@@ -110,9 +110,7 @@ export function effectiveProgress(
 }
 
 /** Group a user's local submissions by canonical id. */
-export function groupByCanonical<T extends { canonicalId: number }>(
-    items: T[],
-): Map<number, T[]> {
+export function groupByCanonical<T extends { canonicalId: number }>(items: T[]): Map<number, T[]> {
     const map = new Map<number, T[]>();
     for (const item of items) {
         const list = map.get(item.canonicalId);

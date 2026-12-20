@@ -61,7 +61,9 @@
             onchange={commitZoom}
             onkeydown={onKeyDown}
         />
-        <span class="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
+        <span class="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
+            >%</span
+        >
     </div>
     <Button variant="ghost" size="icon-sm" title="Zoom in" aria-label="Zoom in" onclick={onZoomIn}>
         <Icon name="add" />

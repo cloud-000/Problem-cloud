@@ -35,17 +35,13 @@ class ModalStore {
     activeModal = $state<ActiveModal | null>(null);
 
     /** Show a modal with the given Svelte component, props, and options. */
-    show<P extends Record<string, any>>(
-        component: Component<P, any>,
-        props?: P,
-        options?: ModalOptions
-    ): string {
+    show<P extends Record<string, any>>(component: Component<P, any>, props?: P, options?: ModalOptions): string {
         const id = Math.random().toString(36).substring(2, 9);
         this.activeModal = {
             id,
             component: component as any,
             props,
-            options
+            options,
         };
         return id;
     }

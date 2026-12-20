@@ -48,9 +48,7 @@
         showYear?: boolean;
         /** Embedded legacy callers may normalize on load; URL views only change on gestures. */
         clampOnLoad?: boolean;
-        loadSeriesDimensions?: (
-            seriesId: number,
-        ) => Promise<SeriesDimensionRow[]>;
+        loadSeriesDimensions?: (seriesId: number) => Promise<SeriesDimensionRow[]>;
         loadSeriesNumberLine?: (
             seriesId: number,
             scope?: {
@@ -134,10 +132,7 @@
             const next = clampProblemNumbers(current, length);
             const same =
                 (next === undefined && current === undefined) ||
-                (next != null &&
-                    current != null &&
-                    next[0] === current[0] &&
-                    next[1] === current[1]);
+                (next != null && current != null && next[0] === current[0] && next[1] === current[1]);
             if (clampOnLoad && !same) problemNumbers = next;
             numberLineLength = length;
         })();
@@ -175,10 +170,7 @@
             const next = clampYearRange(current, span);
             const same =
                 (next === undefined && current === undefined) ||
-                (next != null &&
-                    current != null &&
-                    next[0] === current[0] &&
-                    next[1] === current[1]);
+                (next != null && current != null && next[0] === current[0] && next[1] === current[1]);
             if (clampOnLoad && !same) yearRange = next;
             yearSpan = span;
         })();
@@ -241,11 +233,7 @@
                 <RangeSlider
                     bind:value={
                         () => seriesRange(numberLineLength),
-                        (next) =>
-                            (problemNumbers = clampProblemNumbers(
-                                next,
-                                numberLineLength,
-                            ))
+                        (next) => (problemNumbers = clampProblemNumbers(next, numberLineLength))
                     }
                     min={1}
                     max={numberLineLength}
@@ -260,10 +248,7 @@
             <div class="flex flex-col gap-1.5">
                 {@render field(yearCaption(span))}
                 <RangeSlider
-                    bind:value={
-                        () => seriesYears(span),
-                        (next) => (yearRange = clampYearRange(next, span))
-                    }
+                    bind:value={() => seriesYears(span), (next) => (yearRange = clampYearRange(next, span))}
                     min={span.min}
                     max={span.max}
                     step={1}

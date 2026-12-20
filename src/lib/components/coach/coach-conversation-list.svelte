@@ -36,11 +36,23 @@
 <div class={cn("flex min-h-0 flex-1 flex-col", className)}>
     <div class="flex items-center gap-1 border-b border-border/40 px-4 md:px-3 py-2.5 md:py-2">
         {#if showBack}
-            <Button variant="ghost" size="icon-sm" onclick={() => coach.closeConversationList()} aria-label="Back to conversation">
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                onclick={() => coach.closeConversationList()}
+                aria-label="Back to conversation"
+            >
                 <Icon name="arrow_back" fontsize={19} />
             </Button>
         {/if}
-        <h3 class={cn("mr-auto text-[15px] md:text-sm font-semibold tracking-tight text-foreground", !showBack && "px-1.5")}>History</h3>
+        <h3
+            class={cn(
+                "mr-auto text-[15px] md:text-sm font-semibold tracking-tight text-foreground",
+                !showBack && "px-1.5",
+            )}
+        >
+            History
+        </h3>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2.5 md:px-2 py-2.5 md:py-2">
@@ -77,7 +89,9 @@
             </p>
         {:else}
             {#if coach.streaming}
-                <p class="mx-1 mb-2 rounded-lg bg-surface-container px-3 py-2 text-[13px] md:text-xs leading-5 md:leading-4 text-muted-foreground">
+                <p
+                    class="mx-1 mb-2 rounded-lg bg-surface-container px-3 py-2 text-[13px] md:text-xs leading-5 md:leading-4 text-muted-foreground"
+                >
                     {STREAMING_HINT}
                 </p>
             {/if}

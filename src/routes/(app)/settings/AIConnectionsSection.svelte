@@ -59,14 +59,10 @@
         {/if}
     {/snippet}
 
-    <div
-        class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60"
-    >
+    <div class="rounded-xl border border-border bg-surface-container-lowest shadow-xs divide-y divide-border/60">
         {#each aiCredentials.connections as connection (connection.id)}
             {const lastTest = $derived(testResults[connection.id])}
-            <div
-                class="flex flex-col gap-3.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-            >
+            <div class="flex flex-col gap-3.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <div class="flex min-w-0 items-center gap-3">
                     <span
                         class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-container-low text-muted-foreground"
@@ -101,23 +97,13 @@
                         disabled={testingId === connection.id}
                     >
                         {#if testingId === connection.id}
-                            <Icon
-                                name="progress_activity"
-                                class="animate-spin"
-                                fontsize="16px"
-                            />
+                            <Icon name="progress_activity" class="animate-spin" fontsize="16px" />
                             Testing…
                         {:else}
                             Test
                         {/if}
                     </Button>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onclick={() => openModal(connection.id)}
-                    >
-                        Edit
-                    </Button>
+                    <Button size="sm" variant="outline" onclick={() => openModal(connection.id)}>Edit</Button>
                     <Button
                         size="sm"
                         variant="ghost"
@@ -129,9 +115,7 @@
                 </div>
             </div>
         {:else}
-            <div
-                class="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-            >
+            <div class="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <div class="flex min-w-0 items-center gap-3">
                     <span
                         class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-container-low text-muted-foreground"
@@ -141,9 +125,7 @@
                     </span>
                     <div class="min-w-0">
                         <p class="type-body font-medium text-foreground">No connections yet</p>
-                        <p class="mt-0.5 type-secondary text-muted-foreground">
-                            Add a provider key for Coach.
-                        </p>
+                        <p class="mt-0.5 type-secondary text-muted-foreground">Add a provider key for Coach.</p>
                     </div>
                 </div>
                 <Button size="sm" onclick={() => openModal()} class="w-fit shrink-0">
@@ -154,14 +136,8 @@
         {/each}
 
         <div class="flex items-center gap-2 rounded-b-[11px] bg-surface-container-low/60 px-5 py-2.5">
-            <Icon
-                name="shield"
-                fontsize="15px"
-                class="shrink-0 text-muted-foreground"
-            />
-            <p class="type-caption text-muted-foreground">
-                Keys stay in this browser and go directly to the provider.
-            </p>
+            <Icon name="shield" fontsize="15px" class="shrink-0 text-muted-foreground" />
+            <p class="type-caption text-muted-foreground">Keys stay in this browser and go directly to the provider.</p>
         </div>
     </div>
 </Page.Section>

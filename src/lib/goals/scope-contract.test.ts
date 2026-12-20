@@ -72,11 +72,7 @@ async function userToken(sub: string): Promise<string> {
         false,
         ["sign"],
     );
-    const signature = await crypto.subtle.sign(
-        "HMAC",
-        key,
-        encoder.encode(`${head}.${body}`),
-    );
+    const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${head}.${body}`));
     return `${head}.${body}.${base64url(new Uint8Array(signature))}`;
 }
 
@@ -88,9 +84,7 @@ const user = createClient<Database>(URL, ANON_KEY, {
     global: {
         headers: reachable
             ? {
-                  Authorization: `Bearer ${await userToken(
-                      "00000000-0000-0000-0000-000000094001",
-                  )}`,
+                  Authorization: `Bearer ${await userToken("00000000-0000-0000-0000-000000094001")}`,
               }
             : {},
     },
@@ -332,15 +326,10 @@ async function trainerCanonicals(scope: GoalScope): Promise<number[]> {
         topic: scope.topic,
     } as unknown as PracticeSettings;
 
-    const select =
-        `id, canonical_id, tests!inner(series_id, division, format)${seriesScopeSelectAliases(settings)}`;
+    const select = `id, canonical_id, tests!inner(series_id, division, format)${seriesScopeSelectAliases(settings)}`;
     // Select is built at runtime (empty-embed aliases for problem numbers), so
     // the client's string-literal parser cannot type it.
-    let query: any = admin
-        .from("problems")
-        .select(select)
-        .gte("id", fixtureMin)
-        .lte("id", fixtureMax);
+    let query: any = admin.from("problems").select(select).gte("id", fixtureMin).lte("id", fixtureMax);
 
     if (scope.topic.length > 0) query = query.in("topic", scope.topic);
     query = applySeriesScopeFilter(query, settings);
@@ -350,12 +339,7 @@ async function trainerCanonicals(scope: GoalScope): Promise<number[]> {
     // Collapse placements onto canonicals — the trainer's own alias exclusion is
     // deliberately NOT applied: it is right for discovery draws and wrong here.
     // What is under test is the scope filter itself.
-    return unique(
-        (data ?? []).map(
-            (r: { canonical_id: number | null; id: number }) =>
-                r.canonical_id ?? r.id,
-        ),
-    );
+    return unique((data ?? []).map((r: { canonical_id: number | null; id: number }) => r.canonical_id ?? r.id));
 }
 
 async function sqlCanonicals(scope: GoalScope): Promise<number[]> {
@@ -363,11 +347,7 @@ async function sqlCanonicals(scope: GoalScope): Promise<number[]> {
         p_scope: scope as unknown as Database["public"]["Tables"]["goals"]["Row"]["scope"],
     });
     if (error) throw error;
-    return unique(
-        (data ?? [])
-            .map((r) => r.canonical_id)
-            .filter((id) => id <= fixtureMax && id >= fixtureMin),
-    );
+    return unique((data ?? []).map((r) => r.canonical_id).filter((id) => id <= fixtureMax && id >= fixtureMin));
 }
 
 function unique(ids: number[]): number[] {
@@ -401,18 +381,13 @@ if (!reachable) {
                 })),
             );
             expect(tests.error).toBeNull();
-            const problems = await admin
-                .from("problems")
-                .insert(fixtureProblems() as never);
+            const problems = await admin.from("problems").insert(fixtureProblems() as never);
             expect(problems.error).toBeNull();
         });
 
         for (const { name, scope } of SCOPES) {
             test(name, async () => {
-                const [sql, trainer] = await Promise.all([
-                    sqlCanonicals(scope),
-                    trainerCanonicals(scope),
-                ]);
+                const [sql, trainer] = await Promise.all([sqlCanonicals(scope), trainerCanonicals(scope)]);
                 expect(sql).toEqual(trainer);
             });
         }
@@ -431,11 +406,7 @@ if (!reachable) {
 
         test("fixture is removed", async () => {
             await cleanup();
-            const { data } = await admin
-                .from("problems")
-                .select("id")
-                .gte("id", fixtureMin)
-                .lte("id", fixtureMax);
+            const { data } = await admin.from("problems").select("id").gte("id", fixtureMin).lte("id", fixtureMax);
             expect(data ?? []).toEqual([]);
         });
     });

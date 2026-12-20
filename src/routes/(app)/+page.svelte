@@ -10,16 +10,8 @@
     import { toasts } from "#lib/state/toast.svelte.js";
     import { fetchAllSeries, fetchPlayerRating, type PlayerRating } from "#lib/library.js";
     import { fetchProblemStateSummary, type ProblemStateSummary } from "#lib/progress.js";
-    import {
-        countDueReviewDebriefs,
-        fetchUserDebriefs,
-        type ProblemDebrief,
-    } from "#lib/debrief.js";
-    import {
-        computeHomeTrainingPulse,
-        fetchPaceSubmissions,
-        type PaceSubmissionRow,
-    } from "#lib/pace-analytics.js";
+    import { countDueReviewDebriefs, fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
+    import { computeHomeTrainingPulse, fetchPaceSubmissions, type PaceSubmissionRow } from "#lib/pace-analytics.js";
     import { formatPaceDuration } from "#lib/pacing.js";
     import { fetchSessions, type PracticeSessionRow } from "#lib/sessions.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
@@ -84,9 +76,7 @@
 
     const initialUserId = untrack(() => data.user?.id ?? null);
     const initialSnapshot = browser && initialUserId ? readHomeSnapshot(initialUserId) : null;
-    const initialGoalsNow = initialSnapshot?.goalNowIso
-        ? new Date(initialSnapshot.goalNowIso)
-        : new Date();
+    const initialGoalsNow = initialSnapshot?.goalNowIso ? new Date(initialSnapshot.goalNowIso) : new Date();
     const initialGoalEvaluation =
         initialSnapshot && initialSnapshot.goalResults
             ? {
@@ -164,9 +154,7 @@
                 goal,
                 result: progress.get(goal.id) ?? null,
                 familyData: dataForGoal(goal, evaluation.plan, evaluation.results),
-                period: slot?.family === "period"
-                    ? evaluation.results.period?.[slot.index] ?? null
-                    : null
+                period: slot?.family === "period" ? (evaluation.results.period?.[slot.index] ?? null) : null,
             };
         });
     });
@@ -179,18 +167,23 @@
     let mainEntry = $derived.by<PromotedGoal | null>(() => {
         if (!mainGoal) return null;
 
-        return goalSnapshots.map((snapshot) => promoteGoals([snapshot], goalsNow, 1)[0] ?? null).find((entry) => entry?.goal.id === mainGoal.id) ?? {
-            goal: mainGoal,
-            result: goalSnapshots.find((snapshot) => snapshot.goal.id === mainGoal.id)?.result ?? null,
-            reason: "remaining"
-        };
+        return (
+            goalSnapshots
+                .map((snapshot) => promoteGoals([snapshot], goalsNow, 1)[0] ?? null)
+                .find((entry) => entry?.goal.id === mainGoal.id) ?? {
+                goal: mainGoal,
+                result: goalSnapshots.find((snapshot) => snapshot.goal.id === mainGoal.id)?.result ?? null,
+                reason: "remaining",
+            }
+        );
     });
 
     let attentionEntry = $derived(attention?.goal.id !== mainGoal?.id ? attention : null);
-    let next = $derived(decideNextUp({
-        session: activeSession,
-        reviewDue: summary?.review_due ?? 0,
-        leadGoal: mainEntry,
+    let next = $derived(
+        decideNextUp({
+            session: activeSession,
+            reviewDue: summary?.review_due ?? 0,
+            leadGoal: mainEntry,
             goalsReady: goalsLoaded,
         }),
     );
@@ -207,17 +200,11 @@
         const n = Number(raw);
         return Number.isFinite(n) ? n : null;
     });
-    let trainingPulse = $derived(
-        computeHomeTrainingPulse(paceSubmissions, userDebriefs, leadSeriesId),
-    );
+    let trainingPulse = $derived(computeHomeTrainingPulse(paceSubmissions, userDebriefs, leadSeriesId));
     let showProgressSection = $derived(
-        progressMetrics.length > 0 ||
-            paceSubmissions.length > 0 ||
-            trainingPulse.dueResolveCount > 0,
+        progressMetrics.length > 0 || paceSubmissions.length > 0 || trainingPulse.dueResolveCount > 0,
     );
-    let goalAction = $derived(
-        next.action.kind === "goal_practice" ? next.action : null,
-    );
+    let goalAction = $derived(next.action.kind === "goal_practice" ? next.action : null);
     let presentation = $derived.by(() => {
         if (onboardingFailed) return "home" as const;
         if (loading) return null;
@@ -275,11 +262,7 @@
             // page uses: the student should see "Achieved" on the screen they
             // open first, and the write is idempotent so both surfaces racing is
             // a non-event.
-            const outcome = await stampAchievedGoals(
-                supabase,
-                active,
-                evaluateGoals(active, plan, results),
-            );
+            const outcome = await stampAchievedGoals(supabase, active, evaluateGoals(active, plan, results));
             goals = outcome.goals;
             goalEvaluation = { plan, results };
             for (const goal of outcome.stamped) {
@@ -287,9 +270,7 @@
             }
             if (rows.some((goal) => (goal.scope.seriesIds ?? []).length > 0)) {
                 const series = await fetchAllSeries(supabase);
-                seriesNames = new Map(
-                    series.map((row) => [String(row.id), row.name]),
-                );
+                seriesNames = new Map(series.map((row) => [String(row.id), row.name]));
             }
             persistHomeSnapshot();
         } catch {
@@ -315,7 +296,7 @@
                 settings: practiceSettingsForGoal(goal),
             });
             await goto(resolve("practice"));
-        } catch(e) {
+        } catch (e) {
             toasts.error((e as Error).message || "Failed to start practice.");
             startingGoal = false;
         }
@@ -359,9 +340,7 @@
         if (startingTourPractice) return;
         startingTourPractice = true;
         try {
-            const persistTask = persistOnboarding(
-                completeWelcome(onboarding, nowIso()),
-            );
+            const persistTask = persistOnboarding(completeWelcome(onboarding, nowIso()));
             if (focusId) {
                 const rows = await fetchAllSeries(supabase).catch(() => []);
                 const handoff = buildFocusPracticeHandoff(
@@ -390,26 +369,19 @@
         }
         onboardingFailed = false;
         try {
-            const [
-                nextRating,
-                nextSummary,
-                activeSessions,
-                nextOnboarding,
-                coachExists,
-                nextPaceSubs,
-                nextDebriefs,
-            ] = await Promise.all([
-                fetchPlayerRating(supabase, user.id),
-                fetchProblemStateSummary(supabase),
-                fetchSessions(supabase, { status: "active" }),
-                fetchOnboarding(supabase, user.id).catch(() => {
-                    onboardingFailed = true;
-                    return emptyOnboarding();
-                }),
-                fetchHasCoachConversation(supabase).catch(() => false),
-                fetchPaceSubmissions(supabase, { limit: 400 }).catch(() => [] as PaceSubmissionRow[]),
-                fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
-            ]);
+            const [nextRating, nextSummary, activeSessions, nextOnboarding, coachExists, nextPaceSubs, nextDebriefs] =
+                await Promise.all([
+                    fetchPlayerRating(supabase, user.id),
+                    fetchProblemStateSummary(supabase),
+                    fetchSessions(supabase, { status: "active" }),
+                    fetchOnboarding(supabase, user.id).catch(() => {
+                        onboardingFailed = true;
+                        return emptyOnboarding();
+                    }),
+                    fetchHasCoachConversation(supabase).catch(() => false),
+                    fetchPaceSubmissions(supabase, { limit: 400 }).catch(() => [] as PaceSubmissionRow[]),
+                    fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
+                ]);
 
             const dueResolveCount = countDueReviewDebriefs(nextDebriefs);
             rating = nextRating;
@@ -429,17 +401,12 @@
             hasCoachConversation = coachExists;
             const hasStoredWhiteboard =
                 typeof localStorage !== "undefined" &&
-                Boolean(
-                    localStorage.getItem("whiteboard:scratch") ||
-                        localStorage.getItem("whiteboard:page"),
-                );
+                Boolean(localStorage.getItem("whiteboard:scratch") || localStorage.getItem("whiteboard:page"));
             if (hasStoredWhiteboard) {
                 const { restoreDocument } = await import("#lib/whiteboard/persistence.js");
                 const scratch = restoreDocument("whiteboard:scratch");
                 const pageBoard = restoreDocument("whiteboard:page");
-                whiteboardHasContent =
-                    (scratch?.items.length ?? 0) > 0 ||
-                    (pageBoard?.items.length ?? 0) > 0;
+                whiteboardHasContent = (scratch?.items.length ?? 0) > 0 || (pageBoard?.items.length ?? 0) > 0;
             } else {
                 whiteboardHasContent = false;
             }
@@ -452,9 +419,7 @@
                         sessionTimesSeen: activeSession?.times_seen ?? 0,
                     });
                     void persistOnboarding(
-                        history
-                            ? skipWelcome(nextOnboarding, nowIso())
-                            : startTour(nextOnboarding, nowIso()),
+                        history ? skipWelcome(nextOnboarding, nowIso()) : startTour(nextOnboarding, nowIso()),
                     );
                 }
             }
@@ -485,9 +450,9 @@
             case "continue_session":
                 return resolve(`practice?session=${action.sessionId}`);
             case "review_due":
-                return resolve('progress?view=review');
+                return resolve("progress?view=review");
             case "start_practice":
-                return resolve('practice');
+                return resolve("practice");
             default:
                 return undefined;
         }
@@ -496,19 +461,9 @@
     function relativeDate(value: string) {
         const date = new Date(value);
         const today = new Date();
-        const startToday = new Date(
-            today.getFullYear(),
-            today.getMonth(),
-            today.getDate(),
-        );
-        const startDate = new Date(
-            date.getFullYear(),
-            date.getMonth(),
-            date.getDate(),
-        );
-        const days = Math.round(
-            (startToday.getTime() - startDate.getTime()) / 86_400_000,
-        );
+        const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const startDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        const days = Math.round((startToday.getTime() - startDate.getTime()) / 86_400_000);
 
         if (days === 0) return "Today";
         if (days === 1) return "Yesterday";
@@ -527,16 +482,18 @@
     <Page.Root width="standard">
         <Page.Header title="Practice as a guest" description="Guest practice is saved in this browser only." />
         <section class="rounded-xl border border-border bg-surface-container-lowest p-6 shadow-xs">
-            <p class="max-w-prose type-secondary text-muted-foreground">Create a free account to keep your progress, goals, and sessions across browsers and devices.</p>
+            <p class="max-w-prose type-secondary text-muted-foreground">
+                Create a free account to keep your progress, goals, and sessions across browsers and devices.
+            </p>
             <div class="mt-5 flex flex-wrap gap-2">
-                <Button href={resolve('auth/signup')}>Create free account <Icon name="arrow_forward" /></Button>
-                <Button href={resolve('practice')} variant="outline">Practice as a guest</Button>
-                <Button href={resolve('library')} variant="ghost">Browse problems</Button>
+                <Button href={resolve("auth/signup")}>Create free account <Icon name="arrow_forward" /></Button>
+                <Button href={resolve("practice")} variant="outline">Practice as a guest</Button>
+                <Button href={resolve("library")} variant="ghost">Browse problems</Button>
             </div>
 
             <p class="mt-4 type-secondary text-muted-foreground">
-                Already have an account? 
-                <a class="underline" href={resolve('auth/login')}>Log in</a>
+                Already have an account?
+                <a class="underline" href={resolve("auth/login")}>Log in</a>
                 .
             </p>
         </section>
@@ -561,254 +518,249 @@
         no LCP-eligible text at all (the skeleton is bare divs), so LCP waited
         for the slowest fetch instead of landing with FCP. -->
     <Page.Root width="standard">
-        <Page.Header
-            title={`Welcome back${profile?.username ? `, ${profile.username}` : ""}`}
-        />
+        <Page.Header title={`Welcome back${profile?.username ? `, ${profile.username}` : ""}`} />
         {#if loading}
-        <div class="relative flex flex-col gap-10" role="status" aria-label="Loading your dashboard">
-            <section
-                class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs sm:p-6"
-            >
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div class="space-y-2">
-                        <Skeleton class="h-6 w-36 rounded-md" />
-                        <Skeleton class="h-4 w-64 rounded-sm" />
-                    </div>
-                    <Skeleton class="h-4 w-24 rounded-sm" />
-                </div>
-                <div class="border-t border-border/60 pt-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <Skeleton class="h-4 w-40 rounded-sm" />
-                        <Skeleton class="h-4 w-16 rounded-sm" />
-                    </div>
-                    <Skeleton class="h-2 w-full rounded-full" />
-                </div>
-                <div>
-                    <Skeleton class="h-10 w-36 rounded-md" />
-                </div>
-            </section>
-
-            <section class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <Skeleton class="h-6 w-28 rounded-md" />
-                    <Skeleton class="h-8 w-24 rounded-md" />
-                </div>
-                <div class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
-                    <div class="space-y-2 py-4 pr-4 sm:pr-5">
-                        <Skeleton class="h-3.5 w-16 rounded-sm" />
-                        <Skeleton class="h-8 w-14 rounded-md" />
-                        <Skeleton class="h-3.5 w-24 rounded-sm" />
-                    </div>
-                    <div class="space-y-2 border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
-                        <Skeleton class="h-3.5 w-24 rounded-sm" />
-                        <Skeleton class="h-8 w-16 rounded-md" />
-                        <Skeleton class="h-3.5 w-20 rounded-sm" />
-                    </div>
-                    <div class="col-span-2 space-y-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
-                        <Skeleton class="h-3.5 w-14 rounded-sm" />
-                        <Skeleton class="h-8 w-16 rounded-md" />
-                        <Skeleton class="h-3.5 w-12 rounded-sm" />
-                    </div>
-                </div>
-            </section>
-            <span class="sr-only">Loading your next step…</span>
-        </div>
-        {:else}
-        <div class="flex flex-col gap-10 animate-fade-in">
-            <section
-                aria-labelledby="next-up-title"
-                class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs sm:p-6"
-            >
-                <div
-                    class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+            <div class="relative flex flex-col gap-10" role="status" aria-label="Loading your dashboard">
+                <section
+                    class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs sm:p-6"
                 >
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div class="space-y-2">
+                            <Skeleton class="h-6 w-36 rounded-md" />
+                            <Skeleton class="h-4 w-64 rounded-sm" />
+                        </div>
+                        <Skeleton class="h-4 w-24 rounded-sm" />
+                    </div>
+                    <div class="border-t border-border/60 pt-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <Skeleton class="h-4 w-40 rounded-sm" />
+                            <Skeleton class="h-4 w-16 rounded-sm" />
+                        </div>
+                        <Skeleton class="h-2 w-full rounded-full" />
+                    </div>
                     <div>
-                        <h2 id="next-up-title" class="type-section-title">
-                            {next.work.title}
-                        </h2>
-                        {#if next.work.detail}
-                            <p class="mt-1 type-secondary text-muted-foreground">
-                                {next.work.detail}
-                            </p>
+                        <Skeleton class="h-10 w-36 rounded-md" />
+                    </div>
+                </section>
+
+                <section class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <Skeleton class="h-6 w-28 rounded-md" />
+                        <Skeleton class="h-8 w-24 rounded-md" />
+                    </div>
+                    <div class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
+                        <div class="space-y-2 py-4 pr-4 sm:pr-5">
+                            <Skeleton class="h-3.5 w-16 rounded-sm" />
+                            <Skeleton class="h-8 w-14 rounded-md" />
+                            <Skeleton class="h-3.5 w-24 rounded-sm" />
+                        </div>
+                        <div class="space-y-2 border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
+                            <Skeleton class="h-3.5 w-24 rounded-sm" />
+                            <Skeleton class="h-8 w-16 rounded-md" />
+                            <Skeleton class="h-3.5 w-20 rounded-sm" />
+                        </div>
+                        <div
+                            class="col-span-2 space-y-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5"
+                        >
+                            <Skeleton class="h-3.5 w-14 rounded-sm" />
+                            <Skeleton class="h-8 w-16 rounded-md" />
+                            <Skeleton class="h-3.5 w-12 rounded-sm" />
+                        </div>
+                    </div>
+                </section>
+                <span class="sr-only">Loading your next step…</span>
+            </div>
+        {:else}
+            <div class="flex flex-col gap-10 animate-fade-in">
+                <section
+                    aria-labelledby="next-up-title"
+                    class="flex flex-col gap-5 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs sm:p-6"
+                >
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                            <h2 id="next-up-title" class="type-section-title">
+                                {next.work.title}
+                            </h2>
+                            {#if next.work.detail}
+                                <p class="mt-1 type-secondary text-muted-foreground">
+                                    {next.work.detail}
+                                </p>
+                            {/if}
+                        </div>
+
+                        {#if next.work.lastActiveAt}
+                            <span class="type-caption text-muted-foreground">
+                                Active {relativeDate(next.work.lastActiveAt)}
+                            </span>
                         {/if}
                     </div>
 
-                    {#if next.work.lastActiveAt}
-                        <span class="type-caption text-muted-foreground">
-                            Active {relativeDate(next.work.lastActiveAt)}
-                        </span>
-                    {/if}
-                </div>
-
-                {#if next.commitment.kind === "goal"}
-                    <HomeGoalRow
-                        entry={next.commitment.entry}
-                        seriesNames={seriesNames}
-                        now={goalsNow}
-                        busy={startingGoal}
-                        onpractice={practiceGoal}
-                        showAction={false}
-                        hideFallbackCaption
-                        class="border-t border-border/60 pt-5"
-                    />
-                {:else if next.commitment.kind === "invitation"}
-                    <p
-                        class="border-t border-border/60 pt-5 type-secondary text-muted-foreground"
-                    >
-                        No goal yet —
-                        <a
-                            href={resolve('goals?new=1')}
-                            class="text-foreground underline decoration-border underline-offset-4 hover:text-foreground"
-                        >
-                            Set a direction
-                        </a>.
-                    </p>
-                {/if}
-
-                <div>
-                    {#if goalAction}
-                        <Button
-                            class="max-sm:w-full"
-                            onclick={() => {
-                                if (goalAction) void practiceGoal(goalAction.goal);
-                            }}
-                            disabled={startingGoal}
-                        >
-                            {goalAction.label}
-                            <Icon name="arrow_forward" />
-                        </Button>
-                    {:else}
-                        <Button href={nextHref(next.action)} class="max-sm:w-full">
-                            {next.action.label}
-                            <Icon name="arrow_forward" />
-                        </Button>
-                    {/if}
-                </div>
-            </section>
-
-            {#if gettingStartedVisible}
-                <Checklist
-                    title="Getting started"
-                    items={gettingStarted.items}
-                    ondismiss={dismissStarted}
-                />
-            {/if}
-
-            {#if homeTip}
-                {const tipId = $derived(homeTip)}
-                <ContextualTip
-                    body={contextualTipCopy(tipId).body}
-                    ondismiss={() => dismissTip(tipId)}
-                />
-            {/if}
-
-            {#if attentionEntry}
-                <Page.Section title="Needs attention">
-                    {#snippet actions()}
-                        <Button href={resolve('goals')} variant="ghost" size="sm">All goals <Icon name="arrow_forward" /></Button>
-                    {/snippet}
-
-                    <div class="divide-y divide-border border-y border-border">
+                    {#if next.commitment.kind === "goal"}
                         <HomeGoalRow
-                            entry={attentionEntry}
-                            seriesNames={seriesNames}
+                            entry={next.commitment.entry}
+                            {seriesNames}
                             now={goalsNow}
                             busy={startingGoal}
                             onpractice={practiceGoal}
+                            showAction={false}
                             hideFallbackCaption
-                            class="py-4"
+                            class="border-t border-border/60 pt-5"
                         />
-                    </div>
-                </Page.Section>
-            {/if}
-
-            {#if showProgressSection}
-                <Page.Section title="Progress">
-                    {#snippet actions()}
-                        <Button
-                            href={resolve('progress')}
-                            variant="ghost"
-                            size="sm"
-                        >View progress <Icon name="arrow_forward" /></Button>
-                    {/snippet}
-
-                    {#if trainingPulse.dueResolveCount > 0}
-                        <div class="mb-3 flex flex-wrap items-center gap-2">
+                    {:else if next.commitment.kind === "invitation"}
+                        <p class="border-t border-border/60 pt-5 type-secondary text-muted-foreground">
+                            No goal yet —
                             <a
-                                href={resolve('progress?view=review')}
-                                class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
+                                href={resolve("goals?new=1")}
+                                class="text-foreground underline decoration-border underline-offset-4 hover:text-foreground"
                             >
-                                <span>Re-solve due</span>
-                                <span class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums">
-                                    {trainingPulse.dueResolveCount}
-                                </span>
-                            </a>
-                        </div>
+                                Set a direction
+                            </a>.
+                        </p>
                     {/if}
 
-                    <dl class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
-                        <div class="py-4 pr-4 sm:pr-5">
-                            <dt class="type-caption text-muted-foreground">This week</dt>
-                            <dd class="mt-1 type-display tabular-nums text-foreground">
-                                {trainingPulse.weekSolved}
-                            </dd>
-                            <p class="mt-1 type-caption text-muted-foreground">
-                                solved{#if trainingPulse.prevWeekSolved > 0} · {trainingPulse.weekDelta >= 0 ? "+" : ""}{trainingPulse.weekDelta} vs last wk{/if}
-                            </p>
+                    <div>
+                        {#if goalAction}
+                            <Button
+                                class="max-sm:w-full"
+                                onclick={() => {
+                                    if (goalAction) void practiceGoal(goalAction.goal);
+                                }}
+                                disabled={startingGoal}
+                            >
+                                {goalAction.label}
+                                <Icon name="arrow_forward" />
+                            </Button>
+                        {:else}
+                            <Button href={nextHref(next.action)} class="max-sm:w-full">
+                                {next.action.label}
+                                <Icon name="arrow_forward" />
+                            </Button>
+                        {/if}
+                    </div>
+                </section>
+
+                {#if gettingStartedVisible}
+                    <Checklist title="Getting started" items={gettingStarted.items} ondismiss={dismissStarted} />
+                {/if}
+
+                {#if homeTip}
+                    {const tipId = $derived(homeTip)}
+                    <ContextualTip body={contextualTipCopy(tipId).body} ondismiss={() => dismissTip(tipId)} />
+                {/if}
+
+                {#if attentionEntry}
+                    <Page.Section title="Needs attention">
+                        {#snippet actions()}
+                            <Button href={resolve("goals")} variant="ghost" size="sm"
+                                >All goals <Icon name="arrow_forward" /></Button
+                            >
+                        {/snippet}
+
+                        <div class="divide-y divide-border border-y border-border">
+                            <HomeGoalRow
+                                entry={attentionEntry}
+                                {seriesNames}
+                                now={goalsNow}
+                                busy={startingGoal}
+                                onpractice={practiceGoal}
+                                hideFallbackCaption
+                                class="py-4"
+                            />
                         </div>
+                    </Page.Section>
+                {/if}
 
-                        {#if trainingPulse.focusBand}
-                            <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
-                                <dt class="type-caption text-muted-foreground">
-                                    {trainingPulse.focusBand.seriesName} {trainingPulse.focusBand.bandLabel}
-                                </dt>
-                                <dd class="mt-1 type-display tabular-nums text-foreground">
-                                    {formatPaceDuration(trainingPulse.focusBand.medianTimeMs / 1000)}
-                                </dd>
-                                <p class="mt-1 type-caption text-muted-foreground">
-                                    target {formatPaceDuration(trainingPulse.focusBand.targetSeconds)}
-                                    {#if trainingPulse.focusBand.deltaMs != null && Math.abs(trainingPulse.focusBand.deltaMs) >= 30_000}
-                                        · {trainingPulse.focusBand.deltaMs < 0 ? "↓" : "↑"}{formatPaceDuration(Math.abs(trainingPulse.focusBand.deltaMs) / 1000)}
-                                    {/if}
-                                </p>
-                            </div>
-                        {:else if trainingPulse.onPaceRate30d != null}
-                            <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
-                                <dt class="type-caption text-muted-foreground">On target (30d)</dt>
-                                <dd class="mt-1 type-display tabular-nums text-foreground">
-                                    {Math.round(trainingPulse.onPaceRate30d * 100)}%
-                                </dd>
-                                <p class="mt-1 type-caption text-muted-foreground">
-                                    {trainingPulse.onPaceSample30d} graded
-                                </p>
+                {#if showProgressSection}
+                    <Page.Section title="Progress">
+                        {#snippet actions()}
+                            <Button href={resolve("progress")} variant="ghost" size="sm"
+                                >View progress <Icon name="arrow_forward" /></Button
+                            >
+                        {/snippet}
+
+                        {#if trainingPulse.dueResolveCount > 0}
+                            <div class="mb-3 flex flex-wrap items-center gap-2">
+                                <a
+                                    href={resolve("progress?view=review")}
+                                    class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
+                                >
+                                    <span>Re-solve due</span>
+                                    <span
+                                        class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums"
+                                    >
+                                        {trainingPulse.dueResolveCount}
+                                    </span>
+                                </a>
                             </div>
                         {/if}
 
-                        {#if rating && progressMetrics.some((m) => m.key === "rating")}
-                            <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
-                                <dt class="type-caption text-muted-foreground">Rating</dt>
+                        <dl class="grid grid-cols-2 border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-border">
+                            <div class="py-4 pr-4 sm:pr-5">
+                                <dt class="type-caption text-muted-foreground">This week</dt>
                                 <dd class="mt-1 type-display tabular-nums text-foreground">
-                                    {Math.round(rating.rating)}
+                                    {trainingPulse.weekSolved}
                                 </dd>
                                 <p class="mt-1 type-caption text-muted-foreground">
-                                    ±{Math.round(rating.rd)}
+                                    solved{#if trainingPulse.prevWeekSolved > 0}
+                                        · {trainingPulse.weekDelta >= 0 ? "+" : ""}{trainingPulse.weekDelta} vs last wk{/if}
                                 </p>
                             </div>
-                        {:else if trainingPulse.focusBand && trainingPulse.onPaceRate30d != null}
-                            <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
-                                <dt class="type-caption text-muted-foreground">On target (30d)</dt>
-                                <dd class="mt-1 type-display tabular-nums text-foreground">
-                                    {Math.round(trainingPulse.onPaceRate30d * 100)}%
-                                </dd>
-                                <p class="mt-1 type-caption text-muted-foreground">
-                                    {trainingPulse.onPaceSample30d} graded
-                                </p>
-                            </div>
-                        {/if}
-                    </dl>
-                </Page.Section>
-            {/if}
-        </div>
+
+                            {#if trainingPulse.focusBand}
+                                <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
+                                    <dt class="type-caption text-muted-foreground">
+                                        {trainingPulse.focusBand.seriesName}
+                                        {trainingPulse.focusBand.bandLabel}
+                                    </dt>
+                                    <dd class="mt-1 type-display tabular-nums text-foreground">
+                                        {formatPaceDuration(trainingPulse.focusBand.medianTimeMs / 1000)}
+                                    </dd>
+                                    <p class="mt-1 type-caption text-muted-foreground">
+                                        target {formatPaceDuration(trainingPulse.focusBand.targetSeconds)}
+                                        {#if trainingPulse.focusBand.deltaMs != null && Math.abs(trainingPulse.focusBand.deltaMs) >= 30_000}
+                                            · {trainingPulse.focusBand.deltaMs < 0 ? "↓" : "↑"}{formatPaceDuration(
+                                                Math.abs(trainingPulse.focusBand.deltaMs) / 1000,
+                                            )}
+                                        {/if}
+                                    </p>
+                                </div>
+                            {:else if trainingPulse.onPaceRate30d != null}
+                                <div class="border-l border-border py-4 pl-4 sm:border-l-0 sm:px-5">
+                                    <dt class="type-caption text-muted-foreground">On target (30d)</dt>
+                                    <dd class="mt-1 type-display tabular-nums text-foreground">
+                                        {Math.round(trainingPulse.onPaceRate30d * 100)}%
+                                    </dd>
+                                    <p class="mt-1 type-caption text-muted-foreground">
+                                        {trainingPulse.onPaceSample30d} graded
+                                    </p>
+                                </div>
+                            {/if}
+
+                            {#if rating && progressMetrics.some((m) => m.key === "rating")}
+                                <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
+                                    <dt class="type-caption text-muted-foreground">Rating</dt>
+                                    <dd class="mt-1 type-display tabular-nums text-foreground">
+                                        {Math.round(rating.rating)}
+                                    </dd>
+                                    <p class="mt-1 type-caption text-muted-foreground">
+                                        ±{Math.round(rating.rd)}
+                                    </p>
+                                </div>
+                            {:else if trainingPulse.focusBand && trainingPulse.onPaceRate30d != null}
+                                <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
+                                    <dt class="type-caption text-muted-foreground">On target (30d)</dt>
+                                    <dd class="mt-1 type-display tabular-nums text-foreground">
+                                        {Math.round(trainingPulse.onPaceRate30d * 100)}%
+                                    </dd>
+                                    <p class="mt-1 type-caption text-muted-foreground">
+                                        {trainingPulse.onPaceSample30d} graded
+                                    </p>
+                                </div>
+                            {/if}
+                        </dl>
+                    </Page.Section>
+                {/if}
+            </div>
         {/if}
     </Page.Root>
 {/if}

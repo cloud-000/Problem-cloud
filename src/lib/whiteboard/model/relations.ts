@@ -90,9 +90,11 @@ export function tangentPair(
     document: WhiteboardDocument,
     features: readonly FeatureRef[],
 ): { arc: CurveFeatureRef; segment: CurveFeatureRef } | null {
-    const arc = features.map((feature) => curveOfKind(document, feature, ["arc", "elliptical-arc"]))
+    const arc = features
+        .map((feature) => curveOfKind(document, feature, ["arc", "elliptical-arc"]))
         .find((match): match is CurveFeatureRef & { curve: SketchCurve } => match !== null);
-    const segment = features.map((feature) => curveOfKind(document, feature, ["segment"]))
+    const segment = features
+        .map((feature) => curveOfKind(document, feature, ["segment"]))
         .find((match): match is CurveFeatureRef & { curve: SketchCurve } => match !== null);
     if (!arc || !segment) return null;
     return {
@@ -115,16 +117,14 @@ export function applicableRelationActions(
         }
     }
     if (unique.length === 2 && unique.every((feature) => isSegmentFeature(document, feature))) {
-        return [
-            RELATION_ACTIONS.parallel,
-            RELATION_ACTIONS.perpendicular,
-            RELATION_ACTIONS["equal-length"],
-        ];
+        return [RELATION_ACTIONS.parallel, RELATION_ACTIONS.perpendicular, RELATION_ACTIONS["equal-length"]];
     }
     if (
-        unique.length === 2 && unique.every(isPointFeature) &&
+        unique.length === 2 &&
+        unique.every(isPointFeature) &&
         pointFeaturePointId(document, unique[0]) !== pointFeaturePointId(document, unique[1])
-    ) return [RELATION_ACTIONS.distance];
+    )
+        return [RELATION_ACTIONS.distance];
     if (unique.length === 2 && tangentPair(document, unique)) {
         return [RELATION_ACTIONS.tangent];
     }
@@ -143,23 +143,29 @@ function constraintMatchesSelection(
     kind: RelationKind,
     selection: readonly FeatureRef[],
 ): (constraint: WhiteboardDocument["sketch"]["constraints"][string]) => boolean {
-    const curveIds = selection.flatMap((feature) => feature.kind === "curve" ? [feature.curveId] : []);
+    const curveIds = selection.flatMap((feature) => (feature.kind === "curve" ? [feature.curveId] : []));
     const pointIds = selection.flatMap((feature) => {
         const id = selectedPointId(document, feature);
         return id ? [id] : [];
     });
     return (constraint) => {
         if (!constraint.enabled || constraint.kind !== kind) return false;
-        if ((kind === "horizontal" || kind === "vertical") && (constraint.kind === "horizontal" || constraint.kind === "vertical")) {
+        if (
+            (kind === "horizontal" || kind === "vertical") &&
+            (constraint.kind === "horizontal" || constraint.kind === "vertical")
+        ) {
             return curveIds.length === 1 && constraint.curveId === curveIds[0];
         }
         if (
             (kind === "parallel" || kind === "perpendicular" || kind === "equal-length") &&
-            (constraint.kind === "parallel" || constraint.kind === "perpendicular" || constraint.kind === "equal-length")
+            (constraint.kind === "parallel" ||
+                constraint.kind === "perpendicular" ||
+                constraint.kind === "equal-length")
         ) {
-            return curveIds.length === 2 && (
-                (constraint.a === curveIds[0] && constraint.b === curveIds[1]) ||
-                (constraint.a === curveIds[1] && constraint.b === curveIds[0])
+            return (
+                curveIds.length === 2 &&
+                ((constraint.a === curveIds[0] && constraint.b === curveIds[1]) ||
+                    (constraint.a === curveIds[1] && constraint.b === curveIds[0]))
             );
         }
         if (kind === "fixed-point" && constraint.kind === "fixed-point") {
@@ -168,20 +174,24 @@ function constraintMatchesSelection(
         if (kind === "distance" && constraint.kind === "distance") {
             const a = pointFeaturePointId(document, constraint.a);
             const b = pointFeaturePointId(document, constraint.b);
-            return pointIds.length === 2 && (
-                (a === pointIds[0] && b === pointIds[1]) ||
-                (a === pointIds[1] && b === pointIds[0])
+            return (
+                pointIds.length === 2 &&
+                ((a === pointIds[0] && b === pointIds[1]) || (a === pointIds[1] && b === pointIds[0]))
             );
         }
         if (kind === "point-on-curve" && constraint.kind === "point-on-curve") {
-            return pointIds.length === 1 && curveIds.length === 1 &&
+            return (
+                pointIds.length === 1 &&
+                curveIds.length === 1 &&
                 pointFeaturePointId(document, constraint.point) === pointIds[0] &&
-                constraint.curveId === curveIds[0];
+                constraint.curveId === curveIds[0]
+            );
         }
         if (kind === "tangent" && constraint.kind === "tangent") {
-            return curveIds.length === 2 && (
-                (constraint.a === curveIds[0] && constraint.b === curveIds[1]) ||
-                (constraint.a === curveIds[1] && constraint.b === curveIds[0])
+            return (
+                curveIds.length === 2 &&
+                ((constraint.a === curveIds[0] && constraint.b === curveIds[1]) ||
+                    (constraint.a === curveIds[1] && constraint.b === curveIds[0]))
             );
         }
         return false;

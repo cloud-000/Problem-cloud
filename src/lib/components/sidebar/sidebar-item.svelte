@@ -1,9 +1,6 @@
 <script lang="ts" module>
     import { cn, type WithElementRef } from "#lib/utils.js";
-    import type {
-        HTMLAnchorAttributes,
-        HTMLButtonAttributes,
-    } from "svelte/elements";
+    import type { HTMLAnchorAttributes, HTMLButtonAttributes } from "svelte/elements";
     import { tv } from "tailwind-variants";
     import type { Snippet } from "svelte";
 
@@ -13,11 +10,11 @@
             expanded: {
                 true: "justify-start",
                 false: "justify-center px-0 w-10 h-10",
-            }
+            },
         },
         defaultVariants: {
             expanded: true,
-        }
+        },
     });
 
     export type SidebarItemProps = WithElementRef<HTMLAnchorAttributes> &
@@ -56,16 +53,12 @@
     const sidebar = useSidebar();
 
     // Tooltip fallback
-    let computedTitle = $derived(!sidebar.expanded ? (tooltip || label) : undefined);
+    let computedTitle = $derived(!sidebar.expanded ? tooltip || label : undefined);
 
     // Merge styles (applies activeClass when active, and hoverClass when inactive)
     let mergedClass = $derived.by(() => {
         const baseClasses = sidebarItemVariants({ expanded: sidebar.expanded });
-        return cn(
-            baseClasses,
-            active ? activeClass : hoverClass,
-            className
-        );
+        return cn(baseClasses, active ? activeClass : hoverClass, className);
     });
 </script>
 
@@ -77,8 +70,8 @@
             "data-slot": "sidebar-item",
             "data-active": active,
             "data-expanded": sidebar.expanded,
-            ...restProps
-        }
+            ...restProps,
+        },
     })}
 {:else}
     {#if href}
@@ -93,7 +86,15 @@
             {...restProps}
         >
             {#if icon}
-                <Icon class={cn("shrink-0 transition-colors", active ? "text-primary-soft-foreground" : "text-muted-foreground group-hover/sidebar-item:text-foreground")} name={icon} />
+                <Icon
+                    class={cn(
+                        "shrink-0 transition-colors",
+                        active
+                            ? "text-primary-soft-foreground"
+                            : "text-muted-foreground group-hover/sidebar-item:text-foreground",
+                    )}
+                    name={icon}
+                />
             {/if}
             {#if sidebar.expanded}
                 <span class="truncate transition-opacity duration-200">{label || ""}</span>
@@ -112,7 +113,15 @@
             {...restProps}
         >
             {#if icon}
-                <Icon class={cn("shrink-0 transition-colors", active ? "text-primary-soft-foreground" : "text-muted-foreground group-hover/sidebar-item:text-foreground")} name={icon} />
+                <Icon
+                    class={cn(
+                        "shrink-0 transition-colors",
+                        active
+                            ? "text-primary-soft-foreground"
+                            : "text-muted-foreground group-hover/sidebar-item:text-foreground",
+                    )}
+                    name={icon}
+                />
             {/if}
             {#if sidebar.expanded}
                 <span class="truncate transition-opacity duration-200">{label || ""}</span>

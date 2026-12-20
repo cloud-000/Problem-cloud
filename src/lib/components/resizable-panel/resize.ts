@@ -18,19 +18,12 @@ export interface CollapsibleDimensions {
     thresholdRatio?: number;
 }
 
-export function clampDimension(
-    value: number | undefined,
-    min = 0,
-    max = Number.POSITIVE_INFINITY,
-): number | undefined {
+export function clampDimension(value: number | undefined, min = 0, max = Number.POSITIVE_INFINITY): number | undefined {
     if (value === undefined || !Number.isFinite(value)) return undefined;
     return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-export function clampPanelSize(
-    size: PanelSize,
-    constraints: PanelSizeConstraints,
-): PanelSize {
+export function clampPanelSize(size: PanelSize, constraints: PanelSizeConstraints): PanelSize {
     return {
         width: clampDimension(size.width, constraints.minWidth, constraints.maxWidth),
         height: clampDimension(size.height, constraints.minHeight, constraints.maxHeight),
@@ -64,10 +57,7 @@ export function resizePanel(
         else if (edges.includes("bottom")) height += deltaY;
     }
 
-    const collapseThresholdRatio = Math.min(
-        1,
-        Math.max(0, collapsible.thresholdRatio ?? 0.5),
-    );
+    const collapseThresholdRatio = Math.min(1, Math.max(0, collapsible.thresholdRatio ?? 0.5));
     const collapseWidth =
         collapsible.width &&
         width !== undefined &&
@@ -115,7 +105,5 @@ export function serializePanelSize(size: PanelSize): string | null {
     const serializable: PanelSize = {};
     if (Number.isFinite(size.width)) serializable.width = size.width;
     if (Number.isFinite(size.height)) serializable.height = size.height;
-    return serializable.width === undefined && serializable.height === undefined
-        ? null
-        : JSON.stringify(serializable);
+    return serializable.width === undefined && serializable.height === undefined ? null : JSON.stringify(serializable);
 }

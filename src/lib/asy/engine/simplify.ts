@@ -85,10 +85,7 @@ export function resamplePoints(points: Pair[], spacing: number): Pair[] {
 
         while (nextDistance <= traversed + segmentLength) {
             const t = (nextDistance - traversed) / segmentLength;
-            out.push([
-                start[0] + (end[0] - start[0]) * t,
-                start[1] + (end[1] - start[1]) * t,
-            ]);
+            out.push([start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t]);
             nextDistance += spacing;
         }
         traversed += segmentLength;
@@ -125,26 +122,16 @@ export function smoothPointsAdaptive(points: Pair[], strength = 0.35): Pair[] {
 
         const cosine = Math.max(
             0,
-            Math.min(
-                1,
-                (incoming[0] * outgoing[0] + incoming[1] * outgoing[1]) /
-                    (incomingLength * outgoingLength),
-            ),
+            Math.min(1, (incoming[0] * outgoing[0] + incoming[1] * outgoing[1]) / (incomingLength * outgoingLength)),
         );
         const blend = amount * cosine * cosine;
         const midpoint: Pair = [(previous[0] + next[0]) / 2, (previous[1] + next[1]) / 2];
-        return [
-            point[0] + (midpoint[0] - point[0]) * blend,
-            point[1] + (midpoint[1] - point[1]) * blend,
-        ];
+        return [point[0] + (midpoint[0] - point[0]) * blend, point[1] + (midpoint[1] - point[1]) * blend];
     });
 }
 
 /** Apply the same freehand cleanup pipeline to live and committed geometry. */
-export function processStroke(
-    points: Pair[],
-    options: StrokeProcessingOptions,
-): Pair[] {
+export function processStroke(points: Pair[], options: StrokeProcessingOptions): Pair[] {
     const spacing = Math.max(0, options.sampleSpacing);
     const tolerance = Math.max(0, options.simplifyTolerance);
     const resampled = spacing > 0 ? resamplePoints(points, spacing) : dedupePoints(points);
@@ -161,10 +148,7 @@ export function classifyStrokeJoins(
     nodes: readonly Pair[],
     cornerThresholdDegrees = FREEHAND_CORNER_THRESHOLD_DEGREES,
 ): Join[] {
-    const joins: Join[] = Array.from(
-        { length: Math.max(0, nodes.length - 1) },
-        () => "..",
-    );
+    const joins: Join[] = Array.from({ length: Math.max(0, nodes.length - 1) }, () => "..");
     if (nodes.length < 3) return joins;
 
     const threshold = Math.max(0, Math.min(180, cornerThresholdDegrees));
@@ -180,10 +164,10 @@ export function classifyStrokeJoins(
         const outgoingLength = Math.hypot(outgoingX, outgoingY);
         if (incomingLength <= 1e-12 || outgoingLength <= 1e-12) continue;
 
-        const cosine = Math.max(-1, Math.min(1,
-            (incomingX * outgoingX + incomingY * outgoingY) /
-                (incomingLength * outgoingLength),
-        ));
+        const cosine = Math.max(
+            -1,
+            Math.min(1, (incomingX * outgoingX + incomingY * outgoingY) / (incomingLength * outgoingLength)),
+        );
         const turnDegrees = (Math.acos(cosine) * 180) / Math.PI;
         if (turnDegrees + 1e-9 < threshold) continue;
         joins[index - 1] = "--";

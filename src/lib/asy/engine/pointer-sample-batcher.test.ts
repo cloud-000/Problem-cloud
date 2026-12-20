@@ -26,19 +26,40 @@ function harness() {
 describe("PointerSampleBatcher", () => {
     test("coalesces browser batches into one dispatch per frame", () => {
         const { batcher, batches, callbacks } = harness();
-        batcher.add([[0, 0], [1, 1]]);
-        batcher.add([[2, 2], [3, 3]]);
+        batcher.add([
+            [0, 0],
+            [1, 1],
+        ]);
+        batcher.add([
+            [2, 2],
+            [3, 3],
+        ]);
         expect(callbacks).toHaveLength(1);
         callbacks.values().next().value?.();
-        expect(batches).toEqual([[[0, 0], [1, 1], [2, 2], [3, 3]]]);
+        expect(batches).toEqual([
+            [
+                [0, 0],
+                [1, 1],
+                [2, 2],
+                [3, 3],
+            ],
+        ]);
     });
 
     test("pointer-up can synchronously drain pending samples once", () => {
         const { batcher, batches, callbacks, cancelled } = harness();
         const released: Pair[][] = [];
-        batcher.add([[1, 0], [2, 0]]);
+        batcher.add([
+            [1, 0],
+            [2, 0],
+        ]);
         expect(batcher.flushWith((points) => released.push([...points]))).toBe(true);
-        expect(released).toEqual([[[1, 0], [2, 0]]]);
+        expect(released).toEqual([
+            [
+                [1, 0],
+                [2, 0],
+            ],
+        ]);
         expect(batches).toEqual([]);
         expect(callbacks).toHaveLength(0);
         expect(cancelled).toEqual([1]);

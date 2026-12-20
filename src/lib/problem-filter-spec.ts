@@ -34,7 +34,11 @@ export type LocalProblemCandidate = {
 
 type FilterEntry<K extends keyof ProblemFilterValues> = {
     remote: (query: any, value: NonNullable<ProblemFilterValues[K]>, all: ProblemFilterValues) => any;
-    local: (candidate: LocalProblemCandidate, value: NonNullable<ProblemFilterValues[K]>, all: ProblemFilterValues) => boolean;
+    local: (
+        candidate: LocalProblemCandidate,
+        value: NonNullable<ProblemFilterValues[K]>,
+        all: ProblemFilterValues,
+    ) => boolean;
 };
 
 type FilterSpec = { [K in keyof ProblemFilterValues]-?: FilterEntry<K> };
@@ -64,7 +68,9 @@ export const PROBLEM_FILTERS = {
         },
         local: (candidate, value) => {
             const ids = parseProblemSearchIds(value);
-            return ids !== null && (ids.includes(candidate.placement.placementId) || ids.includes(candidate.canonicalId));
+            return (
+                ids !== null && (ids.includes(candidate.placement.placementId) || ids.includes(candidate.canonicalId))
+            );
         },
     },
     testId: {
@@ -72,14 +78,13 @@ export const PROBLEM_FILTERS = {
         local: (candidate, value) => candidate.placement.testId === value,
     },
     seriesId: {
-        remote: (query, value, all) => all.testId == null ? query.eq("series_id", value) : query,
-        local: (candidate, value, all) => all.testId != null || (candidate.placement.series?.id ?? candidate.placement.test?.seriesId) === value,
+        remote: (query, value, all) => (all.testId == null ? query.eq("series_id", value) : query),
+        local: (candidate, value, all) =>
+            all.testId != null || (candidate.placement.series?.id ?? candidate.placement.test?.seriesId) === value,
     },
     divisions: {
         remote: (query, value, all) =>
-            all.seriesId == null || all.testId != null
-                ? query
-                : query.in("division", value),
+            all.seriesId == null || all.testId != null ? query : query.in("division", value),
         local: (candidate, value, all) => {
             if (all.seriesId == null || all.testId != null) return true;
             const division = candidate.placement.test?.division;
@@ -87,10 +92,7 @@ export const PROBLEM_FILTERS = {
         },
     },
     formats: {
-        remote: (query, value, all) =>
-            all.seriesId == null || all.testId != null
-                ? query
-                : query.in("format", value),
+        remote: (query, value, all) => (all.seriesId == null || all.testId != null ? query : query.in("format", value)),
         local: (candidate, value, all) => {
             if (all.seriesId == null || all.testId != null) return true;
             const format = candidate.placement.test?.format;
@@ -149,11 +151,15 @@ export const PROBLEM_FILTERS = {
     },
     difficulty: {
         remote: (query, value) => query.gte("rating", value[0]).lte("rating", value[1]),
-        local: (candidate, value) => candidate.rating !== null && candidate.rating.rating >= value[0] && candidate.rating.rating <= value[1],
+        local: (candidate, value) =>
+            candidate.rating !== null && candidate.rating.rating >= value[0] && candidate.rating.rating <= value[1],
     },
     quality: {
         remote: (query, value) => query.gte("quality", value[0]).lte("quality", value[1]),
-        local: (candidate, value) => candidate.problem.quality !== null && candidate.problem.quality >= value[0] && candidate.problem.quality <= value[1],
+        local: (candidate, value) =>
+            candidate.problem.quality !== null &&
+            candidate.problem.quality >= value[0] &&
+            candidate.problem.quality <= value[1],
     },
     isComputational: {
         remote: (query, value) => query.eq("is_computational", value),

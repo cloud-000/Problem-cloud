@@ -17,7 +17,15 @@ const EVERY_ELEMENT_SCENE: Scene = {
         {
             id: "path",
             kind: "path",
-            path: { nodes: [[0, 0], [2, 3], [4, 0]], joins: ["--", "..", "--"], cyclic: true },
+            path: {
+                nodes: [
+                    [0, 0],
+                    [2, 3],
+                    [4, 0],
+                ],
+                joins: ["--", "..", "--"],
+                cyclic: true,
+            },
             pen: { dash: { pattern: "linetype(new real[] {2,1})" } },
             fillPen: { color: { r: 0.2, g: 0.4, b: 0.6 }, opacity: 0.5 },
         },
@@ -44,7 +52,15 @@ const EVERY_ELEMENT_SCENE: Scene = {
         {
             id: "fill",
             kind: "fill",
-            path: { nodes: [[0, 0], [1, 0], [0, 1]], joins: ["--", "--", "--"], cyclic: true },
+            path: {
+                nodes: [
+                    [0, 0],
+                    [1, 0],
+                    [0, 1],
+                ],
+                joins: ["--", "--", "--"],
+                cyclic: true,
+            },
             pen: { namedColor: "green" },
             drawPen: { namedColor: "black", lineWidth: 2 },
         },
@@ -58,9 +74,7 @@ describe("whiteboard document foundation", () => {
         const document = migrateSceneToWhiteboardDocument(EVERY_ELEMENT_SCENE);
 
         expect(document.schemaVersion).toBe(WHITEBOARD_SCHEMA_VERSION);
-        expect(document.items.map((item) => item.kind)).toEqual(
-            EVERY_ELEMENT_SCENE.elements.map(() => "baked"),
-        );
+        expect(document.items.map((item) => item.kind)).toEqual(EVERY_ELEMENT_SCENE.elements.map(() => "baked"));
         expect(resolveWhiteboardDocument(document)).toEqual(EVERY_ELEMENT_SCENE);
         expect(validateWhiteboardDocument(document)).toEqual({ valid: true, errors: [] });
     });
@@ -133,15 +147,17 @@ describe("whiteboard document foundation", () => {
     test("validates structural path connections and feature compatibility", () => {
         const document: WhiteboardDocument = {
             schemaVersion: WHITEBOARD_SCHEMA_VERSION,
-            items: [{
-                id: "path-item",
-                kind: "sketch-path",
-                uses: [
-                    { curveId: "a", reversed: false },
-                    { curveId: "b", reversed: false },
-                ],
-                cyclic: false,
-            }],
+            items: [
+                {
+                    id: "path-item",
+                    kind: "sketch-path",
+                    uses: [
+                        { curveId: "a", reversed: false },
+                        { curveId: "b", reversed: false },
+                    ],
+                    cyclic: false,
+                },
+            ],
             sketch: {
                 points: {
                     p1: { id: "p1", at: [0, 0] },
@@ -201,7 +217,14 @@ describe("whiteboard document foundation", () => {
             {
                 id: "edge",
                 kind: "path",
-                path: { nodes: [[0, 0], [2, 0]], joins: ["--"], cyclic: false },
+                path: {
+                    nodes: [
+                        [0, 0],
+                        [2, 0],
+                    ],
+                    joins: ["--"],
+                    cyclic: false,
+                },
                 pen: { lineWidth: 2 },
             },
             { id: "center-dot", kind: "dot", at: [4, 5] },
@@ -211,7 +234,7 @@ describe("whiteboard document foundation", () => {
 
     test("resolves an enabled arc endpoint coincidence as a full turn despite coordinate drift", () => {
         const reportedSweep = 359.9642614456766;
-        const endAngle = (reportedSweep - 360) * Math.PI / 180;
+        const endAngle = ((reportedSweep - 360) * Math.PI) / 180;
         const document: WhiteboardDocument = {
             schemaVersion: WHITEBOARD_SCHEMA_VERSION,
             items: [{ id: "arc-item", kind: "sketch-curve", curveId: "arc" }],

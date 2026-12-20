@@ -20,8 +20,7 @@ export interface ArcClosureInput {
 /** Apply one symmetric acquire/release decision to an arc endpoint gap. */
 export function arcClosureSnapped(input: ArcClosureInput): boolean {
     if (input.suppressSnap) return false;
-    const threshold = (input.snapped
-        ? ARC_CLOSURE_RELEASE_PIXELS
-        : ARC_CLOSURE_ACQUIRE_PIXELS) * input.sceneUnitsPerPixel;
+    const threshold =
+        (input.snapped ? ARC_CLOSURE_RELEASE_PIXELS : ARC_CLOSURE_ACQUIRE_PIXELS) * input.sceneUnitsPerPixel;
     return input.endpointGap <= threshold;
 }

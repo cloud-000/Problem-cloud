@@ -10,25 +10,16 @@ export const load: LayoutLoad = async ({ data, depends, fetch, url }) => {
     depends("ai:hosted-usage");
 
     const supabase = isBrowser()
-        ? createBrowserClient<Database>(
-              PUBLIC_SUPABASE_URL,
-              PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-              {
-                  global: { fetch },
-              },
-          )
-        : createServerClient<Database>(
-              PUBLIC_SUPABASE_URL,
-              PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-              {
-                  global: { fetch },
-                  cookies: { getAll: () => data.cookies },
-              },
-          );
+        ? createBrowserClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+              global: { fetch },
+          })
+        : createServerClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+              global: { fetch },
+              cookies: { getAll: () => data.cookies },
+          });
 
     const { session, user, profile, aiCoachEnabled } = data;
-    const eagerAllowance =
-        url.pathname.startsWith("/usage") || url.pathname.startsWith("/settings");
+    const eagerAllowance = url.pathname.startsWith("/usage") || url.pathname.startsWith("/settings");
     const fetchAllowance = (): Promise<HostedAllowance | null> =>
         fetch(resolve("/api/ai/allowance")).then(async (response): Promise<HostedAllowance | null> => {
             if (!response.ok) throw new Error("Allowance could not be loaded");

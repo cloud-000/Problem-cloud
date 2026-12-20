@@ -51,9 +51,7 @@ describe("resumability", () => {
         expect(workResumable(anchorState({ submitted: true, idleMs: 0 }))).toBe(true);
         expect(workResumable(anchorState({ skipped: true, idleMs: 0 }))).toBe(true);
         // Staleness still applies to it, exactly as to an unconcluded one.
-        expect(
-            workResumable(anchorState({ submitted: true, idleMs: WORK_STALE_AFTER_MS + 1 })),
-        ).toBe(false);
+        expect(workResumable(anchorState({ submitted: true, idleMs: WORK_STALE_AFTER_MS + 1 }))).toBe(false);
     });
 });
 

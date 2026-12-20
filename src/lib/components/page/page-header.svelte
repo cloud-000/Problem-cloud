@@ -24,10 +24,7 @@
 <header
     bind:this={ref}
     data-slot="page-header"
-    class={cn(
-        "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6",
-        className,
-    )}
+    class={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6", className)}
     {...restProps}
 >
     <div class="min-w-0 max-w-3xl">
@@ -45,10 +42,7 @@
     </div>
 
     {#if actions}
-        <div
-            data-slot="page-header-actions"
-            class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end"
-        >
+        <div data-slot="page-header-actions" class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
             {@render actions()}
         </div>
     {/if}

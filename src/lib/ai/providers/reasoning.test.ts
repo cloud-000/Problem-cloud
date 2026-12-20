@@ -44,9 +44,7 @@ describe("createReasoningDemux", () => {
         // reaching it is stored forever.
         const demux = createReasoningDemux();
         const emitted = [...demux.answer("<thi"), ...demux.answer("nk>hidden</think>shown")];
-        expect(emitted.filter((part) => part.lane === "answer").map((part) => part.text)).toEqual([
-            "shown",
-        ]);
+        expect(emitted.filter((part) => part.lane === "answer").map((part) => part.text)).toEqual(["shown"]);
     });
 
     test("accepts the <thinking> spelling and closes with its own tag", () => {

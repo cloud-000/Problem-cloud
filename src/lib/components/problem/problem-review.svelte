@@ -31,14 +31,9 @@
 
     let mcq = $derived(isMultipleChoice(entry.problem.choices));
     let skipped = $derived(
-        entry.skipped ??
-            (mcq
-                ? entry.selectedChoice == null
-                : !entry.answer || !entry.answer.trim()),
+        entry.skipped ?? (mcq ? entry.selectedChoice == null : !entry.answer || !entry.answer.trim()),
     );
-    let attemptStatus = $derived(
-        submissionOutcome({ skipped, is_correct: entry.correct }),
-    );
+    let attemptStatus = $derived(submissionOutcome({ skipped, is_correct: entry.correct }));
 
     // Self-check playground (Library-like): drafts start from the graded
     // response but never write back to `entry` or the DB. Persistent
@@ -73,9 +68,7 @@
     showAnswerState={true}
     disabled={false}
     isInstantFeedback={true}
-    solution={autoRevealSolution && entry.correct === false
-        ? "open"
-        : "collapsed"}
+    solution={autoRevealSolution && entry.correct === false ? "open" : "collapsed"}
     class={className}
     {actions}
 />

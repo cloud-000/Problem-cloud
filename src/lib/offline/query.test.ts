@@ -12,9 +12,7 @@ import {
 } from "./query";
 import { BROWSE_INTENT, type OfflinePlacementV1, type OfflineProblemV1, type PracticeQueryV1 } from "./types";
 
-function placement(
-    overrides: Partial<OfflinePlacementV1> & { placementId: number },
-): OfflinePlacementV1 {
+function placement(overrides: Partial<OfflinePlacementV1> & { placementId: number }): OfflinePlacementV1 {
     return {
         packageRevision: "r",
         canonicalId: 1,
@@ -58,10 +56,7 @@ function problem(overrides: Partial<OfflineProblemV1> = {}): OfflineProblemV1 {
     };
 }
 
-function candidate(
-    canonicalId: number,
-    overrides: Partial<QueryCandidate> = {},
-): QueryCandidate {
+function candidate(canonicalId: number, overrides: Partial<QueryCandidate> = {}): QueryCandidate {
     return {
         canonicalId,
         sourcePackageIds: ["package-a"],
@@ -199,9 +194,12 @@ describe("scope matching is placement-aware", () => {
                 }),
             ],
         });
-        const result = runPracticeQuery([alias], query({
-            filters: { ...filters, seriesIds: ["20"] },
-        }));
+        const result = runPracticeQuery(
+            [alias],
+            query({
+                filters: { ...filters, seriesIds: ["20"] },
+            }),
+        );
         // Matching the canonical's own first placement would have missed this.
         expect(result.problems.map((entry) => entry.canonicalId)).toEqual([102]);
     });
@@ -248,9 +246,7 @@ describe("New-mode eligibility", () => {
                 filters,
             ),
         ).toBe(false);
-        expect(
-            newModeEligible(candidate(1, { problem: problem({ statement: "  " }) }), filters),
-        ).toBe(false);
+        expect(newModeEligible(candidate(1, { problem: problem({ statement: "  " }) }), filters)).toBe(false);
     });
 
     test("requires a comparable answer unless the query asks for answerless work", () => {
@@ -258,9 +254,7 @@ describe("New-mode eligibility", () => {
             problem: problem({ answerStatus: "source_missing", choices: null, answerIndex: null }),
         });
         expect(newModeEligible(answerless, filters)).toBe(false);
-        expect(
-            newModeEligible(answerless, { ...filters, answerAvailability: "without" }),
-        ).toBe(true);
+        expect(newModeEligible(answerless, { ...filters, answerAvailability: "without" })).toBe(true);
     });
 
     test("an answer_index outside the choices array is not a comparable answer", () => {
@@ -275,16 +269,24 @@ describe("deterministic ordering", () => {
     test("is stable for (seed, id) and does not collapse to id order", () => {
         const ids = [1, 2, 3, 4, 5, 6, 7, 8];
         const candidates = ids.map((id) => candidate(id));
-        const first = orderCandidates(candidates, {
-            kind: "seeded-random",
-            seed: "abc",
-            ratingCenter: null,
-        }, null).map((entry) => entry.canonicalId);
-        const again = orderCandidates([...candidates].reverse(), {
-            kind: "seeded-random",
-            seed: "abc",
-            ratingCenter: null,
-        }, null).map((entry) => entry.canonicalId);
+        const first = orderCandidates(
+            candidates,
+            {
+                kind: "seeded-random",
+                seed: "abc",
+                ratingCenter: null,
+            },
+            null,
+        ).map((entry) => entry.canonicalId);
+        const again = orderCandidates(
+            [...candidates].reverse(),
+            {
+                kind: "seeded-random",
+                seed: "abc",
+                ratingCenter: null,
+            },
+            null,
+        ).map((entry) => entry.canonicalId);
 
         expect(again).toEqual(first);
         expect(first).not.toEqual(ids);
@@ -306,11 +308,7 @@ describe("deterministic ordering", () => {
 
     test("an empty band still ends at the nearest rated problem, not a dead end", () => {
         const far = candidate(2, { rating: { canonicalId: 2, rating: 1600, rd: 60, attempts: 5 } });
-        const ordered = orderCandidates(
-            [far],
-            { kind: "nearest-rating", seed: "s", ratingCenter: 1200 },
-            [1100, 1300],
-        );
+        const ordered = orderCandidates([far], { kind: "nearest-rating", seed: "s", ratingCenter: 1200 }, [1100, 1300]);
         expect(ordered.map((entry) => entry.canonicalId)).toEqual([2]);
     });
 });
@@ -374,10 +372,17 @@ describe("browse intent", () => {
                 placement({ placementId: 11, canonicalId: 1, problemNumber: 1 }),
             ],
             progress: {
-                times_seen: 1, times_correct: 1, times_reviewed: 0,
-                times_skipped: 0, last_correct: true, last_reviewed_at: null,
-                last_submission_at: "2026-01-01T00:00:00.000Z", next_review_at: null,
-                solved: true, mastery: "confident", engagement: null,
+                times_seen: 1,
+                times_correct: 1,
+                times_reviewed: 0,
+                times_skipped: 0,
+                last_correct: true,
+                last_reviewed_at: null,
+                last_submission_at: "2026-01-01T00:00:00.000Z",
+                next_review_at: null,
+                solved: true,
+                mastery: "confident",
+                engagement: null,
             },
         });
         const result = runBrowseQuery([attempted], {

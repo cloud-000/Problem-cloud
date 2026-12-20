@@ -77,15 +77,16 @@ export function startForegroundOfflineSync(input: {
     let retry: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
     channel ??= typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
-    if (channel) channel.onmessage = (event) => {
-        const message = event.data as {
-            type?: string;
-            status?: OfflineSyncStatus;
-            expires?: number;
+    if (channel)
+        channel.onmessage = (event) => {
+            const message = event.data as {
+                type?: string;
+                status?: OfflineSyncStatus;
+                expires?: number;
+            };
+            if (message.type === "status" && message.status) publish(message.status, false);
+            if (message.type === "lease" && message.expires) remoteLeaseUntil = message.expires;
         };
-        if (message.type === "status" && message.status) publish(message.status, false);
-        if (message.type === "lease" && message.expires) remoteLeaseUntil = message.expires;
-    };
 
     const schedule = (message: string) => {
         if (stopped) return;
@@ -142,12 +143,19 @@ export function startForegroundOfflineSync(input: {
                     });
                     await repository.acknowledgeSync(result);
                     if (result.overlaps.length) {
-                        publish({ state: "overlap", pending: Math.max(0, pending - ids.length), overlaps: result.overlaps });
+                        publish({
+                            state: "overlap",
+                            pending: Math.max(0, pending - ids.length),
+                            overlaps: result.overlaps,
+                        });
                     }
                     // A ready checkout remains the durable provenance boundary
                     // for future local sessions that draw from this package.
                 } catch (error) {
-                    if (error instanceof OfflineNetworkError && (error.status === 401 || error.detail?.code === "auth_required")) {
+                    if (
+                        error instanceof OfflineNetworkError &&
+                        (error.status === 401 || error.detail?.code === "auth_required")
+                    ) {
                         await repository.markPending(input.userId, ids);
                         publish({ state: "auth-required", pending });
                         return;
@@ -168,7 +176,9 @@ export function startForegroundOfflineSync(input: {
     };
 
     const online = () => void sync();
-    const visible = () => { if (document.visibilityState === "visible") void sync(); };
+    const visible = () => {
+        if (document.visibilityState === "visible") void sync();
+    };
     window.addEventListener("online", online);
     window.addEventListener("focus", online);
     document.addEventListener("visibilitychange", visible);

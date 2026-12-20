@@ -1,7 +1,15 @@
 import type { Pair, Scene } from "../../scene/types";
 import { createPath, makePath } from "../../scene/factory";
 import { distance } from "../geometry";
-import { addElement, NO_RESULT, pointerPoint, type PointerInput, type Tool, type ToolContext, type ToolResult } from "./types";
+import {
+    addElement,
+    NO_RESULT,
+    pointerPoint,
+    type PointerInput,
+    type Tool,
+    type ToolContext,
+    type ToolResult,
+} from "./types";
 
 /** Straight segment via click-click or press-drag-release. */
 export class LineTool implements Tool {

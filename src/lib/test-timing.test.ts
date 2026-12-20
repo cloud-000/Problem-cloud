@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    formatDuration,
-    resolveTimingRule,
-    timingPacing,
-    timingSummary,
-    timingTotalSeconds,
-} from "./test-timing";
+import { formatDuration, resolveTimingRule, timingPacing, timingSummary, timingTotalSeconds } from "./test-timing";
 
 describe("resolveTimingRule", () => {
     test("MATHCOUNTS Target is a per-pair slider (4 pairs from 8 problems)", () => {

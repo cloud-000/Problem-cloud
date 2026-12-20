@@ -1,11 +1,6 @@
 import type { SelectOption } from "#lib/components/select/index.js";
 import { TOPICS } from "#lib/library.js";
-import type {
-    GoalScope,
-    GoalTargetData,
-    GoalTargetType,
-    VolumePeriod,
-} from "#lib/goals/index.js";
+import type { GoalScope, GoalTargetData, GoalTargetType, VolumePeriod } from "#lib/goals/index.js";
 import type { TrackValue } from "../practice/practice-settings";
 
 export type PeriodChoice = "rolling" | "week" | "month" | "since_creation";
@@ -90,14 +85,9 @@ export const GOAL_INTENTS: {
     },
 ];
 
-export const SERIES_MATERIAL_OPTIONS: SelectOption[] = [
-    { value: "", label: "Choose a competition series" },
-];
+export const SERIES_MATERIAL_OPTIONS: SelectOption[] = [{ value: "", label: "Choose a competition series" }];
 
-export const TOPIC_MATERIAL_OPTIONS: SelectOption[] = [
-    { value: "", label: "Choose a topic" },
-    ...TOPICS,
-];
+export const TOPIC_MATERIAL_OPTIONS: SelectOption[] = [{ value: "", label: "Choose a topic" }, ...TOPICS];
 
 export function defaultGoalFields(): GoalFormFields {
     return {
@@ -210,10 +200,7 @@ function validateWholeRange(
     return null;
 }
 
-export function validateGoalFields(
-    fields: GoalFormFields,
-    eligibleTotal?: number,
-): GoalFieldErrors {
+export function validateGoalFields(fields: GoalFormFields, eligibleTotal?: number): GoalFieldErrors {
     const countBase = validateWholeRange(fields.count, {
         empty: "Please enter how many problems.",
         max: 100000,
@@ -288,10 +275,7 @@ export function validateGoalFields(
     };
 }
 
-export function activeGoalFieldError(
-    type: GoalTargetType,
-    errors: GoalFieldErrors,
-): string | null {
+export function activeGoalFieldError(type: GoalTargetType, errors: GoalFieldErrors): string | null {
     switch (type) {
         case "attempted_count":
         case "solved_count":
@@ -310,11 +294,7 @@ export function activeGoalFieldError(
     }
 }
 
-export function buildGoalTarget(
-    type: GoalTargetType,
-    fields: GoalFormFields,
-    timeZone: string,
-): GoalTargetData {
+export function buildGoalTarget(type: GoalTargetType, fields: GoalFormFields, timeZone: string): GoalTargetData {
     switch (type) {
         case "attempted_count":
         case "solved_count":
@@ -362,18 +342,12 @@ export function cloneGoalScope(source: GoalScope): GoalScope {
             formats: [...(entry?.formats ?? [])],
             ...(entry?.problemNumbers
                 ? {
-                      problemNumbers: [
-                          entry.problemNumbers[0],
-                          entry.problemNumbers[1],
-                      ] as [number, number],
+                      problemNumbers: [entry.problemNumbers[0], entry.problemNumbers[1]] as [number, number],
                   }
                 : {}),
             ...(entry?.yearRange
                 ? {
-                      yearRange: [entry.yearRange[0], entry.yearRange[1]] as [
-                          number,
-                          number,
-                      ],
+                      yearRange: [entry.yearRange[0], entry.yearRange[1]] as [number, number],
                   }
                 : {}),
         };

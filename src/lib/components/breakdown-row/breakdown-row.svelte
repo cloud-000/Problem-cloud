@@ -41,8 +41,7 @@
         action?: Snippet;
     } & HTMLAttributes<HTMLDivElement> = $props();
 
-    const pct = (v: number | null) =>
-        v == null ? "—" : `${Math.round(v * 100)}%`;
+    const pct = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)}%`);
 
     // Tint the headline by performance band; neutral when there is no data.
     let scoreTone = $derived(
@@ -84,9 +83,7 @@
         <div class={cn("font-mono text-2xl font-bold tabular-nums", scoreTone)}>
             {pct(score)}
         </div>
-        <div
-            class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
-        >
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             {scoreLabel}
         </div>
     </div>
@@ -96,12 +93,8 @@
         <div class="flex shrink-0 gap-4 sm:gap-5">
             {#each metrics as m (m.label)}
                 <div class="flex flex-col" title={m.title}>
-                    <span
-                        class="font-mono text-sm font-semibold text-foreground tabular-nums"
-                        >{m.value}</span
-                    >
-                    <span
-                        class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                    <span class="font-mono text-sm font-semibold text-foreground tabular-nums">{m.value}</span>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
                         >{m.label}</span
                     >
                 </div>

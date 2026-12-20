@@ -73,7 +73,9 @@
     {#if showChoices}
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 pt-2">
             {#each Array(choicesCount) as _, i (i)}
-                <div class="flex items-center gap-2.5 rounded-lg border border-border/50 bg-surface-container-lowest p-2.5">
+                <div
+                    class="flex items-center gap-2.5 rounded-lg border border-border/50 bg-surface-container-lowest p-2.5"
+                >
                     <Skeleton class="size-6 rounded-full shrink-0" />
                     <Skeleton class="h-4 w-16 rounded-sm" />
                 </div>

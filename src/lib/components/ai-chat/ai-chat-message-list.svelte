@@ -68,9 +68,7 @@
     // A turn the reader just sent always pulls them back down — they are the one who
     // caused it, so it is not an interruption. Assistant deltas do not, which is what
     // leaves an unfollowed reader where they were.
-    let lastUserMessageId = $derived(
-        controller.messages.findLast((message) => message.role === "user")?.id ?? null,
-    );
+    let lastUserMessageId = $derived(controller.messages.findLast((message) => message.role === "user")?.id ?? null);
     $effect(() => {
         void lastUserMessageId;
         following = true;

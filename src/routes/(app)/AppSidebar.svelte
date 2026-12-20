@@ -2,10 +2,7 @@
     import { resolve } from "$app/paths";
     import * as Sidebar from "#lib/components/sidebar/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import {
-        DropdownMenu,
-        type DropdownOption,
-    } from "#lib/components/dropdown-menu/index.js";
+    import { DropdownMenu, type DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import { offlineMode } from "#lib/state/offline-mode.svelte.js";
     import { cn } from "#lib/utils.js";
     import type { NavTab } from "./app-nav";
@@ -35,10 +32,7 @@
     } = $props();
 </script>
 
-<Sidebar.Root
-    bind:expanded={() => expanded, onExpandedChange}
-    resizable={true}
->
+<Sidebar.Root bind:expanded={() => expanded, onExpandedChange} resizable={true}>
     <Sidebar.Header
         class={cn(
             "h-14 md:h-[var(--density-topbar-h,3rem)] border-b border-border/70 px-3 py-0",
@@ -60,7 +54,9 @@
                 />
                 <span class="font-semibold tracking-tight">ProblemCloud</span>
                 {#if offlineMode.isLocal}
-                    <span class="rounded-full bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    <span
+                        class="rounded-full bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                    >
                         Offline
                     </span>
                 {/if}
@@ -88,10 +84,7 @@
                     >
                         <Icon
                             fill={isActive}
-                            class={cn(
-                                "shrink-0 transition-colors",
-                                isActive && "text-primary-soft-foreground",
-                            )}
+                            class={cn("shrink-0 transition-colors", isActive && "text-primary-soft-foreground")}
                             name={tab.icon}
                         />
                         {#if expanded}
@@ -106,11 +99,7 @@
 
         <Sidebar.Item active={isMoreActive} activeClass="" label="More">
             {#snippet child({ props })}
-                <DropdownMenu
-                    options={secondaryOptions}
-                    class="w-full"
-                    triggerClass="w-full"
-                >
+                <DropdownMenu options={secondaryOptions} class="w-full" triggerClass="w-full">
                     <button
                         type="button"
                         {...props}
@@ -137,11 +126,7 @@
     </Sidebar.Group>
 
     <Sidebar.Footer class="border-t border-border/70 p-2">
-        <DropdownMenu
-            options={accountOptions}
-            class="w-full"
-            triggerClass="w-full"
-        >
+        <DropdownMenu options={accountOptions} class="w-full" triggerClass="w-full">
             <button
                 type="button"
                 class={cn(
@@ -152,7 +137,9 @@
                 aria-label={hasSession ? "Profile menu" : "ProblemCloud menu"}
             >
                 {#if hasSession}
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary-soft-foreground">
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-primary-soft-foreground"
+                    >
                         {username?.charAt(0).toUpperCase() || "U"}
                     </span>
                     {#if expanded}
@@ -167,7 +154,9 @@
                         <Icon name="more_horiz" class="text-muted-foreground" />
                     {/if}
                 {:else}
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground">
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground"
+                    >
                         <Icon name="cloud" fontsize="20px" />
                     </span>
                     {#if expanded}

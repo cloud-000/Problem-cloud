@@ -13,9 +13,7 @@ export type RoadmapStatus = "done" | "active" | "future";
 /**
  * Fetches all roadmap goals with all their votes.
  */
-export async function fetchRoadmap(
-    supabase: SupabaseClient<Database>,
-): Promise<RoadmapGoalWithVotes[]> {
+export async function fetchRoadmap(supabase: SupabaseClient<Database>): Promise<RoadmapGoalWithVotes[]> {
     const { data, error } = await supabase
         .from("roadmap_goals")
         .select("*, roadmap_votes(*)")
@@ -37,13 +35,11 @@ export async function voteGoal(
     profileId: string,
     voteValue: 1 | -1,
 ): Promise<void> {
-    const { error } = await supabase
-        .from("roadmap_votes")
-        .upsert({
-            goal_id: goalId,
-            profile_id: profileId,
-            vote_value: voteValue,
-        });
+    const { error } = await supabase.from("roadmap_votes").upsert({
+        goal_id: goalId,
+        profile_id: profileId,
+        vote_value: voteValue,
+    });
 
     if (error) {
         throw error;
@@ -53,16 +49,8 @@ export async function voteGoal(
 /**
  * Deletes a vote for a goal by a user.
  */
-export async function unvoteGoal(
-    supabase: SupabaseClient<Database>,
-    goalId: number,
-    profileId: string,
-): Promise<void> {
-    const { error } = await supabase
-        .from("roadmap_votes")
-        .delete()
-        .eq("goal_id", goalId)
-        .eq("profile_id", profileId);
+export async function unvoteGoal(supabase: SupabaseClient<Database>, goalId: number, profileId: string): Promise<void> {
+    const { error } = await supabase.from("roadmap_votes").delete().eq("goal_id", goalId).eq("profile_id", profileId);
 
     if (error) {
         throw error;
@@ -135,14 +123,8 @@ export async function updateGoal(
 /**
  * Deletes a roadmap goal (Admin only).
  */
-export async function deleteGoal(
-    supabase: SupabaseClient<Database>,
-    id: number,
-): Promise<void> {
-    const { error } = await supabase
-        .from("roadmap_goals")
-        .delete()
-        .eq("id", id);
+export async function deleteGoal(supabase: SupabaseClient<Database>, id: number): Promise<void> {
+    const { error } = await supabase.from("roadmap_goals").delete().eq("id", id);
 
     if (error) {
         throw error;

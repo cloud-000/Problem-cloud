@@ -127,13 +127,9 @@
         }).join(" · "),
     );
 
-    let showJumpToLatest = $derived(
-        activeTab !== "savedTab" && !atLatest && allEntries.length > 0,
-    );
+    let showJumpToLatest = $derived(activeTab !== "savedTab" && !atLatest && allEntries.length > 0);
 
-    let showUtilityStrip = $derived(
-        (activeTab === "all" && summaryText.length > 0) || showJumpToLatest,
-    );
+    let showUtilityStrip = $derived((activeTab === "all" && summaryText.length > 0) || showJumpToLatest);
 
     let ordinalByEntryId = $derived.by(() => {
         const map = new Map<string, number>();
@@ -195,23 +191,7 @@
             role="tablist"
             aria-label="Session problem views"
         >
-            {#each [
-                {
-                    id: "all" as const,
-                    label: "All",
-                    count: allEntries.length,
-                },
-                {
-                    id: "unfinished" as const,
-                    label: "Unfinished",
-                    count: unfinishedEntries.length,
-                },
-                {
-                    id: "savedTab" as const,
-                    label: "Bookmarks",
-                    count: bookmarkItems.length,
-                },
-            ] as tab (tab.id)}
+            {#each [{ id: "all" as const, label: "All", count: allEntries.length }, { id: "unfinished" as const, label: "Unfinished", count: unfinishedEntries.length }, { id: "savedTab" as const, label: "Bookmarks", count: bookmarkItems.length }] as tab (tab.id)}
                 {const selected = $derived(activeTab === tab.id)}
                 <button
                     type="button"
@@ -285,9 +265,7 @@
 >
     {#if activeTab === "unfinished"}
         {#if unfinishedEntries.length === 0}
-            <p class="py-8 text-center text-xs text-muted-foreground">
-                No unfinished problems in this session.
-            </p>
+            <p class="py-8 text-center text-xs text-muted-foreground">No unfinished problems in this session.</p>
         {:else}
             <div class="flex flex-col gap-0.5">
                 {#each unfinishedEntries as entry (entry.id)}
@@ -299,9 +277,7 @@
         {/if}
     {:else if activeTab === "all"}
         {#if allEntries.length === 0}
-            <p class="py-8 text-center text-xs text-muted-foreground">
-                No problems in this session yet.
-            </p>
+            <p class="py-8 text-center text-xs text-muted-foreground">No problems in this session yet.</p>
         {:else}
             <div class="flex flex-col gap-0.5">
                 {#each allEntries as entry, idx (entry.id)}
@@ -312,13 +288,9 @@
         {/if}
     {:else}
         {#if bookmarksLoading && bookmarkItems.length === 0}
-            <p class="py-8 text-center text-xs text-muted-foreground">
-                Loading bookmarks…
-            </p>
+            <p class="py-8 text-center text-xs text-muted-foreground">Loading bookmarks…</p>
         {:else if bookmarkItems.length === 0}
-            <p class="py-8 text-center text-xs text-muted-foreground">
-                No bookmarked problems yet.
-            </p>
+            <p class="py-8 text-center text-xs text-muted-foreground">No bookmarked problems yet.</p>
         {:else}
             <div class="flex flex-col gap-0.5">
                 {#each bookmarkItems as item (item.canonicalId)}
@@ -356,9 +328,7 @@
     <div
         class={cn(
             "group flex items-center rounded-lg transition-colors",
-            isHere
-                ? "bg-primary-soft text-primary-soft-foreground"
-                : "text-foreground hover:bg-muted/70",
+            isHere ? "bg-primary-soft text-primary-soft-foreground" : "text-foreground hover:bg-muted/70",
         )}
     >
         <button
@@ -390,10 +360,7 @@
                         name="bookmark"
                         fill
                         fontsize={14}
-                        class={cn(
-                            "shrink-0",
-                            isHere ? "text-primary-soft-foreground/80" : "text-muted-foreground/75",
-                        )}
+                        class={cn("shrink-0", isHere ? "text-primary-soft-foreground/80" : "text-muted-foreground/75")}
                         aria-hidden="true"
                     />
                 {/if}

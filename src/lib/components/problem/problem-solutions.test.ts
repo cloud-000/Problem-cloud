@@ -3,10 +3,7 @@ import { partitionProblemSolutions } from "./problem-solutions";
 
 describe("partitionProblemSolutions", () => {
     test("keeps worked solutions in their original order", () => {
-        expect(partitionProblemSolutions([" First ", "", "Second"]).written).toEqual([
-            "First",
-            "Second",
-        ]);
+        expect(partitionProblemSolutions([" First ", "", "Second"]).written).toEqual(["First", "Second"]);
     });
 
     test("moves YouTube links out of the written solution list", () => {
@@ -18,10 +15,7 @@ describe("partitionProblemSolutions", () => {
             ]),
         ).toEqual({
             written: ["A written solution"],
-            videoLinks: [
-                "https://www.youtube.com/watch?v=YJeF9dLJZuw",
-                "https://youtu.be/orrw4VydBTk?t=140",
-            ],
+            videoLinks: ["https://www.youtube.com/watch?v=YJeF9dLJZuw", "https://youtu.be/orrw4VydBTk?t=140"],
         });
     });
 
@@ -38,19 +32,14 @@ describe("partitionProblemSolutions", () => {
     });
 
     test("extracts a video URL from BBCode", () => {
-        expect(
-            partitionProblemSolutions([
-                "[url]https://www.youtube.com/watch?v=abc123[/url]",
-            ]).videoLinks,
-        ).toEqual(["https://www.youtube.com/watch?v=abc123"]);
+        expect(partitionProblemSolutions(["[url]https://www.youtube.com/watch?v=abc123[/url]"]).videoLinks).toEqual([
+            "https://www.youtube.com/watch?v=abc123",
+        ]);
     });
 
     test("deduplicates video links", () => {
         expect(
-            partitionProblemSolutions([
-                "https://vimeo.com/123",
-                "Watch again: https://vimeo.com/123",
-            ]).videoLinks,
+            partitionProblemSolutions(["https://vimeo.com/123", "Watch again: https://vimeo.com/123"]).videoLinks,
         ).toEqual(["https://vimeo.com/123"]);
     });
 });

@@ -12,14 +12,7 @@ import type { Database, Json } from "#lib/types/database.types.js";
 import { newlyAchieved, requestedFamilies } from "./plan";
 import type { GoalFamilyResults, GoalRequestPlan } from "./plan";
 import { targetOf, validateTarget } from "./registry";
-import type {
-    Goal,
-    GoalFamily,
-    GoalProgressResult,
-    GoalScope,
-    GoalTargetData,
-    SeriesScope,
-} from "./types";
+import type { Goal, GoalFamily, GoalProgressResult, GoalScope, GoalTargetData, SeriesScope } from "./types";
 
 type Supabase = SupabaseClient<Database>;
 type GoalRow = Database["public"]["Tables"]["goals"]["Row"];
@@ -45,18 +38,12 @@ export function scopeOf(raw: unknown): GoalScope {
             formats: [...(entry?.formats ?? [])],
             ...(entry?.problemNumbers
                 ? {
-                      problemNumbers: [
-                          entry.problemNumbers[0],
-                          entry.problemNumbers[1],
-                      ] as [number, number],
+                      problemNumbers: [entry.problemNumbers[0], entry.problemNumbers[1]] as [number, number],
                   }
                 : {}),
             ...(entry?.yearRange
                 ? {
-                      yearRange: [
-                          entry.yearRange[0],
-                          entry.yearRange[1],
-                      ] as [number, number],
+                      yearRange: [entry.yearRange[0], entry.yearRange[1]] as [number, number],
                   }
                 : {}),
         };
@@ -104,10 +91,7 @@ export async function fetchGoals(
  * and a failed one leaves its goals unevaluated rather than failing the page —
  * `evaluateGoals` maps a missing family to null.
  */
-export async function fetchGoalProgress(
-    supabase: Supabase,
-    plan: GoalRequestPlan,
-): Promise<GoalFamilyResults> {
+export async function fetchGoalProgress(supabase: Supabase, plan: GoalRequestPlan): Promise<GoalFamilyResults> {
     const families = requestedFamilies(plan);
     const results: GoalFamilyResults = {};
 
@@ -158,10 +142,7 @@ export async function fetchGoalProgress(
     return results;
 }
 
-function place<T>(
-    rows: Record<string, number>[],
-    map: (row: Record<string, number>) => T,
-): T[] {
+function place<T>(rows: Record<string, number>[], map: (row: Record<string, number>) => T): T[] {
     const out: T[] = [];
     for (const row of rows) out[Number(row.idx)] = map(row);
     return out;
@@ -272,9 +253,7 @@ export async function stampAchievedGoals(
     const ids = newlyAchieved(goals, results);
     if (ids.length === 0) return { goals, stamped: [] };
 
-    const rows = await Promise.all(
-        ids.map((id) => markGoalAchieved(supabase, id).catch(() => null)),
-    );
+    const rows = await Promise.all(ids.map((id) => markGoalAchieved(supabase, id).catch(() => null)));
     const stamped = rows.filter((row): row is Goal => row !== null);
     if (stamped.length === 0) return { goals, stamped };
 
@@ -309,22 +288,13 @@ export async function updateGoal(
     }
     if (reopen) patch.achieved_at = null;
 
-    const { data, error } = await supabase
-        .from("goals")
-        .update(patch)
-        .eq("id", goalId)
-        .select("*")
-        .single();
+    const { data, error } = await supabase.from("goals").update(patch).eq("id", goalId).select("*").single();
     if (error) throw error;
     return mapGoalRow(data);
 }
 
 /** Archiving keeps a goal readable but stops promoting it; deletion is final. */
-export async function archiveGoal(
-    supabase: Supabase,
-    goalId: number,
-    archived = true,
-): Promise<void> {
+export async function archiveGoal(supabase: Supabase, goalId: number, archived = true): Promise<void> {
     const { error } = await supabase
         .from("goals")
         // The update trigger clears primary selection when archiving. Restoring
@@ -335,10 +305,7 @@ export async function archiveGoal(
 }
 
 /** Select one active goal as the student's explicit main destination. */
-export async function setPrimaryGoal(
-    supabase: Supabase,
-    goalId: number,
-): Promise<Goal> {
+export async function setPrimaryGoal(supabase: Supabase, goalId: number): Promise<Goal> {
     const { data, error } = await supabase.rpc("set_primary_goal", {
         p_goal_id: goalId,
     });
@@ -346,10 +313,7 @@ export async function setPrimaryGoal(
     return mapGoalRow(data);
 }
 
-export async function deleteGoal(
-    supabase: Supabase,
-    goalId: number,
-): Promise<void> {
+export async function deleteGoal(supabase: Supabase, goalId: number): Promise<void> {
     const { error } = await supabase.from("goals").delete().eq("id", goalId);
     if (error) throw error;
 }

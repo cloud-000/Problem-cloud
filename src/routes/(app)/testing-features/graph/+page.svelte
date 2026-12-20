@@ -60,45 +60,32 @@
             Base Graph Component Test Bench
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
-            Tests the raw, generic <code>&lt;Graph&gt;</code> canvas component. It computes SVG coordinates and renders gridlines, while leaving final content rendering (paths, labels, dots) to custom consumer snippets.
+            Tests the raw, generic <code>&lt;Graph&gt;</code> canvas component. It computes SVG coordinates and renders gridlines,
+            while leaving final content rendering (paths, labels, dots) to custom consumer snippets.
         </p>
     </div>
 
     <!-- Layout Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
         <!-- Controls Column -->
         <div class="lg:col-span-4 space-y-6">
-            
             <!-- Sine Wave Parameters -->
             <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-4">
-                <h3 class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5">
+                <h3
+                    class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5"
+                >
                     <Icon name="settings" fontsize="1.25rem" />
                     Sine Wave Inputs
                 </h3>
-                
+
                 <div class="space-y-1.5">
                     <span class="text-xs font-semibold text-muted-foreground">FREQUENCY (CYCLES)</span>
-                    <RangeSlider
-                        single
-                        bind:singleValue={frequency}
-                        min={0.5}
-                        max={3}
-                        step={0.1}
-                        label="Frequency"
-                    />
+                    <RangeSlider single bind:singleValue={frequency} min={0.5} max={3} step={0.1} label="Frequency" />
                 </div>
 
                 <div class="space-y-1.5">
                     <span class="text-xs font-semibold text-muted-foreground">AMPLITUDE</span>
-                    <RangeSlider
-                        single
-                        bind:singleValue={amplitude}
-                        min={50}
-                        max={600}
-                        step={10}
-                        label="Amplitude"
-                    />
+                    <RangeSlider single bind:singleValue={amplitude} min={50} max={600} step={10} label="Amplitude" />
                 </div>
 
                 <div class="space-y-1.5">
@@ -116,7 +103,9 @@
 
             <!-- Global Configurations -->
             <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-4">
-                <h3 class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5">
+                <h3
+                    class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5"
+                >
                     <Icon name="tune" fontsize="1.25rem" />
                     General Settings
                 </h3>
@@ -137,15 +126,31 @@
                 <div class="space-y-1.5">
                     <span class="text-sm font-medium text-foreground block">Canvas Padding</span>
                     <div class="grid grid-cols-3 gap-2">
-                        <Button variant={paddingVariant === "standard" ? "default" : "outline"} size="xs" onclick={() => paddingVariant = "standard"}>Standard</Button>
-                        <Button variant={paddingVariant === "wide" ? "default" : "outline"} size="xs" onclick={() => paddingVariant = "wide"}>Wide</Button>
-                        <Button variant={paddingVariant === "narrow" ? "default" : "outline"} size="xs" onclick={() => paddingVariant = "narrow"}>Narrow</Button>
+                        <Button
+                            variant={paddingVariant === "standard" ? "default" : "outline"}
+                            size="xs"
+                            onclick={() => (paddingVariant = "standard")}>Standard</Button
+                        >
+                        <Button
+                            variant={paddingVariant === "wide" ? "default" : "outline"}
+                            size="xs"
+                            onclick={() => (paddingVariant = "wide")}>Wide</Button
+                        >
+                        <Button
+                            variant={paddingVariant === "narrow" ? "default" : "outline"}
+                            size="xs"
+                            onclick={() => (paddingVariant = "narrow")}>Narrow</Button
+                        >
                     </div>
                 </div>
 
                 <div class="space-y-1.5 pt-1">
                     <label class="flex items-center gap-2 text-sm text-foreground cursor-pointer font-medium">
-                        <input type="checkbox" bind:checked={customTicksEnabled} class="rounded border-border text-primary size-4" />
+                        <input
+                            type="checkbox"
+                            bind:checked={customTicksEnabled}
+                            class="rounded border-border text-primary size-4"
+                        />
                         Use Custom Y Ticks
                     </label>
                     {#if customTicksEnabled}
@@ -158,11 +163,13 @@
 
             <!-- Stock Price Control -->
             <div class="border border-border/80 rounded-xl p-5 bg-surface-container-lowest shadow-xs space-y-4">
-                <h3 class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5">
+                <h3
+                    class="text-base font-semibold text-foreground border-b border-border/50 pb-2 flex items-center gap-1.5"
+                >
                     <Icon name="trending_up" fontsize="1.25rem" />
                     Random Walk Settings
                 </h3>
-                
+
                 <div class="space-y-1.5">
                     <span class="text-xs font-semibold text-muted-foreground">BASELINE PRICE</span>
                     <RangeSlider
@@ -181,12 +188,10 @@
                     Generate Stock History
                 </Button>
             </div>
-
         </div>
 
         <!-- Visual Previews Column -->
         <div class="lg:col-span-8 space-y-6">
-            
             <!-- Demo 1: Sine Wave Canvas -->
             <div class="border border-border/80 rounded-xl p-6 bg-surface-container-lowest shadow-xs space-y-4">
                 <div class="flex justify-between items-center border-b border-border/50 pb-2">
@@ -195,7 +200,9 @@
                         Custom Sine Wave Plotting
                     </h3>
                     <div class="text-sm font-mono text-muted-foreground">
-                        Hover index: {sineHover !== null ? sineHover : "none"} · Value: {sineHover !== null ? Math.round(sinePoints[sineHover]) : "—"}
+                        Hover index: {sineHover !== null ? sineHover : "none"} · Value: {sineHover !== null
+                            ? Math.round(sinePoints[sineHover])
+                            : "—"}
                     </div>
                 </div>
 
@@ -206,24 +213,26 @@
                         yMax={2300}
                         {height}
                         baseline={offset}
-                        ticks={ticks}
+                        {ticks}
                         {padding}
                         bind:hover={sineHover}
                     >
                         {#snippet children(geo)}
                             <!-- Area fill -->
-                            {const areaD = $derived([
-                                `M${geo.x(0)} ${geo.y(700)}`,
-                                ...sinePoints.map((v, i) => `L${geo.x(i)} ${geo.y(v)}`),
-                                `L${geo.x(sinePoints.length - 1)} ${geo.y(700)}`,
-                                "Z"
-                            ].join(" "))}
+                            {const areaD = $derived(
+                                [
+                                    `M${geo.x(0)} ${geo.y(700)}`,
+                                    ...sinePoints.map((v, i) => `L${geo.x(i)} ${geo.y(v)}`),
+                                    `L${geo.x(sinePoints.length - 1)} ${geo.y(700)}`,
+                                    "Z",
+                                ].join(" "),
+                            )}
                             <path d={areaD} fill="var(--color-primary)" opacity="0.06" />
 
                             <!-- Main spline path -->
-                            {const pathD = $derived(sinePoints
-                                .map((v, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(v)}`)
-                                .join(" "))}
+                            {const pathD = $derived(
+                                sinePoints.map((v, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(v)}`).join(" "),
+                            )}
                             <path
                                 d={pathD}
                                 fill="none"
@@ -285,31 +294,37 @@
                     >
                         {#snippet children(geo)}
                             <!-- Draw the stock line -->
-                            {const linePath = $derived(stockPoints
-                                .map((v, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(v)}`)
-                                .join(" "))}
-                            
+                            {const linePath = $derived(
+                                stockPoints.map((v, i) => `${i === 0 ? "M" : "L"}${geo.x(i)} ${geo.y(v)}`).join(" "),
+                            )}
+
                             <!-- Positive green and negative red coloring depending on price relative to baseline -->
                             <path
                                 d={linePath}
                                 fill="none"
-                                stroke={stockPoints[stockPoints.length - 1] >= baselineValue ? "var(--color-correct)" : "var(--color-destructive)"}
+                                stroke={stockPoints[stockPoints.length - 1] >= baselineValue
+                                    ? "var(--color-correct)"
+                                    : "var(--color-destructive)"}
                                 stroke-width="2.5"
                                 stroke-linecap="round"
                                 stroke-linejoin="round"
                             />
 
                             <!-- Area fill underneath stock line -->
-                            {const areaPath = $derived([
-                                `M${geo.x(0)} ${geo.y(80)}`,
-                                ...stockPoints.map((v, i) => `L${geo.x(i)} ${geo.y(v)}`),
-                                `L${geo.x(stockPoints.length - 1)} ${geo.y(80)}`,
-                                "Z"
-                            ].join(" "))}
-                            <path 
-                                d={areaPath} 
-                                fill={stockPoints[stockPoints.length - 1] >= baselineValue ? "var(--color-correct)" : "var(--color-destructive)"} 
-                                opacity="0.08" 
+                            {const areaPath = $derived(
+                                [
+                                    `M${geo.x(0)} ${geo.y(80)}`,
+                                    ...stockPoints.map((v, i) => `L${geo.x(i)} ${geo.y(v)}`),
+                                    `L${geo.x(stockPoints.length - 1)} ${geo.y(80)}`,
+                                    "Z",
+                                ].join(" "),
+                            )}
+                            <path
+                                d={areaPath}
+                                fill={stockPoints[stockPoints.length - 1] >= baselineValue
+                                    ? "var(--color-correct)"
+                                    : "var(--color-destructive)"}
+                                opacity="0.08"
                             />
 
                             <!-- Circle nodes on endpoints -->
@@ -323,7 +338,9 @@
                                 cx={geo.x(stockPoints.length - 1)}
                                 cy={geo.y(stockPoints[stockPoints.length - 1])}
                                 r="4"
-                                fill={stockPoints[stockPoints.length - 1] >= baselineValue ? "var(--color-correct)" : "var(--color-destructive)"}
+                                fill={stockPoints[stockPoints.length - 1] >= baselineValue
+                                    ? "var(--color-correct)"
+                                    : "var(--color-destructive)"}
                             />
 
                             {#if stockHover !== null}
@@ -340,8 +357,6 @@
                     </Graph>
                 </div>
             </div>
-
         </div>
-
     </div>
 </div>

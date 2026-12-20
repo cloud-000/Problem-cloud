@@ -80,12 +80,7 @@ export function placementMatchesScope(
         if (!format || !scope.formats.includes(format)) return false;
     }
     const years = scope.yearRange;
-    if (
-        years &&
-        Number.isInteger(years[0]) &&
-        Number.isInteger(years[1]) &&
-        years[1] >= years[0]
-    ) {
+    if (years && Number.isInteger(years[0]) && Number.isInteger(years[1]) && years[1] >= years[0]) {
         const year = placement.test?.year;
         if (year == null || year < years[0] || year > years[1]) return false;
     }
@@ -112,16 +107,11 @@ export function candidateMatchesScope(
         // unscoped query; it just cannot satisfy a series/topic clause.
         return filters.topic.length === 0 && filters.seriesIds.length === 0;
     }
-    return candidate.placements.some((placement) =>
-        placementMatchesScope(placement, filters),
-    );
+    return candidate.placements.some((placement) => placementMatchesScope(placement, filters));
 }
 
 /** The problem-attribute half of the trainer's filters. */
-export function matchesAttributes(
-    candidate: QueryCandidate,
-    filters: Filters,
-): boolean {
+export function matchesAttributes(candidate: QueryCandidate, filters: Filters): boolean {
     const problem = candidate.problem;
 
     if (filters.verifiedOnly && !problem.verified) return false;
@@ -137,10 +127,7 @@ export function matchesAttributes(
     if (filters.answerAvailability === "with") {
         if (!hasComparableAnswer(answerFields)) return false;
     } else if (filters.answerAvailability === "without") {
-        if (
-            problem.answerStatus !== "source_missing" &&
-            problem.answerStatus !== "needs_review"
-        ) {
+        if (problem.answerStatus !== "source_missing" && problem.answerStatus !== "needs_review") {
             return false;
         }
     }
@@ -152,9 +139,7 @@ export function matchesAttributes(
     if (filters.mastery.length > 0) {
         const mastery = candidate.progress?.mastery ?? null;
         const matches =
-            mastery === null
-                ? filters.mastery.includes("unassessed")
-                : filters.mastery.includes(mastery as Mastery);
+            mastery === null ? filters.mastery.includes("unassessed") : filters.mastery.includes(mastery as Mastery);
         if (!matches) return false;
     }
 
@@ -236,9 +221,7 @@ export function orderCandidates(
 ): QueryCandidate[] {
     const seeded = bySeed(order.seed);
     if (order.kind === "seeded-random" || order.ratingCenter === null) {
-        const inBand = ratingBand
-            ? candidates.filter((c) => withinBand(c.rating, ratingBand))
-            : candidates;
+        const inBand = ratingBand ? candidates.filter((c) => withinBand(c.rating, ratingBand)) : candidates;
         const rest = candidates.filter((c) => !inBand.includes(c));
         return [...inBand.sort(seeded), ...rest.sort(seeded)];
     }
@@ -251,19 +234,14 @@ export function orderCandidates(
     const unrated = candidates.filter((c) => c.rating === null && !inBand.includes(c));
 
     const byDistance = (a: QueryCandidate, b: QueryCandidate) => {
-        const delta =
-            Math.abs((a.rating?.rating ?? center) - center) -
-            Math.abs((b.rating?.rating ?? center) - center);
+        const delta = Math.abs((a.rating?.rating ?? center) - center) - Math.abs((b.rating?.rating ?? center) - center);
         return delta !== 0 ? delta : seeded(a, b);
     };
 
     return [...inBand.sort(byDistance), ...rated.sort(byDistance), ...unrated.sort(seeded)];
 }
 
-function withinBand(
-    rating: OfflineProblemRatingV1 | null,
-    band: [number, number],
-): boolean {
+function withinBand(rating: OfflineProblemRatingV1 | null, band: [number, number]): boolean {
     return rating !== null && rating.rating >= band[0] && rating.rating <= band[1];
 }
 
@@ -303,9 +281,7 @@ export function missingCoverage(
 
 // --- The draw ----------------------------------------------------------------
 
-export function toPracticeProblem(
-    candidate: QueryCandidate,
-): OfflinePracticeProblemV1 {
+export function toPracticeProblem(candidate: QueryCandidate): OfflinePracticeProblemV1 {
     return {
         canonicalId: candidate.canonicalId,
         problem: candidate.problem,
@@ -353,20 +329,23 @@ export function runBrowseQuery(
             if (seenPlacements.has(placement.placementId)) return [];
             seenPlacements.add(placement.placementId);
             if (!matchesLocalProblemFilters({ ...candidate, placement }, query.filters)) return [];
-            return [{
-                canonicalId: candidate.canonicalId,
-                problem: candidate.problem,
-                placement,
-                rating: candidate.rating,
-                progress: candidate.progress,
-                progressIsProvisional: candidate.progressIsProvisional,
-            } satisfies OfflineBrowseProblemV1];
+            return [
+                {
+                    canonicalId: candidate.canonicalId,
+                    problem: candidate.problem,
+                    placement,
+                    rating: candidate.rating,
+                    progress: candidate.progress,
+                    progressIsProvisional: candidate.progressIsProvisional,
+                } satisfies OfflineBrowseProblemV1,
+            ];
         }),
     );
-    rows.sort((a, b) =>
-        a.placement.problemNumber - b.placement.problemNumber ||
-        a.canonicalId - b.canonicalId ||
-        a.placement.placementId - b.placement.placementId,
+    rows.sort(
+        (a, b) =>
+            a.placement.problemNumber - b.placement.problemNumber ||
+            a.canonicalId - b.canonicalId ||
+            a.placement.placementId - b.placement.placementId,
     );
     return {
         problems: rows.slice(Math.max(0, query.offset), Math.max(0, query.offset) + Math.max(0, query.limit)),

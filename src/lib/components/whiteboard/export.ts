@@ -33,14 +33,16 @@ function point(value: Pair): string {
 }
 
 function pathData(commands: ProjectedPathCommand[]): string {
-    return commands.map((command) => {
-        if (command.kind === "move") return `M ${point(command.point)}`;
-        if (command.kind === "line") return `L ${point(command.point)}`;
-        if (command.kind === "curve") {
-            return `C ${point(command.c1)} ${point(command.c2)} ${point(command.point)}`;
-        }
-        return "Z";
-    }).join(" ");
+    return commands
+        .map((command) => {
+            if (command.kind === "move") return `M ${point(command.point)}`;
+            if (command.kind === "line") return `L ${point(command.point)}`;
+            if (command.kind === "curve") {
+                return `C ${point(command.c1)} ${point(command.c2)} ${point(command.point)}`;
+            }
+            return "Z";
+        })
+        .join(" ");
 }
 
 function dashAttribute(dash: number[]): string {
@@ -51,34 +53,42 @@ function elementSvg(element: SceneElement, snapshot: WhiteboardRenderSnapshot): 
     const { viewport, palette } = snapshot;
     const project = (value: Pair) => projectPoint(value, viewport);
     const style = penStroke(element.pen, palette, viewport.scale);
-    const stroke = `stroke="${escapeXml(style.color)}" stroke-width="${number(style.width)}"` +
+    const stroke =
+        `stroke="${escapeXml(style.color)}" stroke-width="${number(style.width)}"` +
         `${dashAttribute(style.dash)} stroke-opacity="${number(style.opacity)}"`;
     const strokeAttributes = element.strokeEnabled === false ? 'stroke="none"' : stroke;
-    const fillAttributes = "fillPen" in element && element.fillPen
-        ? (() => {
-              const fill = penStroke(element.fillPen, palette, viewport.scale);
-              return `fill="${escapeXml(fill.color)}" fill-opacity="${number(fill.opacity)}"`;
-          })()
-        : 'fill="none"';
+    const fillAttributes =
+        "fillPen" in element && element.fillPen
+            ? (() => {
+                  const fill = penStroke(element.fillPen, palette, viewport.scale);
+                  return `fill="${escapeXml(fill.color)}" fill-opacity="${number(fill.opacity)}"`;
+              })()
+            : 'fill="none"';
 
     if (element.kind === "path") {
-        return `<path d="${pathData(projectedPath(element.path, project))}" ${fillAttributes} ${strokeAttributes} ` +
-            'stroke-linejoin="round" stroke-linecap="round"/>';
+        return (
+            `<path d="${pathData(projectedPath(element.path, project))}" ${fillAttributes} ${strokeAttributes} ` +
+            'stroke-linejoin="round" stroke-linecap="round"/>'
+        );
     }
     if (element.kind === "fill") {
         const draw = element.drawPen ? penStroke(element.drawPen, palette, viewport.scale) : null;
         const drawAttributes = draw
             ? ` stroke="${escapeXml(draw.color)}" stroke-width="${number(draw.width)}"` +
-                `${dashAttribute(draw.dash)} stroke-opacity="${number(draw.opacity)}"`
+              `${dashAttribute(draw.dash)} stroke-opacity="${number(draw.opacity)}"`
             : ' stroke="none"';
-        return `<path d="${pathData(projectedPath(element.path, project))}" ` +
+        return (
+            `<path d="${pathData(projectedPath(element.path, project))}" ` +
             `fill="${escapeXml(style.color)}" fill-opacity="${number(element.pen?.opacity ?? 0.85)}"` +
-            `${drawAttributes}/>`;
+            `${drawAttributes}/>`
+        );
     }
     if (element.kind === "circle") {
         const center = project(element.center);
-        return `<circle cx="${number(center[0])}" cy="${number(center[1])}" ` +
-            `r="${number(Math.abs(element.radius * viewport.scale))}" ${fillAttributes} ${strokeAttributes}/>`;
+        return (
+            `<circle cx="${number(center[0])}" cy="${number(center[1])}" ` +
+            `r="${number(Math.abs(element.radius * viewport.scale))}" ${fillAttributes} ${strokeAttributes}/>`
+        );
     }
     if (element.kind === "arc") {
         const commands: ProjectedPathCommand[] = projectedArc(
@@ -87,9 +97,9 @@ function elementSvg(element: SceneElement, snapshot: WhiteboardRenderSnapshot): 
             element.angle1,
             element.angle2,
             project,
-        ).map((value, index) => index === 0
-            ? { kind: "move" as const, point: value }
-            : { kind: "line" as const, point: value });
+        ).map((value, index) =>
+            index === 0 ? { kind: "move" as const, point: value } : { kind: "line" as const, point: value },
+        );
         return `<path d="${pathData(commands)}" fill="none" ${strokeAttributes} stroke-linecap="round"/>`;
     }
     if (element.kind === "ellipse" || element.kind === "elliptical-arc") {
@@ -100,24 +110,28 @@ function elementSvg(element: SceneElement, snapshot: WhiteboardRenderSnapshot): 
             element.kind === "ellipse" ? 0 : element.angle1,
             element.kind === "ellipse" ? 360 : element.angle2,
             project,
-        ).map((value, index) => index === 0
-            ? { kind: "move" as const, point: value }
-            : { kind: "line" as const, point: value });
+        ).map((value, index) =>
+            index === 0 ? { kind: "move" as const, point: value } : { kind: "line" as const, point: value },
+        );
         return `<path d="${pathData(commands)}" ${element.kind === "ellipse" ? fillAttributes : 'fill="none"'} ${strokeAttributes} stroke-linecap="round"/>`;
     }
     if (element.kind === "dot") {
         const at = project(element.at);
-        return `<circle cx="${number(at[0])}" cy="${number(at[1])}" r="${number(dotRadius(style))}" ` +
-            `fill="${escapeXml(style.color)}" opacity="${number(style.opacity)}"/>`;
+        return (
+            `<circle cx="${number(at[0])}" cy="${number(at[1])}" r="${number(dotRadius(style))}" ` +
+            `fill="${escapeXml(style.color)}" opacity="${number(style.opacity)}"/>`
+        );
     }
     if (element.kind === "label") {
         const at = project(element.at);
         const fontPx = (element.pen?.fontSize ?? DEFAULT_FONT_SIZE_UNITS) * viewport.scale;
-        return `<text x="${number(at[0])}" y="${number(at[1])}" ` +
+        return (
+            `<text x="${number(at[0])}" y="${number(at[1])}" ` +
             `fill="${escapeXml(style.color)}" opacity="${number(style.opacity)}" ` +
             `font-family="sans-serif" font-size="${number(fontPx)}" ` +
             `text-anchor="middle" dominant-baseline="middle">` +
-            `${escapeXml(element.text.replaceAll("$", ""))}</text>`;
+            `${escapeXml(element.text.replaceAll("$", ""))}</text>`
+        );
     }
     return "";
 }
@@ -128,13 +142,17 @@ function gridSvg(snapshot: WhiteboardRenderSnapshot): string {
     const lines = gridLines(viewport);
     const vertical = lines.vertical.map((x) => {
         const screenX = projectPoint([x, 0], viewport)[0];
-        return `<line x1="${number(screenX)}" x2="${number(screenX)}" y1="0" ` +
-            `y2="${number(viewport.height)}" opacity="${Math.abs(x) < 1e-9 ? "0.5" : "0.12"}"/>`;
+        return (
+            `<line x1="${number(screenX)}" x2="${number(screenX)}" y1="0" ` +
+            `y2="${number(viewport.height)}" opacity="${Math.abs(x) < 1e-9 ? "0.5" : "0.12"}"/>`
+        );
     });
     const horizontal = lines.horizontal.map((y) => {
         const screenY = projectPoint([0, y], viewport)[1];
-        return `<line x1="0" x2="${number(viewport.width)}" y1="${number(screenY)}" ` +
-            `y2="${number(screenY)}" opacity="${Math.abs(y) < 1e-9 ? "0.5" : "0.12"}"/>`;
+        return (
+            `<line x1="0" x2="${number(viewport.width)}" y1="${number(screenY)}" ` +
+            `y2="${number(screenY)}" opacity="${Math.abs(y) < 1e-9 ? "0.5" : "0.12"}"/>`
+        );
     });
     return `<g stroke="${escapeXml(palette.border)}" stroke-width="1">${vertical.join("")}${horizontal.join("")}</g>`;
 }
@@ -145,10 +163,12 @@ export function toSvgString(surface: HTMLCanvasElement): string {
     if (!snapshot) throw new Error("whiteboard canvas has not rendered");
     const { width, height } = snapshot.viewport;
     const elements = snapshot.scene.elements.map((element) => elementSvg(element, snapshot)).join("");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${number(width)}" height="${number(height)}" ` +
+    return (
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${number(width)}" height="${number(height)}" ` +
         `viewBox="0 0 ${number(width)} ${number(height)}">` +
         `<rect width="100%" height="100%" fill="${escapeXml(snapshot.palette.background)}"/>` +
-        `${gridSvg(snapshot)}${elements}</svg>`;
+        `${gridSvg(snapshot)}${elements}</svg>`
+    );
 }
 
 /**
@@ -187,7 +207,7 @@ export function toPngBlob(surface: HTMLCanvasElement, scale = 2): Promise<Blob> 
     if (!context) return Promise.reject(new Error("no 2d context"));
     renderWhiteboard(context, { ...snapshot, transparent: false }, undefined, scale);
     return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("toBlob failed")), "image/png");
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob failed"))), "image/png");
     });
 }
 

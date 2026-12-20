@@ -70,10 +70,7 @@ function isAxisAlignedEdge(from: Pair, to: Pair): boolean {
  * perpendicular edge directions, so the selection box clears the ink evenly at
  * any orientation. Corners are in order c0→c1→c2→c3 (c2 opposite c0).
  */
-function inflateScreenRectangle(
-    corners: [Pair, Pair, Pair, Pair],
-    pad: number,
-): [Pair, Pair, Pair, Pair] {
+function inflateScreenRectangle(corners: [Pair, Pair, Pair, Pair], pad: number): [Pair, Pair, Pair, Pair] {
     const uX = corners[1][0] - corners[0][0];
     const uY = corners[1][1] - corners[0][1];
     const vX = corners[3][0] - corners[0][0];
@@ -84,11 +81,16 @@ function inflateScreenRectangle(
     const uyN = uY / uLength;
     const vxN = vX / vLength;
     const vyN = vY / vLength;
-    const signs: ReadonlyArray<readonly [number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    return signs.map(([su, sv], index) => [
-        corners[index][0] + (su * uxN + sv * vxN) * pad,
-        corners[index][1] + (su * uyN + sv * vyN) * pad,
-    ] as Pair) as [Pair, Pair, Pair, Pair];
+    const signs: ReadonlyArray<readonly [number, number]> = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+    ];
+    return signs.map(
+        ([su, sv], index) =>
+            [corners[index][0] + (su * uxN + sv * vxN) * pad, corners[index][1] + (su * uyN + sv * vyN) * pad] as Pair,
+    ) as [Pair, Pair, Pair, Pair];
 }
 
 /**
@@ -96,10 +98,7 @@ function inflateScreenRectangle(
  * `path`. Exported because the component keeps the selected-vertex state and
  * needs the same validity rule for delete/hover.
  */
-export function activeSelectedVertexOf(
-    path: PathElement | null,
-    selectedVertex: VertexRef | null,
-): VertexRef | null {
+export function activeSelectedVertexOf(path: PathElement | null, selectedVertex: VertexRef | null): VertexRef | null {
     return selectedVertex &&
         path?.id === selectedVertex.elementId &&
         selectedVertex.nodeIndex >= 0 &&
@@ -141,20 +140,8 @@ export interface SelectionTransform {
  * family returned as one struct.
  */
 export function buildSelectionTransform(params: SelectionTransformInput): SelectionTransform {
-    const {
-        input,
-        activeSelection,
-        selectedIds,
-        selectionIsPreview,
-        project,
-        screenRect,
-        elementScreenRect,
-    } = params;
-    const resizeCursor = (
-        handle: Pair,
-        anchor: Pair,
-        corner: boolean,
-    ): ResizeCursor => {
+    const { input, activeSelection, selectedIds, selectionIsPreview, project, screenRect, elementScreenRect } = params;
+    const resizeCursor = (handle: Pair, anchor: Pair, corner: boolean): ResizeCursor => {
         const from = project(anchor);
         const to = project(handle);
         const dx = to[0] - from[0];
@@ -185,13 +172,10 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
     const straightVertexEditablePath = ((): PathElement | null => {
         if (activeSelection.length !== 1) return null;
         const element = input.displayScene.elements.find(({ id }) => id === activeSelection[0]);
-        return element?.kind === "path" && isStraightPathVertexEditable(element.path)
-            ? element
-            : null;
+        return element?.kind === "path" && isStraightPathVertexEditable(element.path) ? element : null;
     })();
 
-    const straightPathHasMultipleSegments =
-        (straightVertexEditablePath?.path.joins.length ?? 0) > 1;
+    const straightPathHasMultipleSegments = (straightVertexEditablePath?.path.joins.length ?? 0) > 1;
 
     const hasTransformExtent = ((): boolean => {
         if (!selectionGeometryBounds) return false;
@@ -232,17 +216,18 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
             input.toolKind !== "select" ||
             !input.selectionContainsSmartItems ||
             !hasTransformExtent
-        ) return null;
+        )
+            return null;
         const element = input.displayScene.elements.find(({ id }) => id === activeSelection[0]);
         if (element?.kind !== "path" || !isStraightPathVertexEditable(element.path)) return null;
         const corners = rectangleCorners(element.path.nodes);
         if (!corners || isAxisAlignedEdge(corners[0], corners[1])) return null;
-        const screenCorners = [
-            project(corners[0]),
-            project(corners[1]),
-            project(corners[2]),
-            project(corners[3]),
-        ] as [Pair, Pair, Pair, Pair];
+        const screenCorners = [project(corners[0]), project(corners[1]), project(corners[2]), project(corners[3])] as [
+            Pair,
+            Pair,
+            Pair,
+            Pair,
+        ];
         return {
             cornersAsy: corners,
             inflated: inflateScreenRectangle(screenCorners, 6 + selectionStrokePadPx),
@@ -251,11 +236,8 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
 
     const selectionRect = ((): ScreenRect | null => {
         if (activeSelection.length === 0) return null;
-        if (
-            straightVertexEditablePath &&
-            !straightPathHasMultipleSegments &&
-            input.selectionPreview === null
-        ) return null;
+        if (straightVertexEditablePath && !straightPathHasMultipleSegments && input.selectionPreview === null)
+            return null;
         if (selectionGeometryBounds && hasTransformExtent) {
             return screenRect(selectionGeometryBounds, 6 + selectionStrokePadPx);
         }
@@ -272,9 +254,7 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
             maxX = Math.max(maxX, rect.x + rect.width);
             maxY = Math.max(maxY, rect.y + rect.height);
         }
-        return Number.isFinite(minX)
-            ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
-            : null;
+        return Number.isFinite(minX) ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY } : null;
     })();
 
     const resizeHandles = ((): OverlayResizeHandle[] => {
@@ -285,7 +265,8 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
             !hasTransformExtent ||
             selectionIsPreview ||
             input.toolKind !== "select"
-        ) return [];
+        )
+            return [];
         if (orientedRectangle) {
             const cornerPosition = ["nw", "ne", "se", "sw"] as const;
             const [c0, c1, c2, c3] = orientedRectangle.cornersAsy;
@@ -306,10 +287,7 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
                 frame,
                 cursor: resizeCursor(corner, orientedRectangle.cornersAsy[(index + 2) % 4], true),
             }));
-            const midpoint = (a: Pair, b: Pair): Pair => [
-                (a[0] + b[0]) / 2,
-                (a[1] + b[1]) / 2,
-            ];
+            const midpoint = (a: Pair, b: Pair): Pair => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
             const [s0, s1, s2, s3] = orientedRectangle.inflated;
             return [
                 corners[0],
@@ -446,11 +424,7 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
     })();
 
     const vertexHandles = ((): OverlayVertexHandle[] => {
-        if (
-            !straightVertexEditablePath ||
-            selectionIsPreview ||
-            input.toolKind !== "select"
-        ) return [];
+        if (!straightVertexEditablePath || selectionIsPreview || input.toolKind !== "select") return [];
         const path = straightVertexEditablePath;
         const activeSelectedVertex = activeSelectedVertexOf(path, input.selectedVertex);
         return path.path.nodes.map((handle, nodeIndex) => ({
@@ -475,7 +449,8 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
             !hasTransformExtent ||
             selectionIsPreview ||
             input.toolKind !== "select"
-        ) return null;
+        )
+            return null;
         if (orientedRectangle) {
             const { inflated, cornersAsy } = orientedRectangle;
             const centerX = (inflated[0][0] + inflated[1][0] + inflated[2][0] + inflated[3][0]) / 4;
@@ -499,10 +474,7 @@ export function buildSelectionTransform(params: SelectionTransformInput): Select
                 stemStart,
                 screen: [stemStart[0] + (outX / outLength) * 24, stemStart[1] + (outY / outLength) * 24],
                 // Diagonal midpoint == the rectangle's true center of rotation.
-                pivot: [
-                    (cornersAsy[0][0] + cornersAsy[2][0]) / 2,
-                    (cornersAsy[0][1] + cornersAsy[2][1]) / 2,
-                ],
+                pivot: [(cornersAsy[0][0] + cornersAsy[2][0]) / 2, (cornersAsy[0][1] + cornersAsy[2][1]) / 2],
             };
         }
         return {

@@ -43,9 +43,7 @@ describe("typed context rendering", () => {
             const rendered = renderProblem(fact, "test-locked");
             expect(rendered).not.toContain("Answer key:");
         }
-        expect(renderProblem(freeResponse, "test-locked")).toBe(
-            `## Problem\n${freeResponse.statement}`,
-        );
+        expect(renderProblem(freeResponse, "test-locked")).toBe(`## Problem\n${freeResponse.statement}`);
         expect(renderProblem(problem, "test-locked")).toContain("C. 42");
     });
 

@@ -12,26 +12,13 @@ export const RESPONSE_KINDS = [
 
 export type ResponseKind = (typeof RESPONSE_KINDS)[number];
 
-export const ANSWER_STATUSES = [
-    "known",
-    "source_missing",
-    "not_applicable",
-    "needs_review",
-] as const;
+export const ANSWER_STATUSES = ["known", "source_missing", "not_applicable", "needs_review"] as const;
 
 export type AnswerStatus = (typeof ANSWER_STATUSES)[number];
 
-export type ResponseInputMode =
-    | "choice"
-    | "short-text"
-    | "long-text"
-    | "unsupported";
+export type ResponseInputMode = "choice" | "short-text" | "long-text" | "unsupported";
 
-export type SubmissionOutcome =
-    | "correct"
-    | "incorrect"
-    | "ungraded"
-    | "skipped";
+export type SubmissionOutcome = "correct" | "incorrect" | "ungraded" | "skipped";
 
 type ProblemResponseFields = {
     response_kind?: unknown;
@@ -46,17 +33,11 @@ type SubmissionOutcomeFields = {
 };
 
 export function isResponseKind(value: unknown): value is ResponseKind {
-    return (
-        typeof value === "string" &&
-        (RESPONSE_KINDS as readonly string[]).includes(value)
-    );
+    return typeof value === "string" && (RESPONSE_KINDS as readonly string[]).includes(value);
 }
 
 export function isAnswerStatus(value: unknown): value is AnswerStatus {
-    return (
-        typeof value === "string" &&
-        (ANSWER_STATUSES as readonly string[]).includes(value)
-    );
+    return typeof value === "string" && (ANSWER_STATUSES as readonly string[]).includes(value);
 }
 
 /**
@@ -91,25 +72,15 @@ export function inputModeFor(kind: ResponseKind): ResponseInputMode {
 export function hasComparableAnswer(problem: ProblemResponseFields): boolean {
     if (problem.answer_status !== "known") return false;
     const index = problem.answer_index;
-    return (
-        Number.isInteger(index) &&
-        index != null &&
-        index >= 0 &&
-        index < (problem.choices?.length ?? 0)
-    );
+    return Number.isInteger(index) && index != null && index >= 0 && index < (problem.choices?.length ?? 0);
 }
 
 /** Missing-answer contribution flows include ambiguity, never inapplicability. */
 export function isReferenceAnswerMissing(problem: ProblemResponseFields): boolean {
-    return (
-        problem.answer_status === "source_missing" ||
-        problem.answer_status === "needs_review"
-    );
+    return problem.answer_status === "source_missing" || problem.answer_status === "needs_review";
 }
 
-export function submissionOutcome(
-    submission: SubmissionOutcomeFields,
-): SubmissionOutcome {
+export function submissionOutcome(submission: SubmissionOutcomeFields): SubmissionOutcome {
     if (submission.skipped === true) return "skipped";
     if (submission.is_correct === true) return "correct";
     if (submission.is_correct === false) return "incorrect";

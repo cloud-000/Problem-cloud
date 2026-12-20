@@ -32,10 +32,7 @@ function safePrefixLength(text: string, limit: number): number {
                 index += 1;
                 continue;
             }
-            if (
-                (text.startsWith("\\(", index) || text.startsWith("\\[", index)) &&
-                !isEscaped(text, index)
-            ) {
+            if ((text.startsWith("\\(", index) || text.startsWith("\\[", index)) && !isEscaped(text, index)) {
                 math = text.slice(index, index + 2) as "\\(" | "\\[";
                 index += 2;
                 continue;

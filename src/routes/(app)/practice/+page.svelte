@@ -39,7 +39,13 @@
 </script>
 
 <svelte:head>
-    <link rel="preload" href="/fonts/source-serif-4-200-900-normal-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+    <link
+        rel="preload"
+        href="/fonts/source-serif-4-200-900-normal-latin.woff2"
+        as="font"
+        type="font/woff2"
+        crossorigin="anonymous"
+    />
     <title>Practice · ProblemCloud</title>
 </svelte:head>
 
@@ -49,12 +55,6 @@
     {/key}
 {:else if !redirectToTests}
     {#key `${sessionParam ?? ""}:${requestedProblem ?? ""}:${requestedRetryProblemId ?? ""}:${startReviewQueue ? 1 : 0}`}
-        <PracticeLaunchRoute
-            {data}
-            {sessionParam}
-            {requestedProblem}
-            {requestedRetryProblemId}
-            {startReviewQueue}
-        />
+        <PracticeLaunchRoute {data} {sessionParam} {requestedProblem} {requestedRetryProblemId} {startReviewQueue} />
     {/key}
 {/if}

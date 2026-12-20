@@ -70,12 +70,10 @@ export class SelectionModel {
 
     /** The point feature a smart point-marker item stands for, if any. */
     markerFeature(itemId: string): PointFeatureRef | null {
-        const item = this.#host.document.items.find((candidate) =>
-            candidate.kind === "sketch-point-marker" && candidate.id === itemId
+        const item = this.#host.document.items.find(
+            (candidate) => candidate.kind === "sketch-point-marker" && candidate.id === itemId,
         );
-        return item?.kind === "sketch-point-marker"
-            ? { kind: "point", pointId: item.pointId }
-            : null;
+        return item?.kind === "sketch-point-marker" ? { kind: "point", pointId: item.pointId } : null;
     }
 
     selectFeature(feature: FeatureRef, additive = false): void {
@@ -91,8 +89,12 @@ export class SelectionModel {
     selectCurveFeatureForItem(itemId: string, additive = false): void {
         const document = this.#host.document;
         const item = document.items.find((candidate) => candidate.kind !== "baked" && candidate.id === itemId);
-        const curveId = item?.kind === "sketch-path" ? item.uses[0]?.curveId
-            : item?.kind === "sketch-curve" ? item.curveId : undefined;
+        const curveId =
+            item?.kind === "sketch-path"
+                ? item.uses[0]?.curveId
+                : item?.kind === "sketch-curve"
+                  ? item.curveId
+                  : undefined;
         const kind = curveId ? document.sketch.curves[curveId]?.kind : undefined;
         if (curveId && (kind === "segment" || kind === "arc")) {
             this.selectFeature({ kind: "curve", curveId }, additive);

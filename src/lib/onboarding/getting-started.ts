@@ -6,13 +6,7 @@
 import { GETTING_STARTED_TIP, hasAcknowledgedTip } from "./tips";
 import type { OnboardingState } from "./types";
 
-export const GETTING_STARTED_ITEM_IDS = [
-    "solve-5",
-    "practice-settings",
-    "whiteboard",
-    "coach",
-    "set-goal",
-] as const;
+export const GETTING_STARTED_ITEM_IDS = ["solve-5", "practice-settings", "whiteboard", "coach", "set-goal"] as const;
 
 export type GettingStartedItemId = (typeof GETTING_STARTED_ITEM_IDS)[number];
 
@@ -52,36 +46,27 @@ export function rankGettingStarted(input: GettingStartedInput): GettingStartedCa
             id: "practice-settings",
             label: "Try practice settings",
             href: PRACTICE_HREF,
-            done: hasAcknowledgedTip(
-                input.acknowledgedTips,
-                GETTING_STARTED_TIP.practiceSettings,
-            ),
+            done: hasAcknowledgedTip(input.acknowledgedTips, GETTING_STARTED_TIP.practiceSettings),
         },
         {
             id: "whiteboard",
             label: "Use the whiteboard",
             href: PRACTICE_HREF,
             done:
-                hasAcknowledgedTip(
-                    input.acknowledgedTips,
-                    GETTING_STARTED_TIP.whiteboard,
-                ) || input.whiteboardHasContent,
+                hasAcknowledgedTip(input.acknowledgedTips, GETTING_STARTED_TIP.whiteboard) ||
+                input.whiteboardHasContent,
         },
         {
             id: "coach",
             label: "Ask Coach",
             href: PRACTICE_HREF,
-            done:
-                hasAcknowledgedTip(input.acknowledgedTips, GETTING_STARTED_TIP.coach) ||
-                input.hasCoachConversation,
+            done: hasAcknowledgedTip(input.acknowledgedTips, GETTING_STARTED_TIP.coach) || input.hasCoachConversation,
         },
         {
             id: "set-goal",
             label: "Set a goal",
             href: NEW_GOAL_HREF,
-            done:
-                input.hasGoal ||
-                hasAcknowledgedTip(input.acknowledgedTips, GETTING_STARTED_TIP.setGoal),
+            done: input.hasGoal || hasAcknowledgedTip(input.acknowledgedTips, GETTING_STARTED_TIP.setGoal),
         },
     ];
     return {
@@ -100,10 +85,7 @@ export function showGettingStarted(input: {
     return input.card.completedCount < input.card.total;
 }
 
-export function dismissGettingStarted(
-    state: OnboardingState,
-    now: string,
-): OnboardingState {
+export function dismissGettingStarted(state: OnboardingState, now: string): OnboardingState {
     return {
         ...state,
         gettingStartedDismissedAt: state.gettingStartedDismissedAt ?? now,

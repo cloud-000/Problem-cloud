@@ -66,19 +66,14 @@ export function pickWelcomeProblems(rows: WelcomeProblem[]): WelcomeProblem[] {
 }
 
 export function welcomeProblemSource(problem: WelcomeProblem): string {
-    return problem.tests?.name
-        ? `${problem.tests.name} · Problem ${problem.n + 1}`
-        : `Problem ${problem.n + 1}`;
+    return problem.tests?.name ? `${problem.tests.name} · Problem ${problem.n + 1}` : `Problem ${problem.n + 1}`;
 }
 
 export async function loadWelcomeProblems(
     supabase: SupabaseClient<Database>,
     seriesFilter: number | string | null,
 ): Promise<WelcomeProblem[]> {
-    const select =
-        typeof seriesFilter === "string"
-            ? WELCOME_PROBLEM_SERIES_NAME_SELECT
-            : WELCOME_PROBLEM_SELECT;
+    const select = typeof seriesFilter === "string" ? WELCOME_PROBLEM_SERIES_NAME_SELECT : WELCOME_PROBLEM_SELECT;
     let query = supabase
         .from("problems")
         .select(select)
@@ -124,9 +119,7 @@ function parseChoices(value: unknown): string[] | null {
     return value;
 }
 
-function parseTests(
-    value: unknown,
-): WelcomeProblem["tests"] {
+function parseTests(value: unknown): WelcomeProblem["tests"] {
     if (Array.isArray(value)) return parseTests(value[0]);
     if (value == null || typeof value !== "object") return null;
     const tests = value as Record<string, unknown>;

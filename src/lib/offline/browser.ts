@@ -59,9 +59,7 @@ export function offlineRepository(): Promise<OfflineRepository> {
                 storage: createIdbStorage(db),
                 // Without CacheStorage a package can never be made ready, but
                 // the repository still opens so pending work stays readable.
-                media: support.cacheStorage
-                    ? createCacheStorageMediaStore()
-                    : undefined,
+                media: support.cacheStorage ? createCacheStorageMediaStore() : undefined,
             });
         })();
         // A failed open must not be memoized as a permanent failure: another

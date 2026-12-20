@@ -8,7 +8,10 @@ Object.assign(globalThis, { $state: state });
 const { Camera } = await import("./camera.svelte");
 type CameraHost = import("./camera.svelte").CameraHost;
 
-function createHost(overrides: Partial<CameraHost> = {}): { host: CameraHost; state: { scale: number; panX: number; panY: number; baseScale?: number } } {
+function createHost(overrides: Partial<CameraHost> = {}): {
+    host: CameraHost;
+    state: { scale: number; panX: number; panY: number; baseScale?: number };
+} {
     const state = {
         scale: overrides.scale ?? 40,
         panX: overrides.panX ?? 0,

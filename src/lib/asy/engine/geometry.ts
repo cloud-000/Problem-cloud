@@ -33,17 +33,14 @@ export function snapConstructionScalar(
     const snapStep = Math.max(Number.EPSILON, Math.abs(step));
     if (engagedTarget !== null) {
         const distanceNow = Math.abs(value - engagedTarget);
-        const distanceBefore = previousValue === null
-            ? Infinity
-            : Math.abs(previousValue - engagedTarget);
+        const distanceBefore = previousValue === null ? Infinity : Math.abs(previousValue - engagedTarget);
         if (distanceNow <= distanceBefore) return { value: engagedTarget, target: engagedTarget };
         return { value, target: null };
     }
 
     const target = Math.round(value / snapStep) * snapStep;
     const distanceNow = Math.abs(value - target);
-    const movingToward = previousValue === null ||
-        distanceNow < Math.abs(previousValue - target);
+    const movingToward = previousValue === null || distanceNow < Math.abs(previousValue - target);
     return target > 0 && distanceNow <= snapDistance && movingToward
         ? { value: target, target }
         : { value, target: null };
@@ -85,13 +82,7 @@ export function pointToRing(p: Pair, center: Pair, radius: number): number {
  * angle falls within [angle1, angle2] (degrees, CCW); otherwise the distance to
  * the nearer endpoint.
  */
-export function pointToArc(
-    p: Pair,
-    center: Pair,
-    radius: number,
-    angle1: number,
-    angle2: number
-): number {
+export function pointToArc(p: Pair, center: Pair, radius: number, angle1: number, angle2: number): number {
     const ang = normalizeDeg((Math.atan2(p[1] - center[1], p[0] - center[0]) * 180) / Math.PI);
     const a1 = normalizeDeg(angle1);
     const sweep = positiveArcSweep(angle1, angle2);
@@ -110,9 +101,7 @@ export function pointInPolygon(p: Pair, path: Path, flattenTolerance = 0.01): bo
     for (let i = 0, j = n.length - 1; i < n.length; j = i++) {
         const [xi, yi] = n[i];
         const [xj, yj] = n[j];
-        const intersects =
-            yi > p[1] !== yj > p[1] &&
-            p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi;
+        const intersects = yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi;
         if (intersects) inside = !inside;
     }
     return inside;
@@ -133,18 +122,12 @@ function translatePath(path: Path, dx: number, dy: number): Path {
 
 /** Uniformly scale a point around `origin`. */
 export function scalePair(p: Pair, origin: Pair, factor: number): Pair {
-    return [
-        origin[0] + (p[0] - origin[0]) * factor,
-        origin[1] + (p[1] - origin[1]) * factor,
-    ];
+    return [origin[0] + (p[0] - origin[0]) * factor, origin[1] + (p[1] - origin[1]) * factor];
 }
 
 /** Independently scale a point's x/y offsets around `origin`. */
 export function scalePairBy(p: Pair, origin: Pair, factors: Pair): Pair {
-    return [
-        origin[0] + (p[0] - origin[0]) * factors[0],
-        origin[1] + (p[1] - origin[1]) * factors[1],
-    ];
+    return [origin[0] + (p[0] - origin[0]) * factors[0], origin[1] + (p[1] - origin[1]) * factors[1]];
 }
 
 function scaleVectorBy(vector: Pair, factors: Pair): Pair {
@@ -223,16 +206,11 @@ export function scaleElement(el: SceneElement, origin: Pair, factor: number): Sc
     }
 }
 
-
 /**
  * Return an anisotropically scaled copy of `el`. Circular primitives remain
  * circles for a uniform factor and become affine ellipse primitives otherwise.
  */
-export function scaleElementBy(
-    el: SceneElement,
-    origin: Pair,
-    factors: Pair,
-): SceneElement {
+export function scaleElementBy(el: SceneElement, origin: Pair, factors: Pair): SceneElement {
     const [scaleX, scaleY] = factors;
     if (Math.abs(scaleX - scaleY) <= 1e-9) return scaleElement(el, origin, scaleX);
     switch (el.kind) {

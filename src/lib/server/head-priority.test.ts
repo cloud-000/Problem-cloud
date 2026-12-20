@@ -22,9 +22,7 @@ describe("prioritizeHeadStylesheets", () => {
         expect(output).toContain(
             '<link href="./_app/immutable/entry/start.js" rel="modulepreload" fetchpriority="low">',
         );
-        expect(output).toContain(
-            '<noscript><link rel="stylesheet" href="/vendor/katex/katex.min.css" /></noscript>',
-        );
+        expect(output).toContain('<noscript><link rel="stylesheet" href="/vendor/katex/katex.min.css" /></noscript>');
     });
 
     test("leaves chunks without </head> untouched", () => {

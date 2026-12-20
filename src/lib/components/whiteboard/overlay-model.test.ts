@@ -63,9 +63,7 @@ describe("selection box", () => {
         // 0.2 scene units of width pad 1px at the test scale, on top of the
         // fixed 6px chrome margin.
         const circle = createCircle([1, 1], 1, { lineWidth: 0.2 });
-        const overlay = buildOverlay(
-            input({ displayScene: scene(circle), selection: [circle.id] }),
-        );
+        const overlay = buildOverlay(input({ displayScene: scene(circle), selection: [circle.id] }));
 
         expect(overlay.selectionGeometryBounds).toEqual({ min: [0, 0], max: [2, 2] });
         expect(overlay.selectionRect).toEqual({ x: 93, y: 73, width: 34, height: 34 });
@@ -78,7 +76,17 @@ describe("selection box", () => {
 
     test("a rotated smart rectangle gets an oriented selection box tracking its angle", () => {
         // A unit-square rotated ~26.6°: perpendicular edges, no axis alignment.
-        const rectangle = createPath(makePath([[0, 0], [2, 1], [1, 3], [-1, 2]], { cyclic: true }));
+        const rectangle = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [2, 1],
+                    [1, 3],
+                    [-1, 2],
+                ],
+                { cyclic: true },
+            ),
+        );
         const overlay = buildOverlay(
             input({
                 displayScene: scene(rectangle),
@@ -105,14 +113,31 @@ describe("selection box", () => {
         expect(overlay.resizeHandles).toHaveLength(8);
         expect(overlay.resizeHandles[0].handle).toEqual([0, 0]);
         expect(overlay.resizeHandles[0].anchor).toEqual([1, 3]);
-        expect(overlay.resizeHandles.map(({ position }) => position)).toEqual(
-            ["nw", "n", "ne", "e", "se", "s", "sw", "w"],
-        );
+        expect(overlay.resizeHandles.map(({ position }) => position)).toEqual([
+            "nw",
+            "n",
+            "ne",
+            "e",
+            "se",
+            "s",
+            "sw",
+            "w",
+        ]);
         expect(overlay.rotationControl).not.toBeNull();
     });
 
     test("an axis-aligned smart rectangle keeps the axis-aligned selection box", () => {
-        const rectangle = createPath(makePath([[0, 0], [4, 0], [4, 2], [0, 2]], { cyclic: true }));
+        const rectangle = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [4, 0],
+                    [4, 2],
+                    [0, 2],
+                ],
+                { cyclic: true },
+            ),
+        );
         const overlay = buildOverlay(
             input({
                 displayScene: scene(rectangle),
@@ -148,9 +173,7 @@ describe("selection box", () => {
     test("mixed selection folds zero-extent elements into the geometry bounds", () => {
         const circle = createCircle([1, 1], 1);
         const label: SceneElement = { id: "label-1", kind: "label", text: "$A$", at: [3, 3] };
-        const overlay = buildOverlay(
-            input({ displayScene: scene(circle, label), selection: [circle.id, label.id] }),
-        );
+        const overlay = buildOverlay(input({ displayScene: scene(circle, label), selection: [circle.id, label.id] }));
 
         expect(overlay.selectionGeometryBounds).toEqual({ min: [0, 0], max: [3, 3] });
         // Labels add no ink pad (their text box already matches); the circle's
@@ -184,9 +207,7 @@ describe("resize handles", () => {
         const overlay = buildOverlay(baseline);
         const byPosition = new Map(overlay.resizeHandles.map((h) => [h.position, h]));
 
-        expect([...byPosition.keys()].sort()).toEqual(
-            ["e", "n", "ne", "nw", "s", "se", "sw", "w"],
-        );
+        expect([...byPosition.keys()].sort()).toEqual(["e", "n", "ne", "nw", "s", "se", "sw", "w"]);
         expect(byPosition.get("nw")).toMatchObject({
             position: "nw",
             screen: [93.625, 73.625],
@@ -224,21 +245,21 @@ describe("resize handles", () => {
     test("a smart selection exposes side handles for non-uniform resizing", () => {
         const overlay = buildOverlay({ ...baseline, selectionContainsSmartItems: true });
 
-        expect(overlay.resizeHandles.map((h) => h.position)).toEqual(
-            ["nw", "ne", "se", "sw", "n", "s", "e", "w"],
-        );
+        expect(overlay.resizeHandles.map((h) => h.position)).toEqual(["nw", "ne", "se", "sw", "n", "s", "e", "w"]);
     });
 
     test("a flat selection clears the y axis flag and drops the n/s handles", () => {
-        const flat = createPath(makePath([[0, 0], [1, 0], [2, 0]]));
-        const overlay = buildOverlay(
-            input({ displayScene: scene(flat), selection: [flat.id] }),
+        const flat = createPath(
+            makePath([
+                [0, 0],
+                [1, 0],
+                [2, 0],
+            ]),
         );
+        const overlay = buildOverlay(input({ displayScene: scene(flat), selection: [flat.id] }));
 
         expect(overlay.selectionRect).toEqual({ x: 93.625, y: 93.625, width: 32.75, height: 12.75 });
-        expect(overlay.resizeHandles.map((h) => h.position)).toEqual(
-            ["nw", "ne", "se", "sw", "e", "w"],
-        );
+        expect(overlay.resizeHandles.map((h) => h.position)).toEqual(["nw", "ne", "se", "sw", "e", "w"]);
         expect(overlay.resizeHandles[0].axes).toEqual({ x: true, y: false });
     });
 
@@ -253,7 +274,13 @@ describe("resize handles", () => {
 });
 
 describe("vertex handles", () => {
-    const path = createPath(makePath([[0, 0], [1, 0], [1, 1]]));
+    const path = createPath(
+        makePath([
+            [0, 0],
+            [1, 0],
+            [1, 1],
+        ]),
+    );
     const baseline = input({ displayScene: scene(path), selection: [path.id] });
 
     test("an all-straight path exposes one handle per node", () => {
@@ -265,13 +292,13 @@ describe("vertex handles", () => {
             [110, 100],
             [110, 90],
         ]);
-        expect(overlay.vertexHandles.map((h) => h.handle)).toEqual([[0, 0], [1, 0], [1, 1]]);
-        expect(overlay.vertexHandles.every((h) => h.cursor === "move")).toBe(true);
-        expect(overlay.vertexHandles.map((h) => h.state)).toEqual([
-            "default",
-            "default",
-            "default",
+        expect(overlay.vertexHandles.map((h) => h.handle)).toEqual([
+            [0, 0],
+            [1, 0],
+            [1, 1],
         ]);
+        expect(overlay.vertexHandles.every((h) => h.cursor === "move")).toBe(true);
+        expect(overlay.vertexHandles.map((h) => h.state)).toEqual(["default", "default", "default"]);
         // Two segments, so the whole-object box and its handles stay available.
         expect(overlay.selectionRect).toEqual({ x: 93.625, y: 83.625, width: 22.75, height: 22.75 });
         expect(overlay.resizeHandles.length).toBe(8);
@@ -283,28 +310,23 @@ describe("vertex handles", () => {
             hoveredVertex: { elementId: path.id, nodeIndex: 1 },
             selectedVertex: { elementId: path.id, nodeIndex: 2 },
         });
-        expect(overlay.vertexHandles.map((h) => h.state)).toEqual([
-            "default",
-            "hovered",
-            "selected",
-        ]);
+        expect(overlay.vertexHandles.map((h) => h.state)).toEqual(["default", "hovered", "selected"]);
 
         const stale = buildOverlay({
             ...baseline,
             selectedVertex: { elementId: path.id, nodeIndex: 7 },
         });
-        expect(stale.vertexHandles.map((h) => h.state)).toEqual([
-            "default",
-            "default",
-            "default",
-        ]);
+        expect(stale.vertexHandles.map((h) => h.state)).toEqual(["default", "default", "default"]);
     });
 
     test("a single-segment path hides the box and its transform handles", () => {
-        const segment = createPath(makePath([[0, 0], [2, 1]]));
-        const overlay = buildOverlay(
-            input({ displayScene: scene(segment), selection: [segment.id] }),
+        const segment = createPath(
+            makePath([
+                [0, 0],
+                [2, 1],
+            ]),
         );
+        const overlay = buildOverlay(input({ displayScene: scene(segment), selection: [segment.id] }));
 
         expect(overlay.selectionRect).toBeNull();
         expect(overlay.resizeHandles).toEqual([]);
@@ -313,10 +335,17 @@ describe("vertex handles", () => {
     });
 
     test("a curved path is not vertex editable", () => {
-        const curve = createPath(makePath([[0, 0], [1, 1], [2, 0]], { join: ".." }));
-        const overlay = buildOverlay(
-            input({ displayScene: scene(curve), selection: [curve.id] }),
+        const curve = createPath(
+            makePath(
+                [
+                    [0, 0],
+                    [1, 1],
+                    [2, 0],
+                ],
+                { join: ".." },
+            ),
         );
+        const overlay = buildOverlay(input({ displayScene: scene(curve), selection: [curve.id] }));
 
         expect(overlay.straightVertexEditablePath).toBeNull();
         expect(overlay.vertexHandles).toEqual([]);
@@ -342,7 +371,11 @@ describe("arc guide", () => {
             [120, 90],
             [110, 80],
         ]);
-        expect(guide?.editHandles.map((h) => h.handle)).toEqual([[1, 1], [2, 1], [1, 2]]);
+        expect(guide?.editHandles.map((h) => h.handle)).toEqual([
+            [1, 1],
+            [2, 1],
+            [1, 2],
+        ]);
         expect(guide?.editHandles.every((h) => h.elementId === arc.id)).toBe(true);
         // `handles` (what the renderer draws) is the same list as `editHandles`.
         expect(guide?.handles).toBe(guide!.editHandles);
@@ -350,7 +383,10 @@ describe("arc guide", () => {
         expect(guide?.measurements?.axes).toEqual([
             { start: [110, 90], end: [120, 90], label: "r 1", labelAt: [115.5, 90] },
         ]);
-        expect(guide?.measurements?.angleRays).toEqual([[120, 90], [110, 80]]);
+        expect(guide?.measurements?.angleRays).toEqual([
+            [120, 90],
+            [110, 80],
+        ]);
         expect(guide?.measurements?.angleLabel).toBe("θ 90°");
         expect(guide?.measurements?.angleLabelAt?.[0]).toBeCloseTo(112.687, 3);
         expect(guide?.measurements?.angleLabelAt?.[1]).toBeCloseTo(87.313, 3);
@@ -363,11 +399,7 @@ describe("arc guide", () => {
             selectedArcControl: { elementId: arc.id, control: "end" },
         }).arcGuide;
 
-        expect(guide?.editHandles.map((h) => h.state)).toEqual([
-            "default",
-            "hovered",
-            "selected",
-        ]);
+        expect(guide?.editHandles.map((h) => h.state)).toEqual(["default", "hovered", "selected"]);
     });
 
     test("coincident handles separate only at rest and the active handle follows the pointer", () => {
@@ -377,20 +409,16 @@ describe("arc guide", () => {
             selection: [closed.id],
         });
         const idle = buildOverlay(closedInput).arcGuide;
-        expect(idle?.editHandles.find(({ control }) => control === "start")?.screen)
-            .toEqual([120, 97]);
-        expect(idle?.editHandles.find(({ control }) => control === "end")?.screen)
-            .toEqual([120, 83]);
+        expect(idle?.editHandles.find(({ control }) => control === "start")?.screen).toEqual([120, 97]);
+        expect(idle?.editHandles.find(({ control }) => control === "end")?.screen).toEqual([120, 83]);
 
         const active = buildOverlay({
             ...closedInput,
             selectedArcControl: { elementId: closed.id, control: "end" },
             activeArcPointer: [133, 77],
         }).arcGuide;
-        expect(active?.editHandles.find(({ control }) => control === "start")?.screen)
-            .toEqual([120, 90]);
-        expect(active?.editHandles.find(({ control }) => control === "end")?.screen)
-            .toEqual([133, 77]);
+        expect(active?.editHandles.find(({ control }) => control === "start")?.screen).toEqual([120, 90]);
+        expect(active?.editHandles.find(({ control }) => control === "end")?.screen).toEqual([133, 77]);
     });
 
     test("a construction guide wins over the selection and is not editable", () => {
@@ -405,7 +433,10 @@ describe("arc guide", () => {
         expect(guide?.center).toEqual([100, 100]);
         expect(guide?.radius).toBe(20);
         expect(guide?.handles.map((h) => h.control)).toEqual(["center", "start"]);
-        expect(guide?.handles.map((h) => h.screen)).toEqual([[100, 100], [120, 100]]);
+        expect(guide?.handles.map((h) => h.screen)).toEqual([
+            [100, 100],
+            [120, 100],
+        ]);
         expect(guide?.measurements?.axes).toEqual([
             { start: [100, 100], end: [120, 100], label: "r 2", labelAt: [111, 100] },
         ]);
@@ -432,9 +463,7 @@ describe("elements with no extent", () => {
     const dot = createDot([1, 1]);
 
     test("a label falls back to its text-box rect and offers no transform", () => {
-        const overlay = buildOverlay(
-            input({ displayScene: scene(label), selection: [label.id] }),
-        );
+        const overlay = buildOverlay(input({ displayScene: scene(label), selection: [label.id] }));
 
         // No measurer injected → estimateLabelWidth on the 3.5px default font
         // at the test scale: "AB" estimates below the 14px minimum, so the
@@ -481,9 +510,7 @@ describe("elements with no extent", () => {
             at: [1, 1],
             pen: { fontSize: 3.5 },
         };
-        const estimated = buildOverlay(
-            input({ displayScene: scene(alpha), selection: [alpha.id] }),
-        ).selectionRect;
+        const estimated = buildOverlay(input({ displayScene: scene(alpha), selection: [alpha.id] })).selectionRect;
         const measured = buildOverlay(
             input({
                 displayScene: scene(alpha),
@@ -547,13 +574,9 @@ describe("elements with no extent", () => {
 
 describe("glyphs, markers, and rubber bands", () => {
     test("constraint glyphs are nudged up-right of their anchor", () => {
-        const overlay = buildOverlay(
-            input({ constraintGlyphs: [{ id: "c1", at: [1, 1], selected: true }] }),
-        );
+        const overlay = buildOverlay(input({ constraintGlyphs: [{ id: "c1", at: [1, 1], selected: true }] }));
 
-        expect(overlay.constraintGlyphs).toEqual([
-            { id: "c1", screen: [122, 78], selected: true },
-        ]);
+        expect(overlay.constraintGlyphs).toEqual([{ id: "c1", screen: [122, 78], selected: true }]);
     });
 
     test("dimension glyphs project their endpoints and format their text", () => {
@@ -584,7 +607,10 @@ describe("glyphs, markers, and rubber bands", () => {
             input({
                 selectedFeatureGeometry: {
                     points: [[0, 1]],
-                    segments: [{ a: [0, 0], b: [2, 0] }, { a: [0, 0], b: [0, 2] }],
+                    segments: [
+                        { a: [0, 0], b: [2, 0] },
+                        { a: [0, 0], b: [0, 2] },
+                    ],
                     arcs: [],
                 },
             }),
@@ -609,10 +635,16 @@ describe("glyphs, markers, and rubber bands", () => {
                 selectedFeatureGeometry: {
                     points: [],
                     segments: [],
-                    arcs: [{
-                        elementId: arc.id,
-                        anchors: [[0, 0], [2, 0], [0, 2]],
-                    }],
+                    arcs: [
+                        {
+                            elementId: arc.id,
+                            anchors: [
+                                [0, 0],
+                                [2, 0],
+                                [0, 2],
+                            ],
+                        },
+                    ],
                 },
             }),
         );

@@ -36,8 +36,7 @@
         let start = 0;
         while (
             start < accountOptions.length &&
-            (accountOptions[start].type === "header" ||
-                accountOptions[start].type === "divider")
+            (accountOptions[start].type === "header" || accountOptions[start].type === "divider")
         ) {
             start++;
         }
@@ -79,8 +78,7 @@
 
     $effect(() => {
         if (!sheetOpen) return;
-        const previousFocus =
-            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dialogEl?.focus({ preventScroll: true });
         return () => {
             if (previousFocus && previousFocus.isConnected) {
@@ -117,10 +115,7 @@
         >
             <Icon
                 fill={isActive}
-                class={cn(
-                    "shrink-0 transition-colors",
-                    isActive && "text-primary-soft-foreground",
-                )}
+                class={cn("shrink-0 transition-colors", isActive && "text-primary-soft-foreground")}
                 name={tab.icon}
             />
         </a>
@@ -139,11 +134,7 @@
                 : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
         )}
     >
-        <Icon
-            fill={isMoreActive || sheetOpen}
-            class="shrink-0 transition-colors"
-            name="more_horiz"
-        />
+        <Icon fill={isMoreActive || sheetOpen} class="shrink-0 transition-colors" name="more_horiz" />
     </button>
 </nav>
 
@@ -192,7 +183,9 @@
                 </Button>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 pb-[calc(0.75rem+var(--safe-area-bottom))] [scrollbar-width:thin]">
+            <div
+                class="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 pb-[calc(0.75rem+var(--safe-area-bottom))] [scrollbar-width:thin]"
+            >
                 {#if secondaryTabs.length > 0}
                     <div class="grid grid-cols-2 gap-1.5">
                         {#each secondaryTabs as tab (tab.href)}
@@ -230,7 +223,9 @@
                             {#if option.type === "divider"}
                                 <div class="my-1 border-t border-border/50"></div>
                             {:else if option.type === "header"}
-                                <div class="truncate px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                <div
+                                    class="truncate px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                >
                                     {option.label}
                                 </div>
                             {:else}
@@ -247,10 +242,7 @@
                                         <Icon
                                             name={option.icon}
                                             fontsize={17}
-                                            class={cn(
-                                                "shrink-0",
-                                                option.color ? undefined : "text-muted-foreground",
-                                            )}
+                                            class={cn("shrink-0", option.color ? undefined : "text-muted-foreground")}
                                         />
                                     {/if}
                                     <span class="truncate">{option.label}</span>

@@ -3,11 +3,7 @@
     import type { HTMLAttributes } from "svelte/elements";
     import { useSubtabs } from "./subtabs.svelte";
 
-    let {
-        class: className,
-        children,
-        ...restProps
-    }: HTMLAttributes<HTMLDivElement> = $props();
+    let { class: className, children, ...restProps }: HTMLAttributes<HTMLDivElement> = $props();
 
     const context = useSubtabs();
     let containerEl = $state<HTMLDivElement | null>(null);
@@ -24,18 +20,16 @@
         e.preventDefault();
 
         // Get all focusable triggers that are not disabled
-        const tabs = Array.from(
-            containerEl.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')
-        );
+        const tabs = Array.from(containerEl.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])'));
         if (tabs.length === 0) return;
 
         // Find currently focused or currently active tab element
         const activeElement = document.activeElement;
         let activeIndex = tabs.indexOf(activeElement as HTMLButtonElement);
-        
+
         if (activeIndex === -1) {
             // Fallback to currently active selected tab
-            activeIndex = tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true");
+            activeIndex = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
         }
 
         let nextIndex = activeIndex;
@@ -64,18 +58,21 @@
     class={cn(
         "flex shrink-0 select-none",
         // Line styling
-        context.variant === "line" && (context.orientation === "vertical" 
-            ? "flex-col items-stretch border-r border-border/80 gap-3 pr-3" 
-            : "flex-row items-center border-b border-border/80 gap-6"),
+        context.variant === "line" &&
+            (context.orientation === "vertical"
+                ? "flex-col items-stretch border-r border-border/80 gap-3 pr-3"
+                : "flex-row items-center border-b border-border/80 gap-6"),
         // Pill styling
-        context.variant === "pill" && (context.orientation === "vertical"
-            ? "flex-col items-stretch p-1.5 rounded-xl bg-surface-container-low border border-border/40 gap-1 w-48"
-            : "flex-row items-center p-1 rounded-lg bg-surface-container/60 border border-border/40 w-fit gap-1"),
+        context.variant === "pill" &&
+            (context.orientation === "vertical"
+                ? "flex-col items-stretch p-1.5 rounded-xl bg-surface-container-low border border-border/40 gap-1 w-48"
+                : "flex-row items-center p-1 rounded-lg bg-surface-container/60 border border-border/40 w-fit gap-1"),
         // Card styling
-        context.variant === "card" && (context.orientation === "vertical"
-            ? "flex-col items-stretch border-r border-border/80 gap-1 pr-1"
-            : "flex-row items-end border-b border-border/80 gap-1"),
-        className
+        context.variant === "card" &&
+            (context.orientation === "vertical"
+                ? "flex-col items-stretch border-r border-border/80 gap-1 pr-1"
+                : "flex-row items-end border-b border-border/80 gap-1"),
+        className,
     )}
     {...restProps}
 >

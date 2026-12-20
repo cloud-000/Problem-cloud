@@ -17,11 +17,7 @@ import type { CoachThreadKind } from "#lib/ai/session/tier.js";
 import type { Database, Json } from "#lib/types/database.types.js";
 import { messageText, partsText, PREVIEW_MAX_CHARS } from "#lib/ai/conversations.js";
 import { compileContextFrames } from "#lib/ai/context/resolve.js";
-import {
-    encodeCursor,
-    type ConversationCursor,
-    CONVERSATION_PAGE_DEFAULT,
-} from "./conversation-cursor";
+import { encodeCursor, type ConversationCursor, CONVERSATION_PAGE_DEFAULT } from "./conversation-cursor";
 
 /**
  * Default bound on history handed to a provider: the most recent messages, oldest
@@ -37,7 +33,10 @@ export interface HistoryBudget {
 }
 
 export class AIPersistenceError extends Error {
-    constructor(readonly code: "persistence_unavailable" | "conversation_not_found", message: string) {
+    constructor(
+        readonly code: "persistence_unavailable" | "conversation_not_found",
+        message: string,
+    ) {
         super(message);
         this.name = "AIPersistenceError";
     }
@@ -67,10 +66,7 @@ function admin(): SupabaseClient<Database> {
     if (adminClient) return adminClient;
     const secret = SUPABASE_SECRET_KEY || SUPABASE_DEV_SECRET_KEY;
     if (!secret) {
-        throw new AIPersistenceError(
-            "persistence_unavailable",
-            "Server-owned AI persistence is not configured",
-        );
+        throw new AIPersistenceError("persistence_unavailable", "Server-owned AI persistence is not configured");
     }
     adminClient = createClient<Database>(PUBLIC_SUPABASE_URL, secret, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -99,10 +95,7 @@ export async function preferencesFor(userId: string) {
 }
 
 /** Patches only the preferences supplied; absent fields are left as they are. */
-export async function updatePreferences(
-    userId: string,
-    patch: { historyEnabled?: boolean; defaultModel?: string },
-) {
+export async function updatePreferences(userId: string, patch: { historyEnabled?: boolean; defaultModel?: string }) {
     await preferencesFor(userId);
     const update: Database["public"]["Tables"]["ai_preferences"]["Update"] = {
         updated_at: new Date().toISOString(),
@@ -125,9 +118,7 @@ function normalizedParts(value: unknown): NormalizedAIMessage["parts"] {
 }
 
 function normalizedMessageStatus(value: string): AIMessageStatus {
-    return value === "streaming" || value === "failed" || value === "cancelled"
-        ? value
-        : "complete";
+    return value === "streaming" || value === "failed" || value === "cancelled" ? value : "complete";
 }
 
 interface MessageRow {
@@ -197,9 +188,7 @@ export async function listConversations(
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     const nextCursor =
-        rows.length > limit && last
-        ? encodeCursor({ updatedAt: last.updated_at, id: last.id })
-        : undefined;
+        rows.length > limit && last ? encodeCursor({ updatedAt: last.updated_at, id: last.id }) : undefined;
 
     const previews = await previewsFor(page.map((row) => row.id));
     return {
@@ -216,9 +205,7 @@ export async function listConversations(
 }
 
 /** Message count and newest non-empty text preview for each conversation in a page. */
-async function previewsFor(
-    conversationIds: string[],
-): Promise<Map<string, { preview: string; messageCount: number }>> {
+async function previewsFor(conversationIds: string[]): Promise<Map<string, { preview: string; messageCount: number }>> {
     const result = new Map<string, { preview: string; messageCount: number }>();
     if (conversationIds.length === 0) return result;
 
@@ -301,10 +288,7 @@ export async function conversationHistory(
     return selected.reverse();
 }
 
-export async function resolveTurnContext(
-    contextSnapshot: ContextSnapshot,
-    history: NormalizedAIMessage[],
-) {
+export async function resolveTurnContext(contextSnapshot: ContextSnapshot, history: NormalizedAIMessage[]) {
     const client = admin();
     return compileContextFrames(client, history, contextSnapshot);
 }
@@ -412,10 +396,7 @@ export async function ensureConversation(input: {
  * Staleness is deliberately not applied here: `workResumable` runs client-side, so
  * the row (with `last_active_at`) is returned and the one pure rule decides in one place.
  */
-export async function workConversationForAnchor(
-    userId: string,
-    anchor: WorkAnchor,
-): Promise<WorkThreadSummary | null> {
+export async function workConversationForAnchor(userId: string, anchor: WorkAnchor): Promise<WorkThreadSummary | null> {
     const query = admin()
         .from("ai_conversations")
         .select("id, title, last_active_at")
@@ -427,9 +408,10 @@ export async function workConversationForAnchor(
         .limit(1);
     // Library work has no session. `is` rather than `eq`, because `= null` matches
     // nothing in SQL — the index's `nulls not distinct` makes that slot a real one.
-    const { data, error } = await (anchor.practiceSessionId === null
-        ? query.is("practice_session_id", null)
-        : query.eq("practice_session_id", anchor.practiceSessionId)
+    const { data, error } = await (
+        anchor.practiceSessionId === null
+            ? query.is("practice_session_id", null)
+            : query.eq("practice_session_id", anchor.practiceSessionId)
     ).maybeSingle();
     if (error) throw error;
     if (!data) return null;
@@ -501,10 +483,7 @@ export async function saveUserMessage(
  * order. The values describe the caller's own conversation, so a skewed clock can
  * only reorder their own turns.
  */
-export async function saveTranscript(
-    conversationId: string,
-    messages: NormalizedAIMessage[],
-): Promise<void> {
+export async function saveTranscript(conversationId: string, messages: NormalizedAIMessage[]): Promise<void> {
     if (messages.length === 0) return;
     const { error } = await admin()
         .from("ai_messages")
@@ -558,16 +537,18 @@ export async function saveAssistantMessage(input: {
     if (input.text) contentParts.push({ type: "text", text: input.text });
     if (input.finishReason) contentParts.push({ type: "completion", reason: input.finishReason });
     if (input.error) contentParts.push({ type: "error", ...input.error });
-    const { error } = await admin().from("ai_messages").upsert({
-        id: input.id,
-        conversation_id: input.conversationId,
-        role: "assistant",
-        content_parts: contentParts,
-        resolved_provider: input.providerId,
-        resolved_model: input.model,
-        status: input.status,
-        usage_summary: input.usage ? { ...input.usage } : null,
-    });
+    const { error } = await admin()
+        .from("ai_messages")
+        .upsert({
+            id: input.id,
+            conversation_id: input.conversationId,
+            role: "assistant",
+            content_parts: contentParts,
+            resolved_provider: input.providerId,
+            resolved_model: input.model,
+            status: input.status,
+            usage_summary: input.usage ? { ...input.usage } : null,
+        });
     if (error) throw error;
     await touchConversation(input.conversationId);
 }

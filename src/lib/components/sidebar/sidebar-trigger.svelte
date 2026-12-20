@@ -7,12 +7,7 @@
 
     type Props = ButtonProps;
 
-    let {
-        ref = $bindable(null),
-        class: className,
-        onclick,
-        ...restProps
-    }: Props = $props();
+    let { ref = $bindable(null), class: className, onclick, ...restProps }: Props = $props();
 
     const sidebar = useSidebar();
 
@@ -33,5 +28,9 @@
     onclick={handleToggle}
     {...restProps}
 >
-    <Icon class="transition-transform duration-300" style={sidebar.expanded ? "transform: rotate(0deg);" : "transform: rotate(180deg);"} name="chevron_left" />
+    <Icon
+        class="transition-transform duration-300"
+        style={sidebar.expanded ? "transform: rotate(0deg);" : "transform: rotate(180deg);"}
+        name="chevron_left"
+    />
 </Button>

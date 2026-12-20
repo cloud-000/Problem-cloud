@@ -48,9 +48,7 @@ type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function defaultStorage(): StorageLike | null {
     try {
-        return typeof globalThis !== "undefined" && "localStorage" in globalThis
-            ? globalThis.localStorage
-            : null;
+        return typeof globalThis !== "undefined" && "localStorage" in globalThis ? globalThis.localStorage : null;
     } catch {
         return null;
     }
@@ -162,10 +160,7 @@ export interface PracticeSessionStore {
     readonly kind: "supabase" | "local";
     loadWorkspace(series: readonly SeriesOption[]): Promise<PracticeStoreState>;
     loadSessionEntries(sessionId: string): Promise<SessionEntry[]>;
-    loadLegacySessionById?(
-        sessionId: number,
-        series: readonly SeriesOption[],
-    ): Promise<PracticeSessionModel | null>;
+    loadLegacySessionById?(sessionId: number, series: readonly SeriesOption[]): Promise<PracticeSessionModel | null>;
     setActiveSession(sessionId: string): Promise<void>;
     createSession(input: CreateSessionInput): Promise<PracticeSessionModel>;
     updateSession(sessionId: string, patch: UpdateSessionInput): Promise<void>;
@@ -206,21 +201,13 @@ function defaultSessionSeed(series: readonly SeriesOption[]): {
 
 function isTestSessionSettings(raw: unknown): boolean {
     return Boolean(
-        raw &&
-            typeof raw === "object" &&
-            !Array.isArray(raw) &&
-            (raw as Record<string, unknown>).format === "test",
+        raw && typeof raw === "object" && !Array.isArray(raw) && (raw as Record<string, unknown>).format === "test",
     );
 }
 
-function mapDbEntry(
-    row: PracticeSessionEntryDbRow,
-    storage: Pick<Storage, "getItem"> | null,
-): SessionEntry {
+function mapDbEntry(row: PracticeSessionEntryDbRow, storage: Pick<Storage, "getItem"> | null): SessionEntry {
     const status: SessionEntryStatus =
-        row.status === "solved" || row.status === "incorrect" || row.status === "revealed"
-            ? row.status
-            : "open";
+        row.status === "solved" || row.status === "incorrect" || row.status === "revealed" ? row.status : "open";
     const entry: SessionEntry = {
         id: String(row.id),
         sessionId: String(row.session_id),
@@ -232,9 +219,7 @@ function mapDbEntry(
         dismissed: Boolean(row.dismissed),
         draftAnswer: row.draft_answer ?? "",
         selectedChoice: row.selected_choice ?? null,
-        eliminatedChoices: Array.isArray(row.eliminated_choices)
-            ? [...row.eliminated_choices]
-            : [],
+        eliminatedChoices: Array.isArray(row.eliminated_choices) ? [...row.eliminated_choices] : [],
         wrongAnswers: Array.isArray(row.wrong_answers) ? [...row.wrong_answers] : [],
         wrongLabels: Array.isArray(row.wrong_labels) ? [...row.wrong_labels] : [],
         hintsUsed: Math.max(0, row.hints_used ?? 0),
@@ -363,16 +348,10 @@ export function createSupabasePracticeSessionStore(input: {
         const now = new Date().toISOString();
         const { error: stateErr } = await supabase
             .from("practice_user_state")
-            .upsert(
-                { user_id: userId, active_session_id: sid, updated_at: now },
-                { onConflict: "user_id" },
-            );
+            .upsert({ user_id: userId, active_session_id: sid, updated_at: now }, { onConflict: "user_id" });
         if (stateErr) throw stateErr;
 
-        await supabase
-            .from("practice_sessions")
-            .update({ last_active_at: now, updated_at: now })
-            .eq("id", sid);
+        await supabase.from("practice_sessions").update({ last_active_at: now, updated_at: now }).eq("id", sid);
     }
 
     async function insertOrReuseSession(spec: CreateSessionInput): Promise<PracticeSessionDbRow> {
@@ -426,10 +405,7 @@ export function createSupabasePracticeSessionStore(input: {
         throw error;
     }
 
-    async function insertEntriesBatch(
-        sessionIdNum: number,
-        entries: readonly LegacyMigratedEntry[],
-    ): Promise<void> {
+    async function insertEntriesBatch(sessionIdNum: number, entries: readonly LegacyMigratedEntry[]): Promise<void> {
         if (entries.length === 0) return;
         for (let offset = 0; offset < entries.length; offset += WRITE_BATCH_SIZE) {
             const slice = entries.slice(offset, offset + WRITE_BATCH_SIZE);
@@ -490,10 +466,7 @@ export function createSupabasePracticeSessionStore(input: {
             updates.current_position = Math.max(0, Math.round(patch.currentPosition));
         }
         if (patch.lastActiveAt !== undefined) updates.last_active_at = patch.lastActiveAt;
-        const { error } = await supabase
-            .from("practice_sessions")
-            .update(updates)
-            .eq("id", sid);
+        const { error } = await supabase.from("practice_sessions").update(updates).eq("id", sid);
         if (error) throw error;
     }
 
@@ -515,10 +488,7 @@ export function createSupabasePracticeSessionStore(input: {
         if (error) throw error;
     }
 
-    async function appendEntry(
-        sessionId: string,
-        entryInput: AppendEntryInput,
-    ): Promise<SessionEntry> {
+    async function appendEntry(sessionId: string, entryInput: AppendEntryInput): Promise<SessionEntry> {
         const sid = numericSessionId(sessionId);
         if (sid == null) {
             throw new Error(`Invalid server session id: ${sessionId}`);
@@ -613,20 +583,12 @@ export function createSupabasePracticeSessionStore(input: {
         if (Object.keys(updates).length === 0) return;
         updates.updated_at = new Date().toISOString();
 
-        const { error } = await supabase
-            .from("practice_session_entries")
-            .update(updates)
-            .eq("id", eid);
+        const { error } = await supabase.from("practice_session_entries").update(updates).eq("id", eid);
         if (error) throw error;
     }
 
-    async function bulkDismissEntries(
-        _sessionId: string,
-        entryIds: readonly string[],
-    ): Promise<void> {
-        const numericIds = entryIds
-            .map((id) => numericSessionId(id))
-            .filter((id): id is number => id != null);
+    async function bulkDismissEntries(_sessionId: string, entryIds: readonly string[]): Promise<void> {
+        const numericIds = entryIds.map((id) => numericSessionId(id)).filter((id): id is number => id != null);
         if (numericIds.length === 0) return;
         const now = new Date().toISOString();
         for (let i = 0; i < numericIds.length; i += WRITE_BATCH_SIZE) {
@@ -641,11 +603,7 @@ export function createSupabasePracticeSessionStore(input: {
 
     async function loadWorkspace(series: readonly SeriesOption[]): Promise<PracticeStoreState> {
         const [userStateRes, sessionsRes] = await Promise.all([
-            supabase
-                .from("practice_user_state")
-                .select("active_session_id")
-                .eq("user_id", userId)
-                .maybeSingle(),
+            supabase.from("practice_user_state").select("active_session_id").eq("user_id", userId).maybeSingle(),
             supabase
                 .from("practice_sessions")
                 .select("*")
@@ -658,9 +616,7 @@ export function createSupabasePracticeSessionStore(input: {
         if (sessionsRes.error) throw sessionsRes.error;
 
         let activeSessionId: string | null =
-            userStateRes.data?.active_session_id != null
-                ? String(userStateRes.data.active_session_id)
-                : null;
+            userStateRes.data?.active_session_id != null ? String(userStateRes.data.active_session_id) : null;
 
         const dbRows = ((sessionsRes.data ?? []) as PracticeSessionDbRow[]).filter(
             (row) => !isTestSessionSettings(row.settings),
@@ -709,9 +665,7 @@ export function createSupabasePracticeSessionStore(input: {
                         lastActiveAt: bucket.lastActiveAt,
                     });
                     targetModel.currentPosition = targetPos;
-                    const unfinished = bucket.entries.filter(
-                        (e) => e.status === "open" && !e.dismissed,
-                    ).length;
+                    const unfinished = bucket.entries.filter((e) => e.status === "open" && !e.dismissed).length;
                     countsMap.set(Number(targetModel.id), {
                         entryCount: bucket.entries.length,
                         unfinishedCount: unfinished,
@@ -770,10 +724,7 @@ export function createSupabasePracticeSessionStore(input: {
         }
 
         // Resolve active session from pointer or most recently active session.
-        const activeModel =
-            (activeSessionId
-                ? models.find((m) => m.id === activeSessionId)
-                : null) ?? models[0]!;
+        const activeModel = (activeSessionId ? models.find((m) => m.id === activeSessionId) : null) ?? models[0]!;
 
         if (activeModel.id !== activeSessionId) {
             activeSessionId = activeModel.id;
@@ -874,11 +825,7 @@ export function createSupabasePracticeSessionStore(input: {
                 }
             }
 
-            const backfilled = backfillEntriesFromLegacySubmissions(
-                model.id,
-                snapshots,
-                currentProblem,
-            );
+            const backfilled = backfillEntriesFromLegacySubmissions(model.id, snapshots, currentProblem);
             if (backfilled.length > 0) {
                 await insertEntriesBatch(
                     row.id,
@@ -969,8 +916,7 @@ export function createLocalPracticeSessionStore(options?: {
                 sessions: state.sessions,
             };
             storage?.setItem(storageKey, JSON.stringify(payload));
-            const active =
-                state.sessions.find((s) => s.id === state.activeSessionId) ?? state.sessions[0];
+            const active = state.sessions.find((s) => s.id === state.activeSessionId) ?? state.sessions[0];
             if (active) cacheActiveSessionName(scopeKey === "guest" ? null : scopeKey, active.name, storage);
         } catch {
             // Ignore localStorage quota/availability errors.
@@ -1006,8 +952,7 @@ export function createLocalPracticeSessionStore(options?: {
             }
             return {
                 version: 2,
-                activeSessionId:
-                    typeof parsed.activeSessionId === "string" ? parsed.activeSessionId : null,
+                activeSessionId: typeof parsed.activeSessionId === "string" ? parsed.activeSessionId : null,
                 sessions,
             };
         } catch {
@@ -1054,10 +999,7 @@ export function createLocalPracticeSessionStore(options?: {
                                 assisted: e.assisted,
                                 hasInk:
                                     e.hasInk ||
-                                    detectLocalScratchInk(
-                                        { id: e.clientKey, clientKey: e.clientKey },
-                                        storage,
-                                    ),
+                                    detectLocalScratchInk({ id: e.clientKey, clientKey: e.clientKey }, storage),
                                 elapsedMs: e.elapsedMs,
                                 submissionId: e.submissionId,
                                 clientKey: e.clientKey,
@@ -1108,7 +1050,9 @@ export function createLocalPracticeSessionStore(options?: {
             const active =
                 (state.activeSessionId
                     ? state.sessions.find((s) => s.id === state.activeSessionId && s.status === "active")
-                    : null) ?? state.sessions.find((s) => s.status === "active") ?? null;
+                    : null) ??
+                state.sessions.find((s) => s.status === "active") ??
+                null;
 
             if (!active) {
                 const seed = defaultSessionSeed(series);
@@ -1151,9 +1095,7 @@ export function createLocalPracticeSessionStore(options?: {
                 if (existing) return existing;
             }
             if (input.goalId != null) {
-                const existing = state.sessions.find(
-                    (s) => s.status === "active" && s.goalId === input.goalId,
-                );
+                const existing = state.sessions.find((s) => s.status === "active" && s.goalId === input.goalId);
                 if (existing) return existing;
             }
             const model = createPracticeSessionModel({

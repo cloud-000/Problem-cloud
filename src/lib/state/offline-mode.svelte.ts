@@ -85,5 +85,3 @@ class OfflineModeStore {
 }
 
 export const offlineMode = new OfflineModeStore();
-
-

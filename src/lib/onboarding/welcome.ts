@@ -25,10 +25,7 @@ export function hasProductHistory(input: ProductHistoryInput): boolean {
  *
  * `in_progress` always resumes the tour, including on a second device.
  */
-export function decideHomePresentation(input: {
-    status: WelcomeStatus;
-    hasProductHistory: boolean;
-}): HomePresentation {
+export function decideHomePresentation(input: { status: WelcomeStatus; hasProductHistory: boolean }): HomePresentation {
     if (input.status === "completed" || input.status === "dismissed") {
         return "home";
     }
@@ -37,10 +34,7 @@ export function decideHomePresentation(input: {
 }
 
 /** First-run tour writes Welcome status; a Help replay of an already-finished tour does not. */
-export function tourWritesWelcomeState(
-    status: WelcomeStatus,
-    hasHistory = false,
-): boolean {
+export function tourWritesWelcomeState(status: WelcomeStatus, hasHistory = false): boolean {
     if (status === "completed" || status === "dismissed") return false;
     if (status === "in_progress") return true;
     return !hasHistory;
@@ -54,16 +48,12 @@ export function startTour(state: OnboardingState, now: string): OnboardingState 
     };
 }
 
-export function completeTourStep(
-    state: OnboardingState,
-    stepIndex: number,
-): OnboardingState {
+export function completeTourStep(state: OnboardingState, stepIndex: number): OnboardingState {
     const clamped = Math.max(0, Math.min(Math.floor(stepIndex), TOUR_STEP_COUNT - 1));
     const previous = state.lastCompletedTourStep;
     return {
         ...state,
-        lastCompletedTourStep:
-            previous == null ? clamped : Math.max(previous, clamped),
+        lastCompletedTourStep: previous == null ? clamped : Math.max(previous, clamped),
     };
 }
 
@@ -75,10 +65,7 @@ export function skipWelcome(state: OnboardingState, now: string): OnboardingStat
     };
 }
 
-export function completeWelcome(
-    state: OnboardingState,
-    now: string,
-): OnboardingState {
+export function completeWelcome(state: OnboardingState, now: string): OnboardingState {
     return {
         ...state,
         welcomeStatus: "completed",

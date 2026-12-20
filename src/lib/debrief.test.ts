@@ -56,10 +56,7 @@ describe("attempt classification for unified review", () => {
     const p4 = aimeProblem(40, 4); // AIME #4 -> 600s (10m) target, 900s (15m) slow
 
     test("fast cold solve needs no requeue and auto-graduates", () => {
-        const c = classifyAttempt(
-            { isCorrect: true, skipped: false, elapsedMs: 420_000, hintsUsed: 0 },
-            p4,
-        );
+        const c = classifyAttempt({ isCorrect: true, skipped: false, elapsedMs: 420_000, hintsUsed: 0 }, p4);
         expect(c.targetSeconds).toBe(600);
         expect(c.isSlow).toBe(false);
         expect(c.shouldAutoQueue).toBe(false);
@@ -71,10 +68,7 @@ describe("attempt classification for unified review", () => {
     });
 
     test("slow correct cold solve suggests 5d requeue without auto-queuing", () => {
-        const c = classifyAttempt(
-            { isCorrect: true, skipped: false, elapsedMs: 1_200_000, hintsUsed: 0 },
-            p4,
-        );
+        const c = classifyAttempt({ isCorrect: true, skipped: false, elapsedMs: 1_200_000, hintsUsed: 0 }, p4);
         expect(c.isSlow).toBe(true);
         expect(c.shouldAutoQueue).toBe(false);
         expect(c.shouldSuggestRequeue).toBe(true);
@@ -86,10 +80,7 @@ describe("attempt classification for unified review", () => {
     });
 
     test("hinted fast solve auto-queues for 5d and blocks graduation", () => {
-        const c = classifyAttempt(
-            { isCorrect: true, skipped: false, elapsedMs: 240_000, hintsUsed: 2 },
-            p4,
-        );
+        const c = classifyAttempt({ isCorrect: true, skipped: false, elapsedMs: 240_000, hintsUsed: 2 }, p4);
         expect(c.isHinted).toBe(true);
         expect(c.shouldAutoQueue).toBe(true);
         expect(c.shouldSuggestRequeue).toBe(false);
@@ -99,10 +90,7 @@ describe("attempt classification for unified review", () => {
     });
 
     test("multi-try correct solve auto-queues for 5d and blocks graduation", () => {
-        const c = classifyAttempt(
-            { isCorrect: true, skipped: false, elapsedMs: 240_000, triesUsed: 1 },
-            p4,
-        );
+        const c = classifyAttempt({ isCorrect: true, skipped: false, elapsedMs: 240_000, triesUsed: 1 }, p4);
         expect(c.shouldAutoQueue).toBe(true);
         expect(c.defaultReason).toBe("missed");
         expect(c.suggestedRequeueDays).toBe(DEFAULT_REQUEUE_DAYS);
@@ -110,10 +98,7 @@ describe("attempt classification for unified review", () => {
     });
 
     test("recorded target_ms overrides default contest-band target", () => {
-        const c = classifyAttempt(
-            { isCorrect: true, skipped: false, elapsedMs: 600_000, targetMs: 300_000 },
-            p4,
-        );
+        const c = classifyAttempt({ isCorrect: true, skipped: false, elapsedMs: 600_000, targetMs: 300_000 }, p4);
         expect(c.targetSeconds).toBe(300);
         expect(c.isSlow).toBe(true);
         expect(c.shouldSuggestRequeue).toBe(true);
@@ -123,12 +108,9 @@ describe("attempt classification for unified review", () => {
 describe("derived 4-state problem status", () => {
     test("maps unseen, needs_work, in_review, and mastered consistently", () => {
         expect(deriveProblemStatus(null, null)).toBe("unseen");
-        expect(
-            deriveProblemStatus(
-                { times_seen: 0, times_correct: 0, last_correct: null, solved: false },
-                null,
-            ),
-        ).toBe("unseen");
+        expect(deriveProblemStatus({ times_seen: 0, times_correct: 0, last_correct: null, solved: false }, null)).toBe(
+            "unseen",
+        );
 
         // Attempted or skipped without solving -> needs_work
         expect(
@@ -137,12 +119,9 @@ describe("derived 4-state problem status", () => {
                 { requeue_after: "2026-12-24T00:00:00Z" },
             ),
         ).toBe("needs_work");
-        expect(
-            deriveProblemStatus(
-                { times_seen: 1, times_correct: 0, last_correct: null, solved: false },
-                null,
-            ),
-        ).toBe("needs_work");
+        expect(deriveProblemStatus({ times_seen: 1, times_correct: 0, last_correct: null, solved: false }, null)).toBe(
+            "needs_work",
+        );
 
         // Previously solved, then missed later -> needs_work
         expect(
@@ -167,12 +146,9 @@ describe("derived 4-state problem status", () => {
                 { requeue_after: null },
             ),
         ).toBe("mastered");
-        expect(
-            deriveProblemStatus(
-                { times_seen: 1, times_correct: 1, last_correct: true, solved: true },
-                null,
-            ),
-        ).toBe("mastered");
+        expect(deriveProblemStatus({ times_seen: 1, times_correct: 1, last_correct: true, solved: true }, null)).toBe(
+            "mastered",
+        );
     });
 });
 
@@ -184,10 +160,34 @@ describe("problem log grouping and review queues", () => {
 
     test("groups multiple attempts chronologically and derives Due vs Upcoming", () => {
         const subs: SubmissionWithPace[] = [
-            submission({ id: 1, problem: p1, is_correct: false, elapsed_ms: 1_500_000, created_at: "2026-11-20T10:00:00Z" }),
-            submission({ id: 2, problem: p1, is_correct: true, elapsed_ms: 1_100_000, created_at: "2026-11-27T10:00:00Z" }),
-            submission({ id: 3, problem: p2, is_correct: false, elapsed_ms: 900_000, created_at: "2026-11-21T10:00:00Z" }),
-            submission({ id: 4, problem: p3, is_correct: true, elapsed_ms: 200_000, created_at: "2026-11-28T09:00:00Z" }),
+            submission({
+                id: 1,
+                problem: p1,
+                is_correct: false,
+                elapsed_ms: 1_500_000,
+                created_at: "2026-11-20T10:00:00Z",
+            }),
+            submission({
+                id: 2,
+                problem: p1,
+                is_correct: true,
+                elapsed_ms: 1_100_000,
+                created_at: "2026-11-27T10:00:00Z",
+            }),
+            submission({
+                id: 3,
+                problem: p2,
+                is_correct: false,
+                elapsed_ms: 900_000,
+                created_at: "2026-11-21T10:00:00Z",
+            }),
+            submission({
+                id: 4,
+                problem: p3,
+                is_correct: true,
+                elapsed_ms: 200_000,
+                created_at: "2026-11-28T09:00:00Z",
+            }),
         ];
 
         const debriefs: ProblemDebrief[] = [

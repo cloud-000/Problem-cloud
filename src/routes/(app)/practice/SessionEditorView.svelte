@@ -20,17 +20,10 @@
         type PracticeStoreState,
     } from "#lib/practice/session-model.js";
     import type { SeriesDimensionRow, SeriesYearSpan } from "#lib/series-review.js";
-    import {
-        MAX_HISTORY_COUNT,
-        RATING_RANGE,
-        type PracticeSettings,
-    } from "#lib/trainer.js";
+    import { MAX_HISTORY_COUNT, RATING_RANGE, type PracticeSettings } from "#lib/trainer.js";
     import { cn } from "#lib/utils.js";
     import Track from "./Track.svelte";
-    import {
-        practiceSettingsFromForm,
-        type PracticeSettingsForm,
-    } from "./practice-settings";
+    import { practiceSettingsFromForm, type PracticeSettingsForm } from "./practice-settings";
 
     type HistoryPreset = "unseen" | "missed" | "attempted" | "any";
 
@@ -98,9 +91,7 @@
     let countSeq = 0;
 
     let editingSession = $derived(
-        editSessionId
-            ? (storeState.sessions.find((s) => s.id === editSessionId) ?? null)
-            : null,
+        editSessionId ? (storeState.sessions.find((s) => s.id === editSessionId) ?? null) : null,
     );
 
     let draftSettings = $derived(practiceSettingsFromForm(customForm));
@@ -112,50 +103,40 @@
         return selectionKey(draftSettings) !== selectionKey(base);
     });
 
-    let duplicateTarget = $derived.by(():
-        | { kind: "session"; session: PracticeSessionModel }
-        | { kind: "preset"; presetKey: BuiltInPresetId; label: string }
-        | null => {
-        if (!active || editPresetKey != null) return null;
-        const existingSession = findDuplicateSession(
-            storeState.sessions,
-            draftSettings,
-            editSessionId,
-        );
-        if (existingSession) {
-            if (
-                existingSession.id === editSessionId ||
-                (existingSession.isEphemeral &&
-                    editSessionId == null &&
-                    sessionNameDraft.trim().length > 0)
-            ) {
-                return null;
+    let duplicateTarget = $derived.by(
+        ():
+            | { kind: "session"; session: PracticeSessionModel }
+            | { kind: "preset"; presetKey: BuiltInPresetId; label: string }
+            | null => {
+            if (!active || editPresetKey != null) return null;
+            const existingSession = findDuplicateSession(storeState.sessions, draftSettings, editSessionId);
+            if (existingSession) {
+                if (
+                    existingSession.id === editSessionId ||
+                    (existingSession.isEphemeral && editSessionId == null && sessionNameDraft.trim().length > 0)
+                ) {
+                    return null;
+                }
+                return { kind: "session", session: existingSession };
             }
-            return { kind: "session", session: existingSession };
-        }
-        const matchedPreset = identifyPreset(draftSettings, seriesOptions);
-        if (
-            matchedPreset &&
-            !(editSessionId == null && sessionNameDraft.trim().length > 0)
-        ) {
-            return {
-                kind: "preset",
-                presetKey: matchedPreset,
-                label: getPresetInfo(matchedPreset).label,
-            };
-        }
-        return null;
-    });
+            const matchedPreset = identifyPreset(draftSettings, seriesOptions);
+            if (matchedPreset && !(editSessionId == null && sessionNameDraft.trim().length > 0)) {
+                return {
+                    kind: "preset",
+                    presetKey: matchedPreset,
+                    label: getPresetInfo(matchedPreset).label,
+                };
+            }
+            return null;
+        },
+    );
 
     let nameCollision = $derived.by(() => {
         if (editPresetKey != null) return false;
         const trimmed = sessionNameDraft.trim().toLowerCase();
         if (!trimmed) return false;
         return storeState.sessions.some(
-            (s) =>
-                s.status === "active" &&
-                s.id !== editSessionId &&
-                s.name.trim().toLowerCase() === trimmed,
+            (s) => s.status === "active" && s.id !== editSessionId && s.name.trim().toLowerCase() === trimmed,
         );
     });
 
@@ -252,16 +233,12 @@
         }
     }
 
-    let noMatches = $derived(
-        countMatches != null && !countingMatches && matchCount === 0,
-    );
+    let noMatches = $derived(countMatches != null && !countingMatches && matchCount === 0);
 </script>
 
 <div class="flex flex-col gap-4">
     <section class="flex flex-col gap-2.5" aria-label="Source and topic">
-        <h3 class="text-xs font-medium text-muted-foreground">
-            Source &amp; topic
-        </h3>
+        <h3 class="text-xs font-medium text-muted-foreground">Source &amp; topic</h3>
         <Track
             bind:value={customForm}
             {seriesOptions}
@@ -273,16 +250,9 @@
     </section>
 
     {#if historyAvailable}
-        <section
-            class="flex flex-col gap-2 border-t border-border/60 pt-3.5"
-            aria-label="History"
-        >
+        <section class="flex flex-col gap-2 border-t border-border/60 pt-3.5" aria-label="History">
             <h3 class="text-xs font-medium text-muted-foreground">History</h3>
-            <div
-                class="grid grid-cols-4 gap-1.5"
-                role="group"
-                aria-label="Problem history filter"
-            >
+            <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="Problem history filter">
                 {#each HISTORY_PRESETS as preset (preset.id)}
                     {const isPresetActive = $derived(currentHistoryPreset === preset.id)}
                     <button
@@ -317,43 +287,26 @@
         </summary>
         <div class="mt-3 flex flex-col gap-3 border-t border-border/50 pt-3">
             <div class="flex items-center justify-between gap-3">
-                <span class="text-xs font-medium text-foreground">
-                    Require worked solutions
-                </span>
+                <span class="text-xs font-medium text-foreground"> Require worked solutions </span>
                 <Switch
                     size="sm"
                     checked={customForm.solutionAvailability === "on"}
                     aria-label="Require worked solutions"
                     onclick={() => {
-                        customForm.solutionAvailability =
-                            customForm.solutionAvailability === "on"
-                                ? "neutral"
-                                : "on";
+                        customForm.solutionAvailability = customForm.solutionAvailability === "on" ? "neutral" : "on";
                     }}
                 />
             </div>
 
             <div class="flex items-center justify-between gap-3">
-                <span class="text-xs font-medium text-foreground">
-                    Verified problems only
-                </span>
-                <Switch
-                    size="sm"
-                    bind:checked={customForm.verifiedOnly}
-                    aria-label="Verified problems only"
-                />
+                <span class="text-xs font-medium text-foreground"> Verified problems only </span>
+                <Switch size="sm" bind:checked={customForm.verifiedOnly} aria-label="Verified problems only" />
             </div>
 
             {#if adaptiveAvailable}
                 <div class="flex items-center justify-between gap-3">
-                    <span class="text-xs font-medium text-foreground">
-                        Adaptive difficulty
-                    </span>
-                    <Switch
-                        size="sm"
-                        bind:checked={customForm.adaptive}
-                        aria-label="Adaptive difficulty"
-                    />
+                    <span class="text-xs font-medium text-foreground"> Adaptive difficulty </span>
+                    <Switch size="sm" bind:checked={customForm.adaptive} aria-label="Adaptive difficulty" />
                 </div>
             {/if}
 
@@ -409,9 +362,7 @@
                 {/if}
             </span>
             {#if editSessionId != null || editPresetKey != null}
-                <span class="text-[11px] text-muted-foreground">
-                    Applies to future draws only
-                </span>
+                <span class="text-[11px] text-muted-foreground"> Applies to future draws only </span>
             {/if}
         </div>
 
@@ -419,9 +370,7 @@
             <p class="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
                 These filters match
                 <strong class="font-semibold text-foreground">
-                    {duplicateTarget.kind === "session"
-                        ? duplicateTarget.session.name
-                        : duplicateTarget.label}
+                    {duplicateTarget.kind === "session" ? duplicateTarget.session.name : duplicateTarget.label}
                 </strong>. You can open it with your place intact.
             </p>
         {:else if nameCollision}
@@ -441,12 +390,7 @@
                         <span>Restore defaults</span>
                     </Button>
                 {/if}
-                <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={noMatches}
-                    onclick={() => onSavePreset(draftSettings)}
-                >
+                <Button variant="primary" size="sm" disabled={noMatches} onclick={() => onSavePreset(draftSettings)}>
                     Save changes
                 </Button>
             {:else if duplicateTarget}
@@ -477,9 +421,7 @@
                     disabled={noMatches || nameCollision || !sessionNameDraft.trim()}
                     onclick={() => onSaveCustom("persist", draftSettings)}
                 >
-                    {editSessionId && !editingSession?.isEphemeral
-                        ? "Save changes"
-                        : "Save session"}
+                    {editSessionId && !editingSession?.isEphemeral ? "Save changes" : "Save session"}
                 </Button>
             {/if}
         </div>

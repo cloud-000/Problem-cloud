@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-    openTrainerAnchor,
-    releasedTrainerAnchor,
-    trainerAnchorLeft,
-    trainerAnchorWork,
-} from "./coach-anchor";
+import { openTrainerAnchor, releasedTrainerAnchor, trainerAnchorLeft, trainerAnchorWork } from "./coach-anchor";
 
 describe("trainer coach anchor", () => {
     test("opens on a problem and releases to nothing", () => {

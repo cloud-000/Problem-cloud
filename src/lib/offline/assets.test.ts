@@ -33,8 +33,7 @@ describe("problem image extraction", () => {
 
     test("finds asy and img references wrapped in center tags", () => {
         const urls = problemImageUrls({
-            statement:
-                "<center>[asy=https://cdn.test/centered.png]draw();[/asy]</center>",
+            statement: "<center>[asy=https://cdn.test/centered.png]draw();[/asy]</center>",
         });
         expect(urls).toEqual(["https://cdn.test/centered.png"]);
     });

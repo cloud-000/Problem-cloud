@@ -3,21 +3,14 @@
     import type { HTMLAttributes } from "svelte/elements";
     import type { Snippet } from "svelte";
     import { tv } from "tailwind-variants";
-    import {
-        type ComboboxMatcher,
-        type NormalizedOption,
-        type Option,
-    } from "./combobox.js";
+    import { type ComboboxMatcher, type NormalizedOption, type Option } from "./combobox.js";
 
     export const comboboxVariants = tv({
         // text-base on small viewports avoids iOS Safari auto-zoom on focus (<16px).
         base: "border-input bg-surface-container-lowest text-foreground focus-within:border-ring focus-within:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive relative w-full min-w-0 rounded-md border px-2.5 py-1 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none focus-within:ring-3 aria-invalid:ring-3 has-disabled:pointer-events-none has-disabled:opacity-50 cursor-text md:text-sm",
     });
 
-    export type ComboboxProps = WithElementRef<
-        Omit<HTMLAttributes<HTMLDivElement>, "onchange">,
-        HTMLDivElement
-    > & {
+    export type ComboboxProps = WithElementRef<Omit<HTMLAttributes<HTMLDivElement>, "onchange">, HTMLDivElement> & {
         /** Bindable selected values — source of truth for the pills. */
         value?: string[];
         /** Bindable inline query text. */
@@ -56,20 +49,11 @@
         exhausted?: Snippet<[]>;
     };
 
-    export {
-        type Option,
-        type NormalizedOption,
-        type ComboboxMatcher,
-    } from "./combobox.js";
+    export { type Option, type NormalizedOption, type ComboboxMatcher } from "./combobox.js";
 </script>
 
 <script lang="ts">
-    import {
-        coerceOptions,
-        defaultMatcher,
-        defaultDupKey,
-        shouldCloseOnFocusOut,
-    } from "./combobox.js";
+    import { coerceOptions, defaultMatcher, defaultDupKey, shouldCloseOnFocusOut } from "./combobox.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
 
@@ -140,16 +124,10 @@
     const selectedSet = $derived(new Set(value.map((v) => dupKey(v))));
     const filteredOptions = $derived(
         hasList
-            ? allOptions.filter(
-                  (o) =>
-                      !selectedSet.has(dupKey(o.value)) &&
-                      (query.trim() === "" || matcher(o, query)),
-              )
+            ? allOptions.filter((o) => !selectedSet.has(dupKey(o.value)) && (query.trim() === "" || matcher(o, query)))
             : [],
     );
-    const poolExhausted = $derived(
-        hasList && allOptions.every((o) => selectedSet.has(dupKey(o.value))),
-    );
+    const poolExhausted = $derived(hasList && allOptions.every((o) => selectedSet.has(dupKey(o.value))));
     const duplicateExists = (raw: string) => selectedSet.has(dupKey(raw));
     const showCreateRow = $derived(
         mode2 &&
@@ -203,9 +181,7 @@
             if (i < 0 || i >= n) break;
             if (rows[i].selectable) return i;
         }
-        return from >= 0 && rows[from]?.selectable
-            ? from
-            : firstSelectable(rows);
+        return from >= 0 && rows[from]?.selectable ? from : firstSelectable(rows);
     }
 
     // Keep activeIndex pointing at a valid, selectable row as the list changes.
@@ -215,11 +191,7 @@
             if (activeIndex !== -1) activeIndex = -1;
             return;
         }
-        if (
-            activeIndex < 0 ||
-            activeIndex >= list.length ||
-            !list[activeIndex].selectable
-        ) {
+        if (activeIndex < 0 || activeIndex >= list.length || !list[activeIndex].selectable) {
             activeIndex = firstSelectable(list);
         }
     });
@@ -246,9 +218,7 @@
         }
         // mode 2: an unselected list option matching exactly -> commit the real option
         if (mode2) {
-            const exact = allOptions.find(
-                (o) => dupKey(o.value) === key && !selectedSet.has(key),
-            );
+            const exact = allOptions.find((o) => dupKey(o.value) === key && !selectedSet.has(key));
             if (exact) {
                 commitOption(exact);
                 return;
@@ -289,9 +259,7 @@
     }
 
     function scrollActiveIntoView() {
-        requestAnimationFrame(() =>
-            rowEls[activeIndex]?.scrollIntoView({ block: "nearest" }),
-        );
+        requestAnimationFrame(() => rowEls[activeIndex]?.scrollIntoView({ block: "nearest" }));
     }
 
     // --- input event handlers ---
@@ -321,13 +289,7 @@
         const queryEmpty = query === "";
 
         // Cancel an active pill highlight as soon as the user types something printable.
-        if (
-            highlightedPillIndex >= 0 &&
-            e.key.length === 1 &&
-            !e.metaKey &&
-            !e.ctrlKey &&
-            e.key !== " "
-        ) {
+        if (highlightedPillIndex >= 0 && e.key.length === 1 && !e.metaKey && !e.ctrlKey && e.key !== " ") {
             highlightedPillIndex = -1;
         }
 
@@ -399,17 +361,12 @@
                 if (!queryEmpty || value.length === 0) return;
                 e.preventDefault();
                 highlightedPillIndex =
-                    highlightedPillIndex < 0
-                        ? value.length - 1
-                        : Math.max(0, highlightedPillIndex - 1);
+                    highlightedPillIndex < 0 ? value.length - 1 : Math.max(0, highlightedPillIndex - 1);
                 return;
             case "ArrowRight":
                 if (highlightedPillIndex < 0) return;
                 e.preventDefault();
-                highlightedPillIndex =
-                    highlightedPillIndex >= value.length - 1
-                        ? -1
-                        : highlightedPillIndex + 1;
+                highlightedPillIndex = highlightedPillIndex >= value.length - 1 ? -1 : highlightedPillIndex + 1;
                 return;
         }
     }
@@ -464,11 +421,7 @@
     }
 </script>
 
-<svelte:window
-    onpointerdown={handleWindowPointerDown}
-    onpointerup={endListPointer}
-    onpointercancel={endListPointer}
-/>
+<svelte:window onpointerdown={handleWindowPointerDown} onpointerup={endListPointer} onpointercancel={endListPointer} />
 
 <div
     bind:this={ref}
@@ -482,33 +435,21 @@
     <!-- Single-row scroll track: pills + input never wrap; overflow scrolls
          horizontally. Kept separate from the bordered container so the absolute
          dropdown below isn't clipped by overflow-x. -->
-    <div
-        class="scrollbar-none flex min-h-7 flex-nowrap items-stretch gap-xs overflow-x-auto"
-    >
+    <div class="scrollbar-none flex min-h-7 flex-nowrap items-stretch gap-xs overflow-x-auto">
         <!-- Selected pills -->
         {#if selectedOptions.length > 0}
-            <ul
-                role="list"
-                aria-label={`${selectedOptions.length} selected`}
-                class="contents"
-            >
+            <ul role="list" aria-label={`${selectedOptions.length} selected`} class="contents">
                 {#each selectedOptions as option, i (option.value)}
                     {const remove = $derived(() => removeAt(i))}
                     {#if pill}
                         {@render pill(option, remove)}
                     {:else}
                         <li
-                            data-highlighted={highlightedPillIndex === i
-                                ? ""
-                                : undefined}
-                            data-flash={flashKey === dupKey(option.value)
-                                ? "true"
-                                : undefined}
+                            data-highlighted={highlightedPillIndex === i ? "" : undefined}
+                            data-flash={flashKey === dupKey(option.value) ? "true" : undefined}
                             class="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-muted px-1.5 py-0.5 text-xs text-foreground data-highlighted:bg-primary-soft data-highlighted:text-primary-soft-foreground data-[flash=true]:bg-destructive/15 data-[flash=true]:animate-cmb-flash"
                         >
-                            <span class="max-w-[16ch] truncate"
-                                >{option.label}</span
-                            >
+                            <span class="max-w-[16ch] truncate">{option.label}</span>
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -533,9 +474,7 @@
             aria-controls={listboxId}
             aria-autocomplete="list"
             aria-haspopup="listbox"
-            aria-activedescendant={open && activeIndex >= 0
-                ? rowId(activeIndex)
-                : undefined}
+            aria-activedescendant={open && activeIndex >= 0 ? rowId(activeIndex) : undefined}
             aria-disabled={atMax ? true : undefined}
             {disabled}
             value={query}
@@ -594,10 +533,7 @@
                         {#if optionItem}
                             {@render optionItem(row.option, activeIndex === i)}
                         {:else}
-                            <span
-                                class={["truncate", { "opacity-50": row.option.disabled }]}
-                                >{row.option.label}</span
-                            >
+                            <span class={["truncate", { "opacity-50": row.option.disabled }]}>{row.option.label}</span>
                         {/if}
                     {:else if row.kind === "create"}
                         <Icon fontsize={16} class="mr-1.5 text-muted-foreground" name="add" />

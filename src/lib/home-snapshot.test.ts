@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { emptyOnboarding } from "#lib/onboarding/index.js";
-import {
-    clearHomeSnapshot,
-    readHomeSnapshot,
-    writeHomeSnapshot,
-    type HomeSnapshotData,
-} from "./home-snapshot";
+import { clearHomeSnapshot, readHomeSnapshot, writeHomeSnapshot, type HomeSnapshotData } from "./home-snapshot";
 
 function memoryStorage() {
     const map = new Map<string, string>();

@@ -82,8 +82,7 @@ export function idleSince(lastActiveAt: string, now = Date.now()): number {
 }
 
 export type WorkThreadOfferDecision =
-    | { action: "offer"; offer: CoachResumeOffer }
-    | { action: "retire"; conversationId: string };
+    { action: "offer"; offer: CoachResumeOffer } | { action: "retire"; conversationId: string };
 
 /**
  * Decides whether a work thread found at an anchor should be offered back to the

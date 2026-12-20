@@ -13,15 +13,31 @@ function host(initial: string) {
             await Promise.resolve();
             writes.push(replace);
             if (replace) entries[cursor] = url;
-            else { entries.splice(cursor + 1); entries.push(url); cursor++; }
+            else {
+                entries.splice(cursor + 1);
+                entries.push(url);
+                cursor++;
+            }
         },
     });
     return {
-        navigation, writes,
-        get view() { return parseLibraryUrl(entries[cursor].searchParams); },
-        get length() { return entries.length; },
-        get url() { return entries[cursor]; },
-        back() { cursor--; }, forward() { cursor++; },
+        navigation,
+        writes,
+        get view() {
+            return parseLibraryUrl(entries[cursor].searchParams);
+        },
+        get length() {
+            return entries.length;
+        },
+        get url() {
+            return entries[cursor];
+        },
+        back() {
+            cursor--;
+        },
+        forward() {
+            cursor++;
+        },
     };
 }
 
@@ -51,7 +67,8 @@ describe("library navigation host", () => {
         expect(h.view).toEqual({ tab: "tests", filters: { seriesId: 7 } });
         h.back();
         expect(h.view).toEqual({ tab: "series", filters: { isOfficial: true } });
-        h.forward(); h.forward();
+        h.forward();
+        h.forward();
         expect(h.view).toEqual({ tab: "problems", filters: { seriesId: 7, testId: 91, problemNumbers: [15, 25] } });
         // Reloading means constructing another host from this URL: no hidden state.
         expect(host(h.url.href).view).toEqual(h.view);
@@ -72,7 +89,9 @@ describe("library navigation host", () => {
         let writes = 0;
         const navigation = createLibraryNavigation({
             readUrl: () => current,
-            navigate: async () => { writes++; },
+            navigate: async () => {
+                writes++;
+            },
         });
         const pending = navigation.dispatch({ type: "tab", tab: "tests" });
         current = new URL("https://example.test/practice");
@@ -86,11 +105,16 @@ describe("library navigation host", () => {
         const navigation = createLibraryNavigation({
             readUrl: () => current,
             navigate: async (url) => {
-                if (fail) { fail = false; throw new Error("navigation failed"); }
+                if (fail) {
+                    fail = false;
+                    throw new Error("navigation failed");
+                }
                 current = url;
             },
         });
-        await expect(navigation.dispatch({ type: "patch", filters: { topic: ["A"] } })).rejects.toThrow("navigation failed");
+        await expect(navigation.dispatch({ type: "patch", filters: { topic: ["A"] } })).rejects.toThrow(
+            "navigation failed",
+        );
         await navigation.dispatch({ type: "patch", filters: { verified: true } });
         expect(parseLibraryUrl(current.searchParams).filters).toEqual({ verified: true });
     });

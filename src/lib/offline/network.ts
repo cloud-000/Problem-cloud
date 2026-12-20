@@ -1,8 +1,4 @@
-import {
-    parsePackageCreated,
-    parsePackagePage,
-    parseSyncResult,
-} from "./contracts";
+import { parsePackageCreated, parsePackagePage, parseSyncResult } from "./contracts";
 import type {
     OfflinePackageCreateRequestV1,
     OfflinePackageCreatedV1,
@@ -67,21 +63,11 @@ export async function fetchOfflinePackagePage(
     );
 }
 
-export async function checkoutAction(
-    checkoutId: string,
-    action: "ready" | "close" | "abandon",
-): Promise<void> {
-    await payload(
-        await fetch(
-            `/api/offline/packages/${encodeURIComponent(checkoutId)}/${action}`,
-            { method: "POST" },
-        ),
-    );
+export async function checkoutAction(checkoutId: string, action: "ready" | "close" | "abandon"): Promise<void> {
+    await payload(await fetch(`/api/offline/packages/${encodeURIComponent(checkoutId)}/${action}`, { method: "POST" }));
 }
 
-export async function sendOfflineSync(
-    input: OfflineSyncRequestV1,
-): Promise<OfflineSyncResponseV1> {
+export async function sendOfflineSync(input: OfflineSyncRequestV1): Promise<OfflineSyncResponseV1> {
     const result = parseSyncResult(
         await payload(
             await fetch("/api/offline/sync", {

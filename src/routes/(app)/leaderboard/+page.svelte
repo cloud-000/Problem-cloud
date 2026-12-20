@@ -37,15 +37,19 @@
 </svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header
-        title="Leaderboard"
-    />
+    <Page.Header title="Leaderboard" />
 
     <section aria-label="Ranked players">
         {#if loading && entries.length === 0}
-            <div class="border-y border-border/60 divide-y divide-border/60" role="status" aria-label="Loading leaderboard">
+            <div
+                class="border-y border-border/60 divide-y divide-border/60"
+                role="status"
+                aria-label="Loading leaderboard"
+            >
                 {#each Array(6) as _, i (i)}
-                    <div class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-4 sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:gap-x-4">
+                    <div
+                        class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-4 sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:gap-x-4"
+                    >
                         <Skeleton class="h-5 w-6 rounded-sm" />
                         <div class="min-w-0 space-y-1">
                             <Skeleton class="h-4 w-32 rounded-sm" />
@@ -65,9 +69,7 @@
                 role="alert"
             >
                 <p class="type-secondary text-destructive">{errorMsg}</p>
-                <Button variant="outline" onclick={loadData} class="shrink-0">
-                    Try again
-                </Button>
+                <Button variant="outline" onclick={loadData} class="shrink-0">Try again</Button>
             </div>
         {:else if entries.length === 0}
             <div class="flex flex-col items-start gap-4 border-y border-border/60 py-8">
@@ -127,9 +129,7 @@
 
             {#if entries.length >= limit}
                 <div class="flex justify-center pt-2">
-                    <Button variant="outline" onclick={() => (limit += 50)}>
-                        Load more players
-                    </Button>
+                    <Button variant="outline" onclick={() => (limit += 50)}>Load more players</Button>
                 </div>
             {/if}
         {/if}

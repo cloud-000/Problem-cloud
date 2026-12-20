@@ -45,15 +45,13 @@
     // The ink theme the canvas paints with — swatches preview through the
     // same rule (`palette.ts`), so the picker matches the canvas in both
     // themes instead of showing raw authored hex.
-    const ink = $derived(themeInk(
-        Theme.currentTheme?.theme,
-        Theme.themes.get("light")?.theme,
-        Theme.isDark,
-    ));
+    const ink = $derived(themeInk(Theme.currentTheme?.theme, Theme.themes.get("light")?.theme, Theme.isDark));
     const fillEnabled = $derived(properties.find(({ id }) => id === "fillEnabled"));
-    const dimension = $derived(store.selectedDimensionId
-        ? store.dimensionGlyphs.find(({ id }) => id === store.selectedDimensionId)
-        : undefined);
+    const dimension = $derived(
+        store.selectedDimensionId
+            ? store.dimensionGlyphs.find(({ id }) => id === store.selectedDimensionId)
+            : undefined,
+    );
 
     function update(id: EditorPropertyId, value: EditorPropertyValue) {
         store.setInspectorProperty(id, value);
@@ -85,7 +83,9 @@
     function moveSwatchFocus(event: KeyboardEvent) {
         if (!event.key.startsWith("Arrow")) return;
         const buttons = Array.from(
-            (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>("button[data-swatch]") ?? [],
+            (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>(
+                "button[data-swatch]",
+            ) ?? [],
         );
         const index = buttons.indexOf(event.currentTarget as HTMLButtonElement);
         if (index < 0) return;
@@ -95,17 +95,19 @@
     }
 
     function shouldHide(property: ResolvedEditorProperty): boolean {
-        return (property.id === "fillColor" || property.id === "fillOpacity") &&
-            fillEnabled !== undefined && !fillEnabled.mixed && !Boolean(fillEnabled.value);
+        return (
+            (property.id === "fillColor" || property.id === "fillOpacity") &&
+            fillEnabled !== undefined &&
+            !fillEnabled.mixed &&
+            !Boolean(fillEnabled.value)
+        );
     }
 </script>
 
 <section
     class={cn(
         "w-60 border border-border/60 bg-surface-container-lowest/97 backdrop-blur-(--backdrop-blur)",
-        docked
-            ? "flex h-full flex-col rounded-none border-y-0 border-r-0 shadow-none"
-            : "rounded-xl shadow-lg",
+        docked ? "flex h-full flex-col rounded-none border-y-0 border-r-0 shadow-none" : "rounded-xl shadow-lg",
         className,
     )}
     aria-label="Whiteboard properties"
@@ -129,10 +131,7 @@
         {/if}
     </header>
 
-    <div class={cn(
-        "space-y-4 overflow-y-auto p-3",
-        docked ? "min-h-0 flex-1" : "max-h-[min(70vh,34rem)]",
-    )}>
+    <div class={cn("space-y-4 overflow-y-auto p-3", docked ? "min-h-0 flex-1" : "max-h-[min(70vh,34rem)]")}>
         {#if dimension}
             <div class="space-y-1.5 border-b border-border/60 pb-3">
                 <label class="text-xs font-medium" for="whiteboard-dimension-value">
@@ -160,7 +159,8 @@
                 {#if !shouldHide(property)}
                     <div class="space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
-                            <label class="text-xs font-medium" for={`whiteboard-${property.id}`}>{property.label}</label>
+                            <label class="text-xs font-medium" for={`whiteboard-${property.id}`}>{property.label}</label
+                            >
                             {#if property.mixed}<span class="text-[10px] text-muted-foreground">Mixed</span>{/if}
                         </div>
 
@@ -176,7 +176,9 @@
                                         tabindex={!property.mixed && property.value === color.value ? 0 : -1}
                                         class={cn(
                                             "size-5 rounded-full border border-border/70 outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring",
-                                            !property.mixed && property.value === color.value && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+                                            !property.mixed &&
+                                                property.value === color.value &&
+                                                "ring-2 ring-primary ring-offset-1 ring-offset-background",
                                         )}
                                         style:background-color={previewSwatchColor(color.value, ink)}
                                         onclick={() => update(property.id, color.value)}
@@ -196,7 +198,8 @@
                                         aria-label={`Custom ${property.label.toLowerCase()}`}
                                         onfocus={begin}
                                         onpointerdown={begin}
-                                        oninput={(event) => update(property.id, (event.currentTarget as HTMLInputElement).value)}
+                                        oninput={(event) =>
+                                            update(property.id, (event.currentTarget as HTMLInputElement).value)}
                                         onchange={commit}
                                     />
                                 </label>
@@ -216,11 +219,13 @@
                                         type="button"
                                         class={cn(
                                             "h-7 rounded-md border border-border/60 px-1 text-[10px] hover:bg-muted",
-                                            !property.mixed && property.value === dash.value && "border-primary bg-primary/10 text-primary",
+                                            !property.mixed &&
+                                                property.value === dash.value &&
+                                                "border-primary bg-primary/10 text-primary",
                                         )}
                                         aria-pressed={!property.mixed && property.value === dash.value}
-                                        onclick={() => update(property.id, dash.value)}
-                                    >{dash.label}</button>
+                                        onclick={() => update(property.id, dash.value)}>{dash.label}</button
+                                    >
                                 {/each}
                             </div>
                         {:else if property.control === "text"}
@@ -229,7 +234,8 @@
                                 value={property.mixed ? "" : String(property.value)}
                                 placeholder={property.mixed ? "Mixed values" : undefined}
                                 onfocus={begin}
-                                oninput={(event) => update(property.id, (event.currentTarget as HTMLInputElement).value)}
+                                oninput={(event) =>
+                                    update(property.id, (event.currentTarget as HTMLInputElement).value)}
                                 onchange={commit}
                                 onkeydown={(event) => {
                                     if (event.key === "Escape") cancel();
@@ -244,7 +250,9 @@
                                             type="button"
                                             class={cn(
                                                 "flex h-7 items-center justify-center rounded-md border border-border/60 hover:bg-muted",
-                                                !property.mixed && Number(property.value) === value && "border-primary bg-primary/10",
+                                                !property.mixed &&
+                                                    Number(property.value) === value &&
+                                                    "border-primary bg-primary/10",
                                             )}
                                             aria-label={`${property.label} ${value}`}
                                             aria-pressed={!property.mixed && Number(property.value) === value}
@@ -257,7 +265,10 @@
                                                     style:height={`${Math.max(3, Math.min(14, value / (property.id === "eraserSize" ? 2 : 1)))}px`}
                                                 ></span>
                                             {:else}
-                                                <span class="w-8 rounded-full bg-foreground" style:height={`${Math.max(1, Math.min(8, value / 2))}px`}></span>
+                                                <span
+                                                    class="w-8 rounded-full bg-foreground"
+                                                    style:height={`${Math.max(1, Math.min(8, value / 2))}px`}
+                                                ></span>
                                             {/if}
                                         </button>
                                     {/each}

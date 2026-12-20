@@ -2,11 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import { catalogFor, mergeModelCatalog, type AIModelCatalog } from "#lib/ai/catalog.js";
 import * as api from "#lib/ai/client.js";
-import {
-    boundCoachHistory,
-    boundEphemeralHistory,
-    flushableTranscript,
-} from "#lib/ai/conversations.js";
+import { boundCoachHistory, boundEphemeralHistory, flushableTranscript } from "#lib/ai/conversations.js";
 import {
     activeContextDescriptors,
     activeContextSnapshot,
@@ -19,11 +15,7 @@ import { clientProviderById, clientProviderRegistry } from "#lib/ai/providers/cl
 import { reconstructProviderRequest } from "#lib/ai/request-snapshot.js";
 import { resolveModel } from "#lib/ai/router.js";
 import { sameAnchor, type WorkAnchor } from "#lib/ai/session/anchor.js";
-import {
-    evaluateWorkThreadOffer,
-    workRetirable,
-    type WorkAnchorState,
-} from "#lib/ai/session/lifecycle.js";
+import { evaluateWorkThreadOffer, workRetirable, type WorkAnchorState } from "#lib/ai/session/lifecycle.js";
 import {
     promoteTier,
     threadKindFor,
@@ -206,15 +198,12 @@ class CoachStore {
     }
 
     get connectionBlocked(): boolean {
-        return !this.bootstrap?.connections.some(
-            (connection) => connection.connectionState === "connected",
-        );
+        return !this.bootstrap?.connections.some((connection) => connection.connectionState === "connected");
     }
 
     get blockingMessage(): string | undefined {
-        return this.bootstrap?.connections.find(
-            (connection) => connection.connectionState !== "connected",
-        )?.blockingMessage;
+        return this.bootstrap?.connections.find((connection) => connection.connectionState !== "connected")
+            ?.blockingMessage;
     }
 
     get historyEnabled(): boolean {
@@ -288,14 +277,8 @@ class CoachStore {
         this.loading = true;
         this.error = null;
         try {
-            const [server, clientCatalog] = await Promise.all([
-                api.fetchBootstrap(),
-                this.#clientCatalog(),
-            ]);
-            const merged = mergeModelCatalog(
-                { providers: server.connections, models: server.models },
-                clientCatalog,
-            );
+            const [server, clientCatalog] = await Promise.all([api.fetchBootstrap(), this.#clientCatalog()]);
+            const merged = mergeModelCatalog({ providers: server.connections, models: server.models }, clientCatalog);
             this.bootstrap = {
                 ...server,
                 connections: merged.providers,
@@ -316,10 +299,7 @@ class CoachStore {
     openQuickAsk(invoker?: HTMLElement | null): void {
         if (!this.enabled) return;
         this.#quickAskInvoker =
-            invoker ??
-            (typeof document === "undefined"
-                ? null
-                : (document.activeElement as HTMLElement | null));
+            invoker ?? (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
         this.quickAskOpen = true;
         void this.initialize();
     }
@@ -411,9 +391,7 @@ class CoachStore {
             this.error = {
                 type: "error",
                 code: "connection_unavailable",
-                message:
-                    this.blockingMessage ??
-                    "No AI connection is configured. Add one in Settings to get started.",
+                message: this.blockingMessage ?? "No AI connection is configured. Add one in Settings to get started.",
                 retryable: true,
             };
             return;
@@ -473,20 +451,13 @@ class CoachStore {
                     persist: conversationId !== undefined,
                     ephemeralHistory,
                 };
-                const stream = await api.openChatStream(
-                    body,
-                    controller.signal,
-                    (winner) => this.#adoptWinner(winner, generation),
+                const stream = await api.openChatStream(body, controller.signal, (winner) =>
+                    this.#adoptWinner(winner, generation),
                 );
                 await this.#consumeEventStream(stream, generation);
             }
             if (generation === this.#generation) {
-                this.#history.upsertSummary(
-                    this.conversationId,
-                    message,
-                    this.messages,
-                    this.historyEnabled,
-                );
+                this.#history.upsertSummary(this.conversationId, message, this.messages, this.historyEnabled);
             }
         } catch (error) {
             if (generation !== this.#generation) return;
@@ -596,9 +567,7 @@ class CoachStore {
                             providerId: turn.credential.id,
                             status: cancelled ? "cancelled" : accumulator.finalStatus(),
                             usage: summary.usage,
-                            ...(cancelled
-                                ? {}
-                                : { finishReason: summary.finishReason, error: summary.error }),
+                            ...(cancelled ? {} : { finishReason: summary.finishReason, error: summary.error }),
                         },
                     },
                     (winner) => this.#adoptWinner(winner, turn.generation),
@@ -662,10 +631,7 @@ class CoachStore {
 
     // ── Thread tiers & work-anchor lifecycle ──────────────────────────────────
 
-    async openWorkThread(
-        anchor: WorkAnchor,
-        state: Pick<WorkAnchorState, "submitted" | "skipped">,
-    ): Promise<void> {
+    async openWorkThread(anchor: WorkAnchor, state: Pick<WorkAnchorState, "submitted" | "skipped">): Promise<void> {
         const rejoining = sameAnchor(this.workAnchor, anchor);
         this.workAnchor = anchor;
         this.resumePrompt = null;
@@ -730,9 +696,7 @@ class CoachStore {
         if (offered) await this.#retireThread(offered.id);
     }
 
-    async releaseWorkAnchor(
-        state: Pick<WorkAnchorState, "submitted" | "skipped">,
-    ): Promise<void> {
+    async releaseWorkAnchor(state: Pick<WorkAnchorState, "submitted" | "skipped">): Promise<void> {
         if (!this.workAnchor) return;
         const conversationId = this.conversationId;
         const retirable = workRetirable({ ...state, leftAnchor: true, idleMs: 0 });
@@ -928,9 +892,8 @@ class CoachStore {
         const messages = flushableTranscript(this.messages);
         if (messages.length === 0) return;
         try {
-            await api.flushTranscript(
-                { conversationId, thread: this.#threadIdentity(), messages },
-                (winner) => this.#adoptWinner(winner, generation),
+            await api.flushTranscript({ conversationId, thread: this.#threadIdentity(), messages }, (winner) =>
+                this.#adoptWinner(winner, generation),
             );
         } catch {
             // History is best-effort; a failed flush must never surface to the user.
