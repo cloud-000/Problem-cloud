@@ -6,7 +6,7 @@
       "name": "problem-cloud",
       "dependencies": {
         "@any-model/core": "^0.1.5",
-        "@any-model/openai-compat": "0.1.3",
+        "@any-model/openai-compat": "^0.1.5",
         "@supabase/ssr": "^0.12.7",
         "@supabase/supabase-js": "^2.120.1",
         "@tanstack/svelte-virtual": "^3.14.4",
@@ -34,7 +34,7 @@
   "packages": {
     "@any-model/core": ["@any-model/core@0.1.5", "", { "peerDependencies": { "zod": "^4" } }, "sha512-PCHubDQyRjk5NuHalvAzroWs5i0sn5qDtbWCCeEv4gzpZ04YCDDYcYw3cPABljVUJObNgRYDdVbtf9yxIYBLYQ=="],
 
-    "@any-model/openai-compat": ["@any-model/openai-compat@0.1.3", "", { "peerDependencies": { "@any-model/core": "^0.1.0" } }, "sha512-1fNOir3VBnTBSCl8kSh3Tr1T3NcFz2hqu8M762HO1RcEb7TaCQMcE+2sC8MgS+O7XEWolkLWVfDb3xbBX0BCuA=="],
+    "@any-model/openai-compat": ["@any-model/openai-compat@0.1.5", "", { "peerDependencies": { "@any-model/core": "^0.1.5" } }, "sha512-HOQXAaK0YA/Cwv5f8ssbN4SzdAPyFj6GfziJkpPKf9VD00LM21PfnxMiz279i/QXon3hbJpGzYVVztG/5TnAHA=="],
 
     "@cloudflare/kv-asset-handler": ["@cloudflare/kv-asset-handler@0.5.1", "", {}, "sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww=="],
 
