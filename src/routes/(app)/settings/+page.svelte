@@ -161,14 +161,29 @@
                         Asymptote diagrams adjust automatically.
                     </p>
                 </div>
-                <div class="w-full shrink-0 sm:w-60">
+                <div class="w-full shrink-0 sm:w-64">
                     <Select
                         id="theme-select"
                         aria-describedby="theme-select-description"
                         value={Theme.theme}
                         options={Theme.themeOptions}
+                        searchable
+                        searchPlaceholder="Search themes..."
                         onchange={(value) => Theme.setUserTheme(value)}
-                    />
+                    >
+                        {#snippet optionItem(option, { selected })}
+                            {const preset = $derived(Theme.themes.get(option.value))}
+                            <span class={["min-w-0 truncate", { "font-medium": selected }]}>{option.label}</span>
+                            <span class="flex shrink-0 items-center gap-2">
+                                <span aria-hidden="true" class="text-xs text-muted-foreground">
+                                    {option.value === "light" ? "default" : preset?.isDark ? "dark" : "light"}
+                                </span>
+                                {#if selected}
+                                    <Icon class="h-4 w-4 shrink-0 text-muted-foreground" name="check" />
+                                {/if}
+                            </span>
+                        {/snippet}
+                    </Select>
                 </div>
             </div>
 

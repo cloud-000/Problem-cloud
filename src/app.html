@@ -25,6 +25,11 @@
                     }
                     if (theme) {
                         document.documentElement.setAttribute("data-theme", theme);
+                        var colorScheme = localStorage.getItem("theme:color-scheme");
+                        if (!colorScheme) {
+                            colorScheme = theme === "dark" ? "dark" : "light";
+                        }
+                        document.documentElement.setAttribute("data-color-scheme", colorScheme);
                     }
                     var density = localStorage.getItem("settings:density");
                     if (density === "comfortable") {
@@ -41,7 +46,9 @@
                     }
                     var meta = document.querySelector('meta[name="theme-color"]');
                     if (meta && theme) {
-                        if (theme === "dark") meta.setAttribute("content", "#0b101b");
+                        var savedColor = localStorage.getItem("theme:color");
+                        if (savedColor) meta.setAttribute("content", savedColor);
+                        else if (theme === "dark") meta.setAttribute("content", "#0b101b");
                         else if (theme === "kindle") meta.setAttribute("content", "#ffffff");
                         else meta.setAttribute("content", "#f5f7fa");
                     }

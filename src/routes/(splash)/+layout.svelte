@@ -11,7 +11,7 @@
     let signedIn = $derived(data.signedIn);
 
     function toggleTheme() {
-        Theme.setUserTheme(Theme.theme === "light" ? "dark" : "light");
+        Theme.setUserTheme(Theme.isDark ? "light" : "dark");
     }
 </script>
 
@@ -41,10 +41,10 @@
                 <button
                     onclick={toggleTheme}
                     class="text-muted-foreground hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-md transition-colors"
-                    aria-label={Theme.theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+                    aria-label={Theme.isDark ? "Switch to light theme" : "Switch to dark theme"}
                     id="theme-toggle-btn"
                 >
-                    <Icon name={Theme.theme === "light" ? "dark_mode" : "light_mode"} fontsize="20px" />
+                    <Icon name={Theme.isDark ? "light_mode" : "dark_mode"} fontsize="20px" />
                 </button>
 
                 {#if signedIn}

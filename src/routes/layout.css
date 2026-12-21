@@ -4,7 +4,7 @@
 
 @import "tailwindcss";
 @plugin '@tailwindcss/forms';
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-color-scheme="dark"], [data-color-scheme="dark"] *));
 
 :root {
     /* The status inset is needed with `viewport-fit=cover`. Do not reserve the
