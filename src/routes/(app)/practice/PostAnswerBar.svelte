@@ -232,7 +232,7 @@
                                 aria-checked={!inReview}
                                 onclick={() => pickSchedule(null)}
                                 class={cn(
-                                    "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                                    "select-none rounded-md px-2 py-1 text-xs font-medium transition-colors",
                                     !inReview
                                         ? "bg-primary-soft text-primary-soft-foreground"
                                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -247,7 +247,7 @@
                                     aria-checked={reviewDays === days}
                                     onclick={() => pickSchedule(days)}
                                     class={cn(
-                                        "rounded-md px-2 py-1 font-mono text-xs font-medium transition-colors",
+                                        "select-none rounded-md px-2 py-1 font-mono text-xs font-medium transition-colors",
                                         reviewDays === days
                                             ? "bg-primary-soft text-primary-soft-foreground"
                                             : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -309,7 +309,7 @@
                             type="button"
                             disabled={!option.enabled}
                             onclick={() => onSteer?.(option.id)}
-                            class="inline-flex h-8 md:h-7 items-center justify-center rounded-sm px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-container-lowest hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40"
+                            class="inline-flex h-8 md:h-7 select-none items-center justify-center rounded-sm px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-container-lowest hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40"
                         >
                             {option.label}
                         </button>

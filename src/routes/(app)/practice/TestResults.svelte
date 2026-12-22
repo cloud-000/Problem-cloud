@@ -863,15 +863,13 @@
                                     targetMs: focusedItem?.targetPace ? focusedItem.targetPace.seconds * 1000 : null,
                                 }}
                                 debrief={focusedDebrief}
-                                saveLabel={debriefOnly && reviewStepper.hasNext ? "Save & next" : "Save"}
+                                advanceLabel={debriefOnly && reviewStepper.hasNext ? "Next" : undefined}
+                                onadvance={debriefOnly && reviewStepper.hasNext ? () => stepReview(1) : undefined}
                                 onsaved={(saved) => {
                                     debriefsByProblem = {
                                         ...debriefsByProblem,
                                         [saved.problem_id]: saved,
                                     };
-                                    if (debriefOnly && reviewStepper.hasNext) {
-                                        stepReview(1);
-                                    }
                                 }}
                             />
                         {/if}

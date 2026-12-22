@@ -433,7 +433,9 @@
                                     onToggleSolution={() => {
                                         ctrl.solutionOpen = !ctrl.solutionOpen;
                                     }}
-                                    hasNote={Boolean(ctrl.review.currentDebrief?.takeaway)}
+                                    hasNote={Boolean(
+                                        ctrl.review.currentDebrief?.takeaway || ctrl.review.currentDebrief?.bottleneck,
+                                    )}
                                     noteOpen={ctrl.debriefExpandedForId === displayedProblemId}
                                     onToggleNote={ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt
                                         ? () => {
@@ -451,17 +453,21 @@
 
                         {#if ctrl.answerState.submitted}
                             {#if ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt && ctrl.debriefExpandedForId === displayedProblemId && ctrl.user}
-                                <ProblemDebriefCard
-                                    class="w-full max-w-[48rem]"
-                                    compact
-                                    showSchedule={false}
-                                    supabase={ctrl.supabase}
-                                    userId={ctrl.user.id}
-                                    {problem}
-                                    attempt={ctrl.submittedDebriefAttempt}
-                                    debrief={ctrl.review.currentDebrief}
-                                    onsaved={(saved) => ctrl.review.upsertSavedDebrief(saved)}
-                                />
+                                <div class="w-full max-w-[48rem]" transition:slide={{ duration: 150 }}>
+                                    <ProblemDebriefCard
+                                        class="w-full"
+                                        compact
+                                        showSchedule={false}
+                                        showOutcome={false}
+                                        autofocus
+                                        supabase={ctrl.supabase}
+                                        userId={ctrl.user.id}
+                                        {problem}
+                                        attempt={ctrl.submittedDebriefAttempt}
+                                        debrief={ctrl.review.currentDebrief}
+                                        onsaved={(saved) => ctrl.review.upsertSavedDebrief(saved)}
+                                    />
+                                </div>
                             {/if}
 
                             {#if ctrl.solutionOpen && ctrl.hasSolutions}
