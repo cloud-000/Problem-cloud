@@ -318,7 +318,7 @@
             {:else}
                 <div class="flex items-center gap-1.5">
                     <Icon name="auto_awesome" fontsize={16} fill class="shrink-0 text-primary-soft-foreground" />
-                    <span class="text-[var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground"
+                    <span class="text-[length:var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground"
                         >Coach</span
                     >
                 </div>

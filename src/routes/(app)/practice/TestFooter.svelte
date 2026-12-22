@@ -60,7 +60,7 @@
     const navigationClass =
         "h-10 w-10 md:h-8 md:w-8 px-0 text-sm font-normal text-muted-foreground hover:text-foreground [&_svg]:size-4.5 md:[&_svg]:size-4 disabled:opacity-30";
     const primaryCtaClass =
-        "h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-md px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold";
+        "h-10 md:h-[var(--density-control-h,2.25rem)] gap-1.5 rounded-md px-4 text-sm md:text-[length:var(--density-text-sm,0.875rem)] font-semibold";
     const portraitQuery = new MediaQuery("(orientation: portrait)", false);
     let isMobilePortrait = $derived(deviceDetails.isMobile && portraitQuery.current);
     onMount(() => shell.suppressMobileNav());

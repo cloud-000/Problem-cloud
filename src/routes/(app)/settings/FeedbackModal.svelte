@@ -106,7 +106,7 @@
             rows={5}
             disabled={submitting}
             placeholder="Describe it in as much detail as you like…"
-            class="w-full resize-y rounded-md border border-input bg-surface-container-lowest px-3 py-2 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50 md:text-[var(--density-text-sm,0.875rem)]"
+            class="w-full resize-y rounded-md border border-input bg-surface-container-lowest px-3 py-2 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50 md:text-[length:var(--density-text-sm,0.875rem)]"
         ></textarea>
     </div>
 

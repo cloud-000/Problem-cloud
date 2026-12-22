@@ -243,7 +243,7 @@
     }
 
     const fieldClass =
-        "border-input bg-surface-container-lowest text-foreground focus:border-ring focus:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-11 md:h-[var(--density-control-h,2.25rem)] w-full rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base md:text-[var(--density-text-sm,0.875rem)] shadow-xs transition-[color,border-color,box-shadow] duration-150 focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
+        "border-input bg-surface-container-lowest text-foreground focus:border-ring focus:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-11 md:h-[var(--density-control-h,2.25rem)] w-full rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base md:text-[length:var(--density-text-sm,0.875rem)] shadow-xs transition-[color,border-color,box-shadow] duration-150 focus:ring-3 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 outline-none";
 </script>
 
 <svelte:window onclick={handleWindowClick} onpointerup={endListPointer} onpointercancel={endListPointer} />
@@ -389,7 +389,7 @@
                             data-active={activeIndex === index ? "" : undefined}
                             data-selected={value === option.value ? "" : undefined}
                             class={cn(
-                                "flex min-h-11 md:min-h-[var(--density-control-sm-h,2.25rem)] items-center justify-between gap-2 rounded-md px-3 md:px-2.5 py-2 md:py-1.5 text-[15px] md:text-[var(--density-text-sm,0.875rem)] transition-colors",
+                                "flex min-h-11 md:min-h-[var(--density-control-sm-h,2.25rem)] items-center justify-between gap-2 rounded-md px-3 md:px-2.5 py-2 md:py-1.5 text-[15px] md:text-[length:var(--density-text-sm,0.875rem)] transition-colors",
                                 option.disabled
                                     ? "text-muted-foreground opacity-50 cursor-not-allowed"
                                     : "cursor-pointer hover:bg-surface-container/70 data-active:bg-surface-container-high data-active:text-foreground data-selected:bg-surface-container/50",

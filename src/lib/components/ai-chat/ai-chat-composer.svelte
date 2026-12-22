@@ -124,7 +124,7 @@
             bind:value={controller.draft}
             rows="1"
             class={cn(
-                "block max-h-40 resize-none border-0 bg-transparent text-base md:text-[var(--density-text-chat,0.9375rem)] leading-6 shadow-none outline-none ring-0 placeholder:text-muted-foreground/80 focus:border-0 focus:ring-0",
+                "block max-h-40 resize-none border-0 bg-transparent text-base md:text-[length:var(--density-text-chat,0.9375rem)] leading-6 shadow-none outline-none ring-0 placeholder:text-muted-foreground/80 focus:border-0 focus:ring-0",
                 compact
                     ? "min-h-10 md:min-h-9 w-full min-w-0 flex-1 px-0 py-2 md:py-1.5"
                     : "min-h-12 w-full px-4 pb-1.5 pt-3.5",

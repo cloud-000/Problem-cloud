@@ -399,7 +399,7 @@
                 onclick={startEditing}
                 onfocus={startEditing}
                 class={cn(
-                    "border-input bg-surface-container-lowest h-11 md:h-[var(--density-control-h,2.25rem)] rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs w-full min-w-0 text-center flex items-center justify-center cursor-pointer transition-colors hover:bg-muted/30 disabled:cursor-default disabled:hover:bg-surface-container-lowest md:text-[var(--density-text-sm,0.875rem)] text-foreground",
+                    "border-input bg-surface-container-lowest h-11 md:h-[var(--density-control-h,2.25rem)] rounded-md border px-3 md:px-2.5 py-1.5 md:py-1 text-base shadow-xs w-full min-w-0 text-center flex items-center justify-center cursor-pointer transition-colors hover:bg-muted/30 disabled:cursor-default disabled:hover:bg-surface-container-lowest md:text-[length:var(--density-text-sm,0.875rem)] text-foreground",
                     hasOutcome && isCorrect && "border-correct bg-correct/10",
                     hasOutcome && !isCorrect && "border-destructive bg-destructive/10",
                 )}

@@ -80,7 +80,7 @@
 
 <article
     class={cn(
-        "ai-chat-message group/message flex min-w-0 flex-col text-base md:text-[var(--density-text-chat,0.9375rem)]",
+        "ai-chat-message group/message flex min-w-0 flex-col text-base md:text-[length:var(--density-text-chat,0.9375rem)]",
         message.role === "user"
             ? "ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md border border-border/60 bg-surface-container-low px-4 py-2.5 text-foreground"
             : "max-w-full py-1 text-foreground",

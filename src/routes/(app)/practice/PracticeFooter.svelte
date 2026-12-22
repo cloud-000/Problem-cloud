@@ -208,7 +208,7 @@
                 variant="primary"
                 disabled={drawingNext}
                 onclick={onLoadProblem}
-                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-md px-3.5 md:px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
+                class="max-sm:grow max-sm:max-w-36 h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1.5 rounded-md px-3.5 md:px-4 text-sm md:text-[length:var(--density-text-sm,0.875rem)] font-semibold"
             >
                 <span>{nextLabel}</span>
                 <Icon name="arrow_forward" />
@@ -232,7 +232,7 @@
                 variant="primary"
                 disabled={cannotSubmit || drawingNext}
                 onclick={onSubmitAnswer}
-                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-md px-4 text-sm md:text-[var(--density-text-sm,0.875rem)] font-semibold"
+                class="h-10 md:h-[var(--density-control-h,2.25rem)] shrink-0 rounded-md px-4 text-sm md:text-[length:var(--density-text-sm,0.875rem)] font-semibold"
             >
                 Submit
             </Button>
