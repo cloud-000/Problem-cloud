@@ -54,6 +54,35 @@ create index problems_id_gradeable_idx
     public.is_gradeable(statement, answer_status, answer_index, choices)
   );
 
+create index problems_id_gradeable_true_idx
+  on public.problems(id)
+  where public.is_gradeable(statement, answer_status, answer_index, choices);
+
+create index problems_canonical_gradeable_idx
+  on public.problems(id)
+  where canonical_id is null
+    and public.is_gradeable(statement, answer_status, answer_index, choices);
+
+-- Fast C-level timezone validation: replaces scanning pg_catalog.pg_timezone_names
+-- (~25ms of zoneinfo filesystem scans per call) with a direct timestamptz cast
+-- check (<0.01ms).
+create or replace function public.safe_timezone(p_tz text)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if p_tz is null or pg_catalog.btrim(p_tz) = '' then
+    return 'UTC';
+  end if;
+  perform timestamptz '2020-01-01 00:00:00+00' at time zone p_tz;
+  return p_tz;
+exception when invalid_parameter_value then
+  return 'UTC';
+end;
+$$;
+
 -- One row per catalog placement, resolved to the canonical it shares state with.
 -- A canonical with no aliases contributes exactly one row; a duplicated problem
 -- contributes one row per test it appears under, all carrying the same
@@ -188,18 +217,23 @@ as $$
     from scope s
   ),
   matched as (
-    -- Unscoped by series: scan `problems` directly without joining `tests`.
+    -- Completely empty scope: canonicals directly without scanning aliases.
+    select p.id as canonical_id
+    from filters f
+    join public.problems p on p.canonical_id is null
+    where f.clause_count = 0 and f.topics is null
+
+    union all
+
+    -- Topic-only scope: scan matching topic placements and deduplicate.
     select distinct coalesce(p.canonical_id, p.id) as canonical_id
     from filters f
-    join public.problems p
-      on (f.topics is null or p.topic = any(f.topics))
-    where f.clause_count = 0
+    join public.problems p on p.topic = any(f.topics)
+    where f.clause_count = 0 and f.topics is not null
 
-    union
+    union all
 
-    -- Scoped by one or more series clauses: drive from `clauses` -> `tests`
-    -- (`tests_series_scope_idx`) -> `problems` (`problems_test_id_idx`), so a
-    -- series-scoped goal only touches placements in the selected series.
+    -- Series-scoped: drive from clauses -> tests -> problems.
     select distinct coalesce(p.canonical_id, p.id) as canonical_id
     from filters f
     join clauses cl on f.clause_count > 0
@@ -221,11 +255,120 @@ as $$
   )
   select
     m.canonical_id,
-    public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices) as gradeable
-  from matched m
-  join public.problems c on c.id = m.canonical_id;
+    exists (
+      select 1
+      from public.problems c
+      where c.id = m.canonical_id
+        and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices)
+    ) as gradeable
+  from matched m;
+$$;
+
+-- Lightweight scope filter for event-based goal families (window / volume /
+-- streak): filters an already-small array of the user's submitted canonical IDs
+-- instead of scanning the entire 31k+ catalog or evaluating `is_gradeable`.
+-- Implemented in PL/pgSQL so Postgres executes ONLY the active branch (empty,
+-- topic-only, or series-scoped) instead of planning all three branches.
+create or replace function public.goal_scope_filter_canonicals(
+  p_scope         jsonb,
+  p_canonical_ids bigint[]
+) returns table (canonical_id bigint)
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_topics       text[];
+  v_has_series   boolean;
+begin
+  if p_canonical_ids is null or pg_catalog.cardinality(p_canonical_ids) = 0 then
+    return;
+  end if;
+
+  select pg_catalog.array_agg(t) into v_topics
+  from pg_catalog.jsonb_array_elements_text(coalesce(p_scope -> 'topic', '[]'::jsonb)) t;
+
+  select exists (
+    select 1
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_scope -> 'seriesIds', '[]'::jsonb)) sid
+    where sid ~ '^-?[0-9]+$'
+  ) into v_has_series;
+
+  -- Empty scope: every submitted canonical matches with zero catalog scan.
+  if not v_has_series and v_topics is null then
+    return query
+    select distinct u.cid
+    from unnest(p_canonical_ids) as u(cid);
+    return;
+  end if;
+
+  -- Topic-only scope: indexed lookup on just the submitted canonicals.
+  if not v_has_series then
+    return query
+    select distinct coalesce(p.canonical_id, p.id)
+    from public.problems p
+    where coalesce(p.canonical_id, p.id) = any(p_canonical_ids)
+      and p.topic = any(v_topics);
+    return;
+  end if;
+
+  -- Series-scoped: indexed lookup on submitted canonicals -> tests -> clauses.
+  return query
+  with clauses as (
+    select
+      sid::bigint as series_id,
+      (select pg_catalog.array_agg(d)
+         from pg_catalog.jsonb_array_elements_text(
+           coalesce(p_scope -> 'seriesScopes' -> sid -> 'divisions', '[]'::jsonb)) d) as divisions,
+      (select pg_catalog.array_agg(f)
+         from pg_catalog.jsonb_array_elements_text(
+           coalesce(p_scope -> 'seriesScopes' -> sid -> 'formats', '[]'::jsonb)) f) as formats,
+      case
+        when pg_catalog.jsonb_typeof(p_scope -> 'seriesScopes' -> sid -> 'problemNumbers') = 'array'
+         and pg_catalog.jsonb_array_length(p_scope -> 'seriesScopes' -> sid -> 'problemNumbers') = 2
+        then (p_scope -> 'seriesScopes' -> sid -> 'problemNumbers' ->> 0)::integer
+      end as n_lo,
+      case
+        when pg_catalog.jsonb_typeof(p_scope -> 'seriesScopes' -> sid -> 'problemNumbers') = 'array'
+         and pg_catalog.jsonb_array_length(p_scope -> 'seriesScopes' -> sid -> 'problemNumbers') = 2
+        then (p_scope -> 'seriesScopes' -> sid -> 'problemNumbers' ->> 1)::integer
+      end as n_hi,
+      case
+        when pg_catalog.jsonb_typeof(p_scope -> 'seriesScopes' -> sid -> 'yearRange') = 'array'
+         and pg_catalog.jsonb_array_length(p_scope -> 'seriesScopes' -> sid -> 'yearRange') = 2
+        then (p_scope -> 'seriesScopes' -> sid -> 'yearRange' ->> 0)::integer
+      end as year_lo,
+      case
+        when pg_catalog.jsonb_typeof(p_scope -> 'seriesScopes' -> sid -> 'yearRange') = 'array'
+         and pg_catalog.jsonb_array_length(p_scope -> 'seriesScopes' -> sid -> 'yearRange') = 2
+        then (p_scope -> 'seriesScopes' -> sid -> 'yearRange' ->> 1)::integer
+      end as year_hi
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_scope -> 'seriesIds', '[]'::jsonb)) as sid
+    where sid ~ '^-?[0-9]+$'
+  )
+  select distinct coalesce(p.canonical_id, p.id)
+  from public.problems p
+  join public.tests t on t.id = p.test_id
+  join clauses cl
+    on t.series_id = cl.series_id
+   and (cl.divisions is null or t.division = any(cl.divisions))
+   and (cl.formats   is null or t.format   = any(cl.formats))
+   and (
+     cl.year_lo is null or cl.year_hi is null
+     or (t.year is not null and t.year >= cl.year_lo and t.year <= cl.year_hi)
+   )
+   and (
+     cl.n_lo is null or cl.n_hi is null
+     or (p.n >= cl.n_lo - 1 and p.n <= cl.n_hi - 1)
+   )
+  where coalesce(p.canonical_id, p.id) = any(p_canonical_ids)
+    and (v_topics is null or p.topic = any(v_topics));
+end;
 $$;
 
 grant execute on function public.is_gradeable(text, text, integer, text[])
   to authenticated;
+grant execute on function public.safe_timezone(text) to authenticated;
 grant execute on function public.goal_scope_canonicals(jsonb) to authenticated;
+grant execute on function public.goal_scope_filter_canonicals(jsonb, bigint[]) to authenticated;

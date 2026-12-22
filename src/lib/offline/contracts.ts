@@ -143,6 +143,7 @@ export const parsePracticeSessionRow: p.Parser<PracticeSessionRow> = ((value: un
         current_position: p.withDefault(p.nonNegativeInteger, () => 0),
         current_problem_id: p.nullable(p.integer),
         ended_at: p.nullable(p.isoInstant),
+        entry_count: p.withDefault(p.nonNegativeInteger, () => 0),
         goal_id: p.withDefault(p.nullable(p.integer), () => null),
         id: p.integer,
         is_ephemeral: p.withDefault(p.boolean, () => false),
@@ -158,6 +159,7 @@ export const parsePracticeSessionRow: p.Parser<PracticeSessionRow> = ((value: un
         times_seen: p.nonNegativeInteger,
         times_skipped: p.nonNegativeInteger,
         total_time_ms: p.nonNegativeInteger,
+        unfinished_count: p.withDefault(p.nonNegativeInteger, () => 0),
         updated_at: p.isoInstant,
         user_id: p.uuid,
     })(value, path);

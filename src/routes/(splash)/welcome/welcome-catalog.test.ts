@@ -1,7 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import { loadWelcomeCatalog } from "./welcome-catalog";
+
+const originalWindow = (globalThis as { window?: unknown }).window;
 
 const preview = {
     id: 42,
@@ -61,5 +63,56 @@ describe("Welcome catalog", () => {
         expect(catalog.problemCount).toBeNull();
         expect(catalog.series).toEqual([]);
         expect(catalog.problems.map((problem) => problem.id)).toEqual([42]);
+    });
+
+    afterEach(() => {
+        if (originalWindow === undefined) {
+            delete (globalThis as { window?: unknown }).window;
+        } else {
+            (globalThis as { window?: unknown }).window = originalWindow;
+        }
+    });
+
+    test("prefers /api/catalog/meta?include=welcome in the browser and falls back on error", async () => {
+        (globalThis as { window?: unknown }).window = {};
+        let directCalls = 0;
+        const client = catalogClient((request) => {
+            directCalls += 1;
+            if (request.method === "HEAD") {
+                return new Response(null, { headers: { "content-range": "*/99" } });
+            }
+            if (new URL(request.url).pathname.endsWith("/series")) {
+                return json([{ id: 7, name: "AIME" }]);
+            }
+            return json([preview]);
+        });
+
+        const edgeCatalog = await loadWelcomeCatalog(
+            client,
+            (async (input: RequestInfo | URL) => {
+                expect(String(input)).toBe("/api/catalog/meta?include=welcome");
+                return json({
+                    problemCount: 555,
+                    series: [{ id: 3, name: "AMC 10" }],
+                    welcomeProblems: [preview],
+                });
+            }) as typeof fetch,
+        );
+
+        expect(directCalls).toBe(0);
+        expect(edgeCatalog).toEqual({
+            problemCount: 555,
+            series: [{ id: 3, name: "AMC 10" }],
+            problems: [preview],
+        });
+
+        const fallbackCatalog = await loadWelcomeCatalog(
+            client,
+            (async () => new Response("unavailable", { status: 503 })) as typeof fetch,
+        );
+        expect(directCalls).toBeGreaterThan(0);
+        expect(fallbackCatalog.problemCount).toBe(99);
+        expect(fallbackCatalog.series).toEqual([{ id: 7, name: "AIME" }]);
+        expect(fallbackCatalog.problems.map((p) => p.id)).toEqual([42]);
     });
 });

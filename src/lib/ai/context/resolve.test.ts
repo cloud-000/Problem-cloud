@@ -17,12 +17,26 @@ function problem(
     return { id, statement, choices, answer_index };
 }
 
-function stubSupabase(rows: unknown[], calls: string[] = [], requestedIds: number[] = []): SupabaseClient<Database> {
+function stubSupabase(
+    rows: unknown[],
+    calls: string[] = [],
+    requestedIds: number[] = [],
+    extraTables: Record<string, unknown[]> = {},
+): SupabaseClient<Database> {
     return {
         from(table: string) {
             calls.push(table);
+            const tableRows = extraTables[table] ?? rows;
             let id: number | undefined;
-            let columns: string[];
+            let columns: string[] = [];
+            const project = (row: unknown) => {
+                const entry = row as Record<string, unknown>;
+                return Object.fromEntries(
+                    Object.entries(entry).filter(([key]) =>
+                        columns.some((col) => col === key || col.startsWith(`${key}(`)),
+                    ),
+                );
+            };
             const chain = {
                 select: (projection: string) => {
                     columns = projection.split(", ");
@@ -32,13 +46,19 @@ function stubSupabase(rows: unknown[], calls: string[] = [], requestedIds: numbe
                     id = value;
                     return chain;
                 },
+                in: (_column: string, values: number[]) => {
+                    requestedIds.push(...values);
+                    const idSet = new Set(values);
+                    const data = tableRows
+                        .filter((entry) => idSet.has((entry as { id?: number }).id as number))
+                        .map(project);
+                    return Promise.resolve({ data, error: null });
+                },
                 maybeSingle: () => {
                     if (id !== undefined) requestedIds.push(id);
-                    const row = rows.find((entry) => (entry as { id?: number }).id === id);
-                    const data = row
-                        ? Object.fromEntries(Object.entries(row).filter(([key]) => columns.includes(key)))
-                        : null;
-                    return Promise.resolve({ data });
+                    const row = tableRows.find((entry) => (entry as { id?: number }).id === id);
+                    const data = row ? project(row) : null;
+                    return Promise.resolve({ data, error: null });
                 },
             };
             return chain;
@@ -177,6 +197,7 @@ describe("context frame compiler", () => {
                 const chain = {
                     select: () => chain,
                     eq: () => chain,
+                    in: () => Promise.resolve({ data: null, error: { message: "database offline" } }),
                     maybeSingle: () => Promise.resolve({ data: null, error: { message: "database offline" } }),
                 };
                 return chain;
@@ -185,6 +206,71 @@ describe("context frame compiler", () => {
         await expect(resolveFacts(failing, [{ kind: "problem", id: 42 }])).rejects.toBeInstanceOf(
             AIContextResolutionError,
         );
+    });
+
+    test("batches multiple refs into one query per table while preserving order and missing warnings", async () => {
+        const calls: string[] = [];
+        const requestedIds: number[] = [];
+        const client = stubSupabase(
+            [problem(2, "Second"), problem(1, "First")],
+            calls,
+            requestedIds,
+            {
+                tests: [
+                    { id: 10, name: "2024 AMC 10A", series: { name: "AMC 10" } },
+                    { id: 11, name: "2024 AMC 12A", series: { name: "AMC 12" } },
+                ],
+                series: [
+                    { id: 20, name: "AMC 10" },
+                    { id: 21, name: "AIME" },
+                ],
+            },
+        );
+
+        const resolved = await resolveFacts(client, [
+            { kind: "problem", id: 1 },
+            { kind: "selection", text: "highlighted text" },
+            { kind: "test", id: 11 },
+            { kind: "problem", id: 999 },
+            { kind: "series", id: 21 },
+            { kind: "problem", id: 2 },
+            { kind: "problem", id: 1 },
+            { kind: "test", id: 10 },
+            { kind: "series", id: 20 },
+            { kind: "test", id: 888 },
+            { kind: "series", id: 777 },
+        ]);
+
+        // At most one query per table regardless of ref count.
+        expect(calls.sort()).toEqual(["problems", "series", "tests"]);
+        // Duplicate IDs (problem 1) are only requested once.
+        expect(requestedIds.filter((id) => id === 1)).toHaveLength(1);
+
+        expect(resolved.map((fact) => fact.kind)).toEqual([
+            "problem",
+            "selection",
+            "test",
+            "problem",
+            "series",
+            "problem",
+            "problem",
+            "test",
+            "series",
+            "test",
+            "series",
+        ]);
+
+        expect(resolved[0]).toMatchObject({ kind: "problem", id: 1, statement: "First", warnings: [] });
+        expect(resolved[1]).toEqual({ kind: "selection", text: "highlighted text" });
+        expect(resolved[2]).toMatchObject({ kind: "test", id: 11, name: "2024 AMC 12A", series: "AMC 12", warnings: [] });
+        expect(resolved[3]).toMatchObject({ kind: "problem", id: 999, warnings: [{ code: "missing" }] });
+        expect(resolved[4]).toMatchObject({ kind: "series", id: 21, name: "AIME", warnings: [] });
+        expect(resolved[5]).toMatchObject({ kind: "problem", id: 2, statement: "Second", warnings: [] });
+        expect(resolved[6]).toMatchObject({ kind: "problem", id: 1, statement: "First", warnings: [] });
+        expect(resolved[7]).toMatchObject({ kind: "test", id: 10, name: "2024 AMC 10A", series: "AMC 10", warnings: [] });
+        expect(resolved[8]).toMatchObject({ kind: "series", id: 20, name: "AMC 10", warnings: [] });
+        expect(resolved[9]).toMatchObject({ kind: "test", id: 888, warnings: [{ code: "missing" }] });
+        expect(resolved[10]).toMatchObject({ kind: "series", id: 777, warnings: [{ code: "missing" }] });
     });
 
     test("places the active scope in systemContext once and keeps user turns clean", async () => {

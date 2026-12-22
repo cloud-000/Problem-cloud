@@ -47,8 +47,8 @@ const supabase: Handle = async ({ event, resolve }) => {
 };
 
 const authGuard: Handle = async ({ event, resolve }) => {
-    // Public media proxy never reads auth state; skip session verification.
-    if (event.url.pathname === "/api/media") {
+    // Public edge-cached endpoints never read auth state; skip session verification.
+    if (event.url.pathname === "/api/media" || event.url.pathname === "/api/catalog/meta") {
         event.locals.session = null;
         event.locals.user = null;
         return resolve(event);

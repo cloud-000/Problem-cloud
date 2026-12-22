@@ -499,7 +499,7 @@ begin
   where p.sync_key = ip.sync_key
     and p.canonical_id is distinct from c.id;
 
-  -- Set-based recalculation of test answer metrics for all tests touched by this import.
+  -- Set-based recalculation of test answer and problem count metrics for all tests touched by this import.
   with touched_tests as (
     select distinct t.id
     from public.tests t
@@ -507,6 +507,7 @@ begin
   ),
   counts as (
     select tt.id as test_id,
+           pg_catalog.count(p.id) as total_problems,
            pg_catalog.count(p.id) filter (
              where coalesce(p.answer_status, '') <> 'not_applicable'
            ) as graded_total,
@@ -520,12 +521,14 @@ begin
   )
   update public.tests t
   set
+    problem_count = c.total_problems::integer,
     has_all_answers = (c.graded_total > 0 and c.missing_answers = 0),
     missing_answers_count = c.missing_answers::integer
   from counts c
   where t.id = c.test_id
     and (
-      t.has_all_answers is distinct from (c.graded_total > 0 and c.missing_answers = 0)
+      t.problem_count is distinct from c.total_problems::integer
+      or t.has_all_answers is distinct from (c.graded_total > 0 and c.missing_answers = 0)
       or t.missing_answers_count is distinct from c.missing_answers::integer
     );
 

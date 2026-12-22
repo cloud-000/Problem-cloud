@@ -104,63 +104,618 @@ create or replace function public.problem_state_summary(
   later bigint,
   ignored bigint
 )
-language sql
+language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
-  with scoped as (
+declare
+  v_uid           uuid := auth.uid();
+  v_total         bigint := 0;
+  v_seen          bigint := 0;
+  v_attempted     bigint := 0;
+  v_skipped_only  bigint := 0;
+  v_review_due    bigint := 0;
+  v_needs_work    bigint := 0;
+  v_learning      bigint := 0;
+  v_confident     bigint := 0;
+  v_working       bigint := 0;
+  v_revisit       bigint := 0;
+  v_later         bigint := 0;
+  v_ignored       bigint := 0;
+begin
+  if p_series_id is null then
     select
-      coalesce(pp.times_seen, 0) as times_seen,
-      coalesce(pp.times_reviewed, 0) as times_reviewed,
-      pd.requeue_after,
-      pp.mastery,
-      pp.engagement
-    from public.problems p
-    left join public.problem_progress pp
-      on pp.problem_id = coalesce(p.canonical_id, p.id)
-     and pp.user_id = (select auth.uid())
-    left join public.problem_debriefs pd
-      on pd.problem_id = coalesce(p.canonical_id, p.id)
-     and pd.user_id = (select auth.uid())
-    where p_series_id is null
-
-    union all
+      coalesce((select pg_catalog.sum(t.problem_count)::bigint from public.tests t), 0)
+      + (select pg_catalog.count(*) from public.problems p where p.test_id is null)
+    into v_total;
 
     select
-      coalesce(pp.times_seen, 0) as times_seen,
-      coalesce(pp.times_reviewed, 0) as times_reviewed,
-      pd.requeue_after,
-      pp.mastery,
-      pp.engagement
+      pg_catalog.count(*) filter (where pp.times_seen > 0),
+      pg_catalog.count(*) filter (where pp.times_reviewed > 0),
+      pg_catalog.count(*) filter (where pp.times_seen > 0 and pp.times_reviewed = 0),
+      pg_catalog.count(*) filter (where pp.mastery = 'needs_work'),
+      pg_catalog.count(*) filter (where pp.mastery = 'learning'),
+      pg_catalog.count(*) filter (where pp.mastery = 'confident'),
+      pg_catalog.count(*) filter (where pp.engagement = 'working'),
+      pg_catalog.count(*) filter (where pp.engagement = 'revisit'),
+      pg_catalog.count(*) filter (where pp.engagement = 'later'),
+      pg_catalog.count(*) filter (where pp.engagement = 'ignored')
+    into
+      v_seen, v_attempted, v_skipped_only,
+      v_needs_work, v_learning, v_confident,
+      v_working, v_revisit, v_later, v_ignored
+    from public.problem_progress pp
+    join public.problems p on coalesce(p.canonical_id, p.id) = pp.problem_id
+    where pp.user_id = v_uid;
+
+    select pg_catalog.count(*)
+    into v_review_due
+    from public.problem_debriefs pd
+    join public.problems p on coalesce(p.canonical_id, p.id) = pd.problem_id
+    where pd.user_id = v_uid
+      and pd.requeue_after <= now();
+  else
+    select coalesce(pg_catalog.sum(t.problem_count), 0)::bigint
+    into v_total
     from public.tests t
-    join public.problems p on p.test_id = t.id
-    left join public.problem_progress pp
-      on pp.problem_id = coalesce(p.canonical_id, p.id)
-     and pp.user_id = (select auth.uid())
-    left join public.problem_debriefs pd
-      on pd.problem_id = coalesce(p.canonical_id, p.id)
-     and pd.user_id = (select auth.uid())
-    where p_series_id is not null
-      and t.series_id = p_series_id
-  )
-  select
-    count(*),
-    count(*) filter (where i.times_seen = 0),
-    count(*) filter (where i.times_seen > 0),
-    count(*) filter (where i.times_reviewed > 0),
-    count(*) filter (where i.times_seen > 0 and i.times_reviewed = 0),
-    count(*) filter (where i.requeue_after <= now()),
-    count(*) filter (where i.mastery is null),
-    count(*) filter (where i.mastery = 'needs_work'),
-    count(*) filter (where i.mastery = 'learning'),
-    count(*) filter (where i.mastery = 'confident'),
-    count(*) filter (where i.engagement is null),
-    count(*) filter (where i.engagement = 'working'),
-    count(*) filter (where i.engagement = 'revisit'),
-    count(*) filter (where i.engagement = 'later'),
-    count(*) filter (where i.engagement = 'ignored')
-  from scoped i;
+    where t.series_id = p_series_id;
+
+    select
+      pg_catalog.count(*) filter (where pp.times_seen > 0),
+      pg_catalog.count(*) filter (where pp.times_reviewed > 0),
+      pg_catalog.count(*) filter (where pp.times_seen > 0 and pp.times_reviewed = 0),
+      pg_catalog.count(*) filter (where pp.mastery = 'needs_work'),
+      pg_catalog.count(*) filter (where pp.mastery = 'learning'),
+      pg_catalog.count(*) filter (where pp.mastery = 'confident'),
+      pg_catalog.count(*) filter (where pp.engagement = 'working'),
+      pg_catalog.count(*) filter (where pp.engagement = 'revisit'),
+      pg_catalog.count(*) filter (where pp.engagement = 'later'),
+      pg_catalog.count(*) filter (where pp.engagement = 'ignored')
+    into
+      v_seen, v_attempted, v_skipped_only,
+      v_needs_work, v_learning, v_confident,
+      v_working, v_revisit, v_later, v_ignored
+    from public.problem_progress pp
+    join public.problems p on coalesce(p.canonical_id, p.id) = pp.problem_id
+    join public.tests t on t.id = p.test_id and t.series_id = p_series_id
+    where pp.user_id = v_uid;
+
+    select pg_catalog.count(*)
+    into v_review_due
+    from public.problem_debriefs pd
+    join public.problems p on coalesce(p.canonical_id, p.id) = pd.problem_id
+    join public.tests t on t.id = p.test_id and t.series_id = p_series_id
+    where pd.user_id = v_uid
+      and pd.requeue_after <= now();
+  end if;
+
+  total        := v_total;
+  unseen       := greatest(0::bigint, v_total - v_seen);
+  seen         := v_seen;
+  attempted    := v_attempted;
+  skipped_only := v_skipped_only;
+  review_due   := v_review_due;
+  unassessed   := greatest(0::bigint, v_total - (v_needs_work + v_learning + v_confident));
+  needs_work   := v_needs_work;
+  learning     := v_learning;
+  confident    := v_confident;
+  no_plan      := greatest(0::bigint, v_total - (v_working + v_revisit + v_later + v_ignored));
+  working      := v_working;
+  revisit      := v_revisit;
+  later        := v_later;
+  ignored      := v_ignored;
+  return next;
+end;
 $$;
 
 grant execute on function public.problem_state_summary(bigint) to authenticated;
+
+-- Single-RTT practice draw RPC replacing multi-RTT count + offset + hydrate waterfalls.
+create or replace function public.draw_practice_problems(p_params jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid               uuid := auth.uid();
+  v_limit             integer := least(50, greatest(1, coalesce((p_params ->> 'limit')::integer, 1)));
+  v_oldest            boolean := coalesce(p_params ->> 'historyOrder', 'random') = 'oldest';
+  v_adaptive          boolean := coalesce((p_params ->> 'adaptive')::boolean, false);
+  v_rating_lo         double precision := case
+    when jsonb_typeof(p_params -> 'ratingBand') = 'array' and jsonb_array_length(p_params -> 'ratingBand') = 2
+    then (p_params -> 'ratingBand' ->> 0)::double precision
+  end;
+  v_rating_hi         double precision := case
+    when jsonb_typeof(p_params -> 'ratingBand') = 'array' and jsonb_array_length(p_params -> 'ratingBand') = 2
+    then (p_params -> 'ratingBand' ->> 1)::double precision
+  end;
+  v_rating_center     double precision := (p_params ->> 'ratingCenter')::double precision;
+  v_answer_avail      text := coalesce(p_params ->> 'answerAvailability', 'with');
+  v_solution_avail    text := coalesce(p_params ->> 'solutionAvailability', 'any');
+  v_verified_only     boolean := coalesce((p_params ->> 'verifiedOnly')::boolean, false);
+  v_computational     boolean := case when p_params ? 'computational' and jsonb_typeof(p_params -> 'computational') = 'boolean'
+    then (p_params ->> 'computational')::boolean end;
+  v_topics            text[] := (
+    select pg_catalog.array_agg(x)
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'topic', '[]'::jsonb)) x
+  );
+  v_has_series        boolean := exists (
+    select 1
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'seriesIds', '[]'::jsonb)) sid
+    where sid ~ '^-?[0-9]+$'
+  );
+  v_seen_lo           integer := case when jsonb_typeof(p_params -> 'timesSeen') = 'array' then (p_params -> 'timesSeen' ->> 0)::integer end;
+  v_seen_hi           integer := case when jsonb_typeof(p_params -> 'timesSeen') = 'array' then (p_params -> 'timesSeen' ->> 1)::integer end;
+  v_rev_lo            integer := case when jsonb_typeof(p_params -> 'timesReviewed') = 'array' then (p_params -> 'timesReviewed' ->> 0)::integer end;
+  v_rev_hi            integer := case when jsonb_typeof(p_params -> 'timesReviewed') = 'array' then (p_params -> 'timesReviewed' ->> 1)::integer end;
+  v_cor_lo            integer := case when jsonb_typeof(p_params -> 'timesCorrect') = 'array' then (p_params -> 'timesCorrect' ->> 0)::integer end;
+  v_cor_hi            integer := case when jsonb_typeof(p_params -> 'timesCorrect') = 'array' then (p_params -> 'timesCorrect' ->> 1)::integer end;
+  v_skip_lo           integer := case when jsonb_typeof(p_params -> 'timesSkipped') = 'array' then (p_params -> 'timesSkipped' ->> 0)::integer end;
+  v_skip_hi           integer := case when jsonb_typeof(p_params -> 'timesSkipped') = 'array' then (p_params -> 'timesSkipped' ->> 1)::integer end;
+  v_last_cutoff       timestamptz := (p_params ->> 'lastSubmissionCutoff')::timestamptz;
+  v_last_window       text := coalesce(p_params ->> 'lastSubmissionWindow', 'outside');
+  v_last_outcome      text := coalesce(p_params ->> 'lastOutcome', 'any');
+  v_history_eng       text := nullif(p_params ->> 'historyEngagement', '');
+  v_mastery_all       text[] := (
+    select pg_catalog.array_agg(x)
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'mastery', '[]'::jsonb)) x
+  );
+  v_mastery_null      boolean := 'unassessed' = any(coalesce(v_mastery_all, '{}'::text[]));
+  v_mastery_vals      text[] := (
+    select pg_catalog.array_agg(x)
+    from unnest(coalesce(v_mastery_all, '{}'::text[])) x
+    where x <> 'unassessed'
+  );
+  v_exclude_ids       bigint[] := coalesce((
+    select pg_catalog.array_agg(x::bigint)
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'excludeIds', '[]'::jsonb)) x
+    where x ~ '^-?[0-9]+$'
+  ), '{}'::bigint[]);
+  v_need_heap_filter  boolean := (
+    v_topics is not null
+    or v_verified_only
+    or v_computational is not null
+    or v_answer_avail <> 'with'
+    or v_solution_avail <> 'any'
+  );
+  v_picked_ids        bigint[] := '{}'::bigint[];
+  v_picked_canonicals bigint[] := '{}'::bigint[];
+  v_pass_ids          bigint[];
+  v_pass_canonicals   bigint[];
+  v_need              integer;
+  v_result            jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated';
+  end if;
+
+  -- Fast path: unscoped + rating band + answerAvailability = 'with' + no
+  -- heap-only filters -> pure index-only scan on problem_ratings_scope_rating_idx
+  -- + problems_canonical_gradeable_idx (0 heap/TOAST fetches for candidates!).
+  if not v_has_series and v_rating_lo is not null and v_rating_hi is not null and not v_need_heap_filter then
+    with chosen as (
+      select pr.problem_id, pr.problem_id as canonical_id
+      from public.problem_ratings pr
+      left join public.problem_progress pp
+        on pp.problem_id = pr.problem_id and pp.user_id = v_uid
+      where pr.scope = 'overall'
+        and pr.rating >= v_rating_lo and pr.rating <= v_rating_hi
+        and exists (
+          select 1 from public.problems c
+          where c.id = pr.problem_id
+            and c.canonical_id is null
+            and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices)
+        )
+        and (cardinality(v_exclude_ids) = 0 or not (pr.problem_id = any(v_exclude_ids)))
+        and (v_seen_lo is null or (coalesce(pp.times_seen, 0) >= v_seen_lo and coalesce(pp.times_seen, 0) <= v_seen_hi))
+        and (v_rev_lo is null or (coalesce(pp.times_reviewed, 0) >= v_rev_lo and coalesce(pp.times_reviewed, 0) <= v_rev_hi))
+        and (v_cor_lo is null or (coalesce(pp.times_correct, 0) >= v_cor_lo and coalesce(pp.times_correct, 0) <= v_cor_hi))
+        and (v_skip_lo is null or (coalesce(pp.times_skipped, 0) >= v_skip_lo and coalesce(pp.times_skipped, 0) <= v_skip_hi))
+        and (v_last_cutoff is null or (
+          case v_last_window
+            when 'within' then pp.last_submission_at >= v_last_cutoff
+            else pp.last_submission_at is null or pp.last_submission_at < v_last_cutoff
+          end
+        ))
+        and (v_last_outcome = 'any'
+             or (v_last_outcome = 'correct' and pp.last_correct is true)
+             or (v_last_outcome = 'incorrect' and pp.last_correct is false))
+        and (
+          v_mastery_all is null
+          or (v_mastery_null and pp.mastery is null)
+          or (v_mastery_vals is not null and pp.mastery = any(v_mastery_vals))
+        )
+        and (
+          case when v_history_eng is not null then pp.engagement = v_history_eng
+               else coalesce(pp.engagement = 'ignored', false) = false
+          end
+        )
+      order by
+        case when v_oldest then pp.last_submission_at end asc nulls first,
+        case when v_oldest then pr.problem_id end asc,
+        random()
+      limit v_limit
+    )
+    select
+      coalesce(pg_catalog.array_agg(problem_id), '{}'::bigint[]),
+      coalesce(pg_catalog.array_agg(canonical_id), '{}'::bigint[])
+    into v_pass_ids, v_pass_canonicals
+    from chosen;
+  else
+  -- General Pass 1 (scoped by series or heap-filtered)
+  with series_clauses as (
+    select
+      sid::bigint as series_id,
+      (select pg_catalog.array_agg(d)
+         from pg_catalog.jsonb_array_elements_text(
+           coalesce(p_params -> 'seriesScopes' -> sid -> 'divisions', '[]'::jsonb)) d) as divisions,
+      (select pg_catalog.array_agg(f)
+         from pg_catalog.jsonb_array_elements_text(
+           coalesce(p_params -> 'seriesScopes' -> sid -> 'formats', '[]'::jsonb)) f) as formats,
+      case
+        when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 'array'
+         and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 2
+        then (p_params -> 'seriesScopes' -> sid -> 'problemNumbers' ->> 0)::integer
+      end as n_lo,
+      case
+        when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 'array'
+         and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 2
+        then (p_params -> 'seriesScopes' -> sid -> 'problemNumbers' ->> 1)::integer
+      end as n_hi,
+      case
+        when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 'array'
+         and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 2
+        then (p_params -> 'seriesScopes' -> sid -> 'yearRange' ->> 0)::integer
+      end as year_lo,
+      case
+        when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 'array'
+         and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 2
+        then (p_params -> 'seriesScopes' -> sid -> 'yearRange' ->> 1)::integer
+      end as year_hi
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'seriesIds', '[]'::jsonb)) as sid
+    where sid ~ '^-?[0-9]+$'
+  ),
+  scoped_ids as (
+    -- Branch A: Unscoped by series + rating band -> drive from problem_ratings_scope_rating_idx
+    select p.id as problem_id, p.id as canonical_id
+    from public.problem_ratings pr
+    join public.problems p on p.id = pr.problem_id and p.canonical_id is null
+    where not v_has_series
+      and v_rating_lo is not null and v_rating_hi is not null
+      and pr.scope = 'overall'
+      and pr.rating >= v_rating_lo and pr.rating <= v_rating_hi
+
+    union all
+
+    -- Branch B: Unscoped by series + no rating band + answerAvailability = 'with'
+    -- -> drive from partial index problems_canonical_gradeable_idx
+    select p.id as problem_id, p.id as canonical_id
+    from public.problems p
+    where not v_has_series
+      and (v_rating_lo is null or v_rating_hi is null)
+      and v_answer_avail = 'with'
+      and p.canonical_id is null
+      and public.is_gradeable(p.statement, p.answer_status, p.answer_index, p.choices)
+
+    union all
+
+    -- Branch C: Unscoped by series + no rating band + answerAvailability <> 'with'
+    select p.id as problem_id, p.id as canonical_id
+    from public.problems p
+    where not v_has_series
+      and (v_rating_lo is null or v_rating_hi is null)
+      and v_answer_avail <> 'with'
+      and p.canonical_id is null
+      and p.statement is not null
+
+    union all
+
+    -- Branch D: Scoped by series -> drive from clauses -> tests -> problems
+    select p.id as problem_id, coalesce(p.canonical_id, p.id) as canonical_id
+    from series_clauses cl
+    join public.tests t
+      on t.series_id = cl.series_id
+     and (cl.divisions is null or t.division = any(cl.divisions))
+     and (cl.formats   is null or t.format   = any(cl.formats))
+     and (cl.year_lo is null or cl.year_hi is null
+          or (t.year is not null and t.year >= cl.year_lo and t.year <= cl.year_hi))
+    join public.problems p
+      on p.test_id = t.id
+     and (cl.n_lo is null or cl.n_hi is null
+          or (p.n >= cl.n_lo - 1 and p.n <= cl.n_hi - 1))
+    where v_has_series
+  ),
+  filtered as (
+    select
+      s.problem_id,
+      s.canonical_id,
+      pp.last_submission_at
+    from scoped_ids s
+    left join public.problem_progress pp
+      on pp.problem_id = s.canonical_id and pp.user_id = v_uid
+    left join public.problem_ratings pr
+      on pr.problem_id = s.canonical_id and pr.scope = 'overall'
+    where (cardinality(v_exclude_ids) = 0
+           or (not (s.problem_id = any(v_exclude_ids))
+               and (not v_has_series or not (s.canonical_id = any(v_exclude_ids)))))
+      and (
+        v_answer_avail <> 'with'
+        or exists (
+          select 1 from public.problems c
+          where c.id = s.problem_id
+            and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices)
+        )
+      )
+      and (
+        not v_need_heap_filter
+        or exists (
+          select 1 from public.problems p
+          where p.id = s.problem_id
+            and (v_topics is null or p.topic = any(v_topics))
+            and (not v_verified_only or p.verified)
+            and (v_computational is null or p.is_computational = v_computational)
+            and (
+              case v_answer_avail
+                when 'with' then true
+                when 'without' then p.statement is not null and btrim(p.statement) <> ''
+                                    and p.answer_status in ('source_missing', 'needs_review')
+                else p.statement is not null and btrim(p.statement) <> ''
+              end
+            )
+            and (
+              case v_solution_avail
+                when 'with' then coalesce(cardinality(p.official_solutions), 0) > 0
+                when 'without' then coalesce(cardinality(p.official_solutions), 0) = 0
+                else true
+              end
+            )
+        )
+      )
+      and (v_rating_lo is null or v_rating_hi is null
+           or (pr.rating is not null and pr.rating >= v_rating_lo and pr.rating <= v_rating_hi))
+      and (v_seen_lo is null or (coalesce(pp.times_seen, 0) >= v_seen_lo and coalesce(pp.times_seen, 0) <= v_seen_hi))
+      and (v_rev_lo is null or (coalesce(pp.times_reviewed, 0) >= v_rev_lo and coalesce(pp.times_reviewed, 0) <= v_rev_hi))
+      and (v_cor_lo is null or (coalesce(pp.times_correct, 0) >= v_cor_lo and coalesce(pp.times_correct, 0) <= v_cor_hi))
+      and (v_skip_lo is null or (coalesce(pp.times_skipped, 0) >= v_skip_lo and coalesce(pp.times_skipped, 0) <= v_skip_hi))
+      and (v_last_cutoff is null or (
+        case v_last_window
+          when 'within' then pp.last_submission_at >= v_last_cutoff
+          else pp.last_submission_at is null or pp.last_submission_at < v_last_cutoff
+        end
+      ))
+      and (v_last_outcome = 'any'
+           or (v_last_outcome = 'correct' and pp.last_correct is true)
+           or (v_last_outcome = 'incorrect' and pp.last_correct is false))
+      and (
+        v_mastery_all is null
+        or (v_mastery_null and pp.mastery is null)
+        or (v_mastery_vals is not null and pp.mastery = any(v_mastery_vals))
+      )
+      and (
+        case when v_history_eng is not null then pp.engagement = v_history_eng
+             else coalesce(pp.engagement = 'ignored', false) = false
+        end
+      )
+  ),
+  deduped as (
+    select distinct on (canonical_id)
+      problem_id, canonical_id, last_submission_at, random() as rnd
+    from filtered
+    order by canonical_id,
+             case when v_oldest then last_submission_at end asc nulls first,
+             random()
+  ),
+  chosen as (
+    select problem_id, canonical_id
+    from deduped
+    order by
+      case when v_oldest then last_submission_at end asc nulls first,
+      case when v_oldest then problem_id end asc,
+      rnd
+    limit v_limit
+  )
+  select
+    coalesce(pg_catalog.array_agg(problem_id), '{}'::bigint[]),
+    coalesce(pg_catalog.array_agg(canonical_id), '{}'::bigint[])
+  into v_pass_ids, v_pass_canonicals
+  from chosen;
+  end if;
+
+  v_picked_ids := v_picked_ids || v_pass_ids;
+  v_picked_canonicals := v_picked_canonicals || v_pass_canonicals;
+  v_need := v_limit - cardinality(v_picked_ids);
+
+  -- Pass 2: Adaptive nearest-rated fallback when band had fewer than `limit` rows
+  if v_need > 0 and v_adaptive and v_rating_center is not null and v_rating_lo is not null then
+    with series_clauses as (
+      select
+        sid::bigint as series_id,
+        (select pg_catalog.array_agg(d)
+           from pg_catalog.jsonb_array_elements_text(
+             coalesce(p_params -> 'seriesScopes' -> sid -> 'divisions', '[]'::jsonb)) d) as divisions,
+        (select pg_catalog.array_agg(f)
+           from pg_catalog.jsonb_array_elements_text(
+             coalesce(p_params -> 'seriesScopes' -> sid -> 'formats', '[]'::jsonb)) f) as formats,
+        case
+          when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 'array'
+           and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 2
+          then (p_params -> 'seriesScopes' -> sid -> 'problemNumbers' ->> 0)::integer
+        end as n_lo,
+        case
+          when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 'array'
+           and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'problemNumbers') = 2
+          then (p_params -> 'seriesScopes' -> sid -> 'problemNumbers' ->> 1)::integer
+        end as n_hi,
+        case
+          when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 'array'
+           and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 2
+          then (p_params -> 'seriesScopes' -> sid -> 'yearRange' ->> 0)::integer
+        end as year_lo,
+        case
+          when jsonb_typeof(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 'array'
+           and jsonb_array_length(p_params -> 'seriesScopes' -> sid -> 'yearRange') = 2
+          then (p_params -> 'seriesScopes' -> sid -> 'yearRange' ->> 1)::integer
+        end as year_hi
+      from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'seriesIds', '[]'::jsonb)) as sid
+      where sid ~ '^-?[0-9]+$'
+    ),
+    scoped_ids as (
+      select p.id as problem_id, p.id as canonical_id
+      from public.problems p
+      where not v_has_series and p.canonical_id is null
+      union all
+      select p.id as problem_id, coalesce(p.canonical_id, p.id) as canonical_id
+      from series_clauses cl
+      join public.tests t
+        on t.series_id = cl.series_id
+       and (cl.divisions is null or t.division = any(cl.divisions))
+       and (cl.formats   is null or t.format   = any(cl.formats))
+       and (cl.year_lo is null or cl.year_hi is null
+            or (t.year is not null and t.year >= cl.year_lo and t.year <= cl.year_hi))
+      join public.problems p
+        on p.test_id = t.id
+       and (cl.n_lo is null or cl.n_hi is null
+            or (p.n >= cl.n_lo - 1 and p.n <= cl.n_hi - 1))
+      where v_has_series
+    ),
+    filtered as (
+      select
+        s.problem_id,
+        s.canonical_id,
+        abs(pr.rating - v_rating_center) as dist
+      from scoped_ids s
+      join public.problems p on p.id = s.problem_id
+      left join public.problem_progress pp
+        on pp.problem_id = s.canonical_id and pp.user_id = v_uid
+      left join public.problem_ratings pr
+        on pr.problem_id = s.canonical_id and pr.scope = 'overall'
+      where not (s.canonical_id = any(v_picked_canonicals))
+        and (cardinality(v_exclude_ids) = 0
+             or (not (s.problem_id = any(v_exclude_ids))
+                 and (not v_has_series or not (s.canonical_id = any(v_exclude_ids)))))
+        and (v_topics is null or p.topic = any(v_topics))
+        and (not v_verified_only or p.verified)
+        and (v_computational is null or p.is_computational = v_computational)
+        and (
+          case v_answer_avail
+            when 'with' then public.is_gradeable(p.statement, p.answer_status, p.answer_index, p.choices)
+            when 'without' then p.statement is not null and btrim(p.statement) <> ''
+                                and p.answer_status in ('source_missing', 'needs_review')
+            else p.statement is not null and btrim(p.statement) <> ''
+          end
+        )
+        and (
+          case v_solution_avail
+            when 'with' then coalesce(cardinality(p.official_solutions), 0) > 0
+            when 'without' then coalesce(cardinality(p.official_solutions), 0) = 0
+            else true
+          end
+        )
+        and (v_seen_lo is null or (coalesce(pp.times_seen, 0) >= v_seen_lo and coalesce(pp.times_seen, 0) <= v_seen_hi))
+        and (v_rev_lo is null or (coalesce(pp.times_reviewed, 0) >= v_rev_lo and coalesce(pp.times_reviewed, 0) <= v_rev_hi))
+        and (v_cor_lo is null or (coalesce(pp.times_correct, 0) >= v_cor_lo and coalesce(pp.times_correct, 0) <= v_cor_hi))
+        and (v_skip_lo is null or (coalesce(pp.times_skipped, 0) >= v_skip_lo and coalesce(pp.times_skipped, 0) <= v_skip_hi))
+        and (v_last_cutoff is null or (
+          case v_last_window
+            when 'within' then pp.last_submission_at >= v_last_cutoff
+            else pp.last_submission_at is null or pp.last_submission_at < v_last_cutoff
+          end
+        ))
+        and (v_last_outcome = 'any'
+             or (v_last_outcome = 'correct' and pp.last_correct is true)
+             or (v_last_outcome = 'incorrect' and pp.last_correct is false))
+        and (
+          v_mastery_all is null
+          or (v_mastery_null and pp.mastery is null)
+          or (v_mastery_vals is not null and pp.mastery = any(v_mastery_vals))
+        )
+        and (
+          case when v_history_eng is not null then pp.engagement = v_history_eng
+               else coalesce(pp.engagement = 'ignored', false) = false
+          end
+        )
+    ),
+    deduped as (
+      select distinct on (canonical_id)
+        problem_id, canonical_id, dist
+      from filtered
+      order by canonical_id, dist asc nulls last, problem_id asc
+    ),
+    chosen as (
+      select problem_id, canonical_id
+      from deduped
+      order by dist asc nulls last, random()
+      limit v_need
+    )
+    select
+      coalesce(pg_catalog.array_agg(problem_id), '{}'::bigint[]),
+      coalesce(pg_catalog.array_agg(canonical_id), '{}'::bigint[])
+    into v_pass_ids, v_pass_canonicals
+    from chosen;
+
+    v_picked_ids := v_picked_ids || v_pass_ids;
+  end if;
+
+  if cardinality(v_picked_ids) = 0 then
+    return '[]'::jsonb;
+  end if;
+
+  -- Hydrate only the winning 1..50 problem rows in preserved pick order.
+  select coalesce(pg_catalog.jsonb_agg(row_obj order by ord), '[]'::jsonb)
+  into v_result
+  from (
+    select
+      u.ord,
+      (
+        to_jsonb(p)
+        || jsonb_build_object(
+          'tests',
+          case when t.id is null then null else jsonb_build_object(
+            'name', t.name,
+            'series_id', t.series_id,
+            'series', case when se.id is null then null else jsonb_build_object('name', se.name) end,
+            'aops_category_id', t.aops_category_id,
+            'division', t.division,
+            'format', t.format
+          ) end,
+          'progress',
+          case when pp.user_id is null then null else jsonb_build_object(
+            'times_seen', pp.times_seen,
+            'times_correct', pp.times_correct,
+            'times_reviewed', pp.times_reviewed,
+            'times_skipped', pp.times_skipped,
+            'last_correct', pp.last_correct,
+            'last_reviewed_at', pp.last_reviewed_at,
+            'last_submission_at', pp.last_submission_at,
+            'next_review_at', pp.next_review_at,
+            'solved', pp.solved,
+            'mastery', pp.mastery,
+            'engagement', pp.engagement
+          ) end,
+          'rating',
+          case when pr.problem_id is null then null else jsonb_build_object(
+            'rating', pr.rating,
+            'rd', pr.rd,
+            'attempts', pr.attempts
+          ) end
+        )
+      ) as row_obj
+    from unnest(v_picked_ids) with ordinality as u(pid, ord)
+    join public.problems p on p.id = u.pid
+    left join public.tests t on t.id = p.test_id
+    left join public.series se on se.id = t.series_id
+    left join public.problem_progress pp
+      on pp.problem_id = coalesce(p.canonical_id, p.id) and pp.user_id = v_uid
+    left join public.problem_ratings pr
+      on pr.problem_id = coalesce(p.canonical_id, p.id) and pr.scope = 'overall'
+  ) hydrated;
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.draw_practice_problems(jsonb) from public;
+grant execute on function public.draw_practice_problems(jsonb) to authenticated;

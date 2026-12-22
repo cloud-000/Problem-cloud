@@ -154,6 +154,8 @@ describe("SupabasePracticeSessionStore", () => {
             times_correct: 0,
             times_skipped: 0,
             total_time_ms: 0,
+            entry_count: totalRows,
+            unfinished_count: totalRows,
             last_submission_at: null,
             created_at: "2026-12-16T00:00:00.000Z",
             updated_at: "2026-12-16T00:00:00.000Z",
@@ -210,9 +212,9 @@ describe("SupabasePracticeSessionStore", () => {
         expect(ws.activeSessionId).toBe("99");
         expect(ws.sessions[0]!.entries.length).toBe(1050);
         expect(ws.sessions[0]!.entries[1049]!.draftAnswer).toBe("999");
+        // entry_count / unfinished_count come from practice_sessions directly, so
+        // practice_session_entries is paged only once (for the active session).
         expect(rangeCalls).toEqual([
-            [0, 999],
-            [1000, 1999],
             [0, 999],
             [1000, 1999],
         ]);
@@ -240,6 +242,8 @@ describe("SupabasePracticeSessionStore", () => {
             times_correct: 0,
             times_skipped: 0,
             total_time_ms: 0,
+            entry_count: 0,
+            unfinished_count: 0,
             last_submission_at: null,
             created_at: "2026-12-16T00:00:00.000Z",
             updated_at: "2026-12-16T00:00:00.000Z",

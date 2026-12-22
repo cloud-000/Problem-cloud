@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "#lib/types/database.types.js";
+import type { Database, Json } from "#lib/types/database.types.js";
 import {
     TESTS_EMBED,
     TESTS_EMBED_INNER,
@@ -851,10 +851,84 @@ export async function practicePoolSize(
     return count ?? 0;
 }
 
+function buildDrawRpcParams(
+    resolved: ResolvedSettings,
+    session: PracticeSession,
+    options: { limit: number; ratingCenter: number | null; adaptive: boolean },
+): Json {
+    const now = resolved.historyNow ?? Date.now();
+    const lastSubmissionCutoff =
+        resolved.lastSubmissionDays != null
+            ? new Date(now - resolved.lastSubmissionDays * 86_400_000).toISOString()
+            : null;
+    const params: Record<string, unknown> = {
+        limit: Math.max(1, Math.min(50, Math.round(options.limit))),
+        historyOrder: resolved.historyOrder ?? "random",
+        adaptive: options.adaptive,
+        ratingBand: resolved.ratingBand ?? null,
+        ratingCenter: options.ratingCenter,
+        answerAvailability: resolved.answerAvailability ?? "with",
+        solutionAvailability: resolved.solutionAvailability ?? "any",
+        verifiedOnly: Boolean(resolved.verifiedOnly),
+        computational: resolved.computational ?? null,
+        topic: resolved.topic ?? [],
+        seriesIds: resolved.seriesIds ?? [],
+        seriesScopes: resolved.seriesScopes ?? {},
+        timesSeen: resolved.timesSeen ?? null,
+        timesReviewed: resolved.timesReviewed ?? null,
+        timesCorrect: resolved.timesCorrect ?? null,
+        timesSkipped: resolved.timesSkipped ?? null,
+        lastSubmissionCutoff,
+        lastSubmissionWindow: resolved.lastSubmissionWindow ?? "outside",
+        lastOutcome: resolved.lastOutcome ?? "any",
+        mastery: resolved.mastery ?? [],
+        historyEngagement: resolved.historyEngagement ?? null,
+        excludeIds: [...session.shownIds],
+    };
+    return params as Json;
+}
+
+function isMissingRpcError(error: { code?: string; message?: string; status?: number } | null): boolean {
+    if (!error) return false;
+    return (
+        error.code === "PGRST202" ||
+        error.code === "42883" ||
+        error.status === 404 ||
+        /draw_practice_problems/i.test(error.message ?? "")
+    );
+}
+
+/**
+ * Single-RTT practice draw via `draw_practice_problems`. Returns `null` only when
+ * the RPC is absent (e.g. rolling deploy or legacy PostgREST stub) so callers can
+ * transparently fall back to the multi-step `user_problem_index` path.
+ */
+async function drawPracticeProblemsRpc(
+    supabase: Supabase,
+    resolved: ResolvedSettings,
+    session: PracticeSession,
+    options: { limit: number; ratingCenter: number | null; adaptive: boolean },
+): Promise<ProblemRow[] | null> {
+    const { data, error } = await supabase.rpc("draw_practice_problems", {
+        p_params: buildDrawRpcParams(resolved, session, options),
+    });
+    if (error) {
+        if (isMissingRpcError(error as { code?: string; message?: string; status?: number })) {
+            return null;
+        }
+        throw error;
+    }
+    if (!Array.isArray(data)) return [];
+    const answerAvailability = resolved.answerAvailability ?? "with";
+    return (data as unknown as ProblemRow[]).filter(
+        (row) => Boolean(row?.statement?.trim()) && (answerAvailability !== "with" || hasComparableAnswer(row)),
+    );
+}
+
 /**
  * Prefetch a randomized batch of eligible problems for non-adaptive draws
- * without mutating `session.shownIds`. Falls back to `nextPracticeProblem`
- * when the pool exceeds the 1000-row index page so older years aren't biased.
+ * without mutating `session.shownIds`. Uses the single-RTT `draw_practice_problems`
+ * RPC (no 1000-row cap) with a fallback to the legacy index path if absent.
  */
 export async function drawPracticeBatch(
     supabase: Supabase,
@@ -865,6 +939,23 @@ export async function drawPracticeBatch(
     const settings = normalizePracticeHistory(raw);
     const ratingBand = settings.adaptive ? null : manualRatingBand(settings.difficulty);
     const resolved: ResolvedSettings = { ...settings, ratingBand, historyNow: Date.now() };
+    const chunkSize = Math.max(1, Math.round(batchSize));
+
+    const rpcRows = await drawPracticeProblemsRpc(supabase, resolved, session, {
+        limit: chunkSize,
+        ratingCenter: null,
+        adaptive: false,
+    });
+    if (rpcRows !== null) {
+        return rpcRows.map((problem) => {
+            const progress = problem.progress ?? null;
+            return {
+                problem,
+                progress,
+                source: (progress?.times_reviewed ?? 0) > 0 ? "review" : "practice",
+            };
+        });
+    }
 
     const { data, count, error } = await practiceIndexQuery(supabase, resolved, session, {
         count: "exact",
@@ -890,7 +981,6 @@ export async function drawPracticeBatch(
     }
 
     shuffleInPlace(uniqueIds);
-    const chunkSize = Math.max(1, Math.round(batchSize));
     for (let i = 0; i < uniqueIds.length; i += chunkSize) {
         const chunk = uniqueIds.slice(i, i + chunkSize);
         const hydrated = await eligibleIndexRows(supabase, chunk, settings);
@@ -918,6 +1008,18 @@ export async function nextPracticeProblem(
 ): Promise<PracticeResult> {
     const resolved = resolvePracticeSettings(raw, playerRating);
     const center = resolved.adaptive && playerRating != null ? playerRating : null;
+
+    const rpcRows = await drawPracticeProblemsRpc(supabase, resolved, session, {
+        limit: 1,
+        ratingCenter: center,
+        adaptive: Boolean(resolved.adaptive),
+    });
+    if (rpcRows !== null) {
+        const problem = rpcRows[0] ?? null;
+        const progress = problem?.progress ?? null;
+        return { problem, progress, source: (progress?.times_reviewed ?? 0) > 0 ? "review" : "practice" };
+    }
+
     let problem = await drawMatchingProblem(supabase, resolved, session);
     if (!problem && center != null) {
         problem =
@@ -982,6 +1084,16 @@ export async function drawProblemSet(
     const targetCount = Math.max(1, Math.min(50, Math.round(count)));
     const baseResolved = resolvePracticeSettings(raw, playerRating);
     const settings = baseResolved;
+    const center = baseResolved.adaptive && playerRating != null ? playerRating : null;
+
+    const rpcRows = await drawPracticeProblemsRpc(supabase, baseResolved, createSession(), {
+        limit: targetCount,
+        ratingCenter: center,
+        adaptive: Boolean(settings.adaptive),
+    });
+    if (rpcRows !== null) {
+        return rpcRows.slice(0, targetCount);
+    }
 
     const collected: ProblemRow[] = [];
     const seenCanonical = new Set<number>();

@@ -64,7 +64,9 @@ create index submissions_user_problem_graded_idx
   on public.submissions(user_id, problem_id, created_at, id)
   where not skipped and is_correct is not null;
 create index submissions_user_created_idx on public.submissions(user_id, created_at desc);
-create index submissions_session_idx on public.submissions(session_id) where session_id is not null;
+create index submissions_session_idx
+  on public.submissions(session_id, id desc)
+  where session_id is not null;
 create unique index submissions_user_client_key_uidx
   on public.submissions(user_id, client_key) where client_key is not null;
 
@@ -149,8 +151,6 @@ create table public.problem_progress (
   primary key (user_id, problem_id)
 );
 
-create index problem_progress_user_idx   on public.problem_progress(user_id);
-create index problem_progress_review_idx on public.problem_progress(user_id, next_review_at);
 create index problem_progress_mastery_idx
   on public.problem_progress(user_id, mastery, problem_id);
 create index problem_progress_engagement_idx
@@ -196,58 +196,39 @@ security definer
 set search_path = ''
 as $$
 declare
-  prog public.problem_progress;
+  v_is_graded boolean := (not new.skipped and new.is_correct is not null);
+  v_is_correct boolean := (v_is_graded and new.is_correct is true);
+  v_elapsed   bigint := coalesce(new.elapsed_ms, 0);
 begin
-  select * into prog
-  from public.problem_progress
-  where user_id = new.user_id and problem_id = new.problem_id;
-
-  if not found then
-    prog.times_seen := 0;
-    prog.times_reviewed := 0;
-    prog.times_correct := 0;
-    prog.times_skipped := 0;
-    prog.total_time_ms := 0;
-  end if;
-
-  -- Always-updated counters.
-  prog.times_seen := prog.times_seen + 1;
-  prog.total_time_ms := prog.total_time_ms + coalesce(new.elapsed_ms, 0);
-  prog.last_submission_at := new.created_at;
-
-  if new.skipped then
-    prog.times_skipped := prog.times_skipped + 1;
-  elsif new.is_correct is not null then
-    -- Ungraded non-skips count as seen, but do not become graded reviews.
-    prog.times_reviewed := prog.times_reviewed + 1;
-    prog.last_reviewed_at := new.created_at;
-    prog.last_correct := new.is_correct;
-
-    if new.is_correct then
-      prog.times_correct := prog.times_correct + 1;
-    end if;
-  end if;
-
+  -- Single atomic upsert instead of SELECT + INSERT ON CONFLICT.
   insert into public.problem_progress (
     user_id, problem_id, times_seen, times_reviewed, times_correct,
     times_skipped, total_time_ms, last_submission_at, last_reviewed_at,
     last_correct, created_at, updated_at
   ) values (
-    new.user_id, new.problem_id, prog.times_seen, prog.times_reviewed,
-    prog.times_correct, prog.times_skipped, prog.total_time_ms,
-    prog.last_submission_at, prog.last_reviewed_at, prog.last_correct,
-    now(), now()
+    new.user_id,
+    new.problem_id,
+    1,
+    case when v_is_graded then 1 else 0 end,
+    case when v_is_correct then 1 else 0 end,
+    case when new.skipped then 1 else 0 end,
+    v_elapsed,
+    new.created_at,
+    case when v_is_graded then new.created_at else null end,
+    case when v_is_graded then new.is_correct else null end,
+    now(),
+    now()
   )
   on conflict (user_id, problem_id) do update set
-    times_seen = excluded.times_seen,
-    times_reviewed = excluded.times_reviewed,
-    times_correct = excluded.times_correct,
-    times_skipped = excluded.times_skipped,
-    total_time_ms = excluded.total_time_ms,
-    last_submission_at = excluded.last_submission_at,
-    last_reviewed_at = excluded.last_reviewed_at,
-    last_correct = excluded.last_correct,
-    updated_at = now();
+    times_seen         = problem_progress.times_seen + 1,
+    times_reviewed     = problem_progress.times_reviewed + (case when v_is_graded then 1 else 0 end),
+    times_correct      = problem_progress.times_correct + (case when v_is_correct then 1 else 0 end),
+    times_skipped      = problem_progress.times_skipped + (case when new.skipped then 1 else 0 end),
+    total_time_ms      = problem_progress.total_time_ms + v_elapsed,
+    last_submission_at = new.created_at,
+    last_reviewed_at   = case when v_is_graded then new.created_at else problem_progress.last_reviewed_at end,
+    last_correct       = case when v_is_graded then new.is_correct else problem_progress.last_correct end,
+    updated_at         = now();
 
   -- Bump the session aggregate when this submission belongs to a session.
   -- Runs as security definer, so it can write the trigger-owned counter columns
@@ -255,23 +236,21 @@ begin
   if new.session_id is not null then
     update public.practice_sessions set
       times_seen         = times_seen + 1,
-      times_reviewed     = times_reviewed
-                             + (case when not new.skipped and new.is_correct is not null
-                                     then 1 else 0 end),
-      times_correct      = times_correct
-                             + (case when not new.skipped and new.is_correct is true
-                                     then 1 else 0 end),
+      times_reviewed     = times_reviewed + (case when v_is_graded then 1 else 0 end),
+      times_correct      = times_correct + (case when v_is_correct then 1 else 0 end),
       times_skipped      = times_skipped + (case when new.skipped then 1 else 0 end),
-      total_time_ms      = total_time_ms + coalesce(new.elapsed_ms, 0),
+      total_time_ms      = total_time_ms + v_elapsed,
       last_submission_at = new.created_at,
       updated_at         = now()
     where id = new.session_id;
   end if;
 
-  -- Update last active status for the user
-  update public.profiles set
-    last_active_at = now()
-  where id = new.user_id;
+  -- Throttle profile activity writes to avoid 25-100x row lock/trigger
+  -- amplification during bulk mock-test or offline-sync submissions.
+  update public.profiles
+     set last_active_at = now()
+   where id = new.user_id
+     and (last_active_at is null or last_active_at < now() - interval '1 minute');
 
   return new;
 end;

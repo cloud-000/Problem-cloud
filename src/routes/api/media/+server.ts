@@ -1,7 +1,10 @@
 import { error, type RequestHandler } from "@sveltejs/kit";
+import { getEdgeCache, putInEdgeCache } from "#lib/server/edge-cache.js";
 import { assetResponse, offlineAssetSource } from "#lib/server/offline/assets.js";
 
-export const GET: RequestHandler = async ({ url, fetch }) => {
+const MEDIA_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
+
+export const GET: RequestHandler = async ({ url, fetch, platform }) => {
     const rawTarget = url.searchParams.get("url");
     if (!rawTarget) {
         throw error(400, "Missing 'url' query parameter");
@@ -12,12 +15,19 @@ export const GET: RequestHandler = async ({ url, fetch }) => {
         throw error(403, "Target host is not an allowed media origin");
     }
 
+    const edgeCache = getEdgeCache();
+    const cacheKey = new Request(new URL(`/api/media?url=${encodeURIComponent(validatedUrl.href)}`, url.origin));
+    if (edgeCache) {
+        const cached = await edgeCache.match(cacheKey).catch(() => undefined);
+        if (cached) {
+            return cached;
+        }
+    }
+
     try {
-        return await assetResponse(
-            validatedUrl,
-            "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
-            fetch,
-        );
+        const response = await assetResponse(validatedUrl, MEDIA_CACHE_CONTROL, fetch, { useMemoryCache: true });
+        putInEdgeCache(edgeCache, cacheKey, response, platform);
+        return response;
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (message.startsWith("OFFLINE_TEMPORARY:")) {

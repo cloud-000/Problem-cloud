@@ -9,6 +9,7 @@ import {
     defaultPracticeSettings,
     defaultReviewSettings,
     drawPracticeBatch,
+    drawProblemSet,
     nextGuestPracticeProblem,
     nextPracticeProblem,
     normalizePracticeHistory,
@@ -103,6 +104,14 @@ function catalog(problems: ProblemRow[], respond?: (url: URL, request: Request) 
         global: {
             fetch: async (input, init) => {
                 const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+                // Legacy catalog stub simulates an environment without the
+                // draw_practice_problems RPC so the fallback index path stays covered.
+                if (url.pathname.endsWith("/rpc/draw_practice_problems")) {
+                    return new Response(
+                        JSON.stringify({ code: "PGRST202", message: "Could not find the function draw_practice_problems" }),
+                        { status: 404, headers: { "Content-Type": "application/json" } },
+                    );
+                }
                 requests.push(url);
                 const request = new Request(input, init);
                 httpRequests.push(request);
@@ -942,5 +951,96 @@ describe("sessions and online data-source helpers", () => {
         firstGate();
         await Promise.all([p1, p2]);
         expect(events).toEqual(["start:1:null", "end:1:null", "start:2:555", "end:2:555"]);
+    });
+});
+
+describe("single-RTT draw_practice_problems RPC", () => {
+    function rpcSupabase(rows: ProblemRow[]) {
+        const calls: Array<{ pathname: string; body: Record<string, unknown> }> = [];
+        const supabase = createClient<Database>("http://practice.test", "test-key", {
+            auth: { persistSession: false },
+            global: {
+                fetch: async (input, init) => {
+                    const request = new Request(input, init);
+                    const url = new URL(request.url);
+                    const body = request.method === "POST" ? ((await request.json()) as Record<string, unknown>) : {};
+                    calls.push({ pathname: url.pathname, body });
+                    if (url.pathname.endsWith("/rpc/draw_practice_problems")) {
+                        return Response.json(rows);
+                    }
+                    return new Response("unexpected non-RPC request", { status: 500 });
+                },
+            },
+        });
+        return { supabase, calls };
+    }
+
+    test("nextPracticeProblem draws and hydrates in one RPC round-trip", async () => {
+        const hydrated = {
+            id: 404,
+            canonical_id: null,
+            statement: "Find $x$.",
+            answer_status: "known",
+            choices: ["7"],
+            answer_index: 0,
+            tests: { name: "AMC 10A 2024", series_id: 3, series: { name: "AMC 10" }, aops_category_id: null, division: null, format: null },
+            progress: {
+                times_seen: 2,
+                times_reviewed: 2,
+                times_correct: 1,
+                times_skipped: 0,
+                last_correct: true,
+                last_submission_at: "2026-10-01T00:00:00Z",
+                last_reviewed_at: "2026-10-01T00:00:00Z",
+                next_review_at: null,
+                solved: true,
+                mastery: "learning",
+                engagement: null,
+            },
+            rating: { rating: 1520, rd: 65, attempts: 10 },
+        } as unknown as ProblemRow;
+
+        const { supabase, calls } = rpcSupabase([hydrated]);
+        const session = createSession();
+        session.shownIds.add(11);
+        const result = await nextPracticeProblem(
+            supabase,
+            { ...defaultPracticeSettings(), adaptive: true, adaptiveRange: 150, topic: ["A"] },
+            session,
+            1500,
+        );
+
+        expect(calls).toHaveLength(1);
+        expect(calls[0]!.pathname).toContain("/rpc/draw_practice_problems");
+        const params = calls[0]!.body.p_params as Record<string, unknown>;
+        expect(params.limit).toBe(1);
+        expect(params.adaptive).toBe(true);
+        expect(params.ratingCenter).toBe(1500);
+        expect(params.ratingBand).toEqual([1350, 1650]);
+        expect(params.topic).toEqual(["A"]);
+        expect(params.excludeIds).toEqual([11]);
+        expect(result.problem?.id).toBe(404);
+        expect(result.source).toBe("review");
+        expect(result.progress?.times_reviewed).toBe(2);
+    });
+
+    test("drawPracticeBatch and drawProblemSet each resolve in one RPC round-trip", async () => {
+        const rows = [
+            { id: 10, canonical_id: null, statement: "P10", answer_status: "known", choices: ["1"], answer_index: 0, progress: null, rating: null },
+            { id: 20, canonical_id: null, statement: "P20", answer_status: "known", choices: ["2"], answer_index: 0, progress: null, rating: null },
+        ] as unknown as ProblemRow[];
+        const { supabase, calls } = rpcSupabase(rows);
+        const session = createSession();
+        session.shownIds.add(99);
+
+        const batch = await drawPracticeBatch(supabase, { ...defaultPracticeSettings(), adaptive: false }, session, 4);
+        expect(batch.map((r) => r.problem?.id)).toEqual([10, 20]);
+        expect([...session.shownIds]).toEqual([99]);
+
+        const set = await drawProblemSet(supabase, { ...defaultPracticeSettings(), adaptive: false }, 5, null);
+        expect(set.map((r) => r.id)).toEqual([10, 20]);
+        expect(calls).toHaveLength(2);
+        expect((calls[0]!.body.p_params as Record<string, unknown>).limit).toBe(4);
+        expect((calls[1]!.body.p_params as Record<string, unknown>).limit).toBe(5);
     });
 });

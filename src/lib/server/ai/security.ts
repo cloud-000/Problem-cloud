@@ -1,7 +1,7 @@
 import { error, json } from "@sveltejs/kit";
 
 export async function requireAIUser(locals: App.Locals) {
-    const { user } = await locals.safeGetSession();
+    const user = locals.user !== undefined ? locals.user : (await locals.safeGetSession()).user;
     if (!user) error(401, "Authentication required");
     return user;
 }

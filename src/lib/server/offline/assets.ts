@@ -3,10 +3,65 @@ import { ALLOWED_ASSET_HOSTS, extractImageDimensions } from "#lib/utils/media.js
 
 export { ALLOWED_ASSET_HOSTS };
 
+export const ASSET_MEMORY_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+export const ASSET_MEMORY_CACHE_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
+export const ASSET_MEMORY_CACHE_MAX_ENTRIES = 128;
+
+export interface AssetFetchOptions {
+    useMemoryCache?: boolean;
+}
+
 const assetMemoryCache = new Map<string, { body: ArrayBuffer; contentType: string }>();
+let assetMemoryCacheBytes = 0;
 
 export function clearAssetMemoryCache(): void {
     assetMemoryCache.clear();
+    assetMemoryCacheBytes = 0;
+}
+
+export function getAssetMemoryCacheStats(): { entries: number; bytes: number } {
+    return { entries: assetMemoryCache.size, bytes: assetMemoryCacheBytes };
+}
+
+function readAssetMemoryCache(cacheKey: string): { body: ArrayBuffer; contentType: string } | null {
+    const cached = assetMemoryCache.get(cacheKey);
+    if (!cached) return null;
+    // Refresh LRU order.
+    assetMemoryCache.delete(cacheKey);
+    assetMemoryCache.set(cacheKey, cached);
+    return {
+        body: cached.body.slice(0),
+        contentType: cached.contentType,
+    };
+}
+
+function writeAssetMemoryCache(cacheKey: string, body: ArrayBuffer, contentType: string): void {
+    const byteLength = body.byteLength;
+    if (byteLength > ASSET_MEMORY_CACHE_MAX_ENTRY_BYTES || byteLength > ASSET_MEMORY_CACHE_MAX_BYTES) {
+        return;
+    }
+
+    const existing = assetMemoryCache.get(cacheKey);
+    if (existing) {
+        assetMemoryCacheBytes -= existing.body.byteLength;
+        assetMemoryCache.delete(cacheKey);
+    }
+
+    while (
+        assetMemoryCache.size >= ASSET_MEMORY_CACHE_MAX_ENTRIES ||
+        assetMemoryCacheBytes + byteLength > ASSET_MEMORY_CACHE_MAX_BYTES
+    ) {
+        const oldestKey = assetMemoryCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        const oldest = assetMemoryCache.get(oldestKey);
+        assetMemoryCache.delete(oldestKey);
+        if (oldest) {
+            assetMemoryCacheBytes -= oldest.body.byteLength;
+        }
+    }
+
+    assetMemoryCache.set(cacheKey, { body: body.slice(0), contentType });
+    assetMemoryCacheBytes += byteLength;
 }
 
 export function offlineAssetSource(raw: string): URL | null {
@@ -25,17 +80,13 @@ export function offlineAssetSource(raw: string): URL | null {
 export async function fetchOfflineAssetSource(
     url: URL,
     fetcher: typeof fetch = fetch,
+    options?: AssetFetchOptions,
 ): Promise<{ body: ArrayBuffer; contentType: string }> {
-    const useCache = fetcher === fetch;
+    const useCache = options?.useMemoryCache ?? fetcher === fetch;
     const cacheKey = url.href;
     if (useCache) {
-        const cached = assetMemoryCache.get(cacheKey);
-        if (cached) {
-            return {
-                body: cached.body.slice(0),
-                contentType: cached.contentType,
-            };
-        }
+        const cached = readAssetMemoryCache(cacheKey);
+        if (cached) return cached;
     }
 
     const headers: Record<string, string> = {
@@ -87,11 +138,7 @@ export async function fetchOfflineAssetSource(
     }
 
     if (useCache) {
-        if (assetMemoryCache.size >= 200) {
-            const oldest = assetMemoryCache.keys().next().value;
-            if (oldest) assetMemoryCache.delete(oldest);
-        }
-        assetMemoryCache.set(cacheKey, { body, contentType });
+        writeAssetMemoryCache(cacheKey, body, contentType);
     }
 
     return { body, contentType };
@@ -101,8 +148,9 @@ export async function assetResponse(
     url: URL,
     cacheControl: string = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
     fetcher: typeof fetch = fetch,
+    options?: AssetFetchOptions,
 ): Promise<Response> {
-    const fetched = await fetchOfflineAssetSource(url, fetcher);
+    const fetched = await fetchOfflineAssetSource(url, fetcher, options);
     const dims = extractImageDimensions(fetched.body, fetched.contentType);
     const headers: Record<string, string> = {
         "content-type": fetched.contentType,

@@ -17,7 +17,7 @@ import { assertRateLimit, stableError } from "#lib/server/ai/security.js";
 export const GET: RequestHandler = async ({ locals }) => {
     if (!aiCoachEnabled()) return stableError("feature_disabled", "Coach is not enabled", 404);
 
-    const { user } = await locals.safeGetSession();
+    const user = locals.user !== undefined ? locals.user : (await locals.safeGetSession()).user;
     if (!user) {
         // Guest Coach is deliberately BYOK-only. No server-owned provider or
         // persistence preference is exposed, and the browser therefore streams

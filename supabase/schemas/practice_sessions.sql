@@ -54,6 +54,8 @@ create table public.practice_sessions (
   times_skipped      integer not null default 0,
   total_time_ms      bigint  not null default 0,
   last_submission_at timestamp with time zone,
+  entry_count        integer not null default 0,
+  unfinished_count   integer not null default 0,
   created_at         timestamp with time zone not null default now(),
   updated_at         timestamp with time zone not null default now()
 );
@@ -213,6 +215,51 @@ create policy "Users can delete their own practice session entries."
 
 grant select, insert, update, delete on public.practice_session_entries to authenticated;
 grant all on public.practice_session_entries to service_role;
+
+create or replace function public.handle_practice_session_entry_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old_open integer;
+  v_new_open integer;
+begin
+  if TG_OP = 'INSERT' then
+    v_new_open := case when new.status = 'open' and not new.dismissed then 1 else 0 end;
+    update public.practice_sessions
+    set
+      entry_count      = entry_count + 1,
+      unfinished_count = unfinished_count + v_new_open
+    where id = new.session_id;
+    return new;
+  elsif TG_OP = 'DELETE' then
+    v_old_open := case when old.status = 'open' and not old.dismissed then 1 else 0 end;
+    update public.practice_sessions
+    set
+      entry_count      = greatest(0, entry_count - 1),
+      unfinished_count = greatest(0, unfinished_count - v_old_open)
+    where id = old.session_id;
+    return old;
+  elsif TG_OP = 'UPDATE' then
+    v_old_open := case when old.status = 'open' and not old.dismissed then 1 else 0 end;
+    v_new_open := case when new.status = 'open' and not new.dismissed then 1 else 0 end;
+    if v_new_open <> v_old_open then
+      update public.practice_sessions
+      set unfinished_count = greatest(0, unfinished_count + (v_new_open - v_old_open))
+      where id = new.session_id;
+    end if;
+    return new;
+  end if;
+  return null;
+end;
+$$;
+
+create or replace trigger on_practice_session_entry_changed
+  after insert or update of status, dismissed or delete on public.practice_session_entries
+  for each row
+  execute function public.handle_practice_session_entry_change();
 
 -- Private per-user active practice session pointer (profiles is publicly readable).
 create table public.practice_user_state (

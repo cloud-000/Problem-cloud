@@ -5,8 +5,8 @@ import { usernameClaimError } from "#lib/server/oauth.js";
 import { clearCachedProfile } from "#lib/server/profile-cache.js";
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals: { safeGetSession }, url }) => {
-    const { user } = await safeGetSession();
+export const load: PageServerLoad = async ({ locals, url }) => {
+    const user = locals.user !== undefined ? locals.user : (await locals.safeGetSession()).user;
     if (!user) redirect(303, withSessionPresetReturn("/auth/login", url.searchParams.get("next")));
     return {
         message:
@@ -17,8 +17,8 @@ export const load: PageServerLoad = async ({ locals: { safeGetSession }, url }) 
 };
 
 export const actions: Actions = {
-    default: async ({ request, locals: { supabase, safeGetSession }, cookies, url }) => {
-        const { user } = await safeGetSession();
+    default: async ({ request, locals, cookies, url }) => {
+        const user = locals.user !== undefined ? locals.user : (await locals.safeGetSession()).user;
         if (!user) redirect(303, withSessionPresetReturn("/auth/login", url.searchParams.get("next")));
 
         const formData = await request.formData();
@@ -26,7 +26,7 @@ export const actions: Actions = {
         const invalid = validateUsername(username);
         if (invalid) return fail(400, { message: invalid, username });
 
-        const { error } = await supabase.rpc("claim_profile_username", { p_username: username });
+        const { error } = await locals.supabase.rpc("claim_profile_username", { p_username: username });
         if (error) return fail(400, { message: usernameClaimError(error), username });
 
         clearCachedProfile(cookies);

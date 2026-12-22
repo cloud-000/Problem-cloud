@@ -153,6 +153,7 @@ export function fixtureSession(
         current_position: 0,
         current_problem_id: null,
         ended_at: null,
+        entry_count: 0,
         goal_id: null,
         id: sessionId,
         is_ephemeral: false,
@@ -173,6 +174,7 @@ export function fixtureSession(
         times_seen: 0,
         times_skipped: 0,
         total_time_ms: 0,
+        unfinished_count: 0,
         updated_at: startedAt,
         user_id: userId,
     };

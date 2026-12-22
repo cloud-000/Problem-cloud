@@ -8,7 +8,7 @@ export type WelcomeCatalog = {
     problems: WelcomeProblem[];
 };
 
-export async function loadWelcomeCatalog(supabase: SupabaseClient<Database>): Promise<WelcomeCatalog> {
+export async function loadWelcomeCatalogDirect(supabase: SupabaseClient<Database>): Promise<WelcomeCatalog> {
     const [problems, series, preferredWelcomeProblems] = await Promise.all([
         supabase.from("problems").select("id", { count: "exact", head: true }),
         supabase.from("series").select("id, name").order("name"),
@@ -26,4 +26,46 @@ export async function loadWelcomeCatalog(supabase: SupabaseClient<Database>): Pr
         series: seriesRows,
         problems: welcomeProblems,
     };
+}
+
+function parseWelcomeCatalogPayload(payload: unknown): WelcomeCatalog | null {
+    if (payload === null || typeof payload !== "object") return null;
+    const obj = payload as Record<string, unknown>;
+    if (!Array.isArray(obj.series) || !Array.isArray(obj.welcomeProblems)) return null;
+    const seriesValid = obj.series.every(
+        (item) =>
+            item !== null &&
+            typeof item === "object" &&
+            typeof (item as Record<string, unknown>).id === "number" &&
+            typeof (item as Record<string, unknown>).name === "string",
+    );
+    if (!seriesValid) return null;
+    const problemCount =
+        obj.problemCount === null || typeof obj.problemCount === "number" ? obj.problemCount : null;
+    return {
+        problemCount,
+        series: obj.series as { id: number; name: string }[],
+        problems: obj.welcomeProblems as WelcomeProblem[],
+    };
+}
+
+export async function loadWelcomeCatalog(
+    supabase: SupabaseClient<Database>,
+    fetcher: typeof fetch = globalThis.fetch,
+): Promise<WelcomeCatalog> {
+    if (typeof window !== "undefined" && typeof fetcher === "function") {
+        try {
+            const response = await fetcher("/api/catalog/meta?include=welcome", {
+                headers: { accept: "application/json" },
+            });
+            if (response.ok) {
+                const parsed = parseWelcomeCatalogPayload(await response.json());
+                if (parsed) return parsed;
+            }
+        } catch {
+            // Fall back to direct Supabase queries below.
+        }
+    }
+
+    return loadWelcomeCatalogDirect(supabase);
 }

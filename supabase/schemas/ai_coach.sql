@@ -64,13 +64,19 @@ create table public.ai_conversations (
   -- last-write-wins. The conversation survives a deleted submission.
   concluded_submission_id bigint references public.submissions(id) on delete set null,
   archived_at      timestamp with time zone,
+  message_count    integer not null default 0,
+  last_preview     text    not null default '',
   created_at       timestamp with time zone not null default now(),
   updated_at       timestamp with time zone not null default now()
 );
 
 create index ai_conversations_user_updated_idx
-  on public.ai_conversations(user_id, updated_at desc)
+  on public.ai_conversations(user_id, updated_at desc, id desc)
   where archived_at is null;
+
+create index ai_conversations_work_lookup_idx
+  on public.ai_conversations(user_id, problem_id, practice_session_id, last_active_at desc)
+  where kind = 'work' and archived_at is null;
 
 -- At most one live work thread per (user, problem, practice session). The trainer's
 -- "continue or start new chat?" prompt is a UI consequence of this constraint, not a
@@ -113,6 +119,106 @@ create table public.ai_messages (
 
 create index ai_messages_conversation_created_idx
   on public.ai_messages(conversation_id, created_at);
+
+create or replace function public.ai_message_preview_text(p_content_parts jsonb)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select left(
+    pg_catalog.btrim(
+      coalesce(
+        (
+          select pg_catalog.string_agg(part ->> 'text', E'\n' order by ord)
+          from pg_catalog.jsonb_array_elements(
+            case when pg_catalog.jsonb_typeof(p_content_parts) = 'array'
+                 then p_content_parts else '[]'::jsonb end
+          ) with ordinality as parts(part, ord)
+          where part ->> 'type' = 'text'
+            and nullif(pg_catalog.btrim(part ->> 'text'), '') is not null
+        ),
+        ''
+      )
+    ),
+    240
+  );
+$$;
+
+create or replace function public.handle_ai_message_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_preview text;
+begin
+  if TG_OP = 'INSERT' then
+    v_preview := public.ai_message_preview_text(new.content_parts);
+    update public.ai_conversations
+    set
+      message_count  = message_count + 1,
+      last_preview   = case when v_preview <> '' then v_preview else last_preview end,
+      updated_at     = now(),
+      last_active_at = now()
+    where id = new.conversation_id;
+    return new;
+  elsif TG_OP = 'UPDATE' then
+    if new.content_parts is distinct from old.content_parts then
+      select coalesce(
+        (
+          select public.ai_message_preview_text(m.content_parts)
+          from public.ai_messages m
+          where m.conversation_id = new.conversation_id
+            and public.ai_message_preview_text(m.content_parts) <> ''
+          order by m.created_at desc, m.id desc
+          limit 1
+        ),
+        ''
+      ) into v_preview;
+      update public.ai_conversations
+      set
+        last_preview   = v_preview,
+        updated_at     = now(),
+        last_active_at = now()
+      where id = new.conversation_id;
+    else
+      update public.ai_conversations
+      set updated_at = now(), last_active_at = now()
+      where id = new.conversation_id;
+    end if;
+    return new;
+  elsif TG_OP = 'DELETE' then
+    update public.ai_conversations c
+    set
+      message_count = (
+        select pg_catalog.count(*)::integer
+        from public.ai_messages m
+        where m.conversation_id = old.conversation_id
+      ),
+      last_preview = coalesce(
+        (
+          select public.ai_message_preview_text(m.content_parts)
+          from public.ai_messages m
+          where m.conversation_id = old.conversation_id
+            and public.ai_message_preview_text(m.content_parts) <> ''
+          order by m.created_at desc, m.id desc
+          limit 1
+        ),
+        ''
+      )
+    where c.id = old.conversation_id;
+    return old;
+  end if;
+  return null;
+end;
+$$;
+
+create or replace trigger on_ai_message_changed
+  after insert or update or delete on public.ai_messages
+  for each row
+  execute function public.handle_ai_message_change();
 
 alter table public.ai_preferences enable row level security;
 alter table public.ai_conversations enable row level security;

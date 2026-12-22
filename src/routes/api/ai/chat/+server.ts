@@ -73,6 +73,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
         const shouldPersist = preferences.history_enabled && body.persist !== false;
         let conversationId = body.conversationId;
         let history: NormalizedAIMessage[] = [];
+        let pendingUserSave: Promise<string> | null = null;
         if (shouldPersist) {
             // The browser owns the id; this creates the row on its first turn and
             // verifies ownership on every later one.
@@ -82,9 +83,11 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
                 titleSource: body.message,
                 thread: body.thread,
             });
-            // Load before saving the new prompt so history holds only prior turns.
-            history = await conversationHistory(user.id, conversationId);
-            await saveUserMessage(conversationId, body.message, body.userMessageId, body.contextSnapshot);
+            // Load before saving the new prompt so history holds only prior turns,
+            // skipping the redundant ownership query already performed above.
+            history = await conversationHistory(user.id, conversationId, { skipOwnershipCheck: true });
+            // Persist the user turn in parallel with resolving context facts.
+            pendingUserSave = saveUserMessage(conversationId, body.message, body.userMessageId, body.contextSnapshot);
         } else {
             conversationId = crypto.randomUUID();
             // Persisted conversations never trust a client transcript; an unrecorded
@@ -92,7 +95,10 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             history = ephemeralMessages(body.ephemeralHistory);
         }
 
-        const resolved = await resolveTurnContext(body.contextSnapshot, history);
+        const [resolved] = await Promise.all([
+            resolveTurnContext(body.contextSnapshot, history),
+            pendingUserSave ?? Promise.resolve(null),
+        ]);
         if (provider.id === HOSTED_PROVIDER_ID) {
             const reserved = await reserveAiHostedTurn(user.id);
             if (!reserved.allowed) {

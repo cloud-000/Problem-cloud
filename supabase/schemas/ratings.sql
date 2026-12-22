@@ -145,7 +145,8 @@ create table public.player_rating_history (
 );
 
 create index player_rating_history_lookup_idx
-  on public.player_rating_history(user_id, scope, at);
+  on public.player_rating_history(user_id, scope, at)
+  include (submission_id);
 
 create table public.problem_rating_history (
   id            bigint generated always as identity primary key,

@@ -1157,6 +1157,8 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
                 times_correct: 0,
                 times_skipped: 0,
                 total_time_ms: 0,
+                entry_count: 0,
+                unfinished_count: 0,
             };
             await tx.put(STORE.sessions, {
                 userId,

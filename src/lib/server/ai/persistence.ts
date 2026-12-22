@@ -15,7 +15,7 @@ import type {
 import type { WorkAnchor } from "#lib/ai/session/anchor.js";
 import type { CoachThreadKind } from "#lib/ai/session/tier.js";
 import type { Database, Json } from "#lib/types/database.types.js";
-import { messageText, partsText, PREVIEW_MAX_CHARS } from "#lib/ai/conversations.js";
+import { messageText, PREVIEW_MAX_CHARS } from "#lib/ai/conversations.js";
 import { compileContextFrames } from "#lib/ai/context/resolve.js";
 import { displayPromptFor } from "#lib/ai/quick-actions.js";
 import { problemLabel } from "#lib/utils.js";
@@ -32,6 +32,8 @@ export const HISTORY_MAX_CHARS = 24_000;
 export interface HistoryBudget {
     maxMessages?: number;
     maxChars?: number;
+    /** Skip the redundant conversation ownership query when the caller already verified it. */
+    skipOwnershipCheck?: boolean;
 }
 
 export class AIPersistenceError extends Error {
@@ -161,6 +163,8 @@ async function messagesFor(conversationId: string): Promise<NormalizedAIMessage[
 /**
  * One page of the user's non-archived conversations, newest first. Fetches one row
  * beyond `limit` to decide whether a `nextCursor` exists without a second count query.
+ * Reads trigger-maintained `message_count` and `last_preview` directly from
+ * `ai_conversations` instead of scanning `ai_messages`.
  */
 export async function listConversations(
     userId: string,
@@ -170,7 +174,7 @@ export async function listConversations(
 ): Promise<{ conversations: ConversationSummary[]; nextCursor?: string }> {
     let query = admin()
         .from("ai_conversations")
-        .select("id, title, problem_id, created_at, updated_at")
+        .select("id, title, problem_id, message_count, last_preview, created_at, updated_at")
         .eq("user_id", userId)
         .is("archived_at", null)
         .order("updated_at", { ascending: false })
@@ -197,43 +201,18 @@ export async function listConversations(
     const nextCursor =
         rows.length > limit && last ? encodeCursor({ updatedAt: last.updated_at, id: last.id }) : undefined;
 
-    const previews = await previewsFor(page.map((row) => row.id));
     return {
         conversations: page.map((row) => ({
             id: row.id,
             title: row.title,
-            preview: previews.get(row.id)?.preview ?? "",
-            messageCount: previews.get(row.id)?.messageCount ?? 0,
+            preview: row.last_preview ? displayPromptFor(row.last_preview).slice(0, PREVIEW_MAX_CHARS) : "",
+            messageCount: row.message_count ?? 0,
             ...(row.problem_id !== null ? { problemId: row.problem_id } : {}),
             createdAt: row.created_at,
             updatedAt: row.updated_at,
         })),
         nextCursor,
     };
-}
-
-/** Message count and newest non-empty text preview for each conversation in a page. */
-async function previewsFor(conversationIds: string[]): Promise<Map<string, { preview: string; messageCount: number }>> {
-    const result = new Map<string, { preview: string; messageCount: number }>();
-    if (conversationIds.length === 0) return result;
-
-    const { data, error } = await admin()
-        .from("ai_messages")
-        .select("conversation_id, content_parts, created_at")
-        .in("conversation_id", conversationIds)
-        .order("created_at", { ascending: false });
-    if (error) throw error;
-
-    for (const row of data ?? []) {
-        const entry = result.get(row.conversation_id) ?? { preview: "", messageCount: 0 };
-        entry.messageCount += 1;
-        if (!entry.preview) {
-            const text = partsText(normalizedParts(row.content_parts));
-            if (text) entry.preview = displayPromptFor(text).slice(0, PREVIEW_MAX_CHARS);
-        }
-        result.set(row.conversation_id, entry);
-    }
-    return result;
 }
 
 /** A single owned, non-archived conversation with its full transcript. */
@@ -270,22 +249,34 @@ export async function conversationById(userId: string, conversationId: string) {
 
 /**
  * Bounded prior turns for a persisted conversation, oldest first. Ownership is
- * verified here rather than trusted from the caller.
+ * verified here unless the caller already verified it in the same request.
+ * Fetches only the newest slice via DESC + LIMIT instead of downloading the
+ * full transcript.
  */
 export async function conversationHistory(
     userId: string,
     conversationId: string,
     budget: HistoryBudget = {},
 ): Promise<NormalizedAIMessage[]> {
-    await ensureOwnedConversation(userId, conversationId);
+    if (!budget.skipOwnershipCheck) {
+        await ensureOwnedConversation(userId, conversationId);
+    }
     const maxMessages = budget.maxMessages ?? HISTORY_MAX_MESSAGES;
     const maxChars = budget.maxChars ?? HISTORY_MAX_CHARS;
-    const messages = await messagesFor(conversationId);
+    const fetchLimit = Math.min(200, Math.max(maxMessages * 2, maxMessages + 10));
+
+    const { data, error } = await admin()
+        .from("ai_messages")
+        .select(MESSAGE_COLUMNS)
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: false })
+        .limit(fetchLimit);
+    if (error) throw error;
 
     const selected: NormalizedAIMessage[] = [];
     let chars = 0;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-        const message = messages[index];
+    for (const row of data ?? []) {
+        const message = normalizedMessage(row);
         const text = messageText(message);
         if (!text) continue;
         if (selected.length >= maxMessages) break;
@@ -385,7 +376,7 @@ export async function ensureConversation(input: {
     const cleanedSource = input.titleSource ? displayPromptFor(input.titleSource).trim() : "";
     const anchorTitle = anchor ? await problemTitleFor(anchor.problemId) : null;
     const title = (anchorTitle ?? cleanedSource).slice(0, 80) || "New conversation";
-    const { error } = await admin()
+    const { data: inserted, error } = await admin()
         .from("ai_conversations")
         .upsert(
             {
@@ -397,7 +388,9 @@ export async function ensureConversation(input: {
                 practice_session_id: anchor?.practiceSessionId ?? null,
             },
             { onConflict: "id", ignoreDuplicates: true },
-        );
+        )
+        .select("id")
+        .maybeSingle();
     if (error) {
         // `ignoreDuplicates` speaks only for the primary key, so the work-anchor index
         // still raises — deliberately, since the alternative is two live threads for one
@@ -408,7 +401,11 @@ export async function ensureConversation(input: {
         }
         throw error;
     }
-    await ensureOwnedConversation(userId, id);
+    // Only re-check ownership when ignoreDuplicates skipped the insert (meaning
+    // another row with this id already existed, possibly belonging to someone else).
+    if (!inserted) {
+        await ensureOwnedConversation(userId, id);
+    }
     return id;
 }
 
@@ -430,7 +427,7 @@ export async function ensureConversation(input: {
 export async function workConversationForAnchor(userId: string, anchor: WorkAnchor): Promise<WorkThreadSummary | null> {
     const query = admin()
         .from("ai_conversations")
-        .select("id, title, last_active_at")
+        .select("id, title, last_active_at, message_count, last_preview")
         .eq("user_id", userId)
         .eq("kind", "work")
         .eq("problem_id", anchor.problemId)
@@ -446,12 +443,11 @@ export async function workConversationForAnchor(userId: string, anchor: WorkAnch
     ).maybeSingle();
     if (error) throw error;
     if (!data) return null;
-    const preview = (await previewsFor([data.id])).get(data.id);
     return {
         id: data.id,
         title: data.title,
-        preview: preview?.preview ?? "",
-        messageCount: preview?.messageCount ?? 0,
+        preview: data.last_preview ? displayPromptFor(data.last_preview).slice(0, PREVIEW_MAX_CHARS) : "",
+        messageCount: data.message_count ?? 0,
         lastActiveAt: data.last_active_at,
     };
 }
@@ -494,13 +490,12 @@ export async function saveUserMessage(
                 conversation_id: conversationId,
                 role: "user",
                 content_parts: [{ type: "text", text: message }],
-                context_snapshot: contextSnapshot as unknown as Json,
+                context_snapshot: contextSnapshot as unknown as NonNullable<Json>,
                 status: "complete",
             },
             { onConflict: "id", ignoreDuplicates: true },
         );
     if (error) throw error;
-    await touchConversation(conversationId);
     return id;
 }
 
@@ -523,16 +518,15 @@ export async function saveTranscript(conversationId: string, messages: Normalize
                 id: message.id,
                 conversation_id: conversationId,
                 role: message.role,
-                content_parts: message.parts as unknown as Json,
+                content_parts: message.parts as unknown as NonNullable<Json>,
                 status: message.status,
                 resolved_model: message.resolvedModel ?? null,
-                context_snapshot: (message.contextSnapshot ?? []) as unknown as Json,
+                context_snapshot: (message.contextSnapshot ?? []) as unknown as NonNullable<Json>,
                 created_at: new Date(message.createdAt).toISOString(),
             })),
             { onConflict: "id", ignoreDuplicates: true },
         );
     if (error) throw error;
-    await touchConversation(conversationId);
 }
 
 /** Last-write-wins review back-pointer for a concluded work sitting. */
@@ -580,22 +574,5 @@ export async function saveAssistantMessage(input: {
             status: input.status,
             usage_summary: input.usage ? { ...input.usage } : null,
         });
-    if (error) throw error;
-    await touchConversation(input.conversationId);
-}
-
-/**
- * Marks a thread as having just been worked in.
- *
- * `last_active_at` is bumped here and nowhere else, which is the whole point of it being
- * separate from `updated_at`: staleness measures a thread's *idleness*, so a value written only
- * at creation would make a thread the student used all afternoon read as stale.
- */
-async function touchConversation(conversationId: string): Promise<void> {
-    const now = new Date().toISOString();
-    const { error } = await admin()
-        .from("ai_conversations")
-        .update({ updated_at: now, last_active_at: now })
-        .eq("id", conversationId);
     if (error) throw error;
 }

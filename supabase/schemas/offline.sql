@@ -45,6 +45,8 @@ create index offline_checkouts_package_idx
   on public.offline_checkouts(user_id, package_id, created_at desc);
 create index offline_checkouts_expiry_idx
   on public.offline_checkouts(expires_at) where expires_at is not null;
+create index offline_checkouts_session_id_idx
+  on public.offline_checkouts(session_id) where session_id is not null;
 
 create table public.offline_package_pages (
   checkout_id uuid not null references public.offline_checkouts(id) on delete cascade,
@@ -54,6 +56,13 @@ create table public.offline_package_pages (
   decoded_bytes integer not null default 0 check (decoded_bytes >= 0),
   created_at timestamp with time zone not null default now(),
   primary key (checkout_id, page_index)
+);
+
+create table public.offline_checkout_assets (
+  checkout_id uuid not null references public.offline_checkouts(id) on delete cascade,
+  asset_key   text not null,
+  url         text not null,
+  primary key (checkout_id, asset_key)
 );
 
 -- Idempotency covers every operation kind. Submission client_key alone would
@@ -82,6 +91,7 @@ create table public.offline_client_sessions (
 
 alter table public.offline_checkouts enable row level security;
 alter table public.offline_package_pages enable row level security;
+alter table public.offline_checkout_assets enable row level security;
 alter table public.offline_applied_operations enable row level security;
 alter table public.offline_client_sessions enable row level security;
 
@@ -94,6 +104,12 @@ create policy "Users can view pages for their own offline checkouts."
     select 1 from public.offline_checkouts c
     where c.id = checkout_id and c.user_id = (select auth.uid())
   ));
+create policy "Users can view assets for their own offline checkouts."
+  on public.offline_checkout_assets for select to authenticated
+  using (exists (
+    select 1 from public.offline_checkouts c
+    where c.id = checkout_id and c.user_id = (select auth.uid())
+  ));
 
 create policy "Users can view their own offline client session maps."
   on public.offline_client_sessions for select to authenticated
@@ -102,10 +118,12 @@ create policy "Users can delete their own offline client session maps."
   on public.offline_client_sessions for delete to authenticated
   using ((select auth.uid()) = user_id);
 
-grant select on public.offline_checkouts, public.offline_package_pages to authenticated;
+grant select on public.offline_checkouts, public.offline_package_pages,
+  public.offline_checkout_assets to authenticated;
 grant select, delete on public.offline_client_sessions to authenticated;
 grant all on public.offline_checkouts, public.offline_package_pages,
-  public.offline_applied_operations, public.offline_client_sessions to service_role;
+  public.offline_checkout_assets, public.offline_applied_operations,
+  public.offline_client_sessions to service_role;
 
 -- FK SET NULL / CASCADE from practice_sessions is not enough on its own: those
 -- child tables are RLS-locked to service_role for writes, so a user delete of
@@ -434,10 +452,22 @@ begin
   select coalesce(sum(decoded_bytes), 0) into v_json_bytes
   from public.offline_package_pages where checkout_id = c.id;
   if v_json_bytes > 52428800 then raise exception 'OFFLINE_BATCH_TOO_LARGE:json'; end if;
-  select count(distinct asset->>'key') into v_asset_count
-  from public.offline_package_pages p,
-       lateral jsonb_array_elements(p.records->'assets') asset
-  where p.checkout_id = c.id;
+
+  delete from public.offline_checkout_assets where checkout_id = c.id;
+  insert into public.offline_checkout_assets (checkout_id, asset_key, url)
+  select distinct on (asset->>'key')
+    c.id,
+    asset->>'key',
+    asset->>'url'
+  from jsonb_array_elements(p_pages) page_item,
+       lateral jsonb_array_elements(coalesce(page_item->'records'->'assets', '[]'::jsonb)) asset
+  where nullif(asset->>'key', '') is not null
+    and nullif(asset->>'url', '') is not null
+  on conflict (checkout_id, asset_key) do nothing;
+
+  select pg_catalog.count(*)::integer into v_asset_count
+  from public.offline_checkout_assets
+  where checkout_id = c.id;
 
   update public.offline_checkouts
      set status = 'issued', issued_at = clock_timestamp(), completed_at = clock_timestamp(),
@@ -457,6 +487,7 @@ begin
   where id = p_checkout_id and user_id = auth.uid() and status in ('issued', 'ready');
   if not found then raise exception 'OFFLINE_CHECKOUT_INVALID'; end if;
   delete from public.offline_package_pages where checkout_id = p_checkout_id;
+  delete from public.offline_checkout_assets where checkout_id = p_checkout_id;
 end; $$;
 
 create or replace function public.offline_close_checkout(p_checkout_id uuid)
@@ -467,6 +498,7 @@ begin
    where id = p_checkout_id and user_id = auth.uid() and status in ('issued', 'ready', 'closed');
   if not found then raise exception 'OFFLINE_CHECKOUT_INVALID'; end if;
   delete from public.offline_package_pages where checkout_id = p_checkout_id;
+  delete from public.offline_checkout_assets where checkout_id = p_checkout_id;
 end; $$;
 
 create or replace function public.offline_abandon_checkout(p_checkout_id uuid)
@@ -478,6 +510,7 @@ begin
      and status in ('materializing', 'issued', 'ready', 'abandoned');
   if not found then raise exception 'OFFLINE_CHECKOUT_INVALID'; end if;
   delete from public.offline_package_pages where checkout_id = p_checkout_id;
+  delete from public.offline_checkout_assets where checkout_id = p_checkout_id;
 end; $$;
 
 -- Empty leftover dedicated-download sessions are hub clutter: they were minted
@@ -521,12 +554,59 @@ begin
   where status = 'materializing' and expires_at <= clock_timestamp();
   delete from public.offline_package_pages p using public.offline_checkouts c
   where p.checkout_id = c.id and c.status = 'expired';
+  delete from public.offline_checkout_assets a using public.offline_checkouts c
+  where a.checkout_id = c.id and c.status = 'expired';
   perform public.offline_discard_empty_package_sessions();
   delete from public.offline_checkouts
   where status in ('closed', 'abandoned', 'expired') and expires_at <= clock_timestamp();
   get diagnostics n = row_count;
   return n;
 end; $$;
+
+create or replace function public.offline_checkout_asset_url(
+  p_checkout_id uuid,
+  p_asset_key   text
+) returns text
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_status text;
+  v_url    text;
+begin
+  if auth.uid() is null then
+    raise exception 'OFFLINE_AUTH_REQUIRED';
+  end if;
+
+  select status into v_status
+  from public.offline_checkouts
+  where id = p_checkout_id and user_id = (select auth.uid());
+
+  if not found or v_status <> 'issued' then
+    raise exception 'OFFLINE_PACKAGE_REVISION_INVALID';
+  end if;
+
+  select a.url into v_url
+  from public.offline_checkout_assets a
+  where a.checkout_id = p_checkout_id and a.asset_key = p_asset_key;
+
+  -- Backwards-compatible fallback for checkouts issued before this migration.
+  if v_url is null and not exists (
+    select 1 from public.offline_checkout_assets a where a.checkout_id = p_checkout_id
+  ) then
+    select asset ->> 'url' into v_url
+    from public.offline_package_pages p,
+         lateral pg_catalog.jsonb_array_elements(coalesce(p.records -> 'assets', '[]'::jsonb)) asset
+    where p.checkout_id = p_checkout_id
+      and asset ->> 'key' = p_asset_key
+    limit 1;
+  end if;
+
+  return v_url;
+end;
+$$;
 
 -- Closed v1 transactional sync. Each operation is validated and applied in
 -- durable sequence order; any exception rolls the entire batch back.
@@ -831,6 +911,7 @@ revoke all on function public.offline_sync_v1(uuid, uuid, uuid, text, jsonb) fro
 revoke all on function public.offline_sync_v1(uuid, uuid, uuid, text, jsonb, jsonb) from public;
 revoke all on function public.offline_cleanup_checkouts() from public;
 revoke all on function public.offline_discard_empty_package_sessions() from public;
+revoke all on function public.offline_checkout_asset_url(uuid, text) from public;
 
 grant execute on function public.offline_checkout_created(uuid) to authenticated;
 grant execute on function public.offline_begin_package(uuid, uuid, uuid, jsonb, bigint, text, jsonb) to authenticated;
@@ -840,5 +921,6 @@ grant execute on function public.offline_close_checkout(uuid) to authenticated;
 grant execute on function public.offline_abandon_checkout(uuid) to authenticated;
 grant execute on function public.offline_sync_v1(uuid, uuid, uuid, text, jsonb) to authenticated;
 grant execute on function public.offline_sync_v1(uuid, uuid, uuid, text, jsonb, jsonb) to authenticated;
+grant execute on function public.offline_checkout_asset_url(uuid, text) to authenticated;
 grant execute on function public.offline_cleanup_checkouts() to service_role;
 grant execute on function public.offline_discard_empty_package_sessions() to service_role;

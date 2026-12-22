@@ -42,6 +42,7 @@ create table public.tests (
   time_limit_seconds    integer,
   has_all_answers       boolean not null default false,
   missing_answers_count integer not null default 0,
+  problem_count         integer not null default 0,
 
   -- Stable, source-agnostic identity used by the content-sync merge (see
   -- content_sync.sql). Computed by the scraper and never derived from the
@@ -54,6 +55,7 @@ create table public.tests (
 
 create index tests_series_id_idx on public.tests(series_id);
 create index tests_series_scope_idx on public.tests(series_id, year desc, division, format);
+create index tests_problem_count_idx on public.tests(series_id) include (problem_count);
 create unique index tests_sync_key_idx on public.tests(sync_key);
 
 -- Denormalized, "built" problem rows for browsing/practice.
@@ -112,6 +114,13 @@ create table public.problems (
 );
 
 create index problems_test_id_idx on public.problems(test_id);
+create index problems_null_test_id_idx on public.problems(id) where test_id is null;
+-- Covering index for series/test-scoped goal resolution and practice draws:
+-- lets (test_id, n) scans read (id, canonical_id, topic) via Index-Only Scan
+-- without touching statement-heavy heap/TOAST pages.
+create index problems_test_id_scope_idx
+  on public.problems(test_id, n)
+  include (id, canonical_id, topic);
 -- Library pages order the caller-scoped index by (n, problem_id). Include the
 -- join keys used by that view so its ID-only pages can use an index-only scan
 -- instead of reading and sorting the entire, statement-heavy catalog.
@@ -154,7 +163,7 @@ grant all on public.series to service_role;
 grant all on public.tests to service_role;
 grant all on public.problems to service_role;
 
--- Helper function to recalculate cached answer columns on a test.
+-- Helper function to recalculate cached answer and problem count columns on a test.
 create or replace function public.recalculate_test_answers(t_id bigint)
 returns void
 language plpgsql
@@ -162,22 +171,24 @@ security definer
 set search_path = ''
 as $$
 declare
-  graded_total bigint;
+  total_problems  bigint;
+  graded_total    bigint;
   missing_answers bigint;
 begin
-  select pg_catalog.count(*) into graded_total
+  select
+    pg_catalog.count(*),
+    pg_catalog.count(*) filter (where coalesce(answer_status, '') <> 'not_applicable'),
+    pg_catalog.count(*) filter (
+      where coalesce(answer_status, '') <> 'not_applicable'
+        and (answer_index = -1 or answer_index is null)
+    )
+  into total_problems, graded_total, missing_answers
   from public.problems
-  where test_id = t_id
-    and coalesce(answer_status, '') <> 'not_applicable';
-
-  select pg_catalog.count(*) into missing_answers
-  from public.problems
-  where test_id = t_id
-    and coalesce(answer_status, '') <> 'not_applicable'
-    and (answer_index = -1 or answer_index is null);
+  where test_id = t_id;
 
   update public.tests
   set
+    problem_count = total_problems::integer,
     has_all_answers = (graded_total > 0 and missing_answers = 0),
     missing_answers_count = missing_answers::integer
   where id = t_id;

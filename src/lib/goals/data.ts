@@ -194,8 +194,8 @@ export async function createGoal(
         .insert({
             user_id: userId,
             title: goal.title,
-            scope: goal.scope as unknown as Json,
-            target: goal.target as unknown as Json,
+            scope: goal.scope as unknown as NonNullable<Json>,
+            target: goal.target as unknown as NonNullable<Json>,
             deadline: goal.deadline ?? null,
         })
         .select("*")
@@ -282,9 +282,9 @@ export async function updateGoal(
     const patch: Database["public"]["Tables"]["goals"]["Update"] = {};
     if (changes.title !== undefined) patch.title = changes.title;
     if (changes.deadline !== undefined) patch.deadline = changes.deadline;
-    if (changes.scope !== undefined) patch.scope = changes.scope as unknown as Json;
+    if (changes.scope !== undefined) patch.scope = changes.scope as unknown as NonNullable<Json>;
     if (changes.target !== undefined) {
-        patch.target = changes.target as unknown as Json;
+        patch.target = changes.target as unknown as NonNullable<Json>;
     }
     if (reopen) patch.achieved_at = null;
 

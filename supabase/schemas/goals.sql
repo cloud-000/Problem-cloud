@@ -198,27 +198,71 @@ returns table (
   solved         bigint,
   eligible_total bigint
 )
-language sql
+language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
-  select
-    (r.ord - 1)::integer,
-    pg_catalog.count(*) filter (
-      where g.gradeable and coalesce(pp.times_reviewed, 0) > 0),
-    pg_catalog.count(*) filter (
-      where g.gradeable and coalesce(pp.solved, false)),
-    pg_catalog.count(g.canonical_id) filter (where g.gradeable)
-  from pg_catalog.jsonb_array_elements(p_requests) with ordinality as r(req, ord)
-  left join lateral public.goal_scope_canonicals(r.req -> 'scope') g on true
-  -- Progress is keyed on the canonical (submissions are canonicalized on
-  -- insert), which is exactly what the resolver returns, so this join needs no
-  -- coalesce and an alias can never contribute a second row.
-  left join public.problem_progress pp
-    on pp.problem_id = g.canonical_id and pp.user_id = (select auth.uid())
-  group by r.ord
-  order by r.ord;
+declare
+  v_uid           uuid := auth.uid();
+  v_req           record;
+  v_scope         jsonb;
+  v_is_empty      boolean;
+  v_attempted     bigint;
+  v_solved        bigint;
+  v_eligible      bigint;
+begin
+  for v_req in
+    select (r.ord - 1)::integer as req_idx, r.req -> 'scope' as scope
+    from pg_catalog.jsonb_array_elements(p_requests) with ordinality as r(req, ord)
+    order by r.ord
+  loop
+    v_scope := v_req.scope;
+    v_is_empty :=
+      coalesce(pg_catalog.jsonb_array_length(coalesce(v_scope -> 'topic', '[]'::jsonb)), 0) = 0
+      and not exists (
+        select 1
+        from pg_catalog.jsonb_array_elements_text(coalesce(v_scope -> 'seriesIds', '[]'::jsonb)) sid
+        where sid ~ '^-?[0-9]+$'
+      );
+
+    if v_is_empty then
+      select
+        pg_catalog.count(*) filter (where pp.times_reviewed > 0),
+        pg_catalog.count(*) filter (where pp.solved)
+      into v_attempted, v_solved
+      from public.problem_progress pp
+      where pp.user_id = v_uid
+        and (pp.times_reviewed > 0 or pp.solved)
+        and exists (
+          select 1 from public.problems c
+          where c.id = pp.problem_id
+            and c.canonical_id is null
+            and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices)
+        );
+
+      select pg_catalog.count(*) into v_eligible
+      from public.problems c
+      where c.canonical_id is null
+        and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices);
+    else
+      select
+        pg_catalog.count(*) filter (where g.gradeable and coalesce(pp.times_reviewed, 0) > 0),
+        pg_catalog.count(*) filter (where g.gradeable and coalesce(pp.solved, false)),
+        pg_catalog.count(g.canonical_id) filter (where g.gradeable)
+      into v_attempted, v_solved, v_eligible
+      from public.goal_scope_canonicals(v_scope) g
+      left join public.problem_progress pp
+        on pp.problem_id = g.canonical_id and pp.user_id = v_uid;
+    end if;
+
+    idx            := v_req.req_idx;
+    attempted      := coalesce(v_attempted, 0);
+    solved         := coalesce(v_solved, 0);
+    eligible_total := coalesce(v_eligible, 0);
+    return next;
+  end loop;
+end;
 $$;
 
 -- Window family: `accuracy` and `speed`.
@@ -229,7 +273,7 @@ $$;
 -- slice recency differently and a speed goal needs both its own window and an
 -- accuracy floor:
 --
---   * fresh_*  — the most recent N attempts with `graded_seq = 1`. The
+--   * fresh_*  — the most recent N lifetime-first graded attempts. The
 --                fresh-problem rule: without it, re-attempting known problems
 --                inflates accuracy until the goal completes itself.
 --   * graded_* — the most recent N graded attempts, whatever their history.
@@ -241,7 +285,7 @@ $$;
 --                evaluator; measuring time over wrong answers would reward
 --                guessing, which is the whole reason the floor exists.
 --
--- Computing all three costs one scope resolution and one pass; splitting them
+-- Computing all three costs one scope filter and one pass; splitting them
 -- across requests would cost three.
 create or replace function public.goal_window_progress(p_requests jsonb)
 returns table (
@@ -258,6 +302,13 @@ stable
 security invoker
 set search_path = ''
 as $$
+  with user_graded_problems as materialized (
+    select coalesce(pg_catalog.array_agg(distinct s.problem_id), '{}'::bigint[]) as ids
+    from public.submissions s
+    where s.user_id = (select auth.uid())
+      and not s.skipped
+      and s.is_correct is not null
+  )
   select
     (r.ord - 1)::integer,
     coalesce(w.fresh_sample, 0),
@@ -267,35 +318,48 @@ as $$
     coalesce(w.timed_sample, 0),
     coalesce(w.timed_total_ms, 0)
   from pg_catalog.jsonb_array_elements(p_requests) with ordinality as r(req, ord)
+  cross join user_graded_problems ugp
   left join lateral (
-    with base as (
-      select f.is_correct, f.skipped, f.graded_seq, f.elapsed_ms,
-             f.created_at, f.submission_id
-      from public.submission_facts f
-      -- `submission_facts.problem_id` is already canonical, and the resolver
-      -- returns canonicals, so this join is the canonical semi-join in effect: work on
-      -- a duplicated problem is found through ANY placement in scope, not only
-      -- through whichever test its canonical happens to live under.
-      join public.goal_scope_canonicals(r.req -> 'scope') g
-        on g.canonical_id = f.problem_id
+    with in_scope as materialized (
+      select canonical_id
+      from public.goal_scope_filter_canonicals(r.req -> 'scope', ugp.ids)
+    ),
+    scoped_graded as materialized (
+      select s.id as submission_id, s.user_id, s.problem_id,
+             s.is_correct, s.elapsed_ms, s.created_at
+      from public.submissions s
+      join in_scope g on g.canonical_id = s.problem_id
+      where s.user_id = (select auth.uid())
+        and not s.skipped
+        and s.is_correct is not null
     ),
     fresh as (
-      select b.is_correct from base b
-      where b.graded_seq = 1
+      select b.is_correct
+      from scoped_graded b
+      where not exists (
+        select 1
+        from public.submissions prev
+        where prev.user_id = b.user_id
+          and prev.problem_id = b.problem_id
+          and not prev.skipped
+          and prev.is_correct is not null
+          and (prev.created_at, prev.id) < (b.created_at, b.submission_id)
+      )
       order by b.created_at desc, b.submission_id desc
-      limit (r.req ->> 'sampleSize')::integer
+      limit greatest(0, (r.req ->> 'sampleSize')::integer)
     ),
     graded as (
-      select b.is_correct from base b
-      where not b.skipped and b.is_correct is not null
+      select b.is_correct
+      from scoped_graded b
       order by b.created_at desc, b.submission_id desc
-      limit (r.req ->> 'sampleSize')::integer
+      limit greatest(0, (r.req ->> 'sampleSize')::integer)
     ),
     timed as (
-      select b.elapsed_ms from base b
-      where not b.skipped and b.is_correct and b.elapsed_ms is not null
+      select b.elapsed_ms
+      from scoped_graded b
+      where b.is_correct and b.elapsed_ms is not null
       order by b.created_at desc, b.submission_id desc
-      limit (r.req ->> 'sampleSize')::integer
+      limit greatest(0, (r.req ->> 'sampleSize')::integer)
     )
     select
       (select pg_catalog.count(*) from fresh)                            as fresh_sample,
@@ -305,7 +369,7 @@ as $$
       (select pg_catalog.count(*) filter (where graded.is_correct)
          from graded)                                                    as graded_correct,
       (select pg_catalog.count(*) from timed)                            as timed_sample,
-      (select coalesce(pg_catalog.sum(timed.elapsed_ms), 0) from timed)   as timed_total_ms
+      (select coalesce(pg_catalog.sum(timed.elapsed_ms), 0) from timed)  as timed_total_ms
   ) w on true
   order by r.ord;
 $$;
@@ -331,14 +395,22 @@ stable
 security invoker
 set search_path = ''
 as $$
+  with user_graded_problems as materialized (
+    select coalesce(pg_catalog.array_agg(distinct s.problem_id), '{}'::bigint[]) as ids
+    from public.submissions s
+    where s.user_id = (select auth.uid())
+      and not s.skipped
+      and s.is_correct is not null
+  )
   select
     (r.ord - 1)::integer,
     coalesce(v.graded_submissions, 0)
   from pg_catalog.jsonb_array_elements(p_requests) with ordinality as r(req, ord)
+  cross join user_graded_problems ugp
   left join lateral (
     select pg_catalog.count(*) as graded_submissions
     from public.submissions s
-    join public.goal_scope_canonicals(r.req -> 'scope') g
+    join public.goal_scope_filter_canonicals(r.req -> 'scope', ugp.ids) g
       on g.canonical_id = s.problem_id
     where s.user_id = (select auth.uid())
       and not s.skipped
@@ -370,28 +442,28 @@ stable
 security invoker
 set search_path = ''
 as $$
+  with user_graded_problems as materialized (
+    select coalesce(pg_catalog.array_agg(distinct s.problem_id), '{}'::bigint[]) as ids
+    from public.submissions s
+    where s.user_id = (select auth.uid())
+      and not s.skipped
+      and s.is_correct is not null
+  )
   select
     (r.ord - 1)::integer,
     coalesce(s.streak_days, 0),
     coalesce(s.today_count, 0)
   from pg_catalog.jsonb_array_elements(p_requests) with ordinality as r(req, ord)
+  cross join user_graded_problems ugp
   left join lateral (
     with tz as (
-      -- An unknown zone name would raise and take the whole goals list with it,
-      -- so fall back rather than trust the stored string.
-      select case
-        when exists (
-          select 1 from pg_catalog.pg_timezone_names z
-          where z.name = (r.req ->> 'timeZone')
-        ) then (r.req ->> 'timeZone')
-        else 'UTC'
-      end as name
+      select public.safe_timezone(r.req ->> 'timeZone') as name
     ),
     days as (
       select ((sub.created_at at time zone (select name from tz))::date) as d,
              pg_catalog.count(*) as n
       from public.submissions sub
-      join public.goal_scope_canonicals(r.req -> 'scope') g
+      join public.goal_scope_filter_canonicals(r.req -> 'scope', ugp.ids) g
         on g.canonical_id = sub.problem_id
       where sub.user_id = (select auth.uid())
         and not sub.skipped

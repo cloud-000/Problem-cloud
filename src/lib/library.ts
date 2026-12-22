@@ -4,6 +4,7 @@ import type { TriState } from "#lib/components/toggle/index.js";
 import type { Option } from "#lib/components/combobox/index.js";
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
+import { loadCatalogSeries } from "#lib/catalog-cache.js";
 import { applyRemoteProblemFilters, parseProblemSearchIds } from "#lib/problem-filter-spec.js";
 import { BROWSE_INTENT, type BrowseQueryV1, type OfflineBrowseProblemV1 } from "#lib/offline/types.js";
 
@@ -553,16 +554,14 @@ export type TestSummary = Pick<TestRow, "id" | "name" | "year" | "series_id" | "
 export async function fetchAllTests(supabase: Supabase): Promise<TestSummary[]> {
     const { data, error } = await supabase
         .from("tests")
-        .select("id, name, year, series_id, format, time_limit_seconds, problems(count)")
+        .select("id, name, year, series_id, format, time_limit_seconds, problem_count")
         .order("year", { ascending: false })
         .order("name");
     if (error) throw error;
-    return (data ?? []).map((t) => {
-        const { problems, ...rest } = t as typeof t & {
-            problems: { count: number }[] | null;
-        };
-        return { ...rest, problemCount: problems?.[0]?.count ?? 0 };
-    });
+    return (data ?? []).map(({ problem_count, ...rest }) => ({
+        ...rest,
+        problemCount: problem_count ?? 0,
+    }));
 }
 
 /** Fetch all tests belonging to a specific series, newest first. */
@@ -570,27 +569,24 @@ export async function fetchTestsForSeries(supabase: Supabase, seriesId: number |
     const numId = typeof seriesId === "string" ? Number(seriesId) : seriesId;
     const { data, error } = await supabase
         .from("tests")
-        .select("id, name, year, series_id, format, time_limit_seconds, problems(count)")
+        .select("id, name, year, series_id, format, time_limit_seconds, problem_count")
         .eq("series_id", numId)
         .order("year", { ascending: false })
         .order("name");
     if (error) throw error;
-    return (data ?? []).map((t) => {
-        const { problems, ...rest } = t as typeof t & {
-            problems: { count: number }[] | null;
-        };
-        return { ...rest, problemCount: problems?.[0]?.count ?? 0 };
-    });
+    return (data ?? []).map(({ problem_count, ...rest }) => ({
+        ...rest,
+        problemCount: problem_count ?? 0,
+    }));
 }
 
 /** Lightweight `{id, name}` list to populate the series filter combobox. */
 export async function fetchAllSeries(supabase: Supabase): Promise<Pick<SeriesRow, "id" | "name">[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") return fetchLocalSeriesOptions();
     try {
-        const { data, error } = await supabase.from("series").select("id, name").order("name");
-        if (error) throw error;
+        const data = await loadCatalogSeries(supabase);
         if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
-        return data ?? [];
+        return data;
     } catch (error) {
         if (!isBrowser()) throw error;
         catalogReadRuntime.noteRemoteFailure();

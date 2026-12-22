@@ -3,7 +3,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import type { OfflineSyncErrorCode, OfflineSyncErrorV1 } from "#lib/offline/types.js";
 
 export async function requireOfflineUser(locals: App.Locals) {
-    const { user } = await locals.safeGetSession();
+    const user = locals.user !== undefined ? locals.user : (await locals.safeGetSession()).user;
     if (!user) error(401, "Authentication required");
     return user;
 }

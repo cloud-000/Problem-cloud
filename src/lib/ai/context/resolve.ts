@@ -73,71 +73,109 @@ function problemAnswerContext(row: ProblemAnswerFields): ProblemAnswerContext {
     return { kind: "statement-only" };
 }
 
+type ProblemRow = Pick<
+    Database["public"]["Tables"]["problems"]["Row"],
+    "id" | "statement" | "choices" | "answer_index" | "response_kind" | "answer_status"
+>;
+type TestRow = { id: number; name: string; series: { name: string } | null };
+type SeriesRow = Pick<Database["public"]["Tables"]["series"]["Row"], "id" | "name">;
+
 /** Resolves durable refs; missing rows degrade, while query failures remain retryable. */
 export async function resolveFacts(supabase: Supabase, refs: FactRef[]): Promise<ResolvedFact[]> {
-    return Promise.all(
-        refs.map(async (ref): Promise<ResolvedFact> => {
-            if (ref.kind === "selection") return ref;
-            if (ref.kind === "problem") {
-                const data = await contextData(
-                    "the problem",
-                    supabase
-                        .from("problems")
-                        .select("id, statement, choices, answer_index, response_kind, answer_status")
-                        .eq("id", ref.id)
-                        .maybeSingle(),
-                );
-                if (!data) {
-                    return {
-                        kind: "problem",
-                        id: ref.id,
-                        statement: NOTICE.problemUnavailable,
-                        answer: { kind: "statement-only" },
-                        warnings: [missing(`Problem ${ref.id}`)],
-                    };
-                }
+    if (refs.length === 0) return [];
+
+    const problemIds: number[] = [];
+    const testIds: number[] = [];
+    const seriesIds: number[] = [];
+    const seenProblems = new Set<number>();
+    const seenTests = new Set<number>();
+    const seenSeries = new Set<number>();
+
+    for (const ref of refs) {
+        if (ref.kind === "problem" && !seenProblems.has(ref.id)) {
+            seenProblems.add(ref.id);
+            problemIds.push(ref.id);
+        } else if (ref.kind === "test" && !seenTests.has(ref.id)) {
+            seenTests.add(ref.id);
+            testIds.push(ref.id);
+        } else if (ref.kind === "series" && !seenSeries.has(ref.id)) {
+            seenSeries.add(ref.id);
+            seriesIds.push(ref.id);
+        }
+    }
+
+    const [problemRows, testRows, seriesRows] = await Promise.all([
+        problemIds.length > 0
+            ? contextData(
+                  "the problem",
+                  supabase
+                      .from("problems")
+                      .select("id, statement, choices, answer_index, response_kind, answer_status")
+                      .in("id", problemIds),
+              )
+            : Promise.resolve<ProblemRow[]>([]),
+        testIds.length > 0
+            ? contextData(
+                  "the test",
+                  supabase.from("tests").select("id, name, series(name)").in("id", testIds),
+              )
+            : Promise.resolve<TestRow[]>([]),
+        seriesIds.length > 0
+            ? contextData("the series", supabase.from("series").select("id, name").in("id", seriesIds))
+            : Promise.resolve<SeriesRow[]>([]),
+    ]);
+
+    const problemsById = new Map<number, ProblemRow>(((problemRows as ProblemRow[] | null) ?? []).map((row) => [row.id, row]));
+    const testsById = new Map<number, TestRow>(((testRows as unknown as TestRow[] | null) ?? []).map((row) => [row.id, row]));
+    const seriesById = new Map<number, SeriesRow>(((seriesRows as SeriesRow[] | null) ?? []).map((row) => [row.id, row]));
+
+    return refs.map((ref): ResolvedFact => {
+        if (ref.kind === "selection") return ref;
+        if (ref.kind === "problem") {
+            const data = problemsById.get(ref.id);
+            if (!data) {
                 return {
                     kind: "problem",
-                    id: data.id,
-                    statement: data.statement ?? NOTICE.statementUnavailable,
-                    answer: problemAnswerContext(data),
-                    warnings: [],
+                    id: ref.id,
+                    statement: NOTICE.problemUnavailable,
+                    answer: { kind: "statement-only" },
+                    warnings: [missing(`Problem ${ref.id}`)],
                 };
             }
-            if (ref.kind === "test") {
-                const data = await contextData(
-                    "the test",
-                    supabase.from("tests").select("id, name, series(name)").eq("id", ref.id).maybeSingle(),
-                );
-                const row = data as unknown as { id: number; name: string; series: { name: string } | null } | null;
-                return row
-                    ? { kind: "test", id: row.id, name: row.name, series: row.series?.name ?? null, warnings: [] }
-                    : {
-                          kind: "test",
-                          id: ref.id,
-                          name: NOTICE.unavailableTest,
-                          series: null,
-                          warnings: [missing(`Test ${ref.id}`)],
-                      };
-            }
-            if (ref.kind === "series") {
-                const data = await contextData(
-                    "the series",
-                    supabase.from("series").select("id, name").eq("id", ref.id).maybeSingle(),
-                );
-                return data
-                    ? { kind: "series", id: data.id, name: data.name, warnings: [] }
-                    : {
-                          kind: "series",
-                          id: ref.id,
-                          name: NOTICE.unavailableSeries,
-                          warnings: [missing(`Series ${ref.id}`)],
-                      };
-            }
+            return {
+                kind: "problem",
+                id: data.id,
+                statement: data.statement ?? NOTICE.statementUnavailable,
+                answer: problemAnswerContext(data),
+                warnings: [],
+            };
+        }
+        if (ref.kind === "test") {
+            const row = testsById.get(ref.id);
+            return row
+                ? { kind: "test", id: row.id, name: row.name, series: row.series?.name ?? null, warnings: [] }
+                : {
+                      kind: "test",
+                      id: ref.id,
+                      name: NOTICE.unavailableTest,
+                      series: null,
+                      warnings: [missing(`Test ${ref.id}`)],
+                  };
+        }
+        if (ref.kind === "series") {
+            const data = seriesById.get(ref.id);
+            return data
+                ? { kind: "series", id: data.id, name: data.name, warnings: [] }
+                : {
+                      kind: "series",
+                      id: ref.id,
+                      name: NOTICE.unavailableSeries,
+                      warnings: [missing(`Series ${ref.id}`)],
+                  };
+        }
 
-            return ref;
-        }),
-    );
+        return ref;
+    });
 }
 
 /** Stable provenance key for a set of scope refs, independent of rendered prose. */

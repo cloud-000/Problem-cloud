@@ -257,8 +257,8 @@ function mapDbSession(
         currentPosition: row.current_position ?? 0,
         entries: [],
         entriesLoaded: false,
-        entryCount: counts?.entryCount ?? 0,
-        unfinishedCount: counts?.unfinishedCount ?? 0,
+        entryCount: counts?.entryCount ?? row.entry_count ?? 0,
+        unfinishedCount: counts?.unfinishedCount ?? row.unfinished_count ?? 0,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         lastActiveAt: row.last_active_at ?? row.updated_at,
@@ -304,42 +304,6 @@ export function createSupabasePracticeSessionStore(input: {
             from += PAGE_SIZE;
         }
         return allRows.map((row) => mapDbEntry(row, storage));
-    }
-
-    async function fetchEntryCountsBySession(
-        sessionIds: readonly number[],
-    ): Promise<Map<number, { entryCount: number; unfinishedCount: number }>> {
-        const counts = new Map<number, { entryCount: number; unfinishedCount: number }>();
-        if (sessionIds.length === 0) return counts;
-        let from = 0;
-        while (true) {
-            const { data, error } = await supabase
-                .from("practice_session_entries")
-                .select("session_id, status, dismissed")
-                .in("session_id", [...sessionIds])
-                .order("id", { ascending: true })
-                .range(from, from + PAGE_SIZE - 1);
-            if (error) throw error;
-            const rows = (data ?? []) as Array<{
-                session_id: number;
-                status: string;
-                dismissed: boolean;
-            }>;
-            for (const row of rows) {
-                const current = counts.get(row.session_id) ?? {
-                    entryCount: 0,
-                    unfinishedCount: 0,
-                };
-                current.entryCount += 1;
-                if (row.status === "open" && !row.dismissed) {
-                    current.unfinishedCount += 1;
-                }
-                counts.set(row.session_id, current);
-            }
-            if (rows.length < PAGE_SIZE) break;
-            from += PAGE_SIZE;
-        }
-        return counts;
     }
 
     async function setActiveSession(sessionId: string): Promise<void> {
@@ -622,7 +586,17 @@ export function createSupabasePracticeSessionStore(input: {
             (row) => !isTestSessionSettings(row.settings),
         );
 
-        const countsMap = await fetchEntryCountsBySession(dbRows.map((r) => r.id));
+        // Trigger-maintained entry_count / unfinished_count on practice_sessions
+        // avoid scanning every row of practice_session_entries on startup.
+        const countsMap = new Map<number, { entryCount: number; unfinishedCount: number }>(
+            dbRows.map((row) => [
+                row.id,
+                {
+                    entryCount: row.entry_count ?? 0,
+                    unfinishedCount: row.unfinished_count ?? 0,
+                },
+            ]),
+        );
         let models = dbRows.map((row) => mapDbSession(row, countsMap.get(row.id)));
 
         // Migrate legacy v1 browser storage once if present.
