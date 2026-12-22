@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import {
     DEFAULT_REQUEUE_DAYS,
     classifyAttempt,
     deriveProblemStatus,
     deriveReviewQueues,
+    fetchFullProblemForLog,
+    fetchReviewWorkspace,
     groupSubmissionsByProblem,
     requeueStateFor,
     type ProblemDebrief,
@@ -229,5 +233,323 @@ describe("problem log grouping and review queues", () => {
         expect(queues.dueResolve.map((i) => i.canonicalId)).toEqual([102]);
         expect(queues.upcomingResolve.map((i) => i.canonicalId)).toEqual([101]);
         expect(requeueStateFor(null, now)).toBe("none");
+    });
+});
+
+describe("fetchReviewWorkspace RPC and lazy problem hydration", () => {
+    test("uses review_workspace_summary in 1 RPC call, preserves has_solution, deduplicates repeat problems and queued debriefs", async () => {
+        const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+        let fromCalls = 0;
+
+        const rpcPayload = {
+            submissions: [
+                {
+                    id: 11,
+                    problem_id: 201,
+                    selected_choice: 2,
+                    answer: null,
+                    is_correct: true,
+                    skipped: false,
+                    flagged: false,
+                    elapsed_ms: 420_000,
+                    tries_used: 0,
+                    hints_used: 0,
+                    target_ms: 600_000,
+                    source: "practice",
+                    created_at: "2026-12-20T12:00:00Z",
+                },
+                {
+                    id: 10,
+                    problem_id: 201,
+                    selected_choice: 1,
+                    answer: null,
+                    is_correct: false,
+                    skipped: false,
+                    flagged: false,
+                    elapsed_ms: 950_000,
+                    tries_used: 0,
+                    hints_used: 0,
+                    target_ms: 600_000,
+                    source: "practice",
+                    created_at: "2026-12-18T12:00:00Z",
+                },
+                {
+                    id: 12,
+                    problem_id: 202,
+                    selected_choice: null,
+                    answer: "042",
+                    is_correct: true,
+                    skipped: false,
+                    flagged: false,
+                    elapsed_ms: 210_000,
+                    tries_used: 0,
+                    hints_used: 1,
+                    target_ms: null,
+                    source: "practice",
+                    created_at: "2026-12-21T08:00:00Z",
+                },
+            ],
+            debriefs: [
+                {
+                    user_id: "u1",
+                    problem_id: 201,
+                    bottleneck: "missed_insight",
+                    takeaway: "Use symmetry",
+                    requeue_after: "2020-01-01T00:00:00Z", // due
+                    requeue_reason: "missed",
+                    bookmarked: false,
+                    last_debriefed_at: "2026-12-18T12:05:00Z",
+                    created_at: "2026-12-18T12:05:00Z",
+                    updated_at: "2026-12-18T12:05:00Z",
+                },
+                {
+                    user_id: "u1",
+                    problem_id: 303,
+                    bottleneck: "missing_technique",
+                    takeaway: "Review LTE",
+                    requeue_after: "2020-01-02T00:00:00Z", // due, outside recent submissions
+                    requeue_reason: "skipped",
+                    bookmarked: true,
+                    last_debriefed_at: "2026-11-01T00:00:00Z",
+                    created_at: "2026-11-01T00:00:00Z",
+                    updated_at: "2026-11-01T00:00:00Z",
+                },
+            ],
+            problems: [
+                {
+                    id: 201,
+                    canonical_id: null,
+                    test_id: 10,
+                    n: 3,
+                    topic: "A",
+                    answer_status: "verified",
+                    response_kind: "multiple_choice",
+                    has_solution: true,
+                    tests: { name: "2024 AIME I", series_id: 1, format: null, series: { name: "AIME" } },
+                    rating: { rating: 1550, rd: 65, attempts: 42 },
+                },
+                {
+                    id: 202,
+                    canonical_id: null,
+                    test_id: 10,
+                    n: 1,
+                    topic: "N",
+                    answer_status: "verified",
+                    response_kind: "short_answer",
+                    has_solution: false,
+                    tests: { name: "2024 AIME I", series_id: 1, format: null, series: { name: "AIME" } },
+                    rating: { rating: 1320, rd: 70, attempts: 30 },
+                },
+                {
+                    id: 303,
+                    canonical_id: null,
+                    test_id: 11,
+                    n: 8,
+                    topic: "G",
+                    answer_status: "verified",
+                    response_kind: "short_answer",
+                    has_solution: true,
+                    tests: { name: "2023 AIME II", series_id: 1, format: null, series: { name: "AIME" } },
+                    rating: null,
+                },
+            ],
+        };
+
+        const supabase = {
+            rpc: async (fn: string, args: Record<string, unknown>) => {
+                rpcCalls.push({ fn, args });
+                return { data: rpcPayload, error: null };
+            },
+            from: () => {
+                fromCalls += 1;
+                throw new Error("Should not query tables directly when RPC succeeds");
+            },
+        } as unknown as SupabaseClient<Database>;
+
+        const ws = await fetchReviewWorkspace(supabase, "u1", 150);
+
+        expect(rpcCalls).toEqual([{ fn: "review_workspace_summary", args: { p_limit: 150 } }]);
+        expect(fromCalls).toBe(0);
+
+        expect(ws.submissions).toHaveLength(3);
+        // Repeat submissions for problem 201 share the same deduplicated summary problem instance
+        expect(ws.submissions[0]!.problems).toBe(ws.submissions[1]!.problems);
+        expect(ws.submissions[0]!.problems?.summaryOnly).toBe(true);
+        expect(ws.submissions[0]!.problems?.statement).toBeNull();
+        expect(ws.submissions[0]!.problems?.choices).toBeNull();
+        expect(ws.submissions[0]!.problems?.official_solutions).toBeNull();
+        expect(ws.submissions[0]!.problems?.notes).toBeNull();
+        expect(ws.submissions[0]!.problems?.has_solution).toBe(true);
+        expect(ws.submissions[2]!.problems?.has_solution).toBe(false);
+
+        expect(ws.items).toHaveLength(3);
+        const item201 = ws.items.find((i) => i.canonicalId === 201)!;
+        expect(item201.attempts.map((a) => a.id)).toEqual([10, 11]);
+        expect(item201.problem.has_solution).toBe(true);
+        expect(item201.problem.rating?.rating).toBe(1550);
+
+        const item303 = ws.items.find((i) => i.canonicalId === 303)!;
+        expect(item303.attempts).toHaveLength(0);
+        expect(item303.problem.tests?.name).toBe("2023 AIME II");
+        expect(item303.problem.has_solution).toBe(true);
+        expect(item303.problem.summaryOnly).toBe(true);
+
+        expect(ws.queues.dueResolve.map((i) => i.canonicalId)).toEqual([201, 303]);
+    });
+
+    test("falls back to legacy table queries on PGRST202 missing RPC error", async () => {
+        const tablesQueried: string[] = [];
+
+        const legacySubmissions = [
+            {
+                id: 50,
+                user_id: "u1",
+                problem_id: 401,
+                selected_choice: 0,
+                answer: null,
+                is_correct: true,
+                skipped: false,
+                flagged: false,
+                elapsed_ms: 180_000,
+                tries_used: 0,
+                hints_used: 0,
+                target_ms: null,
+                source: "practice",
+                created_at: "2026-12-20T00:00:00Z",
+                problems: {
+                    id: 401,
+                    canonical_id: null,
+                    test_id: 1,
+                    n: 0,
+                    statement: "Full statement from fallback",
+                    choices: ["A", "B"],
+                    official_solutions: ["Sol 1"],
+                    notes: null,
+                    topic: "A",
+                    tests: { name: "2024 AMC 10A", series_id: 2, series: { name: "AMC 10" }, format: null },
+                    problem_progress: [],
+                    problem_ratings: [{ scope: "overall", rating: 1200, rd: 80, attempts: 10 }],
+                    canonical: null,
+                },
+            },
+        ];
+
+        const legacyDebriefs: ProblemDebrief[] = [
+            {
+                user_id: "u1",
+                problem_id: 402,
+                bottleneck: "algebra_slip",
+                takeaway: "Check signs",
+                requeue_after: "2020-01-05T00:00:00Z",
+                requeue_reason: "missed",
+                bookmarked: false,
+                last_debriefed_at: "2026-12-10T00:00:00Z",
+                created_at: "2026-12-10T00:00:00Z",
+                updated_at: "2026-12-10T00:00:00Z",
+            },
+        ];
+
+        const extraProblemRows = [
+            {
+                id: 402,
+                canonical_id: null,
+                test_id: 1,
+                n: 4,
+                statement: "Queued fallback problem",
+                choices: ["1", "2"],
+                official_solutions: [],
+                notes: null,
+                topic: "C",
+                tests: { name: "2024 AMC 10A", series_id: 2, series: { name: "AMC 10" }, format: null },
+                problem_progress: [],
+                problem_ratings: [],
+                canonical: null,
+            },
+        ];
+
+        const supabase = {
+            rpc: async () => ({
+                data: null,
+                error: { code: "PGRST202", message: "Could not find the function public.review_workspace_summary" },
+            }),
+            from: (table: string) => {
+                tablesQueried.push(table);
+                if (table === "submissions") {
+                    return {
+                        select: () => ({
+                            order: () => ({
+                                limit: async () => ({ data: legacySubmissions, error: null }),
+                            }),
+                        }),
+                    };
+                }
+                if (table === "problem_debriefs") {
+                    return {
+                        select: () => ({
+                            eq: () => ({
+                                order: async () => ({ data: legacyDebriefs, error: null }),
+                            }),
+                        }),
+                    };
+                }
+                if (table === "problems") {
+                    return {
+                        select: () => ({
+                            in: async () => ({ data: extraProblemRows, error: null }),
+                        }),
+                    };
+                }
+                throw new Error(`Unexpected table ${table}`);
+            },
+        } as unknown as SupabaseClient<Database>;
+
+        const ws = await fetchReviewWorkspace(supabase, "u1", 200);
+
+        expect(tablesQueried).toEqual(["submissions", "problem_debriefs", "problems"]);
+        expect(ws.submissions).toHaveLength(1);
+        expect(ws.submissions[0]!.problems?.statement).toBe("Full statement from fallback");
+        expect(ws.submissions[0]!.problems?.summaryOnly).toBeUndefined();
+        expect(ws.items.map((i) => i.canonicalId).sort((a, b) => a - b)).toEqual([401, 402]);
+        expect(ws.queues.dueResolve.map((i) => i.canonicalId)).toEqual([402]);
+    });
+
+    test("fetchFullProblemForLog fetches and normalizes a single full problem row", async () => {
+        let queriedId: number | null = null;
+        const supabase = {
+            from: (table: string) => {
+                expect(table).toBe("problems");
+                return {
+                    select: () => ({
+                        eq: (_col: string, value: number) => {
+                            queriedId = value;
+                            return {
+                                maybeSingle: async () => ({
+                                    data: {
+                                        id: value,
+                                        canonical_id: null,
+                                        n: 2,
+                                        statement: "Find $x$.",
+                                        choices: ["1", "2", "3"],
+                                        official_solutions: ["$x = 2$."],
+                                        notes: "Classic",
+                                        problem_progress: [{ times_seen: 1, solved: true }],
+                                        problem_ratings: [{ scope: "overall", rating: 1450, rd: 60, attempts: 25 }],
+                                        canonical: null,
+                                    },
+                                    error: null,
+                                }),
+                            };
+                        },
+                    }),
+                };
+            },
+        } as unknown as SupabaseClient<Database>;
+
+        const full = await fetchFullProblemForLog(supabase, 777);
+        expect(queriedId).toBe(777);
+        expect(full?.statement).toBe("Find $x$.");
+        expect(full?.official_solutions).toEqual(["$x = 2$."]);
+        expect(full?.rating).toEqual({ rating: 1450, rd: 60, attempts: 25 });
+        expect(full?.progress?.solved).toBe(true);
     });
 });

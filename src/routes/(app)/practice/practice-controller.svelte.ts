@@ -74,7 +74,11 @@ import {
     type PracticeStoreState,
     type SessionEntry,
 } from "#lib/practice/session-model.js";
-import { cacheActiveSessionName, type PracticeSessionStore } from "#lib/practice/session-store.js";
+import {
+    cacheActiveSessionName,
+    fetchPracticeBootstrap,
+    type PracticeSessionStore,
+} from "#lib/practice/session-store.js";
 import type { createSettingsAutosave } from "./settings-autosave";
 import { createPracticeAnswerState, type PracticeAnswerState, type PracticeHistoryEntry } from "./practice-state";
 import { createPracticeSettingsForm, practiceSettingsFromForm, type PracticeSettingsForm } from "./practice-settings";
@@ -1417,7 +1421,15 @@ export class PracticeController {
             return [] as SeriesOption[];
         });
 
-        if (this.review.isOnlineAuth) {
+        const useOnlineBootstrap = Boolean(this.hasSessionUI && this.user && this.trainerSource.kind === "online");
+        const bootstrapPromise = useOnlineBootstrap
+            ? fetchPracticeBootstrap(this.supabase, this.#params.getRequestedSessionId()).catch((e) => {
+                  console.error("Failed to fetch practice bootstrap:", e);
+                  return null;
+              })
+            : null;
+
+        if (!useOnlineBootstrap && this.review.isOnlineAuth) {
             void this.review.refreshDebriefs();
             void this.review.loadServerBookmarkIds();
             this.ratings.loadInitialPlayerRating();
@@ -1429,6 +1441,7 @@ export class PracticeController {
                 user: this.user,
                 trainerSource: this.trainerSource,
                 seriesPromise,
+                bootstrapPromise,
                 requestedSessionId: this.#params.getRequestedSessionId(),
                 requestedProblem: this.#params.getRequestedProblem(),
                 requestedRetryProblemId: this.#params.getRequestedRetryProblemId(),
@@ -1443,6 +1456,23 @@ export class PracticeController {
                     this.storeState = state;
                 },
                 getStoreState: () => this.storeState,
+                onSeedPlayerRating: (rating) => {
+                    this.ratings.seedPlayerRating(rating);
+                },
+                onSeedDebriefs: (debriefs) => {
+                    this.review.seedDebriefs(debriefs);
+                },
+                onSeedProblemCache: (problem) => {
+                    this.#problemCache.set(problem.id, { problem, progress: problem.progress ?? null });
+                },
+                onBootstrapFallback: useOnlineBootstrap
+                    ? () => {
+                          if (!this.review.isOnlineAuth) return;
+                          void this.review.refreshDebriefs();
+                          void this.review.loadServerBookmarkIds();
+                          this.ratings.loadInitialPlayerRating();
+                      }
+                    : undefined,
                 refreshDebriefs: () => this.review.refreshDebriefs(),
                 getAllDebriefs: () => this.review.allDebriefs,
                 syncDrawStateToSession: (s) => this.syncDrawStateToSession(s),

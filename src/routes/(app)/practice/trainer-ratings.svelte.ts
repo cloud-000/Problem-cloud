@@ -21,6 +21,13 @@ export class TrainerRatingsController {
         this.#source = source;
     }
 
+    /** Seed initial player rating from a preloaded bootstrap payload. */
+    seedPlayerRating(rating: PlayerRating | null): void {
+        this.#playerRatingSeq += 1;
+        this.playerRating = rating;
+        this.ratingCenter = rating?.rating ?? null;
+    }
+
     /** Load initial player rating (used on mount for authenticated online sessions). */
     loadInitialPlayerRating(): void {
         const seq = ++this.#playerRatingSeq;

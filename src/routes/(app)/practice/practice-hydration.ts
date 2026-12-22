@@ -3,7 +3,7 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { resolve } from "$app/paths";
 import type { Database } from "#lib/types/database.types.js";
-import type { ProblemRow } from "#lib/library.js";
+import type { PlayerRating, ProblemRow } from "#lib/library.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { PracticeSettings, ProblemProgress } from "#lib/trainer.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
@@ -25,6 +25,7 @@ import {
 import {
     createLocalPracticeSessionStore,
     createSupabasePracticeSessionStore,
+    type PracticeBootstrapPayload,
     type PracticeSessionStore,
 } from "#lib/practice/session-store.js";
 import { consumePracticeHandoff } from "#lib/practice/handoff.js";
@@ -56,6 +57,7 @@ export async function hydratePracticeOnlineWorkspace(input: {
     user: User | null;
     trainerSource: TrainerDataSource;
     seriesPromise: Promise<SeriesOption[]>;
+    bootstrapPromise?: Promise<PracticeBootstrapPayload | null> | null;
     requestedSessionId: number | null;
     requestedProblem: number | null;
     requestedRetryProblemId: number | null;
@@ -64,6 +66,10 @@ export async function hydratePracticeOnlineWorkspace(input: {
     onSeriesOptions: (options: SeriesOption[]) => void;
     onStoreState: (state: PracticeStoreState) => void;
     getStoreState: () => PracticeStoreState;
+    onSeedPlayerRating?: (rating: PlayerRating | null) => void;
+    onSeedDebriefs?: (debriefs: ProblemDebrief[]) => void;
+    onSeedProblemCache?: (problem: ProblemRow) => void;
+    onBootstrapFallback?: () => void;
     refreshDebriefs: () => Promise<void>;
     getAllDebriefs: () => ProblemDebrief[];
     syncDrawStateToSession: (session: PracticeSessionModel) => void;
@@ -88,10 +94,23 @@ export async function hydratePracticeOnlineWorkspace(input: {
     input.onSessionStore(activeStore);
 
     try {
-        const series = await input.seriesPromise;
+        const [series, bootstrap] = await Promise.all([
+            input.seriesPromise,
+            input.bootstrapPromise ?? Promise.resolve(null),
+        ]);
         input.onSeriesOptions(series);
 
-        const ws = await activeStore.loadWorkspace(series);
+        if (bootstrap) {
+            input.onSeedPlayerRating?.(bootstrap.playerRating);
+            input.onSeedDebriefs?.(bootstrap.debriefs);
+            if (bootstrap.currentProblem) {
+                input.onSeedProblemCache?.(bootstrap.currentProblem);
+            }
+        } else {
+            input.onBootstrapFallback?.();
+        }
+
+        const ws = await activeStore.loadWorkspace(series, bootstrap);
         input.onStoreState(ws);
 
         if (input.requestedSessionId != null && activeStore.loadLegacySessionById) {
@@ -126,7 +145,9 @@ export async function hydratePracticeOnlineWorkspace(input: {
 
         if (input.startReviewQueue && input.user) {
             stripOneShotQueryParams();
-            await input.refreshDebriefs();
+            if (!bootstrap) {
+                await input.refreshDebriefs();
+            }
             const due = dueReviewProblemIds(input.getAllDebriefs());
             if (due.length > 0) {
                 const current = getActiveSession(input.getStoreState());

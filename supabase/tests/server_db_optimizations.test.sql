@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(43);
+select extensions.plan(61);
 
 -- ===========================================================================
 -- Fixtures (negative IDs and isolated test users)
@@ -598,6 +598,249 @@ select extensions.is(
   ),
   array[-970021::bigint, -970011::bigint],
   'goal_scope_filter_canonicals matches series-scoped canonicals including via alias placements'
+);
+
+-- ===========================================================================
+-- 8. home_dashboard, review_workspace_summary, and practice_bootstrap RPCs
+-- ===========================================================================
+
+-- Populate an official solution on -970011 so has_solution true/false is exercised
+reset role;
+update public.problems
+set official_solutions = array['Official solution for Opt problem 11']
+where id = -970011;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000097001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+
+-- Seed User A submissions (-970011, -970012), queued debrief (-970013, no submission),
+-- goal, onboarding, active test session, and a second active practice session.
+insert into public.submissions (user_id, problem_id, selected_choice, is_correct, skipped, elapsed_ms, source)
+values
+  ('00000000-0000-0000-0000-000000097001', -970011, 0, true, false, 12000, 'practice'),
+  ('00000000-0000-0000-0000-000000097001', -970012, 1, false, false, 24000, 'practice');
+
+insert into public.problem_debriefs (user_id, problem_id, requeue_after, requeue_reason, bookmarked)
+values (
+  '00000000-0000-0000-0000-000000097001',
+  -970013,
+  now() - interval '1 hour',
+  'manual',
+  true
+);
+
+insert into public.goals (user_id, title, scope, target, is_primary)
+values (
+  '00000000-0000-0000-0000-000000097001',
+  'Opt Test Goal',
+  '{"seriesIds":["-970001"]}'::jsonb,
+  '{"type":"volume","count":10}'::jsonb,
+  true
+);
+
+insert into public.user_onboarding (user_id, welcome_status)
+values ('00000000-0000-0000-0000-000000097001', 'completed');
+
+insert into public.practice_sessions (user_id, name, settings)
+values
+  (
+    '00000000-0000-0000-0000-000000097001',
+    'Opt Active Test Session',
+    '{"format":"test"}'::jsonb
+  ),
+  (
+    '00000000-0000-0000-0000-000000097001',
+    'Opt Secondary Practice Session',
+    '{"format":"practice","mode":"new"}'::jsonb
+  );
+
+insert into public.practice_user_state (user_id, active_session_id)
+values (
+  '00000000-0000-0000-0000-000000097001',
+  (select id from public.practice_sessions where name = 'Opt Counter Session')
+)
+on conflict (user_id) do update
+  set active_session_id = excluded.active_session_id;
+
+-- 8a. home_dashboard assertions (User A)
+select extensions.is(
+  (public.home_dashboard(400) ->> 'hasCoachConversation')::boolean,
+  true,
+  'home_dashboard reports hasCoachConversation = true when user has unarchived thread'
+);
+
+select extensions.is(
+  public.home_dashboard(400) -> 'onboarding' ->> 'welcome_status',
+  'completed',
+  'home_dashboard returns user onboarding row'
+);
+
+select extensions.is(
+  public.home_dashboard(400) -> 'activeTestSession' ->> 'name',
+  'Opt Active Test Session',
+  'home_dashboard returns active test-format session'
+);
+
+select extensions.is(
+  jsonb_array_length(public.home_dashboard(400) -> 'paceSubmissions'),
+  2,
+  'home_dashboard returns user paceSubmissions'
+);
+
+select extensions.is(
+  jsonb_build_array(
+    jsonb_array_length(public.home_dashboard(400) -> 'debriefs'),
+    jsonb_array_length(public.home_dashboard(400) -> 'goals')
+  ),
+  jsonb_build_array(1, 1),
+  'home_dashboard returns user debriefs and goals'
+);
+
+-- 8b. review_workspace_summary assertions (User A)
+select extensions.is(
+  jsonb_build_array(
+    jsonb_array_length(public.review_workspace_summary(300) -> 'submissions'),
+    jsonb_array_length(public.review_workspace_summary(300) -> 'debriefs')
+  ),
+  jsonb_build_array(2, 1),
+  'review_workspace_summary returns recent submissions and user debriefs'
+);
+
+select extensions.is(
+  (
+    select array_agg((p ->> 'id')::bigint order by (p ->> 'id')::bigint)
+    from jsonb_array_elements(public.review_workspace_summary(300) -> 'problems') p
+  ),
+  array[-970013::bigint, -970012::bigint, -970011::bigint],
+  'review_workspace_summary deduplicates problems across submissions and queued debriefs'
+);
+
+select extensions.is(
+  (
+    select bool_and(
+      not (p ? 'statement')
+      and not (p ? 'choices')
+      and not (p ? 'official_solutions')
+      and not (p ? 'notes')
+      and not (p ? 'progress')
+    )
+    from jsonb_array_elements(public.review_workspace_summary(300) -> 'problems') p
+  ),
+  true,
+  'review_workspace_summary omits heavy problem body/solution/progress columns'
+);
+
+select extensions.is(
+  (
+    select jsonb_object_agg(p ->> 'id', p -> 'has_solution')
+    from jsonb_array_elements(public.review_workspace_summary(300) -> 'problems') p
+    where (p ->> 'id')::bigint in (-970011, -970012)
+  ),
+  '{"-970011": true, "-970012": false}'::jsonb,
+  'review_workspace_summary computes has_solution accurately'
+);
+
+select extensions.is(
+  (
+    select jsonb_build_array(
+      (p -> 'rating' ->> 'rating')::double precision,
+      p -> 'tests' -> 'series' ->> 'name'
+    )
+    from jsonb_array_elements(public.review_workspace_summary(300) -> 'problems') p
+    where (p ->> 'id')::bigint = -970011
+  ),
+  jsonb_build_array(
+    (select rating from public.problem_ratings where problem_id = -970011 and scope = 'overall'),
+    'Opt Test Series A'
+  ),
+  'review_workspace_summary embeds problem rating and test series name'
+);
+
+-- 8c. practice_bootstrap assertions (User A)
+select extensions.is(
+  (public.practice_bootstrap(null) ->> 'resolvedSessionId')::bigint,
+  (select id from public.practice_sessions where name = 'Opt Counter Session'),
+  'practice_bootstrap resolves activeSessionId and ignores test-format sessions'
+);
+
+select extensions.is(
+  (
+    select array_agg((e ->> 'position')::integer order by (e ->> 'position')::integer)
+    from jsonb_array_elements(public.practice_bootstrap(null) -> 'activeEntries') e
+  ),
+  array[2, 3],
+  'practice_bootstrap returns active session entries ordered by position'
+);
+
+select extensions.is(
+  (
+    select (cp ->> 'statement') is not null
+       and (cp -> 'tests' -> 'series' ->> 'name') = 'Opt Test Series A'
+       and (cp -> 'rating' ->> 'rating') is not null
+    from (select public.practice_bootstrap(null) -> 'currentProblem' as cp) q
+  ),
+  true,
+  'practice_bootstrap hydrates currentProblem with statement, tests, and rating'
+);
+
+select extensions.is(
+  (
+    select (public.practice_bootstrap(null) -> 'debriefs' -> 0 ->> 'bookmarked')::boolean
+  ),
+  true,
+  'practice_bootstrap returns user debriefs including bookmarks'
+);
+
+select extensions.is(
+  (
+    public.practice_bootstrap(
+      (select id from public.practice_sessions where name = 'Opt Secondary Practice Session')
+    ) ->> 'resolvedSessionId'
+  )::bigint,
+  (select id from public.practice_sessions where name = 'Opt Secondary Practice Session'),
+  'practice_bootstrap honors p_requested_session_id when active'
+);
+
+-- 8d. Two-user RLS isolation (User B must see none of User A data)
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000097002', true);
+
+select extensions.is(
+  (
+    select (d ->> 'hasCoachConversation')::boolean = false
+       and (d -> 'onboarding') = 'null'::jsonb
+       and (d -> 'activeTestSession') = 'null'::jsonb
+       and jsonb_array_length(d -> 'paceSubmissions') = 0
+       and jsonb_array_length(d -> 'debriefs') = 0
+       and jsonb_array_length(d -> 'goals') = 0
+    from (select public.home_dashboard(400) as d) q
+  ),
+  true,
+  'home_dashboard enforces RLS isolation for another user'
+);
+
+select extensions.is(
+  (
+    select jsonb_array_length(r -> 'submissions') = 0
+       and jsonb_array_length(r -> 'debriefs') = 0
+       and jsonb_array_length(r -> 'problems') = 0
+    from (select public.review_workspace_summary(300) as r) q
+  ),
+  true,
+  'review_workspace_summary enforces RLS isolation for another user'
+);
+
+select extensions.is(
+  (
+    select jsonb_array_length(b -> 'sessions') = 0
+       and jsonb_array_length(b -> 'activeEntries') = 0
+       and jsonb_array_length(b -> 'debriefs') = 0
+       and (b -> 'resolvedSessionId') = 'null'::jsonb
+       and (b -> 'currentProblem') = 'null'::jsonb
+    from (select public.practice_bootstrap(null) as b) q
+  ),
+  true,
+  'practice_bootstrap enforces RLS isolation for another user'
 );
 
 reset role;

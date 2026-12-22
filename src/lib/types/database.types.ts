@@ -1172,6 +1172,9 @@ goal_window_progress:
               fresh_correct: number,fresh_sample: number,graded_correct: number,graded_sample: number,idx: number,timed_sample: number,timed_total_ms: number
             }[]
                            },
+home_dashboard:
+{ Args: { p_pace_limit?: number }; Returns: Json
+                           },
 is_gradeable:
 { Args: { p_answer_index: number,p_answer_status: string,p_choices: (string)[],p_statement: string }; Returns: boolean
                            },
@@ -1206,6 +1209,9 @@ offline_sync_v1:
 { Args: { p_checkout_id: string,p_device_id: string,p_operations: Json,p_package_id: string,p_package_revision: string }; Returns: Json
                            } |
 { Args: { p_checkout_id: string,p_client_session: Json,p_device_id: string,p_operations: Json,p_package_id: string,p_package_revision: string }; Returns: Json
+                           },
+practice_bootstrap:
+{ Args: { p_requested_session_id?: number }; Returns: Json
                            },
 problem_match_weight:
 { Args: { first_result: boolean,weight: number }; Returns: number
@@ -1270,6 +1276,9 @@ resolve_content_response_kind:
                            },
 review_problem_report:
 { Args: { p_answer_index?: number,p_apply_answer?: boolean,p_feedback_id: number,p_status: string }; Returns: undefined
+                           },
+review_workspace_summary:
+{ Args: { p_limit?: number }; Returns: Json
                            },
 safe_timezone:
 { Args: { p_tz: string }; Returns: string

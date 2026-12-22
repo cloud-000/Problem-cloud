@@ -204,11 +204,28 @@ export class PracticeReviewController {
         }
     }
 
+    seedDebriefs(debriefs: ProblemDebrief[]): void {
+        this.allDebriefs = debriefs;
+        this.bookmarkedCanonicalIds.clear();
+        for (const d of debriefs) {
+            if (d.bookmarked) {
+                this.bookmarkedCanonicalIds.add(d.problem_id);
+            }
+        }
+    }
+
     async refreshDebriefs(): Promise<void> {
         const user = this.#deps.getUser();
         if (!user || this.#deps.getSource().kind !== "online") return;
         try {
-            this.allDebriefs = await fetchUserDebriefs(this.#deps.getSupabase(), user.id);
+            const rows = await fetchUserDebriefs(this.#deps.getSupabase(), user.id);
+            this.allDebriefs = rows;
+            if (rows.length === 0 || rows.some((d) => typeof d.bookmarked === "boolean")) {
+                this.bookmarkedCanonicalIds.clear();
+                for (const d of rows) {
+                    if (d.bookmarked) this.bookmarkedCanonicalIds.add(d.problem_id);
+                }
+            }
         } catch {
             // Non-blocking
         }

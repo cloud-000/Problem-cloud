@@ -200,14 +200,20 @@ export function dueReviewProblemIds(
     return ids;
 }
 
-export type SubmissionWithPace = RecentSubmissionRow & {
+export type LogProblemRow = ProblemRow & {
+    has_solution?: boolean;
+    summaryOnly?: boolean;
+};
+
+export type SubmissionWithPace = Omit<RecentSubmissionRow, "problems"> & {
+    problems: LogProblemRow | null;
     hints_used?: number | null;
     target_ms?: number | null;
 };
 
 export type ProblemLogItem = {
     canonicalId: number;
-    problem: ProblemRow;
+    problem: LogProblemRow;
     /** Chronological (oldest -> newest). */
     attempts: SubmissionWithPace[];
     latestSubmission: SubmissionWithPace | null;
@@ -228,12 +234,12 @@ export type ReviewQueues = {
 export function groupSubmissionsByProblem(
     submissions: SubmissionWithPace[],
     debriefs: ProblemDebrief[],
-    extraProblems: Map<number, ProblemRow> = new Map(),
+    extraProblems: ReadonlyMap<number, LogProblemRow> = new Map(),
     now = Date.now(),
 ): ProblemLogItem[] {
     const debriefByCanonical = new Map<number, ProblemDebrief>(debriefs.map((d) => [d.problem_id, d]));
 
-    const grouped = new Map<number, { problem: ProblemRow; attempts: SubmissionWithPace[] }>();
+    const grouped = new Map<number, { problem: LogProblemRow; attempts: SubmissionWithPace[] }>();
 
     for (const sub of submissions) {
         const prob = sub.problems;
@@ -568,6 +574,209 @@ export async function graduateRequeuedProblem(supabase: Supabase, userId: string
     return Array.isArray(data) && data.length > 0;
 }
 
+type ReviewWorkspaceSummarySubmission = {
+    id: number;
+    problem_id: number;
+    selected_choice: number | null;
+    answer: string | null;
+    is_correct: boolean | null;
+    skipped: boolean;
+    flagged: boolean;
+    elapsed_ms: number | null;
+    tries_used: number;
+    hints_used: number;
+    target_ms: number | null;
+    source: string | null;
+    created_at: string;
+};
+
+type ReviewWorkspaceSummaryProblem = {
+    id: number;
+    canonical_id: number | null;
+    test_id: number | null;
+    n: number;
+    topic: string | null;
+    answer_status: string | null;
+    response_kind: string | null;
+    has_solution: boolean;
+    tests: {
+        name: string;
+        series_id: number | null;
+        format: string | null;
+        series: { name: string } | null;
+    } | null;
+    rating: {
+        rating: number;
+        rd: number;
+        attempts: number;
+    } | null;
+};
+
+type ReviewWorkspaceSummaryPayload = {
+    submissions?: ReviewWorkspaceSummarySubmission[] | null;
+    debriefs?: ProblemDebrief[] | null;
+    problems?: ReviewWorkspaceSummaryProblem[] | null;
+};
+
+function isMissingReviewWorkspaceRpcError(
+    error: { code?: string; message?: string; status?: number } | null | undefined,
+): boolean {
+    if (!error) return false;
+    return (
+        error.code === "PGRST202" ||
+        error.code === "42883" ||
+        error.status === 404 ||
+        /review_workspace_summary/i.test(error.message ?? "")
+    );
+}
+
+function summaryToProblemRow(raw: ReviewWorkspaceSummaryProblem): LogProblemRow {
+    return {
+        id: raw.id,
+        canonical_id: raw.canonical_id ?? null,
+        test_id: raw.test_id ?? null,
+        n: raw.n,
+        topic: raw.topic ?? null,
+        answer_status: raw.answer_status ?? null,
+        response_kind: raw.response_kind ?? null,
+        statement: null,
+        choices: null,
+        official_solutions: null,
+        notes: null,
+        answer_index: null,
+        aops_id: null,
+        built_at: "",
+        difficulty: null,
+        is_computational: false,
+        quality: null,
+        sync_key: null,
+        tags: null,
+        verified: false,
+        tests: raw.tests
+            ? {
+                  name: raw.tests.name,
+                  series_id: raw.tests.series_id ?? null,
+                  series: raw.tests.series ? { name: raw.tests.series.name } : null,
+                  aops_category_id: null,
+                  division: null,
+                  format: raw.tests.format ?? null,
+              }
+            : null,
+        progress: null,
+        rating: raw.rating
+            ? {
+                  rating: raw.rating.rating,
+                  rd: raw.rating.rd,
+                  attempts: raw.rating.attempts,
+              }
+            : null,
+        has_solution: Boolean(raw.has_solution),
+        summaryOnly: true,
+    };
+}
+
+function summaryToSubmission(
+    raw: ReviewWorkspaceSummarySubmission,
+    userId: string,
+    problem: LogProblemRow | null,
+): SubmissionWithPace {
+    return {
+        id: raw.id,
+        user_id: userId,
+        problem_id: raw.problem_id,
+        selected_choice: raw.selected_choice ?? null,
+        answer: raw.answer ?? null,
+        is_correct: raw.is_correct ?? null,
+        skipped: Boolean(raw.skipped),
+        flagged: Boolean(raw.flagged),
+        elapsed_ms: raw.elapsed_ms ?? null,
+        tries_used: raw.tries_used ?? 0,
+        hints_used: raw.hints_used ?? 0,
+        target_ms: raw.target_ms ?? null,
+        source: raw.source ?? null,
+        created_at: raw.created_at,
+        attempt: null,
+        client_key: null,
+        encounter: null,
+        encounter_ms: null,
+        occurred_at: null,
+        session_id: null,
+        problems: problem,
+    };
+}
+
+async function fetchReviewWorkspaceRpc(
+    supabase: Supabase,
+    userId: string,
+    submissionLimit: number,
+): Promise<{
+    submissions: SubmissionWithPace[];
+    debriefs: ProblemDebrief[];
+    items: ProblemLogItem[];
+    queues: ReviewQueues;
+} | null> {
+    if (typeof supabase.rpc !== "function") return null;
+    const { data, error } = await supabase.rpc("review_workspace_summary", {
+        p_limit: submissionLimit,
+    });
+    if (error) {
+        if (isMissingReviewWorkspaceRpcError(error as { code?: string; message?: string; status?: number })) {
+            return null;
+        }
+        throw error;
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return null;
+    }
+
+    const payload = data as unknown as ReviewWorkspaceSummaryPayload;
+    const debriefs = (payload.debriefs ?? []) as ProblemDebrief[];
+    const problemById = new Map<number, LogProblemRow>();
+    for (const rawProblem of payload.problems ?? []) {
+        problemById.set(rawProblem.id, summaryToProblemRow(rawProblem));
+    }
+
+    const submissions: SubmissionWithPace[] = (payload.submissions ?? []).map((rawSub) =>
+        summaryToSubmission(rawSub, userId, problemById.get(rawSub.problem_id) ?? null),
+    );
+
+    const seenProblemIds = new Set<number>();
+    for (const sub of submissions) {
+        if (sub.problems) seenProblemIds.add(canonicalProblemId(sub.problems));
+    }
+
+    const extraProblems = new Map<number, LogProblemRow>();
+    for (const debrief of debriefs) {
+        if (debrief.requeue_after == null || seenProblemIds.has(debrief.problem_id)) continue;
+        const prob = problemById.get(debrief.problem_id);
+        if (prob) extraProblems.set(debrief.problem_id, prob);
+    }
+
+    const items = groupSubmissionsByProblem(submissions, debriefs, extraProblems);
+    const queues = deriveReviewQueues(items);
+    return {
+        submissions,
+        debriefs,
+        items,
+        queues,
+    };
+}
+
+/**
+ * Fetch the full `problems` row (statement, choices, solutions, notes, embeds)
+ * for a single Problem Log entry when the user expands it from a slim summary.
+ */
+export async function fetchFullProblemForLog(supabase: Supabase, problemId: number): Promise<ProblemRow | null> {
+    const { data, error } = await supabase
+        .from("problems")
+        .select(`*, ${TESTS_EMBED}, ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`)
+        .eq("id", problemId)
+        .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return normalizeEmbeds(data as unknown as ProblemRow & Parameters<typeof normalizeEmbeds>[0]);
+}
+
 /**
  * Load unified review + problem-log state: recent submissions, all user
  * debriefs, and any queued debrief problems missing from the recent window.
@@ -582,6 +791,9 @@ export async function fetchReviewWorkspace(
     items: ProblemLogItem[];
     queues: ReviewQueues;
 }> {
+    const fromRpc = await fetchReviewWorkspaceRpc(supabase, userId, submissionLimit);
+    if (fromRpc) return fromRpc;
+
     const [submissions, debriefs] = await Promise.all([
         fetchRecentSubmissions(supabase, submissionLimit),
         fetchUserDebriefs(supabase, userId),
@@ -595,7 +807,7 @@ export async function fetchReviewWorkspace(
         .filter((d) => d.requeue_after != null && !seenProblemIds.has(d.problem_id))
         .map((d) => d.problem_id);
 
-    const extraProblems = new Map<number, ProblemRow>();
+    const extraProblems = new Map<number, LogProblemRow>();
     if (missingQueuedIds.length > 0) {
         const { data, error } = await supabase
             .from("problems")

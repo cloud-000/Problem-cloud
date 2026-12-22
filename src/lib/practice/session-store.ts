@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
-import { TESTS_EMBED, type ProblemRow } from "#lib/library.js";
+import { TESTS_EMBED, type PlayerRating, type ProblemRow } from "#lib/library.js";
+import type { ProblemDebrief } from "#lib/debrief.js";
 import { defaultPracticeSettings, normalizePracticeHistory, type PracticeSettings } from "#lib/trainer.js";
 import {
     buildPresetSettings,
@@ -156,9 +157,65 @@ export type EntryUpdatePatch = Partial<
     >
 >;
 
+export type PracticeBootstrapPayload = {
+    activeSessionId: number | null;
+    resolvedSessionId: number | null;
+    sessions: Tables<"practice_sessions">[];
+    activeEntries: Tables<"practice_session_entries">[];
+    currentProblem: ProblemRow | null;
+    playerRating: PlayerRating | null;
+    debriefs: ProblemDebrief[];
+};
+
+function isMissingPracticeBootstrapRpcError(
+    error: { code?: string; message?: string; status?: number } | null | undefined,
+): boolean {
+    if (!error) return false;
+    return (
+        error.code === "PGRST202" ||
+        error.code === "42883" ||
+        error.status === 404 ||
+        /practice_bootstrap/i.test(error.message ?? "")
+    );
+}
+
+/**
+ * Single-RTT startup bootstrap via `practice_bootstrap`. Returns `null` when
+ * the RPC is absent (zero-downtime rolling deploys or legacy mocks) so callers
+ * can transparently fall back to the multi-query startup path.
+ */
+export async function fetchPracticeBootstrap(
+    supabase: Supabase,
+    requestedSessionId: number | null,
+): Promise<PracticeBootstrapPayload | null> {
+    if (typeof supabase.rpc !== "function") return null;
+    const args = requestedSessionId != null ? { p_requested_session_id: requestedSessionId } : {};
+    const { data, error } = await supabase.rpc("practice_bootstrap", args);
+    if (error) {
+        if (isMissingPracticeBootstrapRpcError(error as { code?: string; message?: string; status?: number })) {
+            return null;
+        }
+        throw error;
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    const raw = data as Partial<PracticeBootstrapPayload>;
+    return {
+        activeSessionId: raw.activeSessionId ?? null,
+        resolvedSessionId: raw.resolvedSessionId ?? null,
+        sessions: Array.isArray(raw.sessions) ? raw.sessions : [],
+        activeEntries: Array.isArray(raw.activeEntries) ? raw.activeEntries : [],
+        currentProblem: raw.currentProblem ?? null,
+        playerRating: raw.playerRating ?? null,
+        debriefs: Array.isArray(raw.debriefs) ? raw.debriefs : [],
+    };
+}
+
 export interface PracticeSessionStore {
     readonly kind: "supabase" | "local";
-    loadWorkspace(series: readonly SeriesOption[]): Promise<PracticeStoreState>;
+    loadWorkspace(
+        series: readonly SeriesOption[],
+        bootstrap?: PracticeBootstrapPayload | null,
+    ): Promise<PracticeStoreState>;
     loadSessionEntries(sessionId: string): Promise<SessionEntry[]>;
     loadLegacySessionById?(sessionId: number, series: readonly SeriesOption[]): Promise<PracticeSessionModel | null>;
     setActiveSession(sessionId: string): Promise<void>;
@@ -285,11 +342,11 @@ export function createSupabasePracticeSessionStore(input: {
         return (data as ProblemRow | null) ?? null;
     }
 
-    async function loadSessionEntries(sessionId: string): Promise<SessionEntry[]> {
+    async function loadSessionEntriesFrom(sessionId: string, startOffset: number): Promise<SessionEntry[]> {
         const sid = numericSessionId(sessionId);
         if (sid == null) return [];
         const allRows: PracticeSessionEntryDbRow[] = [];
-        let from = 0;
+        let from = startOffset;
         while (true) {
             const { data, error } = await supabase
                 .from("practice_session_entries")
@@ -304,6 +361,10 @@ export function createSupabasePracticeSessionStore(input: {
             from += PAGE_SIZE;
         }
         return allRows.map((row) => mapDbEntry(row, storage));
+    }
+
+    async function loadSessionEntries(sessionId: string): Promise<SessionEntry[]> {
+        return loadSessionEntriesFrom(sessionId, 0);
     }
 
     async function setActiveSession(sessionId: string): Promise<void> {
@@ -565,26 +626,39 @@ export function createSupabasePracticeSessionStore(input: {
         }
     }
 
-    async function loadWorkspace(series: readonly SeriesOption[]): Promise<PracticeStoreState> {
-        const [userStateRes, sessionsRes] = await Promise.all([
-            supabase.from("practice_user_state").select("active_session_id").eq("user_id", userId).maybeSingle(),
-            supabase
-                .from("practice_sessions")
-                .select("*")
-                .eq("user_id", userId)
-                .eq("status", "active")
-                .eq("is_root", false)
-                .order("last_active_at", { ascending: false }),
-        ]);
-        if (userStateRes.error) throw userStateRes.error;
-        if (sessionsRes.error) throw sessionsRes.error;
+    async function loadWorkspace(
+        series: readonly SeriesOption[],
+        bootstrap?: PracticeBootstrapPayload | null,
+    ): Promise<PracticeStoreState> {
+        let activeSessionId: string | null;
+        let hasUserStateRow: boolean;
+        let rawSessions: PracticeSessionDbRow[];
 
-        let activeSessionId: string | null =
-            userStateRes.data?.active_session_id != null ? String(userStateRes.data.active_session_id) : null;
+        if (bootstrap) {
+            activeSessionId = bootstrap.activeSessionId != null ? String(bootstrap.activeSessionId) : null;
+            hasUserStateRow = bootstrap.activeSessionId != null;
+            rawSessions = bootstrap.sessions;
+        } else {
+            const [userStateRes, sessionsRes] = await Promise.all([
+                supabase.from("practice_user_state").select("active_session_id").eq("user_id", userId).maybeSingle(),
+                supabase
+                    .from("practice_sessions")
+                    .select("*")
+                    .eq("user_id", userId)
+                    .eq("status", "active")
+                    .eq("is_root", false)
+                    .order("last_active_at", { ascending: false }),
+            ]);
+            if (userStateRes.error) throw userStateRes.error;
+            if (sessionsRes.error) throw sessionsRes.error;
 
-        const dbRows = ((sessionsRes.data ?? []) as PracticeSessionDbRow[]).filter(
-            (row) => !isTestSessionSettings(row.settings),
-        );
+            activeSessionId =
+                userStateRes.data?.active_session_id != null ? String(userStateRes.data.active_session_id) : null;
+            hasUserStateRow = userStateRes.data != null;
+            rawSessions = (sessionsRes.data ?? []) as PracticeSessionDbRow[];
+        }
+
+        const dbRows = rawSessions.filter((row) => !isTestSessionSettings(row.settings));
 
         // Trigger-maintained entry_count / unfinished_count on practice_sessions
         // avoid scanning every row of practice_session_entries on startup.
@@ -600,6 +674,7 @@ export function createSupabasePracticeSessionStore(input: {
         let models = dbRows.map((row) => mapDbSession(row, countsMap.get(row.id)));
 
         // Migrate legacy v1 browser storage once if present.
+        const migratedSessionIds = new Set<string>();
         const migrationPlan = extractLegacyMigrationPlan(userId, series, storage);
         if (migrationPlan) {
             let migratedActiveId: string | null = null;
@@ -630,6 +705,7 @@ export function createSupabasePracticeSessionStore(input: {
                 const existingCount = countsMap.get(Number(targetModel.id))?.entryCount ?? 0;
                 if (existingCount === 0 && bucket.entries.length > 0) {
                     await insertEntriesBatch(Number(targetModel.id), bucket.entries);
+                    migratedSessionIds.add(targetModel.id);
                     const targetPos = Math.max(
                         1,
                         Math.min(bucket.entries.length, bucket.currentPosition || bucket.entries.length),
@@ -703,8 +779,29 @@ export function createSupabasePracticeSessionStore(input: {
         if (activeModel.id !== activeSessionId) {
             activeSessionId = activeModel.id;
             await setActiveSession(activeModel.id);
-        } else if (userStateRes.data == null) {
+        } else if (!hasUserStateRow) {
             await setActiveSession(activeModel.id);
+        }
+
+        if (bootstrap && bootstrap.resolvedSessionId != null) {
+            const resolvedId = String(bootstrap.resolvedSessionId);
+            const resolvedModel = models.find((m) => m.id === resolvedId);
+            if (resolvedModel && !resolvedModel.entriesLoaded && !migratedSessionIds.has(resolvedModel.id)) {
+                const resolvedRow = dbRows.find((r) => r.id === bootstrap.resolvedSessionId);
+                let entries = bootstrap.activeEntries.map((row) => mapDbEntry(row, storage));
+                if (bootstrap.activeEntries.length === PAGE_SIZE && (resolvedRow?.entry_count ?? 0) > PAGE_SIZE) {
+                    const rest = await loadSessionEntriesFrom(resolvedModel.id, PAGE_SIZE);
+                    entries = [...entries, ...rest];
+                }
+                resolvedModel.entries = entries;
+                resolvedModel.entriesLoaded = true;
+                recomputeSessionCounts(resolvedModel);
+                const beforePos = resolvedModel.currentPosition;
+                const clamped = clampSessionPosition(resolvedModel);
+                if (clamped !== beforePos) {
+                    await updateSession(resolvedModel.id, { currentPosition: clamped });
+                }
+            }
         }
 
         if (!activeModel.entriesLoaded) {

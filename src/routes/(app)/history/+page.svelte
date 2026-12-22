@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import type { PageData } from "./$types";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
@@ -14,7 +15,7 @@
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
     import { TriStateSwitch, type TriState } from "#lib/components/toggle/index.js";
-    import { fetchAllSeries, topicLabel } from "#lib/library.js";
+    import { fetchAllSeries, topicLabel, type ProblemRow } from "#lib/library.js";
     import { reviewEntryFromSubmission } from "#lib/progress.js";
     import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
@@ -25,8 +26,10 @@
     import {
         BOTTLENECK_LABELS,
         BOTTLENECK_OPTIONS,
+        fetchFullProblemForLog,
         fetchReviewWorkspace,
         groupSubmissionsByProblem,
+        type LogProblemRow,
         type ProblemDebrief,
         type ProblemLogItem,
         type SubmissionWithPace,
@@ -66,11 +69,33 @@
 
     // Expanded ids (canonical problem id in "problems" mode, submission id in "attempts" mode)
     let expandedIds = $state(new Set<number>());
+    const hydratedProblems = new SvelteMap<number, ProblemRow>();
+    const hydratingProblemIds = new SvelteSet<number>();
 
-    function toggleExpand(id: number) {
+    async function hydrateProblem(problem: LogProblemRow | null | undefined) {
+        if (!problem) return;
+        const needsHydration = problem.summaryOnly === true || problem.statement == null;
+        if (!needsHydration) return;
+        if (hydratedProblems.has(problem.id) || hydratingProblemIds.has(problem.id)) return;
+        hydratingProblemIds.add(problem.id);
+        try {
+            const full = await fetchFullProblemForLog(supabase, problem.id);
+            if (full) hydratedProblems.set(problem.id, full);
+        } catch (e) {
+            toasts.error((e as Error).message || "Failed to load problem details.");
+        } finally {
+            hydratingProblemIds.delete(problem.id);
+        }
+    }
+
+    function toggleExpand(id: number, problem?: LogProblemRow | null) {
         const next = new Set(expandedIds);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
+        if (next.has(id)) {
+            next.delete(id);
+        } else {
+            next.add(id);
+            void hydrateProblem(problem);
+        }
         expandedIds = next;
     }
 
@@ -163,9 +188,13 @@
         return rating >= ratingRange[0] && rating <= ratingRange[1];
     }
 
-    function matchesHasSolutions(solutions: string[] | null | undefined): boolean {
+    function matchesHasSolutions(problem: LogProblemRow | null | undefined): boolean {
         if (hasSolutionsFilter === "neutral") return true;
-        const has = (solutions?.length ?? 0) > 0;
+        if (!problem) return hasSolutionsFilter === "off";
+        const has =
+            typeof (problem as { has_solution?: boolean }).has_solution === "boolean"
+                ? (problem as { has_solution?: boolean }).has_solution!
+                : (problem.official_solutions?.length ?? 0) > 0;
         return hasSolutionsFilter === "on" ? has : !has;
     }
 
@@ -176,7 +205,7 @@
         allProblemItems.filter((item) => {
             if (!matchesSeries(item.problem.tests?.series_id)) return false;
             if (!matchesRating(item.problem.rating?.rating)) return false;
-            if (!matchesHasSolutions(item.problem.official_solutions)) return false;
+            if (!matchesHasSolutions(item.problem)) return false;
             if (item.latestSubmission && !matchesTimeRange(item.latestSubmission.created_at)) {
                 return false;
             }
@@ -218,7 +247,7 @@
             if (!matchesTimeRange(sub.created_at)) return false;
             if (!matchesSeries(sub.problems?.tests?.series_id)) return false;
             if (!matchesRating(sub.problems?.rating?.rating)) return false;
-            if (!matchesHasSolutions(sub.problems?.official_solutions)) return false;
+            if (!matchesHasSolutions(sub.problems)) return false;
             return true;
         }),
     );
@@ -593,7 +622,7 @@
                         <div class="border-b border-border">
                             <button
                                 type="button"
-                                onclick={() => toggleExpand(item.canonicalId)}
+                                onclick={() => toggleExpand(item.canonicalId, item.problem)}
                                 aria-expanded={isExpanded}
                                 class="grid w-full gap-3 py-4 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 sm:px-2"
                             >
@@ -677,6 +706,10 @@
                             </button>
 
                             {#if isExpanded}
+                                {const resolvedProblem = $derived(
+                                    hydratedProblems.get(item.problem.id) ?? item.problem,
+                                )}
+                                {const isHydrating = $derived(hydratingProblemIds.has(item.problem.id))}
                                 <div class="space-y-4 border-t border-border bg-surface-container-low/30 px-4 py-5">
                                     <div class="flex justify-end">
                                         <Button
@@ -686,7 +719,7 @@
                                             onclick={() =>
                                                 void resolveProblemsBlind(
                                                     [item],
-                                                    `Re-solve: ${problemLabel(item.problem)}`,
+                                                    `Re-solve: ${problemLabel(resolvedProblem)}`,
                                                 )}
                                         >
                                             Re-solve
@@ -694,18 +727,27 @@
                                     </div>
 
                                     {#if latest}
-                                        <ProblemReview
-                                            entry={reviewEntryFromSubmission(latest, item.problem)}
-                                            showHeader={false}
-                                            autoRevealSolution={false}
-                                            class="border-0 bg-transparent p-0"
-                                        />
+                                        {#if isHydrating}
+                                            <div class="space-y-2.5" role="status" aria-label="Loading problem details">
+                                                <Skeleton class="h-4 w-3/4 rounded-sm" />
+                                                <Skeleton class="h-4 w-full rounded-sm" />
+                                                <Skeleton class="h-4 w-2/3 rounded-sm" />
+                                                <span class="sr-only">Loading problem details…</span>
+                                            </div>
+                                        {:else}
+                                            <ProblemReview
+                                                entry={reviewEntryFromSubmission(latest, resolvedProblem)}
+                                                showHeader={false}
+                                                autoRevealSolution={false}
+                                                class="border-0 bg-transparent p-0"
+                                            />
+                                        {/if}
                                     {/if}
 
                                     <ProblemDebriefCard
                                         {supabase}
                                         userId={user.id}
-                                        problem={item.problem}
+                                        problem={resolvedProblem}
                                         attempt={latest
                                             ? {
                                                   isCorrect: latest.is_correct,
@@ -756,7 +798,7 @@
                                 <div class="border-b border-border">
                                     <button
                                         type="button"
-                                        onclick={() => toggleExpand(sub.id)}
+                                        onclick={() => toggleExpand(sub.id, sub.problems)}
                                         aria-expanded={isExpanded}
                                         class="grid min-h-16 w-full gap-3 py-4 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-5 sm:px-2"
                                     >
@@ -793,12 +835,28 @@
                                     {#if isExpanded}
                                         <div class="border-t border-border bg-surface-container-low/30 px-4 py-5">
                                             {#if sub.problems}
-                                                <ProblemReview
-                                                    entry={reviewEntryFromSubmission(sub, sub.problems)}
-                                                    showHeader={false}
-                                                    autoRevealSolution={false}
-                                                    class="border-0 bg-transparent p-0"
-                                                />
+                                                {const resolvedProblem = $derived(
+                                                    hydratedProblems.get(sub.problems.id) ?? sub.problems,
+                                                )}
+                                                {#if hydratingProblemIds.has(sub.problems.id)}
+                                                    <div
+                                                        class="space-y-2.5"
+                                                        role="status"
+                                                        aria-label="Loading problem details"
+                                                    >
+                                                        <Skeleton class="h-4 w-3/4 rounded-sm" />
+                                                        <Skeleton class="h-4 w-full rounded-sm" />
+                                                        <Skeleton class="h-4 w-2/3 rounded-sm" />
+                                                        <span class="sr-only">Loading problem details…</span>
+                                                    </div>
+                                                {:else}
+                                                    <ProblemReview
+                                                        entry={reviewEntryFromSubmission(sub, resolvedProblem)}
+                                                        showHeader={false}
+                                                        autoRevealSolution={false}
+                                                        class="border-0 bg-transparent p-0"
+                                                    />
+                                                {/if}
                                             {:else}
                                                 <p class="type-secondary text-muted-foreground">
                                                     Problem details could not be loaded.

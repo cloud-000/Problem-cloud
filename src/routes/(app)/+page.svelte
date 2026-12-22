@@ -21,12 +21,14 @@
         dataForGoal,
         fetchGoalProgress,
         fetchGoals,
+        mapGoalRow,
         planGoalRequests,
         stampAchievedGoals,
         type Goal,
         type GoalFamilyResults,
         type GoalRequestPlan,
     } from "#lib/goals/index.js";
+    import type { Database } from "#lib/types/database.types.js";
     import { practiceSessionName, practiceSettingsForGoal } from "#lib/goals/practice.js";
     import type { SeriesNames } from "#lib/goals/presentation.js";
     import {
@@ -51,6 +53,8 @@
         fetchOnboarding,
         hasProductHistory,
         homeContextualTip,
+        mapOnboardingRow,
+        markOnboardingRowKnown,
         rankGettingStarted,
         resumeTourStep,
         saveOnboarding,
@@ -245,19 +249,43 @@
         });
     });
 
-    async function loadGoals() {
+    type OnboardingRow = Database["public"]["Tables"]["user_onboarding"]["Row"];
+    type GoalRow = Database["public"]["Tables"]["goals"]["Row"];
+
+    type HomeDashboardRpcPayload = {
+        rating: PlayerRating | null;
+        summary: ProblemStateSummary | null;
+        activeTestSession: PracticeSessionRow | null;
+        onboarding: OnboardingRow | null;
+        hasCoachConversation: boolean;
+        paceSubmissions: PaceSubmissionRow[];
+        debriefs: ProblemDebrief[];
+        goals: GoalRow[];
+    };
+
+    function isMissingRpcError(err: unknown): boolean {
+        if (!err || typeof err !== "object") return false;
+        const e = err as { code?: string; status?: number; message?: string };
+        return e.code === "PGRST202" || e.code === "42883" || e.status === 404;
+    }
+
+    async function loadGoals(preloadedRows?: Goal[]) {
         if (!user) {
             goalsLoaded = true;
             return;
         }
         try {
-            const rows = await fetchGoals(supabase, { includeArchived: true });
+            const rows = preloadedRows ?? (await fetchGoals(supabase, { includeArchived: true }));
             hasAnyGoal = rows.length > 0;
             if (hasAnyGoal) acknowledgeSetGoal();
             const active = rows.filter((goal) => !goal.archivedAt);
             goalsNow = new Date();
             const plan = planGoalRequests(active, { now: goalsNow });
-            const results = await fetchGoalProgress(supabase, plan);
+            const needsSeries = rows.some((goal) => (goal.scope.seriesIds ?? []).length > 0);
+            const [results, series] = await Promise.all([
+                fetchGoalProgress(supabase, plan),
+                needsSeries ? fetchAllSeries(supabase) : Promise.resolve(null),
+            ]);
             // Home stamps achievements too, through the same helper the goals
             // page uses: the student should see "Achieved" on the screen they
             // open first, and the write is idempotent so both surfaces racing is
@@ -268,8 +296,7 @@
             for (const goal of outcome.stamped) {
                 toasts.success(goal.title, { title: "Goal achieved" });
             }
-            if (rows.some((goal) => (goal.scope.seriesIds ?? []).length > 0)) {
-                const series = await fetchAllSeries(supabase);
+            if (series) {
                 seriesNames = new Map(series.map((row) => [String(row.id), row.name]));
             }
             persistHomeSnapshot();
@@ -361,6 +388,7 @@
         if (!user) {
             loading = false;
             onboardingFailed = true;
+            goalsLoaded = true;
             return;
         }
 
@@ -368,9 +396,36 @@
             loading = true;
         }
         onboardingFailed = false;
+        let goalsStarted = false;
         try {
-            const [nextRating, nextSummary, activeSessions, nextOnboarding, coachExists, nextPaceSubs, nextDebriefs] =
-                await Promise.all([
+            let nextRating: PlayerRating | null;
+            let nextSummary: ProblemStateSummary | null;
+            let nextActiveTestSession: PracticeSessionRow | null;
+            let nextOnboarding: OnboardingState;
+            let coachExists: boolean;
+            let nextPaceSubs: PaceSubmissionRow[];
+            let nextDebriefs: ProblemDebrief[];
+            let preloadedGoals: Goal[] | undefined;
+
+            const rpcRes = await supabase.rpc("home_dashboard", { p_pace_limit: 400 });
+            if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === "object" && !Array.isArray(rpcRes.data)) {
+                const payload = rpcRes.data as unknown as HomeDashboardRpcPayload;
+                nextRating = payload.rating ?? null;
+                nextSummary = payload.summary ?? null;
+                nextActiveTestSession = payload.activeTestSession ?? null;
+                if (payload.onboarding) {
+                    markOnboardingRowKnown(user.id);
+                    nextOnboarding = mapOnboardingRow(payload.onboarding);
+                } else {
+                    nextOnboarding = emptyOnboarding();
+                }
+                coachExists = Boolean(payload.hasCoachConversation);
+                nextPaceSubs = Array.isArray(payload.paceSubmissions) ? payload.paceSubmissions : [];
+                nextDebriefs = Array.isArray(payload.debriefs) ? payload.debriefs : [];
+                preloadedGoals = Array.isArray(payload.goals) ? payload.goals.map(mapGoalRow) : [];
+            } else if (!rpcRes.error || isMissingRpcError(rpcRes.error)) {
+                // Fallback for older databases without the `home_dashboard` RPC.
+                const [r, s, activeSessions, ob, coach, pace, debriefs] = await Promise.all([
                     fetchPlayerRating(supabase, user.id),
                     fetchProblemStateSummary(supabase),
                     fetchSessions(supabase, { status: "active" }),
@@ -382,22 +437,37 @@
                     fetchPaceSubmissions(supabase, { limit: 400 }).catch(() => [] as PaceSubmissionRow[]),
                     fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
                 ]);
+                nextRating = r;
+                nextSummary = s;
+                nextActiveTestSession =
+                    activeSessions.find((row) => {
+                        const settings = row.settings;
+                        return (
+                            typeof settings === "object" &&
+                            settings !== null &&
+                            !Array.isArray(settings) &&
+                            (settings as Record<string, unknown>).format === "test"
+                        );
+                    }) ?? null;
+                nextOnboarding = ob;
+                coachExists = coach;
+                nextPaceSubs = pace;
+                nextDebriefs = debriefs;
+            } else {
+                throw rpcRes.error;
+            }
+
+            // Kick off goal progress evaluation immediately (non-blocking) with the
+            // already-fetched goals rows so we never wait on goal RPCs before painting.
+            goalsStarted = true;
+            void loadGoals(preloadedGoals);
 
             const dueResolveCount = countDueReviewDebriefs(nextDebriefs);
             rating = nextRating;
             summary = nextSummary ? { ...nextSummary, review_due: dueResolveCount } : null;
             paceSubmissions = nextPaceSubs;
             userDebriefs = nextDebriefs;
-            activeSession =
-                activeSessions.find((row) => {
-                    const s = row.settings;
-                    return (
-                        typeof s === "object" &&
-                        s !== null &&
-                        !Array.isArray(s) &&
-                        (s as Record<string, unknown>).format === "test"
-                    );
-                }) ?? null;
+            activeSession = nextActiveTestSession;
             hasCoachConversation = coachExists;
             const hasStoredWhiteboard =
                 typeof localStorage !== "undefined" &&
@@ -424,6 +494,9 @@
                 }
             }
         } catch (e) {
+            if (!goalsStarted) {
+                void loadGoals();
+            }
             if (!options?.silent) {
                 toasts.error((e as Error).message || "Failed to load your home page.");
             }
@@ -442,7 +515,6 @@
 
     onMount(() => {
         void loadHome({ silent: initialSnapshot !== null });
-        void loadGoals();
     });
 
     function nextHref(action: NextUpAction): string | undefined {

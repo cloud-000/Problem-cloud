@@ -18,6 +18,11 @@ export function resetOnboardingRowCache(): void {
     knownRows.clear();
 }
 
+/** Records that an onboarding row already exists (e.g. loaded via `home_dashboard` RPC). */
+export function markOnboardingRowKnown(userId: string): void {
+    knownRows.add(userId);
+}
+
 function asStringArray(value: unknown): string[] {
     if (!Array.isArray(value)) return [];
     return value.filter((entry): entry is string => typeof entry === "string");

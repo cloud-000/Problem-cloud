@@ -719,3 +719,390 @@ $$;
 
 revoke all on function public.draw_practice_problems(jsonb) from public;
 grant execute on function public.draw_practice_problems(jsonb) to authenticated;
+
+-- Single-RTT Home dashboard bootstrap RPC collapsing 8 startup queries into 1.
+create or replace function public.home_dashboard(
+  p_pace_limit integer default 400
+) returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid         uuid := auth.uid();
+  v_limit       integer := least(1000, greatest(1, coalesce(p_pace_limit, 400)));
+  v_rating      jsonb;
+  v_summary     jsonb;
+  v_active_test jsonb;
+  v_onboarding  jsonb;
+  v_has_coach   boolean;
+  v_pace_subs   jsonb;
+  v_debriefs    jsonb;
+  v_goals       jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated';
+  end if;
+
+  select to_jsonb(r) into v_rating
+  from (
+    select rating, rd, matches, last_match_at
+    from public.player_ratings
+    where user_id = v_uid and scope = 'overall'
+    limit 1
+  ) r;
+
+  select to_jsonb(s) into v_summary
+  from public.problem_state_summary(null) s
+  limit 1;
+
+  select to_jsonb(ps) into v_active_test
+  from public.practice_sessions ps
+  where ps.user_id = v_uid
+    and ps.is_root = false
+    and ps.status = 'active'
+    and jsonb_typeof(ps.settings) = 'object'
+    and ps.settings ->> 'format' = 'test'
+  order by ps.started_at desc
+  limit 1;
+
+  select to_jsonb(ob) into v_onboarding
+  from public.user_onboarding ob
+  where ob.user_id = v_uid
+  limit 1;
+
+  select exists (
+    select 1
+    from public.ai_conversations c
+    where c.user_id = v_uid
+      and c.archived_at is null
+  ) into v_has_coach;
+
+  select coalesce(pg_catalog.jsonb_agg(row_obj), '[]'::jsonb) into v_pace_subs
+  from (
+    select jsonb_build_object(
+      'id', s.id,
+      'problem_id', s.problem_id,
+      'canonical_id', coalesce(p.canonical_id, p.id),
+      'n', p.n,
+      'topic', p.topic,
+      'series_id', coalesce(t.series_id, se.id),
+      'series_name', se.name,
+      'test_format', t.format,
+      'is_correct', s.is_correct,
+      'skipped', s.skipped,
+      'elapsed_ms', s.elapsed_ms,
+      'tries_used', coalesce(s.tries_used, 0),
+      'hints_used', coalesce(s.hints_used, 0),
+      'target_ms', s.target_ms,
+      'source', s.source,
+      'created_at', s.created_at
+    ) as row_obj
+    from (
+      select sub.*
+      from public.submissions sub
+      where sub.user_id = v_uid
+      order by sub.created_at desc, sub.id desc
+      limit v_limit
+    ) s
+    join public.problems p on p.id = s.problem_id
+    left join public.tests t on t.id = p.test_id
+    left join public.series se on se.id = t.series_id
+    order by s.created_at desc, s.id desc
+  ) pace;
+
+  select coalesce(pg_catalog.jsonb_agg(to_jsonb(d) order by d.updated_at desc), '[]'::jsonb)
+  into v_debriefs
+  from public.problem_debriefs d
+  where d.user_id = v_uid;
+
+  select coalesce(pg_catalog.jsonb_agg(to_jsonb(g) order by g.created_at desc), '[]'::jsonb)
+  into v_goals
+  from public.goals g
+  where g.user_id = v_uid;
+
+  return jsonb_build_object(
+    'rating', v_rating,
+    'summary', v_summary,
+    'activeTestSession', v_active_test,
+    'onboarding', v_onboarding,
+    'hasCoachConversation', coalesce(v_has_coach, false),
+    'paceSubmissions', v_pace_subs,
+    'debriefs', v_debriefs,
+    'goals', v_goals
+  );
+end;
+$$;
+
+revoke all on function public.home_dashboard(integer) from public;
+grant execute on function public.home_dashboard(integer) to authenticated;
+
+-- Slim 1-RTT summary for /history and ReviewWorkspace without problem statement/solution TOAST blobs.
+create or replace function public.review_workspace_summary(
+  p_limit integer default 300
+) returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid           uuid := auth.uid();
+  v_limit         integer := least(1000, greatest(1, coalesce(p_limit, 300)));
+  v_submissions   jsonb;
+  v_debriefs      jsonb;
+  v_problems      jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated';
+  end if;
+
+  with recent_subs as materialized (
+    select
+      sub.id,
+      sub.problem_id,
+      sub.selected_choice,
+      sub.answer,
+      sub.is_correct,
+      sub.skipped,
+      sub.flagged,
+      sub.elapsed_ms,
+      sub.tries_used,
+      sub.hints_used,
+      sub.target_ms,
+      sub.source,
+      sub.created_at
+    from public.submissions sub
+    where sub.user_id = v_uid
+    order by sub.created_at desc, sub.id desc
+    limit v_limit
+  ),
+  user_debriefs as materialized (
+    select d.*
+    from public.problem_debriefs d
+    where d.user_id = v_uid
+    order by d.updated_at desc
+  ),
+  needed_problem_ids as materialized (
+    select distinct problem_id as id from recent_subs
+    union
+    select distinct problem_id as id from user_debriefs where requeue_after is not null
+  )
+  select
+    coalesce((
+      select pg_catalog.jsonb_agg(
+        jsonb_build_object(
+          'id', s.id,
+          'problem_id', s.problem_id,
+          'selected_choice', s.selected_choice,
+          'answer', s.answer,
+          'is_correct', s.is_correct,
+          'skipped', s.skipped,
+          'flagged', s.flagged,
+          'elapsed_ms', s.elapsed_ms,
+          'tries_used', coalesce(s.tries_used, 0),
+          'hints_used', coalesce(s.hints_used, 0),
+          'target_ms', s.target_ms,
+          'source', s.source,
+          'created_at', s.created_at
+        )
+        order by s.created_at desc, s.id desc
+      )
+      from recent_subs s
+    ), '[]'::jsonb),
+    coalesce((
+      select pg_catalog.jsonb_agg(to_jsonb(d) order by d.updated_at desc)
+      from user_debriefs d
+    ), '[]'::jsonb),
+    coalesce((
+      select pg_catalog.jsonb_agg(
+        jsonb_build_object(
+          'id', p.id,
+          'canonical_id', p.canonical_id,
+          'test_id', p.test_id,
+          'n', p.n,
+          'topic', p.topic,
+          'answer_status', p.answer_status,
+          'response_kind', p.response_kind,
+          'has_solution', (coalesce(pg_catalog.cardinality(p.official_solutions), 0) > 0),
+          'tests',
+          case when t.id is null then null else jsonb_build_object(
+            'name', t.name,
+            'series_id', t.series_id,
+            'format', t.format,
+            'series', case when se.id is null then null else jsonb_build_object('name', se.name) end
+          ) end,
+          'rating',
+          case when pr.problem_id is null then null else jsonb_build_object(
+            'rating', pr.rating,
+            'rd', pr.rd,
+            'attempts', pr.attempts
+          ) end
+        )
+      )
+      from needed_problem_ids np
+      join public.problems p on p.id = np.id
+      left join public.tests t on t.id = p.test_id
+      left join public.series se on se.id = t.series_id
+      left join public.problem_ratings pr
+        on pr.problem_id = coalesce(p.canonical_id, p.id) and pr.scope = 'overall'
+    ), '[]'::jsonb)
+  into v_submissions, v_debriefs, v_problems;
+
+  return jsonb_build_object(
+    'submissions', v_submissions,
+    'debriefs', v_debriefs,
+    'problems', v_problems
+  );
+end;
+$$;
+
+revoke all on function public.review_workspace_summary(integer) from public;
+grant execute on function public.review_workspace_summary(integer) to authenticated;
+
+-- Single-RTT Practice workspace bootstrap RPC collapsing 3-4 sequential waves into 1.
+create or replace function public.practice_bootstrap(
+  p_requested_session_id bigint default null
+) returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid                 uuid := auth.uid();
+  v_state_active_id     bigint;
+  v_resolved_session_id bigint;
+  v_current_pos         integer;
+  v_current_problem_id  bigint;
+  v_sessions            jsonb;
+  v_active_entries      jsonb := '[]'::jsonb;
+  v_current_problem     jsonb;
+  v_player_rating       jsonb;
+  v_debriefs            jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated';
+  end if;
+
+  select pus.active_session_id into v_state_active_id
+  from public.practice_user_state pus
+  where pus.user_id = v_uid;
+
+  with active_sessions as materialized (
+    select ps.*
+    from public.practice_sessions ps
+    where ps.user_id = v_uid
+      and ps.status = 'active'
+      and ps.is_root = false
+      and not (
+        jsonb_typeof(ps.settings) = 'object'
+        and ps.settings ->> 'format' = 'test'
+      )
+    order by ps.last_active_at desc
+  )
+  select
+    coalesce((select pg_catalog.jsonb_agg(to_jsonb(s) order by s.last_active_at desc) from active_sessions s), '[]'::jsonb),
+    coalesce(
+      (select s.id from active_sessions s where p_requested_session_id is not null and s.id = p_requested_session_id limit 1),
+      (select s.id from active_sessions s where v_state_active_id is not null and s.id = v_state_active_id limit 1),
+      (select s.id from active_sessions s order by s.last_active_at desc limit 1)
+    )
+  into v_sessions, v_resolved_session_id;
+
+  if v_resolved_session_id is not null then
+    select ps.current_position into v_current_pos
+    from public.practice_sessions ps
+    where ps.id = v_resolved_session_id;
+
+    with entries_page as materialized (
+      select e.*
+      from public.practice_session_entries e
+      where e.session_id = v_resolved_session_id
+        and e.user_id = v_uid
+      order by e.position asc
+      limit 1000
+    )
+    select
+      coalesce((select pg_catalog.jsonb_agg(to_jsonb(e) order by e.position asc) from entries_page e), '[]'::jsonb),
+      coalesce(
+        (select e.problem_id from entries_page e where e.position = v_current_pos limit 1),
+        (select e.problem_id from entries_page e order by e.position desc limit 1)
+      )
+    into v_active_entries, v_current_problem_id;
+
+    if v_current_problem_id is not null then
+      select (
+        to_jsonb(p)
+        || jsonb_build_object(
+          'tests',
+          case when t.id is null then null else jsonb_build_object(
+            'name', t.name,
+            'series_id', t.series_id,
+            'series', case when se.id is null then null else jsonb_build_object('name', se.name) end,
+            'aops_category_id', t.aops_category_id,
+            'division', t.division,
+            'format', t.format
+          ) end,
+          'progress',
+          case when pp.user_id is null then null else jsonb_build_object(
+            'times_seen', pp.times_seen,
+            'times_correct', pp.times_correct,
+            'times_reviewed', pp.times_reviewed,
+            'times_skipped', pp.times_skipped,
+            'last_correct', pp.last_correct,
+            'last_reviewed_at', pp.last_reviewed_at,
+            'last_submission_at', pp.last_submission_at,
+            'next_review_at', pp.next_review_at,
+            'solved', pp.solved,
+            'mastery', pp.mastery,
+            'engagement', pp.engagement
+          ) end,
+          'rating',
+          case when pr.problem_id is null then null else jsonb_build_object(
+            'rating', pr.rating,
+            'rd', pr.rd,
+            'attempts', pr.attempts
+          ) end
+        )
+      )
+      into v_current_problem
+      from public.problems p
+      left join public.tests t on t.id = p.test_id
+      left join public.series se on se.id = t.series_id
+      left join public.problem_progress pp
+        on pp.problem_id = coalesce(p.canonical_id, p.id) and pp.user_id = v_uid
+      left join public.problem_ratings pr
+        on pr.problem_id = coalesce(p.canonical_id, p.id) and pr.scope = 'overall'
+      where p.id = v_current_problem_id;
+    end if;
+  end if;
+
+  select to_jsonb(r) into v_player_rating
+  from (
+    select rating, rd, matches, last_match_at
+    from public.player_ratings
+    where user_id = v_uid and scope = 'overall'
+    limit 1
+  ) r;
+
+  select coalesce(pg_catalog.jsonb_agg(to_jsonb(d) order by d.updated_at desc), '[]'::jsonb)
+  into v_debriefs
+  from public.problem_debriefs d
+  where d.user_id = v_uid;
+
+  return jsonb_build_object(
+    'activeSessionId', v_state_active_id,
+    'resolvedSessionId', v_resolved_session_id,
+    'sessions', v_sessions,
+    'activeEntries', v_active_entries,
+    'currentProblem', v_current_problem,
+    'playerRating', v_player_rating,
+    'debriefs', v_debriefs
+  );
+end;
+$$;
+
+revoke all on function public.practice_bootstrap(bigint) from public;
+grant execute on function public.practice_bootstrap(bigint) to authenticated;
