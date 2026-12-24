@@ -2,15 +2,14 @@
     import { fade, fly, slide } from "svelte/transition";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
+    import { ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
     import { formatPaceDuration } from "#lib/pacing.js";
-    import { cn, formatProblemText, isMultipleChoice } from "#lib/utils.js";
+    import { cn, isMultipleChoice } from "#lib/utils.js";
     import DebugInfo from "./DebugInfo.svelte";
     import HintRail from "./HintRail.svelte";
     import PostAnswerBar from "./PostAnswerBar.svelte";
@@ -196,16 +195,14 @@
                         !ctrl.answerState.submitted && "my-auto",
                     )}
                 >
-                    {#if ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
-                        <pre
-                            class="w-full max-w-[48rem] overflow-x-auto rounded-lg border border-border bg-surface-container-lowest px-4 py-4 text-left font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">{problem.statement ??
-                                ""}</pre>
-                    {:else}
-                        <MathStatement
-                            text={formatProblemText(problem.statement ?? "", ctrl.isProblemMcq && !coachCtrl.active)}
-                            class="type-problem w-full max-w-[48rem] py-4 text-left font-serif text-foreground"
-                        />
-                    {/if}
+                    <ProblemStatement
+                        {problem}
+                        stripChoices={ctrl.isProblemMcq && !coachCtrl.active}
+                        showRaw={ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
+                        class="w-full max-w-[48rem] pt-4 pb-1"
+                        statementClass="w-full text-left font-serif"
+                        rawClass="w-full border-border bg-surface-container-lowest px-4 py-4 text-left text-sm leading-relaxed"
+                    />
 
                     {#if coachCtrl.active && ctrl.isProblemMcq && isMultipleChoice(problem.choices) && !ctrl.hasEmbeddedChoices}
                         <div

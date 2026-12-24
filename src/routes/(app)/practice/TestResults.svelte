@@ -8,15 +8,14 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { StatusTag } from "#lib/components/status-tag/index.js";
-    import { ProblemReview, ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
-    import { MathStatement } from "#lib/components/math-statement/index.js";
+    import { ProblemReview, ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
     import { CoachContextRegister, CoachInline } from "#lib/components/coach/index.js";
     import { type ProblemGridCell } from "#lib/components/problem-grid/index.js";
     import ReviewProblemNavigation from "./ReviewProblemNavigation.svelte";
     import { recordedTime, selectTimeEndpoint, summarizeTimeRange, type TimeRangeSelection } from "./test-time-range";
     import { SegmentBar } from "#lib/components/segment-bar/index.js";
     import { Graph } from "#lib/components/graph/index.js";
-    import { formatElapsed, isMultipleChoice, cn, formatProblemText, problemLabel } from "#lib/utils.js";
+    import { formatElapsed, isMultipleChoice, cn, problemLabel } from "#lib/utils.js";
     import { formatPaceDuration, isSlowSolve, resolveSessionTargetPace, type TargetPaceMode } from "#lib/pacing.js";
     import { BOTTLENECK_LABELS, canonicalProblemId, fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
@@ -822,12 +821,11 @@
                 {:else}
                     <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 py-6">
                         <!-- Problem Statement -->
-                        <MathStatement
-                            text={formatProblemText(
-                                focusedEntry.problem.statement ?? "",
-                                isMultipleChoice(focusedEntry.problem.choices),
-                            )}
-                            class="type-problem w-full text-left font-serif text-foreground leading-relaxed"
+                        <ProblemStatement
+                            problem={focusedEntry.problem}
+                            stripChoices={isMultipleChoice(focusedEntry.problem.choices)}
+                            class="w-full"
+                            statementClass="w-full text-left font-serif leading-relaxed"
                         />
 
                         <!-- Graded Response / Choices -->

@@ -3,7 +3,6 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { HiddenText } from "#lib/components/hidden-text/index.js";
     import { StatusTag, type StatusKind } from "#lib/components/status-tag/index.js";
-    import { MathStatement } from "#lib/components/math-statement/index.js";
     import {
         topicLabel,
         ratingIsProvisional,
@@ -18,6 +17,7 @@
     import type { Snippet } from "svelte";
     import ProblemAnswer from "./problem-answer.svelte";
     import ProblemSolution from "./problem-solution.svelte";
+    import ProblemStatement from "./problem-statement.svelte";
 
     type ProblemAppearance = "card" | "row";
     /**
@@ -397,17 +397,8 @@
 
     <div class={appearance === "row" ? "py-2" : "px-3 py-4 sm:px-5 sm:py-5"}>
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
-            <section
-                class="min-w-0 overflow-x-auto overscroll-x-contain"
-                aria-label={`Problem ${problem.n + 1} statement`}
-            >
-                {#if showRaw}
-                    <pre
-                        class="min-w-0 overflow-x-auto rounded-lg border border-border/60 bg-surface-container-low p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground">{problem.statement ??
-                            ""}</pre>
-                {:else}
-                    <MathStatement text={problem.statement ?? ""} class="min-w-0 type-problem text-foreground" />
-                {/if}
+            <section class="min-w-0" aria-label={`Problem ${problem.n + 1} statement`}>
+                <ProblemStatement {problem} {showRaw} />
             </section>
 
             <section class="flex flex-col gap-2.5 border-t border-border/60 pt-4" aria-label="Your response">

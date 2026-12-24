@@ -8,8 +8,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
-    import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { ProblemAnswer, ProblemSolution } from "#lib/components/problem/index.js";
+    import { ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
     import { Modal } from "#lib/components/modal/index.js";
     import { ProblemGrid, type ProblemGridCell } from "#lib/components/problem-grid/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
@@ -23,7 +22,7 @@
     import { countdownRemainingMs } from "#lib/countdown.js";
     import { isLastSegment, segmentCount, segmentElapsedMs, segmentRange } from "#lib/segment-timing.js";
     import type { PracticeSessionRow } from "#lib/sessions.js";
-    import { cn, formatProblemText } from "#lib/utils.js";
+    import { cn } from "#lib/utils.js";
     import {
         hasComparableAnswer,
         inputModeFor,
@@ -950,16 +949,14 @@
                             {/if}
 
                             <div class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center">
-                                {#if debugMode && showRawLatex && !focusModeActive}
-                                    <pre
-                                        class="font-mono text-sm text-foreground leading-relaxed text-left w-full max-w-[48rem] py-4 bg-surface-container/50 px-4 rounded-lg overflow-x-auto whitespace-pre-wrap break-words border border-border/80">{problem.statement ??
-                                            ""}</pre>
-                                {:else}
-                                    <MathStatement
-                                        text={formatProblemText(problem.statement ?? "", isProblemMcq)}
-                                        class="type-problem w-full max-w-[48rem] py-4 text-left font-serif text-foreground"
-                                    />
-                                {/if}
+                                <ProblemStatement
+                                    {problem}
+                                    stripChoices={isProblemMcq}
+                                    showRaw={debugMode && showRawLatex && !focusModeActive}
+                                    class="w-full max-w-[48rem] pt-4 pb-1"
+                                    statementClass="w-full text-left font-serif"
+                                    rawClass="w-full border-border/80 bg-surface-container/50 px-4 py-4 text-left text-sm leading-relaxed"
+                                />
                             </div>
 
                             <div class="flex w-full max-w-[48rem] shrink-0 flex-col gap-1.5">

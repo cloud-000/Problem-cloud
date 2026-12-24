@@ -2,6 +2,8 @@ import Root from "./problem.svelte";
 import Answer from "./problem-answer.svelte";
 import Solution from "./problem-solution.svelte";
 import Review from "./problem-review.svelte";
+import Statement from "./problem-statement.svelte";
+export * from "./problem-copy";
 export * from "./problem-solutions";
 export * from "./video-metadata";
 export {
@@ -9,9 +11,11 @@ export {
     Answer,
     Solution,
     Review,
+    Statement,
     //
     Root as Problem,
     Answer as ProblemAnswer,
     Solution as ProblemSolution,
     Review as ProblemReview,
+    Statement as ProblemStatement,
 };

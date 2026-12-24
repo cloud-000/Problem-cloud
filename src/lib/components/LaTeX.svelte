@@ -1,6 +1,7 @@
 <script lang="ts">
     import { settings } from "#lib/state/settings.svelte.js";
     import { ensureKaTeX, getKaTeX, isKaTeXReady } from "#lib/utils/katex-loader.js";
+    import { installKaTeXCopyHandler } from "#lib/utils/katex-copy.js";
     import { hasMacroDefinition, renderMathInElementSafe } from "#lib/utils/katex-render.js";
     import { onMount, type Snippet } from "svelte";
 
@@ -36,6 +37,7 @@
 
     onMount(() => {
         mounted = true;
+        installKaTeXCopyHandler();
     });
 
     $effect(() => {

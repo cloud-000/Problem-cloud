@@ -1,10 +1,9 @@
 <script lang="ts">
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { ProblemAnswer } from "#lib/components/problem/index.js";
+    import { ProblemAnswer, ProblemStatement } from "#lib/components/problem/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
-    import { cn, formatProblemText, isMultipleChoice } from "#lib/utils.js";
+    import { cn, isMultipleChoice } from "#lib/utils.js";
     import { answersMatch } from "#lib/utils/answer-matcher.js";
     import { prefersReducedMotion } from "svelte/motion";
     import { fade } from "svelte/transition";
@@ -105,9 +104,11 @@
                     class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-6"
                 >
                     <div class="my-auto flex min-h-fit w-full flex-none items-start justify-center">
-                        <MathStatement
-                            text={formatProblemText(problem.statement, mcq)}
-                            class="type-problem text-foreground w-full max-w-[48rem] py-4 text-left font-serif"
+                        <ProblemStatement
+                            {problem}
+                            stripChoices={mcq}
+                            class="w-full max-w-[48rem] pt-4 pb-1"
+                            statementClass="w-full text-left font-serif"
                         />
                     </div>
 

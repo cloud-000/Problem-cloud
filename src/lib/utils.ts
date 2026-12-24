@@ -45,7 +45,8 @@ export function isMultipleChoice(choices?: string[] | null): boolean {
 export function formatProblemText(statement: string, isChoices: boolean = true): string {
     if (isChoices) {
         return statement
-            .replace(/\s*\$?\s*\\textbf\{\(A\)\}[\s\S]*?(?:\\textbf\{\([B-E]\)\}[\s\S]*?)+\$?\s*$/u, "")
+            .replace(/\s*\$\$?\s*\\textbf\{\s*\(A\)\s*\}[\s\S]*?(?:\\textbf\{\s*\([B-E]\)\s*\}[\s\S]*?)+\$\$?\s*$/u, "")
+            .replace(/\s*\\textbf\{\s*\(A\)\s*\}[\s\S]*?(?:\\textbf\{\s*\([B-E]\)\s*\}[\s\S]*?)+\s*$/u, "")
             .trimEnd();
     }
     return statement;
