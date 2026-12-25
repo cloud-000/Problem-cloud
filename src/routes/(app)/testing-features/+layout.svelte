@@ -8,13 +8,14 @@
     let isSubPage = $derived(
         page.url.pathname !== "/testing-features" && page.url.pathname.startsWith("/testing-features"),
     );
+    let isWidePage = $derived(page.url.pathname.startsWith("/testing-features/manim"));
 </script>
 
 <svelte:head>
     <title>Feature Tests · ProblemCloud</title>
 </svelte:head>
 
-<div class="p-6 max-w-4xl mx-auto flex flex-col gap-8">
+<div class="p-6 {isWidePage ? 'max-w-7xl' : 'max-w-4xl'} mx-auto flex flex-col gap-8">
     {#if isSubPage}
         <div class="flex">
             <a

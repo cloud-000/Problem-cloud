@@ -124,6 +124,12 @@
             href: "testing-features/whiteboard",
         },
         {
+            icon: "insights",
+            name: "Manim Visualizer",
+            description: "Interactive 3b1b-style mathematical animations, Asymptote bridge, and constraint-solver studio.",
+            href: "testing-features/manim",
+        },
+        {
             icon: "pending",
             name: "Skeleton",
             description: "Calm, layout-preserving loading placeholder primitives.",
