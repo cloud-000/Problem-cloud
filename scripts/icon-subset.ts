@@ -13,6 +13,10 @@ import { parse } from "svelte/compiler";
 import { DEFAULT_ICON_AXES, iconVariantId, type IconAxes } from "../src/lib/components/icon/assets";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// Pure vendored animation math engine synced from manim-clone; never renders UI <Icon>s
+// and contains AST discriminator literals ("box", "camera", "scale", ...) that collide
+// with Material Symbols names.
+const EXCLUDED_SOURCE_DIRS = new Set([join(root, "src/lib/manim/engine")]);
 export const APP_HTML = join(root, "src/app.html");
 export const NAMES_FILE = join(root, "scripts/material-symbols-names.txt");
 // Build metadata stays outside static/ so it is neither deployed nor precached.
@@ -27,6 +31,7 @@ export function knownIconNames(): Set<string> {
     return (cachedKnownIconNames ??= new Set(readFileSync(NAMES_FILE, "utf8").split(/\s+/).filter(Boolean)));
 }
 function sourceFiles(dir: string): string[] {
+    if (EXCLUDED_SOURCE_DIRS.has(dir)) return [];
     return readdirSync(dir).flatMap((name) => {
         if (name.startsWith(".") || name === "node_modules") return [];
         const path = join(dir, name);

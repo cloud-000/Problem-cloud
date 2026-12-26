@@ -1,0 +1,21 @@
+{
+    "source": "manim-clone",
+    "commit": "0432db271b0333695b6fb8891632b7b2f50a6562",
+    "dirty": false,
+    "files": {
+        "canvas-painter.ts": "c6862938d6c36667e77267f6424b827f996cce9758c4738b053d3a71736fbd22",
+        "color.ts": "39e1927ec6024540a89e23205ad5420a01b2efc054c75b5f0a6740d30ad86f52",
+        "drawing.ts": "136055e25324bf056aefb3394ed8e8c2c25de204488e7ecd20f1a8680ddf4d88",
+        "fields.ts": "b6bdc95b20c84df20bcff628a189d11d36198893aa998641245969fa9e9bfff1",
+        "geometry.ts": "361dda5b42d26e630a8ae5c64d02d3f0c1d6c208d10b1b7eca4aa2e244f308c2",
+        "layout.ts": "5539a469da3ddaff9fe145109616f9ad454906196b7476b0eda5fa76a699daa8",
+        "morph.ts": "d6621e4b1db76de0b54920eea807ed0cc0ed90949ce0071cf578ddc46712df19",
+        "movable.ts": "ee3115a314c07b2981ce978b98412b1af6afa83d8ab121b8b0fe538407195a7f",
+        "prepare.ts": "cbc298e5f5e65cdd60c4accd3a7ceb3619280b0e85852d2a3d6bc2ccecbe86c5",
+        "reactive.ts": "9c65a335848893d916ed3056244b6bf1139af45511091c5c52527e5ae1ff08df",
+        "render.ts": "b7f059c5baf3b82eb94739fe228af051f4cac2d84845311cfc87f2183a607726",
+        "scene.ts": "24e5546c1d5a4cac29850a2fcbdd555efeabff3ab3db2bc939b23bec1ed702d7",
+        "shapes.ts": "3a830b1c69a7e9b581f66f8e0abcfee7615c19450dc8336b2858c6313b0646be",
+        "svg-painter.ts": "3c3195922e2c9e238f716a23dafddab11cdb30304dcf301fc1573b21a490fffd"
+    }
+}

@@ -327,9 +327,9 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
         expect(hSeg.showHalo).toBe(false);
         expect(hRing.hit?.kind).toBe("segments");
         expect(hRing.showHalo).toBe(false);
-        expect(hEq.hit?.kind).toBe("bbox");
+        expect(hEq.hit?.kind).toBe("box");
         expect(hEq.showHalo).toBe(false);
-        expect(hGrp.hit?.kind).toBe("bbox");
+        expect(hGrp.hit?.kind).toBe("box");
         expect(hGrp.showHalo).toBe(false);
 
         // projectHandleOverlays only projects point handles (showHalo !== false)

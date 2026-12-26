@@ -17,6 +17,8 @@
         "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --incremental",
         "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
         "db:types": "bun scripts/generate-db-types.ts",
+        "manim:sync": "bun scripts/sync-manim.ts",
+        "manim:sync:check": "bun scripts/sync-manim.ts --check",
         "perf:measure": "bun scripts/perf/measure.ts"
     },
     "devDependencies": {

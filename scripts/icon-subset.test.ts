@@ -25,6 +25,10 @@ describe("Material Symbols SVG assets", () => {
         expect(used).toContain("ink_eraser");
         expect(used).toContain("check_circle");
         expect(used).toContain("home");
+        // Vendored pure-TS animation engine AST literals must not leak into UI icon requirements.
+        expect(used).not.toContain("box");
+        expect(used).not.toContain("camera");
+        expect(used).not.toContain("scale");
         expect(knownIconNames().size).toBeGreaterThan(4000);
     });
 
