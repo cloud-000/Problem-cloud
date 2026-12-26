@@ -220,7 +220,7 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
         expect(hitTestHandles([5, 5], dragged.handles)).toBeNull();
     });
 
-    test("Orthocenter Reflection 3b1b showcase scene: 4 beats, 0 external sliders, draggable acute & obtuse vertices", () => {
+    test("Orthocenter Reflection 3b1b showcase scene: 4 beats, 0 external sliders, draggable A/B/C/H' across acute & obtuse", () => {
         const s = buildOrthocenterReflectionScene();
         expect(s.duration).toBeGreaterThan(45);
         expect(s.duration).toBeLessThan(55);
@@ -229,24 +229,30 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
         // Zero external sliders declared
         expect(s.params.filter((p) => p.slider === true)).toHaveLength(0);
 
-        // Sample during Beat 3 spotlight & Beat 3 climax
-        const spotlight = sampleDrawing(s, 26.0);
-        expect(spotlight.handles?.map((h) => h.id).sort()).toEqual(["A", "B", "C"]);
+        // Beat 1: only A, B, C are draggable before H' is constructed
+        const beat1 = sampleDrawing(s, 8.2);
+        expect(beat1.handles?.map((h) => h.id).sort()).toEqual(["A", "B", "C"]);
+
+        // Beat 2a after reflection & Beat 3 spotlight: all 4 handles A, B, C, Hp are active
+        const afterReflect = sampleDrawing(s, 14.1);
+        expect(afterReflect.handles?.map((h) => h.id).sort()).toEqual(["A", "B", "C", "Hp"]);
+        const spotlight = sampleDrawing(s, 24.5);
+        expect(spotlight.handles?.map((h) => h.id).sort()).toEqual(["A", "B", "C", "Hp"]);
         const spotlightEqs = collectEquationOverlays(spotlight, spotlight.view ?? s.view, {});
         expect(spotlightEqs.some((eq) => eq.formulaId.includes("\\textcolor{#ffd27d}"))).toBe(true);
         expect(spotlightEqs.some((eq) => eq.formulaId.includes("\\textcolor{#c4b5fd}"))).toBe(true);
 
         // Drag vertex A into strongly obtuse position (172°) on radius R = 2.75
+        const R = 2.75;
         const rad172 = (172 * Math.PI) / 180;
-        const dragTarget: Point = [2.75 * Math.cos(rad172), 2.75 * Math.sin(rad172)];
-        const overrides = s.drag("A", dragTarget, 35.0);
+        const dragTarget: Point = [R * Math.cos(rad172), R * Math.sin(rad172)];
+        const overrides = s.drag("A", dragTarget, 33.4);
         expect(Number(overrides.degA)).toBeCloseTo(172, 1);
 
         // Verify H moved outside circumcircle (|OH| > R) while H' remains locked on ω (|OH'| == R)
         const degA = Number(overrides.degA);
-        const degB = Number(s.paramValuesAt(35.0, overrides).degB);
-        const degC = Number(s.paramValuesAt(35.0, overrides).degC);
-        const R = 2.75;
+        const degB = Number(s.paramValuesAt(33.4, overrides).degB);
+        const degC = Number(s.paramValuesAt(33.4, overrides).degC);
         const onC = (d: number): Point => [R * Math.cos((d * Math.PI) / 180), R * Math.sin((d * Math.PI) / 180)];
         const A = onC(degA);
         const B = onC(degB);
@@ -260,6 +266,15 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
 
         expect(Math.hypot(H[0], H[1])).toBeGreaterThan(R);
         expect(Math.hypot(Hp[0], Hp[1])).toBeCloseTo(R, 4);
+
+        // Exact closed-form direct dragging on H' across acute AND obtuse targets (< 1e-9 accuracy!)
+        for (const targetDeg of [256, 290, 235, 190, 8, 110, 340]) {
+            const targetPt = onC(targetDeg);
+            const hpOverrides = s.drag("Hp", targetPt, 33.4);
+            const afterHpDrag = sampleDrawing(s, 33.4, hpOverrides);
+            const hpHandle = afterHpDrag.handles!.find((h) => h.id === "Hp")!;
+            expect(Math.hypot(hpHandle.at[0] - targetPt[0], hpHandle.at[1] - targetPt[1])).toBeLessThan(1e-9);
+        }
     });
 
     test("morphing, layout, shapes, and vector/scalar fields produce valid geometry", () => {

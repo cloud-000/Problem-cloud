@@ -22,7 +22,6 @@
     <ManimExplainer scene={orthocenterScene} />
 
     <p class="px-1 text-center text-xs text-muted-foreground">
-        Tip: Grab vertices A, B, or C directly on the circle at any point during or after the proof—try dragging into an
-        obtuse triangle.
+        Tip: Grab vertices A, B, C — or reflected point H' — directly on the canvas at any point during or after the proof.
     </p>
 </div>
