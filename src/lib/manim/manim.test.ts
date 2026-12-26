@@ -220,11 +220,11 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
         expect(hitTestHandles([5, 5], dragged.handles)).toBeNull();
     });
 
-    test("Orthocenter Reflection 3b1b showcase scene: 4 beats, 0 external sliders, draggable A/B/C/H' across acute & obtuse", () => {
+    test("Orthocenter Reflection 3b1b showcase scene: 5 beats, 0 external sliders, pinch probeT sweep, draggable A/B/C/H' across acute & obtuse", () => {
         const s = buildOrthocenterReflectionScene();
-        expect(s.duration).toBeGreaterThan(45);
-        expect(s.duration).toBeLessThan(55);
-        expect(s.beats).toHaveLength(4);
+        expect(s.duration).toBeGreaterThan(48);
+        expect(s.duration).toBeLessThan(58);
+        expect(s.beats).toHaveLength(5);
         expect(s.hasHandles).toBe(true);
         // Zero external sliders declared
         expect(s.params.filter((p) => p.slider === true)).toHaveLength(0);
@@ -242,17 +242,26 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
         expect(spotlightEqs.some((eq) => eq.formulaId.includes("\\textcolor{#ffd27d}"))).toBe(true);
         expect(spotlightEqs.some((eq) => eq.formulaId.includes("\\textcolor{#c4b5fd}"))).toBe(true);
 
+        // Beat 4 sliding-point pinch: probeT goes 0.42 (inside ω) -> 1.44 (outside ω) -> 1.00 (locked on ω)
+        expect(s.paramValuesAt(32.0).probeT).toBeCloseTo(0.42, 3);
+        expect(s.paramValuesAt(34.4).probeT).toBeCloseTo(1.44, 3);
+        expect(s.paramValuesAt(37.8).probeT).toBeCloseTo(1.0, 3);
+        const locked = sampleDrawing(s, 37.8);
+        expect(locked.handles?.map((h) => h.id).sort()).toEqual(["A", "B", "C", "Hp"]);
+        const lockedEqs = collectEquationOverlays(locked, locked.view ?? s.view, {});
+        expect(lockedEqs.some((eq) => eq.formulaId.includes("Only on"))).toBe(true);
+
         // Drag vertex A into strongly obtuse position (172°) on radius R = 2.75
         const R = 2.75;
         const rad172 = (172 * Math.PI) / 180;
         const dragTarget: Point = [R * Math.cos(rad172), R * Math.sin(rad172)];
-        const overrides = s.drag("A", dragTarget, 33.4);
+        const overrides = s.drag("A", dragTarget, 37.8);
         expect(Number(overrides.degA)).toBeCloseTo(172, 1);
 
         // Verify H moved outside circumcircle (|OH| > R) while H' remains locked on ω (|OH'| == R)
         const degA = Number(overrides.degA);
-        const degB = Number(s.paramValuesAt(33.4, overrides).degB);
-        const degC = Number(s.paramValuesAt(33.4, overrides).degC);
+        const degB = Number(s.paramValuesAt(37.8, overrides).degB);
+        const degC = Number(s.paramValuesAt(37.8, overrides).degC);
         const onC = (d: number): Point => [R * Math.cos((d * Math.PI) / 180), R * Math.sin((d * Math.PI) / 180)];
         const A = onC(degA);
         const B = onC(degB);
@@ -270,8 +279,8 @@ describe("Manim pure-TS engine inside problem-cloud", () => {
         // Exact closed-form direct dragging on H' across acute AND obtuse targets (< 1e-9 accuracy!)
         for (const targetDeg of [256, 290, 235, 190, 8, 110, 340]) {
             const targetPt = onC(targetDeg);
-            const hpOverrides = s.drag("Hp", targetPt, 33.4);
-            const afterHpDrag = sampleDrawing(s, 33.4, hpOverrides);
+            const hpOverrides = s.drag("Hp", targetPt, 37.8);
+            const afterHpDrag = sampleDrawing(s, 37.8, hpOverrides);
             const hpHandle = afterHpDrag.handles!.find((h) => h.id === "Hp")!;
             expect(Math.hypot(hpHandle.at[0] - targetPt[0], hpHandle.at[1] - targetPt[1])).toBeLessThan(1e-9);
         }

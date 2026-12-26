@@ -20,6 +20,7 @@ import {
     indicate,
     line,
     locusTrail,
+    moveTo,
     panTo,
     parallel,
     param,
@@ -53,12 +54,14 @@ const CIRCLE_STROKE = "#5b84bd";
 const CIRCLE_LABEL = "#7da5db";
 const CYAN = "#67d5ff";
 const CORAL = "#ff766b";
+const PROBE_CORAL = "#ff857b";
 const GOLD = "#ffd27d";
 const MINT = "#71e0bd";
 const LAVENDER = "#c4b5fd";
 const EXT_SIDE = "rgba(233, 238, 248, 0.38)";
 const EXT_ALT = "rgba(103, 213, 255, 0.58)";
 const GHOST_ALT = "rgba(103, 213, 255, 0.34)";
+const PROBE_GUIDE = "rgba(148, 163, 184, 0.42)";
 
 const O: Point = [0, 0];
 const R = 2.75;
@@ -275,7 +278,7 @@ function clipDuration(clip: Clip): number {
 }
 
 /**
- * 47.4-second card-free 3Blue1Brown Orthocenter Reflection proof.
+ * 51.6-second card-free 3Blue1Brown Orthocenter Reflection proof across 5 chapters.
  * Vertices A, B, C and reflected point H' are directly draggable on the canvas at any moment.
  */
 export function buildOrthocenterReflectionScene(): ManimScene {
@@ -284,6 +287,7 @@ export function buildOrthocenterReflectionScene(): ManimScene {
     const degC = param(330, { id: "degC" });
     const reflectProgress = param(0, { id: "reflect" });
     const foldProgress = param(0, { id: "fold" });
+    const probeT = param(0.42, { id: "probeT" });
 
     // Exact reactive points (acute, right, and all 3 obtuse cases)
     const A = (): Point => onCircle(degA());
@@ -342,6 +346,30 @@ export function buildOrthocenterReflectionScene(): ManimScene {
     };
 
     const Hf = (): Point => reflectPoint(H(), B(), C(), foldProgress());
+
+    // Monotonic sliding probe point P(t) = D + t·(H' - D) along altitude ray AD for Beat 4 pinch
+    const P = (): Point => {
+        const d = D();
+        const hp = Hp();
+        const t = probeT();
+        return [d[0] + t * (hp[0] - d[0]), d[1] + t * (hp[1] - d[1])];
+    };
+
+    const posLabelP = (): Point => {
+        const p = P();
+        const d = D();
+        const hp = Hp();
+        const b = B();
+        const c = C();
+        const [ux, uy] = unitVec(d, hp);
+        let nx = -uy;
+        let ny = ux;
+        if (nx * (c[0] - b[0]) + ny * (c[1] - b[1]) < 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        return [p[0] + 0.36 * nx + 0.04 * ux, p[1] + 0.36 * ny + 0.04 * uy];
+    };
 
     // Smart collision-free label placement
     const posLabelA = (): Point => vertexLabelPos(A(), C(), B(), [D(), E(), H(), Hp()]);
@@ -577,7 +605,52 @@ export function buildOrthocenterReflectionScene(): ManimScene {
     const segBH = line(B, H, { stroke: GOLD, strokeWidth: 0.042 });
     const segBHp = dashedLine(B, Hp, { stroke: GOLD, strokeWidth: 0.034, dash: [0.13, 0.09] });
 
-    const chordCHp = line(C, Hp, { stroke: MINT, strokeWidth: 0.056 });
+    // Beat 4 — Inscribed-angle subtended arc CX on ω (always chooses the arc between C and H' avoiding A)
+    const subtendedArcStart = (): number => normDeg(degC());
+    const subtendedArcEnd = (): number => {
+        const cDeg = normDeg(degC());
+        const aDeg = normDeg(degA());
+        const hp = Hp();
+        const xDeg = normDeg((Math.atan2(hp[1] - O[1], hp[0] - O[0]) * 180) / Math.PI);
+        const ccwCtoX = normDeg(xDeg - cDeg);
+        const ccwCtoA = normDeg(aDeg - cDeg);
+        return ccwCtoA < ccwCtoX ? cDeg - (360 - ccwCtoX) : cDeg + ccwCtoX;
+    };
+    const subtendedArcCX = arc(O, R, subtendedArcStart, subtendedArcEnd, {
+        stroke: MINT,
+        strokeWidth: 0.068,
+    });
+
+    // Beat 4 — Monotonic sliding-point pinch visuals along ray AD
+    const extProbeRay = line(
+        D,
+        () => {
+            const d = D();
+            const hp = Hp();
+            return [d[0] + 1.62 * (hp[0] - d[0]), d[1] + 1.62 * (hp[1] - d[1])];
+        },
+        { stroke: PROBE_GUIDE, strokeWidth: 0.026, dash: [0.10, 0.09] },
+    );
+    const targetRayBX = dashedLine(B, Hp, { stroke: GOLD, strokeWidth: 0.034, dash: [0.12, 0.09] });
+    const targetArcBX = angleArc(B, C, Hp, {
+        radius: 0.74,
+        stroke: GOLD,
+        strokeWidth: 0.038,
+        dash: [0.09, 0.07],
+    });
+    const targetCrossDot = circle(0.072, { at: Hp, stroke: GOLD, strokeWidth: 0.028, fill: BG });
+
+    const probeSegDP = line(D, P, { stroke: PROBE_CORAL, strokeWidth: 0.038 });
+    const probeRayBP = line(B, P, { stroke: PROBE_CORAL, strokeWidth: 0.044 });
+    const probeWedgeB = angleArc(B, C, P, {
+        radius: 0.56,
+        stroke: PROBE_CORAL,
+        strokeWidth: 0.040,
+        fill: PROBE_CORAL,
+        fillOpacity: 0.28,
+    });
+    const probeDotP = dot(P, { radius: 0.088, color: PROBE_CORAL });
+    const probeLabelP = equation("P", { at: posLabelP, size: 0.36, color: PROBE_CORAL });
 
     const foldTri = polygon([B, D, Hf], {
         stroke: GOLD,
@@ -699,20 +772,36 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         color: INK,
     });
     const eq2 = equation(String.raw`\textcolor{#ffd27d}{\angle CBH} = 90^\circ - \textcolor{#c4b5fd}{\angle C}`, {
-        at: [EQ_X, 0.08],
+        at: [EQ_X, 1.25],
         size: 0.43,
         color: INK,
     });
     const eq3 = equation(String.raw`90^\circ - \textcolor{#c4b5fd}{\angle C} = \textcolor{#ffd27d}{\angle CAD}`, {
-        at: [EQ_X, -0.96],
+        at: [EQ_X, 0.25],
         size: 0.43,
         color: INK,
     });
-    const eq4 = equation(
-        String.raw`\textcolor{#ffd27d}{\angle CBH'} = \textcolor{#ffd27d}{\angle CAH'} \;\Longrightarrow\; \textcolor{#71e0bd}{H' \in \omega}`,
+    const eqPinchInside = equation(
+        String.raw`\text{Inside } \omega\text{: }\; \textcolor{#ff857b}{\angle CBP} \lt \textcolor{#ffd27d}{\angle CAD}`,
         {
-            at: [EQ_X, -2.22],
-            size: 0.41,
+            at: [EQ_X, -1.15],
+            size: 0.40,
+            color: INK,
+        },
+    );
+    const eqPinchOutside = equation(
+        String.raw`\text{Outside } \omega\text{: }\; \textcolor{#ff857b}{\angle CBP} \gt \textcolor{#ffd27d}{\angle CAD}`,
+        {
+            at: [EQ_X, -1.15],
+            size: 0.40,
+            color: INK,
+        },
+    );
+    const eqPinchLocked = equation(
+        String.raw`\text{Only on } \omega\text{: }\; \textcolor{#ffd27d}{\angle CBH'} = \textcolor{#ffd27d}{\angle CAD} \;\Longrightarrow\; \textcolor{#71e0bd}{H' \in \omega}`,
+        {
+            at: [EQ_X, -1.20],
+            size: 0.36,
             color: INK,
         },
     );
@@ -826,9 +915,12 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         {
             id: "two-right-triangles",
             title: "Two Right Triangles, One Shared Corner",
-            caption: "∠CBH' = ∠CBH = 90° − ∠C = ∠CAD ⇒ H' ∈ ω",
+            caption: "∠CBH' = ∠CBH = 90° − ∠C = ∠CAD via △BEC and △ADC",
         },
         parallel(
+            fadeOut(eqDef, 0.50),
+            fadeOut(eqLen, 0.50),
+            moveTo(eq1, [EQ_X, 2.25], 0.65, smoother),
             fadeTo(circumcircle, 0.16, 0.65),
             fadeTo(labelOmega, 0.14, 0.65),
             fadeTo(sideAB, 0.16, 0.65),
@@ -854,7 +946,7 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         ),
         indicate(arcC, { scale: 1.0, color: "#efe4ff", seconds: 0.46 }),
         write(eq2, 1.25, smoother),
-        hold(1.15),
+        hold(1.05),
         parallel(
             fadeOut(triBECFill, 0.65),
             fadeOut(segEC, 0.65),
@@ -883,54 +975,130 @@ export function buildOrthocenterReflectionScene(): ManimScene {
             delay(0.12, indicate(arcCAD, { scale: 1.0, color: "#fff2c2", seconds: 0.56 })),
         ),
         write(eq3, 1.20, smoother),
-        hold(1.15),
-        parallel(
-            fadeTo(eq2, 0.32, 0.68),
-            fadeTo(eq3, 0.32, 0.68),
-            fadeOut(triADCFill, 0.60),
-            fadeOut(segDC, 0.60),
-            fadeTo(arcC, 0.0, 0.55),
-            fadeTo(arcCBH, 0.0, 0.55),
-            fadeTo(rightAngleD, 0.22, 0.65),
-            fadeTo(dotD, 0.25, 0.65),
-            fadeTo(labelD, 0.22, 0.65),
-            fadeTo(circumcircle, 1.0, 0.68),
-            fadeTo(labelOmega, 1.0, 0.68),
-            fadeTo(sideAB, 0.55, 0.68),
-            fadeTo(sideBC, 1.0, 0.68),
-            fadeTo(dotB, 1.0, 0.68),
-            fadeTo(labelB, 1.0, 0.68),
-            fadeTo(segDHp, 1.0, 0.68),
-            fadeTo(segBHp, 1.0, 0.68),
-            fadeTo(arcCBHp, 1.0, 0.68),
-            fadeTo(dotHp, 1.0, 0.68),
-            fadeTo(haloHp, 1.0, 0.68),
-            fadeTo(labelHp, 1.0, 0.68),
-            delay(0.15, draw(chordCHp, 0.88, smoother)),
-        ),
-        hold(0.38),
-        write(eq4, 1.40, smoother),
-        parallel(
-            indicate(dotHp, { scale: 1.35, color: "#c2ffea", seconds: 0.90 }),
-            indicate(circumcircle, { scale: 1.0, color: MINT, seconds: 0.90 }),
-            indicate(chordCHp, { scale: 1.0, color: "#c2ffea", seconds: 0.90 }),
-        ),
-        hold(1.75),
+        hold(1.00),
     );
 
-    const beat4Reset = parallel(
+    const beat4PreLock = sequence(
+        parallel(
+            fadeTo(eq2, 0.26, 0.55),
+            fadeTo(eq3, 0.26, 0.55),
+            fadeOut(triADCFill, 0.50),
+            fadeOut(segDC, 0.50),
+            fadeTo(arcC, 0.0, 0.45),
+            fadeTo(arcCBH, 0.0, 0.45),
+            fadeTo(rightAngleD, 0.22, 0.55),
+            fadeTo(dotD, 0.58, 0.55),
+            fadeTo(labelD, 0.48, 0.55),
+            fadeTo(circumcircle, 1.0, 0.55),
+            fadeTo(labelOmega, 1.0, 0.55),
+            fadeTo(sideAB, 0.48, 0.55),
+            fadeTo(sideBC, 1.0, 0.55),
+            fadeTo(sideCA, 0.90, 0.55),
+            fadeTo(altAD, 0.92, 0.55),
+            fadeTo(dotA, 1.0, 0.55),
+            fadeTo(labelA, 1.0, 0.55),
+            fadeTo(dotB, 1.0, 0.55),
+            fadeTo(labelB, 1.0, 0.55),
+            fadeTo(dotC, 1.0, 0.55),
+            fadeTo(labelC, 1.0, 0.55),
+            fadeTo(dotHp, 0.0, 0.35),
+            fadeTo(haloHp, 0.0, 0.35),
+            fadeTo(labelHp, 0.0, 0.35),
+            fadeTo(segDHp, 0.0, 0.35),
+            fadeTo(segBHp, 0.0, 0.35),
+            fadeTo(arcCBHp, 0.0, 0.35),
+            fadeTo(tickHD, 0.0, 0.35),
+            fadeTo(tickDHp, 0.0, 0.35),
+            fadeIn(extProbeRay, 0.48),
+            delay(0.15, draw(subtendedArcCX, 0.70, smoother)),
+            delay(0.35, fadeIn(targetRayBX, 0.45)),
+            delay(0.35, fadeIn(targetArcBX, 0.45)),
+            delay(0.45, popIn(targetCrossDot, 0.32)),
+        ),
+        parallel(
+            indicate(subtendedArcCX, { scale: 1.0, color: "#c2ffea", seconds: 0.58 }),
+            indicate(arcCAD, { scale: 1.0, color: "#fff2c2", seconds: 0.58 }),
+            indicate(targetArcBX, { scale: 1.0, color: "#fff2c2", seconds: 0.58 }),
+        ),
+        hold(0.22),
+        parallel(
+            fadeIn(probeSegDP, 0.36),
+            fadeIn(probeRayBP, 0.36),
+            fadeIn(probeWedgeB, 0.40),
+            popIn(probeDotP, 0.36),
+            fadeIn(probeLabelP, 0.36),
+            delay(0.08, write(eqPinchInside, 0.88, smoother)),
+        ),
+        hold(1.05),
+        parallel(
+            tween(probeT, 1.44, 1.35, smoother),
+            delay(0.65, fadeOut(eqPinchInside, 0.28)),
+            delay(0.82, fadeIn(eqPinchOutside, 0.34)),
+        ),
+        hold(1.05),
+        tween(probeT, 1.0, 1.15, smoother),
+    );
+
+    const PINCH_PULSE_START =
+        INIT_HOLD +
+        clipDuration(beat1) +
+        clipDuration(beat2) +
+        clipDuration(beat3) +
+        clipDuration(beat4PreLock);
+    const PINCH_PULSE_DUR = 0.92;
+    const pinchPulseRing = circle(
+        () => {
+            const p = Math.max(0, Math.min(1, (sampleTime() - PINCH_PULSE_START) / PINCH_PULSE_DUR));
+            return 0.14 + 0.56 * easeOutCubic(p);
+        },
+        { at: Hp, stroke: MINT, strokeWidth: 0.032, fill: "none" },
+    );
+
+    const beat4 = beat(
+        {
+            id: "pinching-onto-circle",
+            title: "Pinching H' onto the Circle",
+            caption: "Slide P along ray AD: ∠CBP matches ∠CAD only when P lands on ω",
+        },
+        beat4PreLock,
+        parallel(
+            fadeOut(probeSegDP, 0.30),
+            fadeOut(probeRayBP, 0.30),
+            fadeOut(probeWedgeB, 0.30),
+            fadeOut(probeDotP, 0.28),
+            fadeOut(probeLabelP, 0.28),
+            fadeOut(targetRayBX, 0.32),
+            fadeOut(targetArcBX, 0.32),
+            fadeOut(targetCrossDot, 0.28),
+            fadeOut(extProbeRay, 0.35),
+            fadeOut(eqPinchOutside, 0.30),
+            fadeTo(segDHp, 1.0, 0.35),
+            fadeTo(segBHp, 1.0, 0.35),
+            fadeTo(arcCBHp, 1.0, 0.35),
+            fadeTo(dotHp, 1.0, 0.35),
+            fadeTo(haloHp, 1.0, 0.35),
+            fadeTo(labelHp, 1.0, 0.35),
+            sequence(add(pinchPulseRing), fadeOut(pinchPulseRing, PINCH_PULSE_DUR, easeOutCubic)),
+            indicate(dotHp, { scale: 1.35, color: "#c2ffea", seconds: 0.85 }),
+            indicate(subtendedArcCX, { scale: 1.0, color: "#c2ffea", seconds: 0.85 }),
+            delay(0.16, write(eqPinchLocked, 1.20, smoother)),
+        ),
+        hold(1.30),
+    );
+
+    const beat5Reset = parallel(
         resetCamera(1.25, smoother),
-        fadeOut(eqDef, 0.65),
-        fadeOut(eqLen, 0.65),
-        fadeOut(eq1, 0.68),
-        fadeOut(eq2, 0.65),
-        fadeOut(eq3, 0.65),
-        fadeOut(eq4, 0.68),
+        fadeOut(eq1, 0.65),
+        fadeOut(eq2, 0.60),
+        fadeOut(eq3, 0.60),
+        fadeOut(eqPinchLocked, 0.65),
+        fadeOut(subtendedArcCX, 0.60),
         fadeOut(arcCBHp, 0.60),
         fadeOut(arcCAD, 0.60),
         fadeOut(segBHp, 0.60),
-        fadeOut(chordCHp, 0.60),
         fadeTo(sideAB, 1.0, 0.72),
+        fadeTo(sideCA, 1.0, 0.72),
+        fadeTo(altAD, 1.0, 0.72),
         fadeTo(altBE, 1.0, 0.72),
         fadeTo(rightAngleE, 1.0, 0.72),
         fadeTo(dotE, 1.0, 0.72),
@@ -949,7 +1117,8 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         clipDuration(beat1) +
         clipDuration(beat2) +
         clipDuration(beat3) +
-        clipDuration(beat4Reset);
+        clipDuration(beat4) +
+        clipDuration(beat5Reset);
 
     const hpTrail = locusTrail(Hp, {
         startTime: SWEEP_START,
@@ -958,13 +1127,13 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         strokeWidth: 0.046,
     });
 
-    const beat4 = beat(
+    const beat5 = beat(
         {
             id: "into-the-obtuse",
             title: "Into the Obtuse — Always on the Circle",
             caption: "Sweep A into an obtuse triangle: H leaves ω while H' stays glued to ω",
         },
-        beat4Reset,
+        beat5Reset,
         add(hpTrail),
         tween(degA, 172, 3.30, smoother),
         hold(1.15),
@@ -975,13 +1144,14 @@ export function buildOrthocenterReflectionScene(): ManimScene {
     );
 
     // Explicit Back-to-Front Z-Order Layers
-    const layerBack = group([circumcircle, hpTrail]);
-    const layerFills = group([triBECFill, triADCFill, arcCBH, arcCBHp, arcC, arcCAD, foldTri, foldArc]);
+    const layerBack = group([circumcircle, hpTrail, subtendedArcCX]);
+    const layerFills = group([triBECFill, triADCFill, arcCBH, arcCBHp, arcC, arcCAD, foldTri, foldArc, probeWedgeB]);
     const layerLines = group([
         extBC,
         extAC,
         extAltA,
         extAltB,
+        extProbeRay,
         sideAB,
         sideBC,
         sideCA,
@@ -1000,10 +1170,14 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         tickDHp,
         segBH,
         segBHp,
-        chordCHp,
+        probeSegDP,
+        probeRayBP,
+        targetRayBX,
+        targetArcBX,
         pulseRing,
+        pinchPulseRing,
     ]);
-    const layerDots = group([haloHp, dotD, dotE, dotA, dotB, dotC, dotH, reflectDot, foldDot, dotHp]);
+    const layerDots = group([haloHp, dotD, dotE, dotA, dotB, dotC, dotH, reflectDot, foldDot, targetCrossDot, probeDotP, dotHp]);
     const layerLabels = group([
         labelOmega,
         labelA,
@@ -1013,17 +1187,21 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         labelE,
         labelH,
         labelHp,
+        probeLabelP,
         eqDef,
         eqLen,
         eq1,
         eq2,
         eq3,
-        eq4,
+        eqPinchInside,
+        eqPinchOutside,
+        eqPinchLocked,
     ]);
 
     const allLeafObjects: readonly Mobject[] = [
         circumcircle,
         hpTrail,
+        subtendedArcCX,
         triBECFill,
         triADCFill,
         arcCBH,
@@ -1032,10 +1210,12 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         arcCAD,
         foldTri,
         foldArc,
+        probeWedgeB,
         extBC,
         extAC,
         extAltA,
         extAltB,
+        extProbeRay,
         sideAB,
         sideBC,
         sideCA,
@@ -1054,8 +1234,12 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         tickDHp,
         segBH,
         segBHp,
-        chordCHp,
+        probeSegDP,
+        probeRayBP,
+        targetRayBX,
+        targetArcBX,
         pulseRing,
+        pinchPulseRing,
         haloHp,
         dotD,
         dotE,
@@ -1065,6 +1249,8 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         dotH,
         reflectDot,
         foldDot,
+        targetCrossDot,
+        probeDotP,
         dotHp,
         labelOmega,
         labelA,
@@ -1074,18 +1260,21 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         labelE,
         labelH,
         labelHp,
+        probeLabelP,
         eqDef,
         eqLen,
         eq1,
         eq2,
         eq3,
-        eq4,
+        eqPinchInside,
+        eqPinchOutside,
+        eqPinchLocked,
     ];
 
     return scene(
         {
             background: BG,
-            params: [degA, degB, degC, reflectProgress, foldProgress],
+            params: [degA, degB, degC, reflectProgress, foldProgress, probeT],
         },
         parallel(
             add(layerBack),
@@ -1100,5 +1289,6 @@ export function buildOrthocenterReflectionScene(): ManimScene {
         beat2,
         beat3,
         beat4,
+        beat5,
     );
 }
