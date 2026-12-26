@@ -8,6 +8,7 @@ import {
     type TestFilters,
     type ProblemFilters,
 } from "./filters.js";
+import { defaultProblemSort, isProblemSort } from "./problem-order.js";
 
 export type LibraryView =
     | { tab: "series"; filters: SeriesFilters }
@@ -45,6 +46,7 @@ const keys: Record<Level, readonly (keyof Filters)[]> = {
         "reviewStatus",
         "mastery",
         "engagement",
+        "sort",
     ],
 };
 const enums: Partial<Record<keyof Filters, readonly string[]>> = {
@@ -69,6 +71,8 @@ export function normalizeView(input: { tab: string; filters: Filters }): Library
         if (value == null) continue;
         if (key === "search") {
             if (typeof value === "string" && value.trim()) next[key] = value;
+        } else if (key === "sort") {
+            if (isProblemSort(value)) next[key] = value;
         } else if (key === "seriesId" || key === "testId") {
             if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) next[key] = value;
         } else if (key === "isOfficial" || key === "isComputational" || key === "verified") {
@@ -110,6 +114,9 @@ export function normalizeView(input: { tab: string; filters: Filters }): Library
         delete next.divisions;
         delete next.formats;
         delete next.year;
+    }
+    if (tab === "problems" && next.sort != null && next.sort === defaultProblemSort(next as ProblemFilters)) {
+        delete next.sort;
     }
     return { tab, filters: next } as LibraryView;
 }

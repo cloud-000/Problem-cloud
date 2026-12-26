@@ -21,6 +21,7 @@ const fields = {
     year: "year",
     type: "type",
     isOfficial: "official",
+    sort: "sort",
 } as const satisfies Partial<Record<keyof Filters, string>>;
 const numeric = new Set<keyof Filters>(["seriesId", "testId"]);
 const boolean = new Set<keyof Filters>(["isOfficial", "isComputational", "verified"]);
@@ -39,7 +40,7 @@ export function parseLibraryUrl(params: Pick<URLSearchParams, "get" | "getAll">)
         } else if (range.has(key)) {
             if (/^\d+\.\.\d+$/.test(value)) filters[key] = value.split("..").map(Number);
         } else {
-            filters[key] = key === "search" ? value : values;
+            filters[key] = key === "search" || key === "sort" ? value : values;
         }
     }
     return normalizeView({ tab: params.get("tab") ?? "problems", filters: filters as Filters });

@@ -1,5 +1,6 @@
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { PlayerRating } from "#lib/library.js";
+import type { ProblemSort } from "#lib/library/problem-order.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { PracticeSettings } from "#lib/trainer.js";
 
@@ -283,6 +284,9 @@ export type BrowseQueryV1 = SharedLocalQueryV1 & {
         /** Inclusive `[min, max]` on `tests.year`; only applied when `seriesId` is set. */
         year?: [number, number];
     };
+    sort?: ProblemSort;
+    seed?: number;
+    playerRating?: number | null;
     offset: number;
     limit: number;
 };

@@ -13,7 +13,7 @@ describe("library URL contract", () => {
     test("malformed scalars, ranges and enum members are ignored", () => {
         expect(
             parse(
-                "series=-1&test=1e3&rating=1800..1200&quality=0..101&verified=0&computational=no&topic=unknown&mastery=no&plan=no",
+                "series=-1&test=1e3&rating=1800..1200&quality=0..101&verified=0&computational=no&topic=unknown&mastery=no&plan=no&sort=bogus",
             ),
         ).toEqual({ tab: "problems", filters: {} });
         expect(parse("test=9007199254740992&rating=NaN..50&problemNumbers=0..2").filters).toEqual({});
@@ -53,9 +53,11 @@ describe("library URL contract", () => {
                     verified: false,
                     mastery: ["unassessed", "learning"],
                     engagement: ["none", "later"],
+                    sort: "rating-asc",
                 },
             },
             { tab: "problems", filters: { testId: 91, problemNumbers: [5, 5] } },
+            { tab: "problems", filters: { sort: "newest" } },
         ];
         for (const view of views) {
             const url = writeLibraryUrl(new URL("https://example.test/library"), view);

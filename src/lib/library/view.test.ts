@@ -115,4 +115,24 @@ describe("library view rules", () => {
             libraryViewKey({ tab: "problems", filters: { topic: ["A", "G"] } }),
         );
     });
+
+    test("problem sort omits contextual defaults and preserves explicit overrides", () => {
+        expect(normalizeView({ tab: "problems", filters: { sort: "discover" } }).filters).toEqual({});
+        expect(normalizeView({ tab: "problems", filters: { sort: "newest" } }).filters).toEqual({ sort: "newest" });
+        expect(normalizeView({ tab: "problems", filters: { seriesId: 7, sort: "newest" } }).filters).toEqual({
+            seriesId: 7,
+        });
+        expect(normalizeView({ tab: "problems", filters: { seriesId: 7, sort: "discover" } }).filters).toEqual({
+            seriesId: 7,
+            sort: "discover",
+        });
+        expect(normalizeView({ tab: "problems", filters: { testId: 9, sort: "number" } }).filters).toEqual({
+            testId: 9,
+        });
+        expect(normalizeView({ tab: "problems", filters: { testId: 9, sort: "rating-desc" } }).filters).toEqual({
+            testId: 9,
+            sort: "rating-desc",
+        });
+        expect(normalizeView({ tab: "tests", filters: { sort: "newest" } }).filters).toEqual({});
+    });
 });

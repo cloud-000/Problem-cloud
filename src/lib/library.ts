@@ -6,6 +6,14 @@ import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
 import { loadCatalogSeries } from "#lib/catalog-cache.js";
 import { applyRemoteProblemFilters, parseProblemSearchIds } from "#lib/problem-filter-spec.js";
+import {
+    createBrowseSeed,
+    discoverRatingBand,
+    effectiveProblemSort,
+    seededShuffle,
+    stratifiedWindowRanges,
+    type ProblemSort,
+} from "#lib/library/problem-order.js";
 import { BROWSE_INTENT, type BrowseQueryV1, type OfflineBrowseProblemV1 } from "#lib/offline/types.js";
 
 type Supabase = SupabaseClient<Database>;
@@ -294,9 +302,17 @@ export function normalizeEmbeds<T extends ProblemEmbeds>(
     };
 }
 
-export type { Level, Filters } from "#lib/library/filters.js";
+export type { Level, Filters, ProblemSort } from "#lib/library/filters.js";
 import type { Level, Filters } from "#lib/library/filters.js";
 export { LEVELS, DIFFICULTY_RANGE, QUALITY_RANGE, YEAR_RANGE } from "#lib/library/filters.js";
+export {
+    PROBLEM_SORTS,
+    PROBLEM_SORT_OPTIONS,
+    createBrowseSeed,
+    defaultProblemSort,
+    discoverRatingBand,
+    effectiveProblemSort,
+} from "#lib/library/problem-order.js";
 
 // Topic options: display label vs. the single-letter code stored in the DB / used
 // in queries. The combobox binds the `value` (code) while showing the `label`.
@@ -388,95 +404,55 @@ export async function fetchTests(supabase: Supabase, f: Filters = {}, page = 0):
     return (data ?? []) as unknown as TestRow[];
 }
 
-export async function fetchProblems(supabase: Supabase, f: Filters = {}, page = 0): Promise<ProblemRow[]> {
-    if (isBrowser() && catalogReadRuntime.effective === "local") {
-        return fetchLocalProblems(f, page);
+export type ProblemFetchOptions = {
+    /** Deterministic seed for `discover` shuffling; keeps pagination stable. */
+    seed?: number;
+    /** Signed-in player's overall Glicko rating for personalized `discover` feeds. */
+    playerRating?: number | null;
+};
+
+type PublicNewestCacheEntry = {
+    ids: number[];
+    nextTestOffset: number;
+    exhausted: boolean;
+};
+
+const MAX_ORDER_CACHE_ENTRIES = 8;
+const PUBLIC_NEWEST_TEST_BATCH = 100;
+const discoverIdCache = new WeakMap<object, Map<string, number[]>>();
+const publicNewestCache = new WeakMap<object, Map<string, PublicNewestCacheEntry>>();
+
+function getClientCache<V>(store: WeakMap<object, Map<string, V>>, supabase: Supabase): Map<string, V> {
+    let map = store.get(supabase);
+    if (!map) {
+        map = new Map();
+        store.set(supabase, map);
     }
-    try {
-        const rows = await fetchRemoteProblems(supabase, f, page);
-        if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
-        return rows;
-    } catch (error) {
-        if (!isBrowser()) throw error;
-        if (isRemoteConnectivityError(error)) catalogReadRuntime.noteRemoteFailure();
-        return fetchLocalProblems(f, page);
+    return map;
+}
+
+function rememberCacheEntry<V>(map: Map<string, V>, key: string, value: V): void {
+    if (map.has(key)) map.delete(key);
+    map.set(key, value);
+    while (map.size > MAX_ORDER_CACHE_ENTRIES) {
+        const oldest = map.keys().next().value;
+        if (oldest === undefined) break;
+        map.delete(oldest);
     }
 }
 
-/** Anonymous Library query: catalog-only fields, with no per-user embeds/RPCs. */
-export async function fetchPublicProblems(supabase: Supabase, f: Filters = {}, page = 0): Promise<ProblemRow[]> {
-    if (isBrowser() && catalogReadRuntime.effective === "local") {
-        return fetchLocalProblems(f, page);
-    }
-    const search = f.search?.trim();
-    const ids = search ? parseProblemSearchIds(search) : null;
-    if (search && !ids) return [];
-    try {
-        let query = supabase.from("problems").select(`*, ${TESTS_EMBED_INNER}, ${RATING_SELECT}`);
-        if (ids?.length) query = query.or(`id.in.(${ids.join(",")}),canonical_id.in.(${ids.join(",")})`);
-        if (f.testId != null) query = query.eq("test_id", f.testId);
-        if (f.seriesId != null && f.testId == null) query = query.eq("tests.series_id", f.seriesId);
-        if (f.seriesId != null && f.testId == null && f.divisions?.length)
-            query = query.in("tests.division", f.divisions);
-        if (f.seriesId != null && f.testId == null && f.formats?.length) query = query.in("tests.format", f.formats);
-        if (f.seriesId != null && f.year) query = query.gte("tests.year", f.year[0]).lte("tests.year", f.year[1]);
-        if ((f.seriesId != null || f.testId != null) && f.problemNumbers)
-            query = query.gte("n", f.problemNumbers[0] - 1).lte("n", f.problemNumbers[1] - 1);
-        if (f.topic?.length) query = query.in("topic", f.topic);
-        if (f.tags?.length) query = query.contains("tags", f.tags);
-        if (f.quality) query = query.gte("quality", f.quality[0]).lte("quality", f.quality[1]);
-        if (f.isComputational != null) query = query.eq("is_computational", f.isComputational);
-        if (f.verified != null) query = query.eq("verified", f.verified);
-        const { data, error } = await query
-            .order("n")
-            .order("id")
-            .range(...pageRange(page));
-        if (error) throw error;
-        const rows = (
-            (data ?? []) as unknown as Array<
-                ProblemRow & { problem_ratings?: (ProblemRating & { scope: string })[] | null }
-            >
-        ).map(({ problem_ratings, ...row }) => ({
-            ...row,
-            progress: null,
-            rating: overallProblemRating(problem_ratings),
-        }));
-        const filtered = f.difficulty
-            ? rows.filter(
-                  (row) =>
-                      row.rating != null &&
-                      row.rating.rating >= f.difficulty![0] &&
-                      row.rating.rating <= f.difficulty![1],
-              )
-            : rows;
-        if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
-        return filtered;
-    } catch (error) {
-        if (!isBrowser()) throw error;
-        if (isRemoteConnectivityError(error)) catalogReadRuntime.noteRemoteFailure();
-        throw error;
-    }
+function normalizePublicProblemRows(
+    rows: Array<ProblemRow & { problem_ratings?: (ProblemRating & { scope: string })[] | null }>,
+): ProblemRow[] {
+    return rows.map(({ problem_ratings, ...row }) => ({
+        ...row,
+        progress: null,
+        rating: overallProblemRating(problem_ratings),
+    }));
 }
 
-async function fetchRemoteProblems(supabase: Supabase, f: Filters = {}, page = 0): Promise<ProblemRow[]> {
-    // Page ids through the caller-scoped flat index first. Personal-state filters
-    // therefore run before pagination and null means truly unassessed/no plan,
-    // including problems with no problem_progress row.
-    const search = f.search?.trim();
-    const searchIds = search ? parseProblemSearchIds(search) : null;
-    if (search && !searchIds) return [];
-
-    let index = supabase.from("user_problem_index").select("problem_id");
-    index = applyRemoteProblemFilters(index, f);
-
-    const { data: idRows, error: indexError } = await index
-        .order("n")
-        .order("problem_id")
-        .range(...pageRange(page));
-    if (indexError) throw indexError;
-    const ids = (idRows ?? []).map((row) => row.problem_id).filter((id): id is number => id != null);
+async function hydrateRemoteProblems(supabase: Supabase, ids: number[]): Promise<ProblemRow[]> {
     if (ids.length === 0) return [];
-
     const { data, error } = await supabase
         .from("problems")
         .select(
@@ -488,6 +464,446 @@ async function fetchRemoteProblems(supabase: Supabase, f: Filters = {}, page = 0
     return ((data ?? []) as unknown as Array<ProblemRow & ProblemEmbeds>)
         .map(normalizeEmbeds)
         .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+async function hydratePublicProblems(supabase: Supabase, ids: number[]): Promise<ProblemRow[]> {
+    if (ids.length === 0) return [];
+    const { data, error } = await supabase.from("problems").select(`*, ${TESTS_EMBED}, ${RATING_SELECT}`).in("id", ids);
+    if (error) throw error;
+    const order = new Map(ids.map((id, i) => [id, i]));
+    return normalizePublicProblemRows(
+        (data ?? []) as unknown as Array<
+            ProblemRow & { problem_ratings?: (ProblemRating & { scope: string })[] | null }
+        >,
+    ).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+function applyPublicProblemPredicates(
+    query: any,
+    f: Filters,
+    ids: number[] | null,
+    opts: { problemPrefix?: string; testPrefix?: string; ratingPrefix?: string; applyDifficulty?: boolean } = {},
+) {
+    const p = opts.problemPrefix ?? "";
+    const t = opts.testPrefix ?? "tests.";
+    const r = opts.ratingPrefix ?? "problem_ratings.";
+    if (ids?.length) {
+        const expr = `id.in.(${ids.join(",")}),canonical_id.in.(${ids.join(",")})`;
+        query = p ? query.or(expr, { referencedTable: p.slice(0, -1) }) : query.or(expr);
+    }
+    if (f.testId != null) query = query.eq(`${p}test_id`, f.testId);
+    if (f.seriesId != null && f.testId == null) query = query.eq(`${t}series_id`, f.seriesId);
+    if (f.seriesId != null && f.testId == null && f.divisions?.length) query = query.in(`${t}division`, f.divisions);
+    if (f.seriesId != null && f.testId == null && f.formats?.length) query = query.in(`${t}format`, f.formats);
+    if (f.seriesId != null && f.year) query = query.gte(`${t}year`, f.year[0]).lte(`${t}year`, f.year[1]);
+    if ((f.seriesId != null || f.testId != null) && f.problemNumbers)
+        query = query.gte(`${p}n`, f.problemNumbers[0] - 1).lte(`${p}n`, f.problemNumbers[1] - 1);
+    if (f.topic?.length) query = query.in(`${p}topic`, f.topic);
+    if (f.tags?.length) query = query.contains(`${p}tags`, f.tags);
+    if (f.quality) query = query.gte(`${p}quality`, f.quality[0]).lte(`${p}quality`, f.quality[1]);
+    if (f.isComputational != null) query = query.eq(`${p}is_computational`, f.isComputational);
+    if (f.verified != null) query = query.eq(`${p}verified`, f.verified);
+    if (opts.applyDifficulty && f.difficulty) {
+        query = query.eq(`${r}scope`, "overall").gte(`${r}rating`, f.difficulty[0]).lte(`${r}rating`, f.difficulty[1]);
+    }
+    return query;
+}
+
+async function sampleStratifiedIds(
+    countQuery: () => Promise<{ count: number | null; error: unknown }>,
+    sliceQuery: (from: number, to: number) => Promise<{ ids: number[]; error: unknown }>,
+    seed: number,
+): Promise<number[]> {
+    const { count, error: countError } = await countQuery();
+    if (countError) throw countError;
+    const total = count ?? 0;
+    if (total === 0) return [];
+    const windows = stratifiedWindowRanges(total, seed);
+    const results = await Promise.all(windows.map(({ from, to }) => sliceQuery(from, to)));
+    const seen = new Set<number>();
+    const ids: number[] = [];
+    for (const res of results) {
+        if (res.error) throw res.error;
+        for (const id of res.ids) {
+            if (seen.has(id)) continue;
+            seen.add(id);
+            ids.push(id);
+        }
+    }
+    return seededShuffle(ids, seed);
+}
+
+async function fetchDiscoverRemoteIds(
+    supabase: Supabase,
+    f: Filters,
+    seed: number,
+    playerRating: number | null | undefined,
+): Promise<number[]> {
+    const search = f.search?.trim();
+    const roundedRating = playerRating != null && Number.isFinite(playerRating) ? Math.round(playerRating) : null;
+    const cacheKey = JSON.stringify({ kind: "auth", f, seed, roundedRating });
+    const cache = getClientCache(discoverIdCache, supabase);
+    const cached = cache.get(cacheKey);
+    if (cached) return cached;
+
+    const unscoped = f.seriesId == null && f.testId == null && !search;
+    const canPersonalize = unscoped && f.difficulty == null;
+    const hasProgressFilter = Boolean(f.reviewStatus?.length || f.mastery?.length || f.engagement?.length);
+
+    const buildQuery = (
+        selectOpts: { count?: "exact"; head?: boolean } | undefined,
+        opts: { qualityGuards: boolean; ratingBand?: [number, number]; unseenOnly?: boolean },
+    ) => {
+        let q = selectOpts
+            ? supabase.from("user_problem_index").select("problem_id", selectOpts)
+            : supabase.from("user_problem_index").select("problem_id");
+        q = applyRemoteProblemFilters(q, f);
+        if (opts.qualityGuards && !f.testId && !search) {
+            q = q.is("canonical_id", null).eq("has_statement", true);
+            if (f.isComputational !== false) q = q.eq("answer_status", "known");
+        }
+        if (opts.ratingBand) {
+            q = q.gte("rating", opts.ratingBand[0]).lte("rating", opts.ratingBand[1]);
+        }
+        if (opts.unseenOnly) {
+            q = q.eq("times_seen", 0);
+        }
+        return q;
+    };
+
+    const runPass = (opts: { qualityGuards: boolean; ratingBand?: [number, number]; unseenOnly?: boolean }) =>
+        sampleStratifiedIds(
+            async () => {
+                const { count, error } = await buildQuery({ count: "exact", head: true }, opts);
+                return { count, error };
+            },
+            async (from, to) => {
+                const { data, error } = await buildQuery(undefined, opts).order("problem_id").range(from, to);
+                const ids = (data ?? []).map((row) => row.problem_id).filter((id): id is number => id != null);
+                return { ids, error };
+            },
+            seed,
+        );
+
+    let ids: number[] = [];
+    if (canPersonalize) {
+        ids = await runPass({
+            qualityGuards: true,
+            ratingBand: discoverRatingBand(roundedRating),
+            unseenOnly: !hasProgressFilter,
+        });
+    }
+    if (ids.length < PAGE_SIZE) {
+        const broad = await runPass({ qualityGuards: true });
+        if (ids.length === 0) {
+            ids = broad;
+        } else {
+            const seen = new Set(ids);
+            for (const id of broad) {
+                if (!seen.has(id)) {
+                    seen.add(id);
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    if (ids.length === 0 && !f.testId && !search) {
+        ids = await runPass({ qualityGuards: false });
+    }
+
+    rememberCacheEntry(cache, cacheKey, ids);
+    return ids;
+}
+
+async function fetchDiscoverPublicIds(
+    supabase: Supabase,
+    f: Filters,
+    idsFilter: number[] | null,
+    seed: number,
+): Promise<number[]> {
+    const search = f.search?.trim();
+    const cacheKey = JSON.stringify({ kind: "public", f, seed });
+    const cache = getClientCache(discoverIdCache, supabase);
+    const cached = cache.get(cacheKey);
+    if (cached) return cached;
+
+    const unscoped = f.seriesId == null && f.testId == null && !search;
+    const canBand = unscoped && f.difficulty == null;
+
+    const buildQuery = (
+        selectOpts: { count?: "exact"; head?: boolean } | undefined,
+        opts: { qualityGuards: boolean; ratingBand?: [number, number] },
+    ) => {
+        const needsTests = f.seriesId != null && f.testId == null;
+        const needsRatings = Boolean(f.difficulty || opts.ratingBand);
+        const selectParts = ["id"];
+        if (needsTests) selectParts.push("tests!inner(id)");
+        if (needsRatings) selectParts.push("problem_ratings!inner(rating)");
+        const selectStr = selectParts.join(", ");
+        let q = selectOpts
+            ? supabase.from("problems").select(selectStr, selectOpts)
+            : supabase.from("problems").select(selectStr);
+        q = applyPublicProblemPredicates(q, f, idsFilter, { applyDifficulty: Boolean(f.difficulty) });
+        if (opts.qualityGuards && !f.testId && !search) {
+            q = q.is("canonical_id", null).not("statement", "is", null);
+            if (f.isComputational !== false) q = q.eq("answer_status", "known");
+        }
+        if (opts.ratingBand) {
+            q = q
+                .eq("problem_ratings.scope", "overall")
+                .gte("problem_ratings.rating", opts.ratingBand[0])
+                .lte("problem_ratings.rating", opts.ratingBand[1]);
+        }
+        return q;
+    };
+
+    const runPass = (opts: { qualityGuards: boolean; ratingBand?: [number, number] }) =>
+        sampleStratifiedIds(
+            async () => {
+                const { count, error } = await buildQuery({ count: "exact", head: true }, opts);
+                return { count, error };
+            },
+            async (from, to) => {
+                const { data, error } = await buildQuery(undefined, opts).order("id").range(from, to);
+                const ids = ((data ?? []) as unknown as Array<{ id: number }>)
+                    .map((row) => row.id)
+                    .filter((id): id is number => id != null);
+                return { ids, error };
+            },
+            seed,
+        );
+
+    let ids: number[] = [];
+    if (canBand) {
+        ids = await runPass({ qualityGuards: true, ratingBand: discoverRatingBand(null) });
+    }
+    if (ids.length < PAGE_SIZE) {
+        const broad = await runPass({ qualityGuards: true });
+        if (ids.length === 0) {
+            ids = broad;
+        } else {
+            const seen = new Set(ids);
+            for (const id of broad) {
+                if (!seen.has(id)) {
+                    seen.add(id);
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    if (ids.length === 0 && !f.testId && !search) {
+        ids = await runPass({ qualityGuards: false });
+    }
+
+    rememberCacheEntry(cache, cacheKey, ids);
+    return ids;
+}
+
+async function fetchPublicNewestIds(
+    supabase: Supabase,
+    f: Filters,
+    idsFilter: number[] | null,
+    neededCount: number,
+): Promise<number[]> {
+    const cacheKey = JSON.stringify({ f });
+    const cache = getClientCache(publicNewestCache, supabase);
+    let entry = cache.get(cacheKey);
+    if (!entry) {
+        entry = { ids: [], nextTestOffset: 0, exhausted: false };
+        rememberCacheEntry(cache, cacheKey, entry);
+    }
+
+    while (entry.ids.length < neededCount && !entry.exhausted) {
+        const problemSelect = f.difficulty
+            ? "problems!inner(id, n, problem_ratings!inner(rating))"
+            : "problems!inner(id, n)";
+        let q: any = supabase.from("tests").select(`id, year, name, ${problemSelect}`);
+        if (f.testId != null) q = q.eq("id", f.testId);
+        if (f.seriesId != null && f.testId == null) q = q.eq("series_id", f.seriesId);
+        if (f.seriesId != null && f.testId == null && f.divisions?.length) q = q.in("division", f.divisions);
+        if (f.seriesId != null && f.testId == null && f.formats?.length) q = q.in("format", f.formats);
+        if (f.seriesId != null && f.year) q = q.gte("year", f.year[0]).lte("year", f.year[1]);
+        if (idsFilter?.length) {
+            q = q.or(`id.in.(${idsFilter.join(",")}),canonical_id.in.(${idsFilter.join(",")})`, {
+                referencedTable: "problems",
+            });
+        }
+        if ((f.seriesId != null || f.testId != null) && f.problemNumbers) {
+            q = q.gte("problems.n", f.problemNumbers[0] - 1).lte("problems.n", f.problemNumbers[1] - 1);
+        }
+        if (f.topic?.length) q = q.in("problems.topic", f.topic);
+        if (f.tags?.length) q = q.contains("problems.tags", f.tags);
+        if (f.quality) q = q.gte("problems.quality", f.quality[0]).lte("problems.quality", f.quality[1]);
+        if (f.isComputational != null) q = q.eq("problems.is_computational", f.isComputational);
+        if (f.verified != null) q = q.eq("problems.verified", f.verified);
+        if (f.difficulty) {
+            q = q
+                .eq("problems.problem_ratings.scope", "overall")
+                .gte("problems.problem_ratings.rating", f.difficulty[0])
+                .lte("problems.problem_ratings.rating", f.difficulty[1]);
+        }
+
+        const from = entry.nextTestOffset;
+        const to = from + PUBLIC_NEWEST_TEST_BATCH - 1;
+        const { data, error } = await q
+            .order("year", { ascending: false, nullsFirst: false })
+            .order("name")
+            .order("id")
+            .range(from, to);
+        if (error) throw error;
+        const testsBatch = (data ?? []) as Array<{ problems?: Array<{ id: number; n: number }> | null }>;
+        for (const testRow of testsBatch) {
+            const probs = [...(testRow.problems ?? [])].sort((a, b) => a.n - b.n || a.id - b.id);
+            for (const p of probs) entry.ids.push(p.id);
+        }
+        entry.nextTestOffset += testsBatch.length;
+        if (testsBatch.length < PUBLIC_NEWEST_TEST_BATCH) entry.exhausted = true;
+    }
+
+    return entry.ids;
+}
+
+export async function fetchProblems(
+    supabase: Supabase,
+    f: Filters = {},
+    page = 0,
+    options: ProblemFetchOptions = {},
+): Promise<ProblemRow[]> {
+    if (isBrowser() && catalogReadRuntime.effective === "local") {
+        return fetchLocalProblems(f, page, options);
+    }
+    try {
+        const rows = await fetchRemoteProblems(supabase, f, page, options);
+        if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
+        return rows;
+    } catch (error) {
+        if (!isBrowser()) throw error;
+        if (isRemoteConnectivityError(error)) catalogReadRuntime.noteRemoteFailure();
+        return fetchLocalProblems(f, page, options);
+    }
+}
+
+/** Anonymous Library query: catalog-only fields, with no per-user embeds/RPCs. */
+export async function fetchPublicProblems(
+    supabase: Supabase,
+    f: Filters = {},
+    page = 0,
+    options: ProblemFetchOptions = {},
+): Promise<ProblemRow[]> {
+    if (isBrowser() && catalogReadRuntime.effective === "local") {
+        return fetchLocalProblems(f, page, options);
+    }
+    const search = f.search?.trim();
+    const ids = search ? parseProblemSearchIds(search) : null;
+    if (search && !ids) return [];
+    const sort = effectiveProblemSort(f);
+    try {
+        if (sort === "discover") {
+            const seed = options.seed ?? createBrowseSeed();
+            const shuffledIds = await fetchDiscoverPublicIds(supabase, f, ids, seed);
+            const [from, to] = pageRange(page);
+            const pageIds = shuffledIds.slice(from, to + 1);
+            const rows = await hydratePublicProblems(supabase, pageIds);
+            if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
+            return rows;
+        }
+
+        if (sort === "rating-asc" || sort === "rating-desc") {
+            const needsTests = f.seriesId != null && f.testId == null;
+            const problemEmbed = needsTests ? "problems!inner(id, tests!inner(id))" : "problems!inner(id)";
+            let query: any = supabase
+                .from("problem_ratings")
+                .select(`problem_id, rating, ${problemEmbed}`)
+                .eq("scope", "overall");
+            if (f.difficulty) {
+                query = query.gte("rating", f.difficulty[0]).lte("rating", f.difficulty[1]);
+            }
+            query = applyPublicProblemPredicates(query, f, ids, {
+                problemPrefix: "problems.",
+                testPrefix: "problems.tests.",
+            });
+            const { data, error } = await query
+                .order("rating", { ascending: sort === "rating-asc" })
+                .order("problem_id")
+                .range(...pageRange(page));
+            if (error) throw error;
+            const pageIds = ((data ?? []) as Array<{ problem_id: number }>)
+                .map((row) => row.problem_id)
+                .filter((id): id is number => id != null);
+            const rows = await hydratePublicProblems(supabase, pageIds);
+            if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
+            return rows;
+        }
+
+        if (sort === "newest") {
+            const [from, to] = pageRange(page);
+            const orderedIds = await fetchPublicNewestIds(supabase, f, ids, to + 1);
+            const pageIds = orderedIds.slice(from, to + 1);
+            const rows = await hydratePublicProblems(supabase, pageIds);
+            if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
+            return rows;
+        }
+
+        const ratingSelect = f.difficulty ? "problem_ratings!inner(scope, rating, rd, attempts)" : RATING_SELECT;
+        let query = supabase.from("problems").select(`*, ${TESTS_EMBED_INNER}, ${ratingSelect}`);
+        query = applyPublicProblemPredicates(query, f, ids, { applyDifficulty: Boolean(f.difficulty) });
+        const { data, error } = await query
+            .order("n")
+            .order("id")
+            .range(...pageRange(page));
+        if (error) throw error;
+        const rows = normalizePublicProblemRows(
+            (data ?? []) as unknown as Array<
+                ProblemRow & { problem_ratings?: (ProblemRating & { scope: string })[] | null }
+            >,
+        );
+        if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
+        return rows;
+    } catch (error) {
+        if (!isBrowser()) throw error;
+        if (isRemoteConnectivityError(error)) catalogReadRuntime.noteRemoteFailure();
+        throw error;
+    }
+}
+
+async function fetchRemoteProblems(
+    supabase: Supabase,
+    f: Filters = {},
+    page = 0,
+    options: ProblemFetchOptions = {},
+): Promise<ProblemRow[]> {
+    // Page ids through the caller-scoped flat index first. Personal-state filters
+    // therefore run before pagination and null means truly unassessed/no plan,
+    // including problems with no problem_progress row.
+    const search = f.search?.trim();
+    const searchIds = search ? parseProblemSearchIds(search) : null;
+    if (search && !searchIds) return [];
+
+    const sort: ProblemSort = effectiveProblemSort(f);
+    if (sort === "discover") {
+        const seed = options.seed ?? createBrowseSeed();
+        const shuffledIds = await fetchDiscoverRemoteIds(supabase, f, seed, options.playerRating);
+        const [from, to] = pageRange(page);
+        return hydrateRemoteProblems(supabase, shuffledIds.slice(from, to + 1));
+    }
+
+    let index = supabase.from("user_problem_index").select("problem_id");
+    index = applyRemoteProblemFilters(index, f);
+
+    if (sort === "newest") {
+        index = index.order("year", { ascending: false, nullsFirst: false }).order("n").order("problem_id");
+    } else if (sort === "rating-asc") {
+        index = index.order("rating", { ascending: true, nullsFirst: false }).order("problem_id");
+    } else if (sort === "rating-desc") {
+        index = index.order("rating", { ascending: false, nullsFirst: false }).order("problem_id");
+    } else {
+        index = index.order("n").order("problem_id");
+    }
+
+    const { data: idRows, error: indexError } = await index.range(...pageRange(page));
+    if (indexError) throw indexError;
+    const ids = (idRows ?? []).map((row) => row.problem_id).filter((id): id is number => id != null);
+    return hydrateRemoteProblems(supabase, ids);
 }
 
 /** Parse a toolbar query as a deduplicated list of positive integer ids. */
@@ -609,7 +1025,7 @@ export class LocalCatalogUnavailable extends Error {
     }
 }
 
-async function localBrowse(filters: Filters, page: number, limit = PAGE_SIZE) {
+async function localBrowse(filters: Filters, page: number, limit = PAGE_SIZE, options: ProblemFetchOptions = {}) {
     try {
         const { offlineRepository } = await import("#lib/offline/browser.js");
         const repository = await offlineRepository();
@@ -621,6 +1037,9 @@ async function localBrowse(filters: Filters, page: number, limit = PAGE_SIZE) {
             userId: marker.userId,
             packageIds: [],
             filters,
+            sort: effectiveProblemSort(filters),
+            seed: options.seed,
+            playerRating: options.playerRating,
             offset: page * limit,
             limit,
         };
@@ -680,8 +1099,12 @@ function localProblemRow(row: OfflineBrowseProblemV1): ProblemRow {
     };
 }
 
-async function fetchLocalProblems(filters: Filters, page: number): Promise<ProblemRow[]> {
-    const result = await localBrowse(filters, page);
+async function fetchLocalProblems(
+    filters: Filters,
+    page: number,
+    options: ProblemFetchOptions = {},
+): Promise<ProblemRow[]> {
+    const result = await localBrowse(filters, page, PAGE_SIZE, options);
     return result.problems.map(localProblemRow);
 }
 

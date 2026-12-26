@@ -14,6 +14,7 @@
  */
 
 import { hasComparableAnswer } from "#lib/problem-response.js";
+import { discoverRatingBand, seededShuffle } from "#lib/library/problem-order.js";
 import { isMultipleChoice } from "#lib/utils.js";
 import type { Mastery, ProblemProgress } from "#lib/progress.js";
 import { hasPriorActivity } from "./overlay";
@@ -341,12 +342,88 @@ export function runBrowseQuery(
             ];
         }),
     );
-    rows.sort(
-        (a, b) =>
-            a.placement.problemNumber - b.placement.problemNumber ||
-            a.canonicalId - b.canonicalId ||
-            a.placement.placementId - b.placement.placementId,
-    );
+    const sort = query.sort ?? "number";
+    if (sort === "discover") {
+        const unscoped =
+            query.filters.seriesId == null && query.filters.testId == null && !query.filters.search?.trim();
+        const canonicalRows = unscoped
+            ? (() => {
+                  const seenCanonical = new Set<number>();
+                  return rows.filter((row) => {
+                      if (seenCanonical.has(row.canonicalId)) return false;
+                      seenCanonical.add(row.canonicalId);
+                      return true;
+                  });
+              })()
+            : rows;
+        const qualityRows = unscoped
+            ? canonicalRows.filter(
+                  (row) =>
+                      Boolean(row.problem.statement) &&
+                      (query.filters.isComputational === false || row.problem.answerStatus === "known"),
+              )
+            : canonicalRows;
+        const pool = qualityRows.length > 0 ? qualityRows : canonicalRows;
+        const seed = query.seed ?? 1;
+        const canPersonalize = unscoped && query.filters.difficulty == null;
+        const hasProgressFilter = Boolean(query.filters.mastery?.length || query.filters.engagement?.length);
+        let ordered: OfflineBrowseProblemV1[];
+        if (canPersonalize) {
+            const [lo, hi] = discoverRatingBand(query.playerRating);
+            const preferred = pool.filter(
+                (row) =>
+                    row.rating != null &&
+                    row.rating.rating >= lo &&
+                    row.rating.rating <= hi &&
+                    (hasProgressFilter || (row.progress?.times_seen ?? 0) === 0),
+            );
+            const preferredIds = new Set(preferred.map((row) => row.placement.placementId));
+            const rest = pool.filter((row) => !preferredIds.has(row.placement.placementId));
+            ordered = [...seededShuffle(preferred, seed), ...seededShuffle(rest, seed ^ 0x51f15e5)];
+        } else {
+            ordered = seededShuffle(pool, seed);
+        }
+        return {
+            problems: ordered.slice(Math.max(0, query.offset), Math.max(0, query.offset) + Math.max(0, query.limit)),
+            availableCount: ordered.length,
+        };
+    }
+
+    if (sort === "newest") {
+        rows.sort((a, b) => {
+            const yearA = a.placement.test?.year ?? Number.NEGATIVE_INFINITY;
+            const yearB = b.placement.test?.year ?? Number.NEGATIVE_INFINITY;
+            return (
+                yearB - yearA ||
+                a.placement.problemNumber - b.placement.problemNumber ||
+                a.canonicalId - b.canonicalId ||
+                a.placement.placementId - b.placement.placementId
+            );
+        });
+    } else if (sort === "rating-asc" || sort === "rating-desc") {
+        const dir = sort === "rating-asc" ? 1 : -1;
+        rows.sort((a, b) => {
+            const ratingA = a.rating?.rating;
+            const ratingB = b.rating?.rating;
+            if (ratingA == null && ratingB == null) {
+                return a.canonicalId - b.canonicalId || a.placement.placementId - b.placement.placementId;
+            }
+            if (ratingA == null) return 1;
+            if (ratingB == null) return -1;
+            return (
+                (ratingA - ratingB) * dir ||
+                a.canonicalId - b.canonicalId ||
+                a.placement.placementId - b.placement.placementId
+            );
+        });
+    } else {
+        rows.sort(
+            (a, b) =>
+                a.placement.problemNumber - b.placement.problemNumber ||
+                a.canonicalId - b.canonicalId ||
+                a.placement.placementId - b.placement.placementId,
+        );
+    }
     return {
         problems: rows.slice(Math.max(0, query.offset), Math.max(0, query.offset) + Math.max(0, query.limit)),
         availableCount: rows.length,

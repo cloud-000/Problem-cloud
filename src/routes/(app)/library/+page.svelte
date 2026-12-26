@@ -7,6 +7,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
+    import { Select } from "#lib/components/select/index.js";
     import * as Page from "#lib/components/page/index.js";
     import * as Subtabs from "#lib/components/subtabs/index.js";
     import type { Option } from "#lib/components/combobox/index.js";
@@ -15,15 +16,20 @@
         fetchTests,
         fetchProblems,
         fetchPublicProblems,
+        fetchPlayerRating,
         isRemoteConnectivityError,
         fetchAllSeries,
         fetchByIds,
         LocalCatalogUnavailable,
         topicLabel,
         PAGE_SIZE,
+        PROBLEM_SORT_OPTIONS,
+        createBrowseSeed,
+        effectiveProblemSort,
         type Filters as FilterValues,
         type Level,
         type ProblemRow,
+        type ProblemSort,
         type SeriesRow,
         type TestRow,
     } from "#lib/library.js";
@@ -90,11 +96,68 @@
     );
     let activeFilterCount = $derived.by(() => {
         return Object.entries(filters).filter(([key, value]) => {
-            if (key === "search" || key === "name" || key === "seriesId" || key === "testId") return false;
+            if (key === "search" || key === "name" || key === "seriesId" || key === "testId" || key === "sort") {
+                return false;
+            }
             if (value === undefined || value === null) return false;
             return !Array.isArray(value) || value.length > 0;
         }).length;
     });
+    const problemSort = $derived<ProblemSort>(effectiveProblemSort(filters));
+    let browseSeed = $state(createBrowseSeed());
+    let playerRating = $state<number | null>(null);
+    let ratingLookupUserId: string | null = null;
+    let ratingLookupPromise: Promise<number | null> | null = null;
+
+    function resolvePlayerRating(): Promise<number | null> {
+        const uid = user?.id ?? null;
+        if (!uid || offlineMode.effective === "local") {
+            ratingLookupUserId = uid;
+            ratingLookupPromise = null;
+            playerRating = null;
+            return Promise.resolve(null);
+        }
+        if (ratingLookupUserId === uid && ratingLookupPromise) return ratingLookupPromise;
+        ratingLookupUserId = uid;
+        ratingLookupPromise = fetchPlayerRating(supabase, uid)
+            .then((row) => {
+                const rating = row?.rating ?? null;
+                if (ratingLookupUserId === uid) playerRating = rating;
+                return rating;
+            })
+            .catch(() => {
+                if (ratingLookupUserId === uid) playerRating = null;
+                return null;
+            });
+        return ratingLookupPromise;
+    }
+
+    const discoverHint = $derived.by(() => {
+        if (view.tab !== "problems" || problemSort !== "discover") return null;
+        if (filters.seriesId != null || filters.testId != null || filters.search?.trim() || filters.difficulty) {
+            return null;
+        }
+        if (playerRating != null) {
+            const rounded = Math.round(playerRating);
+            const hasProgressFilter = Boolean(
+                filters.reviewStatus?.length || filters.mastery?.length || filters.engagement?.length,
+            );
+            return hasProgressFilter ? `Near ~${rounded} rating` : `Unseen near ~${rounded} rating`;
+        }
+        return null;
+    });
+
+    function updateProblemSort(nextSort: string) {
+        const sort = nextSort as ProblemSort;
+        if (sort === "discover" && problemSort !== "discover") {
+            browseSeed = createBrowseSeed();
+        }
+        dispatch({ type: "patch", filters: { sort } });
+    }
+
+    function reshuffleProblems() {
+        browseSeed = createBrowseSeed();
+    }
 
     type FilterChip = { key: keyof FilterValues; label: string };
     let activeFilterChips = $derived.by<FilterChip[]>(() => {
@@ -194,14 +257,19 @@
     let page = 0;
     let token = 0;
 
-    function fetchPage(level: Level, filters: FilterValues, pageNum: number) {
-        return level === "series"
-            ? fetchSeries(supabase, filters, pageNum)
-            : level === "tests"
-              ? fetchTests(supabase, filters, pageNum)
-              : user
-                ? fetchProblems(supabase, filters, pageNum)
-                : fetchPublicProblems(supabase, filters, pageNum);
+    async function fetchPage(
+        level: Level,
+        filters: FilterValues,
+        pageNum: number,
+        seed: number,
+    ): Promise<(SeriesRow | TestRow | ProblemRow)[]> {
+        if (level === "series") return fetchSeries(supabase, filters, pageNum);
+        if (level === "tests") return fetchTests(supabase, filters, pageNum);
+        const sort = effectiveProblemSort(filters);
+        const rating = user && sort === "discover" ? await resolvePlayerRating() : playerRating;
+        return user
+            ? fetchProblems(supabase, filters, pageNum, { seed, playerRating: rating })
+            : fetchPublicProblems(supabase, filters, pageNum, { seed });
     }
 
     function updateSearch(event: Event) {
@@ -265,6 +333,7 @@
         retryKey;
         const level = frame.tab;
         const snapshot = toQueryFilters(frame);
+        const seed = level === "problems" && effectiveProblemSort(snapshot) === "discover" ? browseSeed : 0;
 
         const myToken = ++token;
         queryKey = myToken;
@@ -276,7 +345,7 @@
         loading = true;
         const timer = setTimeout(async () => {
             try {
-                const data = await fetchPage(level, snapshot, 0);
+                const data = await fetchPage(level, snapshot, 0, seed);
                 if (myToken === token) {
                     resultsLevel = level;
                     results = data;
@@ -306,10 +375,11 @@
         const frame = view;
         const level = frame.tab;
         const snapshot = toQueryFilters(frame);
+        const seed = browseSeed;
         const myToken = token;
         loadingMore = true;
         try {
-            const next = await fetchPage(level, snapshot, page + 1);
+            const next = await fetchPage(level, snapshot, page + 1, seed);
             if (myToken === token) {
                 results = [...results, ...next];
                 page += 1;
@@ -455,6 +525,38 @@
                 </span>
             </div>
         </div>
+
+        {#if view.tab === "problems"}
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2.5">
+                <div class="flex items-center gap-2">
+                    <span class="type-caption text-muted-foreground">Sort</span>
+                    <div class="w-40">
+                        <Select
+                            options={PROBLEM_SORT_OPTIONS}
+                            value={problemSort}
+                            onchange={updateProblemSort}
+                            aria-label="Sort problems"
+                            class="h-8 text-xs md:h-8 md:text-xs"
+                        />
+                    </div>
+                    {#if problemSort === "discover"}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                            disabled={loading}
+                            onclick={reshuffleProblems}
+                        >
+                            <Icon name="shuffle" fontsize={15} />
+                            Shuffle
+                        </Button>
+                    {/if}
+                </div>
+                {#if discoverHint}
+                    <span class="type-caption text-muted-foreground">{discoverHint}</span>
+                {/if}
+            </div>
+        {/if}
 
         {#if filters.seriesId != null || filters.testId != null || activeFilterChips.length}
             <div class="flex flex-wrap items-center gap-1.5 border-b border-border py-3">
