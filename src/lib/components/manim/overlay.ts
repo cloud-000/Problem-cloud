@@ -1,4 +1,12 @@
-import type { Drawing, DrawHandle, DrawNode, Point, Resources, View } from "#lib/manim/index.js";
+import {
+    hitTestDrawHandles,
+    type Drawing,
+    type DrawHandle,
+    type DrawNode,
+    type Point,
+    type Resources,
+    type View,
+} from "#lib/manim/index.js";
 
 export interface EquationOverlayItem {
     readonly key: string;
@@ -58,39 +66,31 @@ export function stageNormalizedToScene(nx: number, ny: number, view: View): Poin
 }
 
 /**
- * Hit-test visible drag handles in scene coordinates; returns the closest matching handle.
+ * Hit-test visible drag handles in scene coordinates using geometry-aware hit testing.
  */
 export function hitTestHandles(scenePoint: Point, handles: readonly DrawHandle[] | undefined): DrawHandle | null {
-    if (!handles || handles.length === 0) return null;
-    let best: DrawHandle | null = null;
-    let bestDist = Infinity;
-    for (const h of handles) {
-        const d = Math.hypot(scenePoint[0] - h.at[0], scenePoint[1] - h.at[1]);
-        if (d <= h.radius && d < bestDist) {
-            best = h;
-            bestDist = d;
-        }
-    }
-    return best;
+    return hitTestDrawHandles(scenePoint, handles);
 }
 
 /**
- * Project visible drag handles onto stage-relative percentage coordinates for crisp interactive halos.
+ * Project visible point drag handles onto stage-relative percentage coordinates for crisp interactive halos.
  */
 export function projectHandleOverlays(handles: readonly DrawHandle[] | undefined, view: View): HandleOverlayItem[] {
     if (!handles || handles.length === 0) return [];
     const [vx, vy, vw, vh] = view;
     if (vw <= 0 || vh <= 0) return [];
-    return handles.map((handle) => ({
-        id: handle.id,
-        leftPct: ((handle.at[0] - vx) / vw) * 100,
-        topPct: ((vy + vh - handle.at[1]) / vh) * 100,
-        radiusPctX: (handle.radius / vw) * 100,
-        color: handle.color ?? "#71e0bd",
-        opacity: handle.opacity ?? 1,
-        ...(handle.label !== undefined ? { label: handle.label } : {}),
-        handle,
-    }));
+    return handles
+        .filter((handle) => handle.showHalo !== false)
+        .map((handle) => ({
+            id: handle.id,
+            leftPct: ((handle.at[0] - vx) / vw) * 100,
+            topPct: ((vy + vh - handle.at[1]) / vh) * 100,
+            radiusPctX: (handle.radius / vw) * 100,
+            color: handle.color ?? "#71e0bd",
+            opacity: handle.opacity ?? 1,
+            ...(handle.label !== undefined ? { label: handle.label } : {}),
+            handle,
+        }));
 }
 
 /**

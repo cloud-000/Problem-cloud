@@ -31,7 +31,11 @@ export interface DragHandle {
     readonly label?: string;
     readonly radius: number;
     readonly color?: string;
+    readonly opacity?: number;
     readonly at?: PointSource;
+    readonly showHalo?: boolean;
+    readonly moveKey?: string;
+    readonly autoHit?: boolean;
     readonly onDrag: (scenePoint: Point, helpers: DragHelpers) => ParamOverrides | void;
 }
 

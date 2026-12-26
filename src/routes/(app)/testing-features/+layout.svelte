@@ -15,7 +15,7 @@
     <title>Feature Tests · ProblemCloud</title>
 </svelte:head>
 
-<div class="p-6 {isWidePage ? 'max-w-7xl' : 'max-w-4xl'} mx-auto flex flex-col gap-8">
+<div class="p-6 w-full {isWidePage ? 'max-w-7xl' : 'max-w-4xl'} mx-auto flex flex-col gap-8">
     {#if isSubPage}
         <div class="flex">
             <a

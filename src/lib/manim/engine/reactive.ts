@@ -165,3 +165,12 @@ export function withSampleTime<T>(time: number, fn: () => T): T {
     const values = ctx.valuesAt ? ctx.valuesAt(time) : ctx.values;
     return withSampleContext({ ...ctx, time, values }, fn);
 }
+
+export function withParamOverrides<T>(overrides: ParamOverrides, fn: () => T): T {
+    const ctx = activeContext;
+    if (!ctx) return withSampleContext({ time: 0, overrides }, fn);
+    return withSampleContext(
+        { ...ctx, overrides: ctx.overrides ? { ...ctx.overrides, ...overrides } : overrides },
+        fn,
+    );
+}

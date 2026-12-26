@@ -86,7 +86,14 @@ export type {
     PathStyle,
     PointSource,
 } from "./engine/geometry";
-export { param, paramDescriptor, sampleTime, withSampleContext, withSampleTime } from "./engine/reactive";
+export {
+    param,
+    paramDescriptor,
+    sampleTime,
+    withParamOverrides,
+    withSampleContext,
+    withSampleTime,
+} from "./engine/reactive";
 export type {
     Param,
     ParamDescriptor,
@@ -140,7 +147,31 @@ export type { Brace, NumberLine } from "./engine/shapes";
 export { contourPlot, streamlines, vectorField } from "./engine/fields";
 export type { ContourPlotOptions, StreamlinesOptions, VectorFieldOptions } from "./engine/fields";
 export { expressions, immutableResources, sampleDrawing } from "./engine/drawing";
-export type { DrawHandle, Drawing, DrawNode, Formula, Picture, Resources, Typesetter } from "./engine/drawing";
+export type {
+    DrawHandle,
+    DrawHandleHit,
+    Drawing,
+    DrawNode,
+    Formula,
+    Picture,
+    Resources,
+    Typesetter,
+} from "./engine/drawing";
+export {
+    MOVE_OVERRIDE_PREFIX,
+    freePoint,
+    getMoveOffset,
+    hitTestDrawHandles,
+    hitTestHandle,
+    ikDrag,
+    makeFreeMoveDrag,
+    movable,
+    moveOverrideKey,
+    onCircle,
+    onLine,
+    onSegment,
+} from "./engine/movable";
+export type { IKDragOptions, MovableConstraint, MovableOptions } from "./engine/movable";
 export { prepareDrawing } from "./engine/prepare";
 export type { PrepareOptions } from "./engine/prepare";
 export { renderSvg, writeFormulaMarkup } from "./engine/svg-painter";

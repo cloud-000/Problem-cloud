@@ -448,7 +448,7 @@
 </script>
 
 <div
-    class="overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0b0f17] shadow-xl shadow-black/25 {className}"
+    class="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0b0f17] shadow-xl shadow-black/25 {className}"
 >
     {#if title}
         <div class="flex items-center justify-between gap-2 border-b border-slate-800/70 bg-[#0d121c] px-4 py-2">
@@ -517,7 +517,7 @@
         {/if}
 
         <!-- Synchronized KaTeX HTML Overlay for equation Mobjects -->
-        <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div class="manim-katex-layer pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
             {#each equationRows as { eq, html, mask } (eq.key)}
                 <div
                     class="manim-katex-node absolute whitespace-nowrap leading-none"
@@ -581,7 +581,7 @@
         </div>
 
         <!-- Single-Row Transport Controls -->
-        <div class="flex items-center gap-2 px-3 pt-1 pb-2.5">
+        <div class="flex h-11 items-center gap-2 px-3 pb-1.5">
             <!-- Play / Pause -->
             <button
                 type="button"
@@ -621,11 +621,11 @@
             <!-- Current Chapter Title & Subtle Caption -->
             <div class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden px-1">
                 {#if activeBeat}
-                    <span class="shrink-0 text-xs font-medium tracking-tight text-slate-100">
+                    <span class="max-w-full shrink-0 truncate text-xs font-medium tracking-tight text-slate-100">
                         {activeBeatIndex + 1}. {activeBeat.title}
                     </span>
                     {#if activeBeat.caption}
-                        <span class="hidden truncate text-xs text-slate-400 md:inline">
+                        <span class="hidden min-w-0 flex-1 truncate text-xs text-slate-400 md:inline">
                             {activeBeat.caption}
                         </span>
                     {/if}
@@ -656,7 +656,7 @@
                     {speed}×
                 </button>
 
-                <span class="font-mono text-xs tabular-nums text-slate-400">
+                <span class="min-w-[6.75rem] text-right font-mono text-xs tabular-nums text-slate-400">
                     {formatClock(currentTime)} / {formatClock(scene.duration)}
                 </span>
             </div>
@@ -704,7 +704,7 @@
 </div>
 
 <style>
-    .manim-stage {
+    .manim-katex-layer {
         container-type: size;
     }
 

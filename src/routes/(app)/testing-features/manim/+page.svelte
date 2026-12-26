@@ -9,7 +9,7 @@
     <title>Orthocenter Reflection · ProblemCloud</title>
 </svelte:head>
 
-<div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 pb-12">
+<div class="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 pb-12">
     <header class="flex flex-col gap-1 px-1">
         <h1 class="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
             Orthocenter Reflection
@@ -22,6 +22,6 @@
     <ManimExplainer scene={orthocenterScene} />
 
     <p class="px-1 text-center text-xs text-muted-foreground">
-        Tip: Grab vertices A, B, C — or reflected point H' — directly on the canvas at any point during or after the proof.
+        Tip: Grab vertices A, B, C — or circle crossing X / H' — directly on the canvas at any point during or after the proof.
     </p>
 </div>

@@ -8,6 +8,9 @@ import {
     type LabelStyle,
     type PathStyle,
 } from "./geometry";
+import { bounds } from "./layout";
+import { parsePath } from "./morph";
+import { getMoveOffset } from "./movable";
 import { withSampleContext, type ParamOverrides } from "./reactive";
 import type { Mobject, Point, SampledObject, Scene, StyleOverride, View } from "./scene";
 import type { Viewport } from "./render";
@@ -17,6 +20,11 @@ export type Typesetter = (
     expressions: ReadonlySet<string>,
 ) => Promise<ReadonlyMap<string, Formula>> | ReadonlyMap<string, Formula>;
 
+export type DrawHandleHit =
+    | { readonly kind: "point"; readonly radius: number }
+    | { readonly kind: "bbox"; readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number }
+    | { readonly kind: "segments"; readonly polylines: readonly (readonly Point[])[]; readonly tolerance: number };
+
 export interface DrawHandle {
     readonly id: string;
     readonly at: Point;
@@ -24,6 +32,10 @@ export interface DrawHandle {
     readonly label?: string;
     readonly color?: string;
     readonly opacity?: number;
+    /** Optional richer hit-test geometry for non-point objects (lines, paths, equations, groups). */
+    readonly hit?: DrawHandleHit;
+    /** Whether to show a circular point halo affordance (default true for point handles, false for bbox/segment handles unless requested). */
+    readonly showHalo?: boolean;
 }
 
 export function number(value: number): string {
@@ -58,13 +70,165 @@ function applyMatrix(m: Matrix2D, [x, y]: Point): Point {
     return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 }
 
-function recordHandle(drag: DragHandle | undefined, matrix: Matrix2D, handles: DrawHandle[], opacity = 1): void {
+function deriveAutoHit(
+    object: Mobject,
+    shape: ReturnType<typeof primitive>,
+    matrix: Matrix2D,
+    worldScale: number,
+    resources?: Resources,
+): { at: Point; radius: number; hit: DrawHandleHit; showHalo: boolean } {
+    if (shape?.kind === "path") {
+        const subpaths = parsePath(shape.path);
+        let lMinX = Infinity,
+            lMinY = Infinity,
+            lMaxX = -Infinity,
+            lMaxY = -Infinity;
+        let wMinX = Infinity,
+            wMinY = Infinity,
+            wMaxX = -Infinity,
+            wMaxY = -Infinity;
+        const polylines: Point[][] = [];
+        for (const sp of subpaths) {
+            if (sp.points.length === 0) continue;
+            const worldPts: Point[] = [];
+            for (const p of sp.points) {
+                if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+                if (p[0] < lMinX) lMinX = p[0];
+                if (p[1] < lMinY) lMinY = p[1];
+                if (p[0] > lMaxX) lMaxX = p[0];
+                if (p[1] > lMaxY) lMaxY = p[1];
+                const wp = applyMatrix(matrix, p);
+                if (wp[0] < wMinX) wMinX = wp[0];
+                if (wp[1] < wMinY) wMinY = wp[1];
+                if (wp[0] > wMaxX) wMaxX = wp[0];
+                if (wp[1] > wMaxY) wMaxY = wp[1];
+                worldPts.push(wp);
+            }
+            if (worldPts.length > 0) polylines.push(worldPts);
+        }
+        if (polylines.length === 0) {
+            const r = 0.45 * worldScale;
+            return { at: applyMatrix(matrix, [0, 0]), radius: r, hit: { kind: "point", radius: r }, showHalo: true };
+        }
+        const worldCenter: Point = [(wMinX + wMaxX) / 2, (wMinY + wMaxY) / 2];
+        const localHalfW = (lMaxX - lMinX) / 2;
+        const localHalfH = (lMaxY - lMinY) / 2;
+        if (Math.max(localHalfW, localHalfH) <= 0.25 + 1e-6) {
+            const r = 0.45 * worldScale;
+            return { at: worldCenter, radius: r, hit: { kind: "point", radius: r }, showHalo: true };
+        }
+        const tolerance = Math.max(0.28, (shape.style.strokeWidth / 2) * worldScale);
+        return {
+            at: worldCenter,
+            radius: tolerance,
+            hit: { kind: "segments", polylines, tolerance },
+            showHalo: false,
+        };
+    }
+
+    if (shape?.kind === "axes") {
+        const subpaths = parsePath(shape.lines);
+        let wMinX = Infinity,
+            wMinY = Infinity,
+            wMaxX = -Infinity,
+            wMaxY = -Infinity;
+        const polylines: Point[][] = [];
+        for (const sp of subpaths) {
+            if (sp.points.length === 0) continue;
+            const worldPts: Point[] = [];
+            for (const p of sp.points) {
+                const wp = applyMatrix(matrix, p);
+                if (wp[0] < wMinX) wMinX = wp[0];
+                if (wp[1] < wMinY) wMinY = wp[1];
+                if (wp[0] > wMaxX) wMaxX = wp[0];
+                if (wp[1] > wMaxY) wMaxY = wp[1];
+                worldPts.push(wp);
+            }
+            if (worldPts.length > 0) polylines.push(worldPts);
+        }
+        const worldCenter: Point =
+            polylines.length > 0 ? [(wMinX + wMaxX) / 2, (wMinY + wMaxY) / 2] : applyMatrix(matrix, [0, 0]);
+        return {
+            at: worldCenter,
+            radius: 0.28,
+            hit: { kind: "segments", polylines, tolerance: 0.28 },
+            showHalo: false,
+        };
+    }
+
+    // text, equation, group, derived -> world bounding box
+    const b = bounds(object, resources);
+    let objOwnAt: Point = object.at;
+    if (object.dynamicAt) {
+        try {
+            objOwnAt = object.dynamicAt();
+        } catch {
+            // Fall back to static at when dynamicAt throws outside context
+        }
+    }
+    const lx0 = b.minX - objOwnAt[0];
+    const ly0 = b.minY - objOwnAt[1];
+    const lx1 = b.maxX - objOwnAt[0];
+    const ly1 = b.maxY - objOwnAt[1];
+    const corners = [
+        applyMatrix(matrix, [lx0, ly0]),
+        applyMatrix(matrix, [lx1, ly0]),
+        applyMatrix(matrix, [lx1, ly1]),
+        applyMatrix(matrix, [lx0, ly1]),
+    ];
+    let wMinX = Infinity,
+        wMinY = Infinity,
+        wMaxX = -Infinity,
+        wMaxY = -Infinity;
+    for (const [cx, cy] of corners) {
+        if (cx < wMinX) wMinX = cx;
+        if (cy < wMinY) wMinY = cy;
+        if (cx > wMaxX) wMaxX = cx;
+        if (cy > wMaxY) wMaxY = cy;
+    }
+    const worldCenter: Point = [(wMinX + wMaxX) / 2, (wMinY + wMaxY) / 2];
+    const radius = Math.max(0.25, Math.min(wMaxX - wMinX, wMaxY - wMinY) / 2);
+    return {
+        at: worldCenter,
+        radius,
+        hit: { kind: "bbox", minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY },
+        showHalo: false,
+    };
+}
+
+function recordHandle(
+    object: Mobject,
+    shape: ReturnType<typeof primitive>,
+    matrix: Matrix2D,
+    handles: DrawHandle[],
+    effOpacity = 1,
+    resources?: Resources,
+): void {
+    const drag: DragHandle | undefined = object.drag;
     if (!drag) return;
+    const worldScale = Math.hypot(matrix[0], matrix[1]) || 1;
+    const opacity = drag.opacity ?? effOpacity;
+
+    if (drag.autoHit && drag.at === undefined) {
+        const derived = deriveAutoHit(object, shape, matrix, worldScale, resources);
+        const showHalo = drag.showHalo ?? derived.showHalo;
+        handles.push({
+            id: drag.id,
+            at: derived.at,
+            radius: derived.radius,
+            hit: derived.hit,
+            showHalo,
+            ...(drag.label !== undefined ? { label: drag.label } : {}),
+            ...(drag.color !== undefined ? { color: drag.color } : {}),
+            opacity,
+        });
+        return;
+    }
+
     const local: Point = drag.at !== undefined ? resolvePoint(drag.at) : [0, 0];
     if (!Number.isFinite(local[0]) || !Number.isFinite(local[1])) return;
     const worldAt = applyMatrix(matrix, local);
-    const worldScale = Math.hypot(matrix[0], matrix[1]);
-    const radius = drag.radius * (worldScale > 0 ? worldScale : 1);
+    const radius = drag.radius * worldScale;
     handles.push({
         id: drag.id,
         at: worldAt,
@@ -72,6 +236,7 @@ function recordHandle(drag: DragHandle | undefined, matrix: Matrix2D, handles: D
         ...(drag.label !== undefined ? { label: drag.label } : {}),
         ...(drag.color !== undefined ? { color: drag.color } : {}),
         opacity,
+        ...(drag.showHalo !== undefined ? { showHalo: drag.showHalo } : {}),
     });
 }
 
@@ -217,16 +382,19 @@ export function expressions(scene: Scene): Set<string> {
     return ids;
 }
 
-function resolveNodeAt(object: Mobject, sampledAt?: Point): Point {
+function resolveNodeAt(object: Mobject, sampledAt?: Point, overrides?: ParamOverrides): Point {
+    let base: Point;
     if (object.dynamicAt) {
-        const base = object.dynamicAt();
-        if (sampledAt) {
-            return [base[0] + (sampledAt[0] - object.at[0]), base[1] + (sampledAt[1] - object.at[1])];
-        }
-        return [base[0], base[1]];
+        const dyn = object.dynamicAt();
+        base = sampledAt
+            ? [dyn[0] + (sampledAt[0] - object.at[0]), dyn[1] + (sampledAt[1] - object.at[1])]
+            : [dyn[0], dyn[1]];
+    } else {
+        const src = sampledAt ?? object.at;
+        base = [src[0], src[1]];
     }
-    const src = sampledAt ?? object.at;
-    return [src[0], src[1]];
+    const move = getMoveOffset(object.drag, overrides);
+    return move ? [base[0] + move[0], base[1] + move[1]] : base;
 }
 
 function resolveMobject(
@@ -235,12 +403,15 @@ function resolveMobject(
     inheritedStyle: StyleOverride | undefined,
     parentMatrix: Matrix2D,
     handles: DrawHandle[],
+    effOpacity: number,
+    overrides?: ParamOverrides,
+    resources?: Resources,
 ): DrawNode {
-    const at = resolveNodeAt(object);
+    const at = resolveNodeAt(object, undefined, overrides);
     const matrix = composeMatrix(parentMatrix, at, 0, 1);
-    recordHandle(object.drag, matrix, handles, 1);
     const g = object.geometry;
     if (g.kind === "group") {
+        recordHandle(object, undefined, matrix, handles, effOpacity, resources);
         return {
             at,
             opacity: 1,
@@ -248,10 +419,13 @@ function resolveMobject(
             scale: 1,
             rotation: 0,
             shape: undefined,
-            children: g.children.map((child) => resolveMobject(child, time, inheritedStyle, matrix, handles)),
+            children: g.children.map((child) =>
+                resolveMobject(child, time, inheritedStyle, matrix, handles, effOpacity, overrides, resources),
+            ),
         };
     }
     if (g.kind === "derived") {
+        recordHandle(object, undefined, matrix, handles, effOpacity, resources);
         return {
             at,
             opacity: 1,
@@ -259,20 +433,29 @@ function resolveMobject(
             scale: 1,
             rotation: 0,
             shape: undefined,
-            children: [resolveMobject(g.compute(time), time, inheritedStyle, matrix, handles)],
+            children: [
+                resolveMobject(g.compute(time), time, inheritedStyle, matrix, handles, effOpacity, overrides, resources),
+            ],
         };
     }
+    const shape = primitive(g, time, inheritedStyle);
+    recordHandle(object, shape, matrix, handles, effOpacity, resources);
     return {
         at,
         opacity: 1,
         draw: 1,
         scale: 1,
         rotation: 0,
-        shape: primitive(g, time, inheritedStyle),
+        shape,
     };
 }
 
-export function sampleDrawing(scene: Scene, seconds: number, overrides?: ParamOverrides): Drawing {
+export function sampleDrawing(
+    scene: Scene,
+    seconds: number,
+    overrides?: ParamOverrides,
+    resources?: Resources,
+): Drawing {
     const time = Math.min(scene.duration, Math.max(0, seconds));
     const valuesAt = scene.paramValuesAt ? (t: number) => scene.paramValuesAt(t) : undefined;
     const values = valuesAt ? valuesAt(time) : undefined;
@@ -289,23 +472,27 @@ export function sampleDrawing(scene: Scene, seconds: number, overrides?: ParamOv
                 if (state.opacity <= 0 || state.draw <= 0 || state.scale === 0) continue;
                 const effOpacity = parentOpacity * Math.min(1, state.opacity);
                 const effectiveStyle = mergeStyle(inheritedStyle, style);
-                const at = resolveNodeAt(object, state.at);
+                const at = resolveNodeAt(object, state.at, overrides);
                 const matrix = composeMatrix(parentMatrix, at, state.rotation, state.scale);
-                recordHandle(object.drag, matrix, handles, effOpacity);
                 if (object.geometry.kind === "derived") {
+                    recordHandle(object, undefined, matrix, handles, effOpacity, resources);
                     const inner = object.geometry.compute(time);
                     visible.push({
                         ...state,
                         at,
                         shape: undefined,
-                        children: [resolveMobject(inner, time, effectiveStyle, matrix, handles)],
+                        children: [
+                            resolveMobject(inner, time, effectiveStyle, matrix, handles, effOpacity, overrides, resources),
+                        ],
                     });
                     continue;
                 }
+                const shape = primitive(object.geometry, time, effectiveStyle);
+                recordHandle(object, shape, matrix, handles, effOpacity, resources);
                 visible.push({
                     ...state,
                     at,
-                    shape: primitive(object.geometry, time, effectiveStyle),
+                    shape,
                     children: children && resolve(children, effectiveStyle, matrix, effOpacity),
                 });
             }

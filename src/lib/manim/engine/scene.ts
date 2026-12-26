@@ -1,6 +1,8 @@
 import { lerpColor } from "./color";
 import { sampleCurvePath, type DragHandle, type Geometry } from "./geometry";
+import { bounds } from "./layout";
 import { alignSubpaths, interpolateSubpaths, subpathsToSvgPath, type Subpath } from "./morph";
+import { getMoveOffset, makeFreeMoveDrag } from "./movable";
 import {
     cloneParamValue,
     paramDescriptor,
@@ -765,8 +767,43 @@ interface FallbackMorphBinding {
     bind(fromAt: Point): void;
 }
 
+type DragMatrix2D = readonly [a: number, b: number, c: number, d: number, tx: number, ty: number];
+const DRAG_IDENTITY: DragMatrix2D = [1, 0, 0, 1, 0, 0];
+
+function composeDragMatrix(parent: DragMatrix2D, at: Point, rotationDeg: number, scale: number): DragMatrix2D {
+    const [a, b, c, d, tx, ty] = parent;
+    const rad = (rotationDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const sc = scale * cos;
+    const ss = scale * sin;
+    return [
+        a * sc + c * ss,
+        b * sc + d * ss,
+        -a * ss + c * sc,
+        -b * ss + d * sc,
+        a * at[0] + c * at[1] + tx,
+        b * at[0] + d * at[1] + ty,
+    ];
+}
+
+function applyDragMatrix(m: DragMatrix2D, [x, y]: Point): Point {
+    return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+function resolveBaseNodeAt(object: Mobject, sampledAt?: Point): Point {
+    if (object.dynamicAt) {
+        const dyn = object.dynamicAt();
+        return sampledAt
+            ? [dyn[0] + (sampledAt[0] - object.at[0]), dyn[1] + (sampledAt[1] - object.at[1])]
+            : [dyn[0], dyn[1]];
+    }
+    const src = sampledAt ?? object.at;
+    return [src[0], src[1]];
+}
+
 export function scene(
-    options: { view?: View; background?: string; params?: readonly Param<any>[] },
+    options: { view?: View; background?: string; params?: readonly Param<any>[]; movableAll?: boolean },
     ...clips: Clip[]
 ): Scene {
     const view: View = options.view
@@ -775,6 +812,7 @@ export function scene(
     validateView(view);
 
     const objectsWithWrites = new Map<Mobject, ObjectWrites>();
+    const morphObjects = new Set<Mobject>();
     const paramWrites = new Map<Param<any>, Write<ParamValue>[]>();
     const registeredParams: Param<any>[] = [];
     const paramById = new Map<string, Param<any>>();
@@ -920,6 +958,7 @@ export function scene(
                 };
 
                 const morphEntry = ensureObject(morphObject);
+                morphObjects.add(morphObject);
                 markReveal(morphEntry, start);
                 set(morphEntry.writes.opacity, start, 1);
                 set(morphEntry.writes.draw, start, 1);
@@ -1012,8 +1051,12 @@ export function scene(
 
     const children = new Set<Mobject>();
     const dragHandles = new Map<string, DragHandle>();
+    const dragObjects = new Map<string, Mobject>();
     function collectChildren(object: Mobject): void {
-        if (object.drag) dragHandles.set(object.drag.id, object.drag);
+        if (object.drag) {
+            dragHandles.set(object.drag.id, object.drag);
+            dragObjects.set(object.drag.id, object);
+        }
         if (object.geometry.kind !== "group") return;
         for (const child of object.geometry.children) {
             if (children.has(child)) continue;
@@ -1046,6 +1089,23 @@ export function scene(
         }
         if (writes.tint.length > 0) tracks.tint = compileTrack(writes.tint, baseStyle.tint, "tint");
         compiled.set(object, tracks);
+    }
+
+    if (options.movableAll) {
+        let autoIndex = 1;
+        for (let i = 0; i < objects.length; i++) {
+            const obj = objects[i]!;
+            if (obj.drag || morphObjects.has(obj)) continue;
+            while (dragHandles.has(`move_${autoIndex}`)) autoIndex++;
+            const id = `move_${autoIndex++}`;
+            const drag = makeFreeMoveDrag(id);
+            const wrapped: Mobject = { ...obj, drag };
+            const tracks = compiled.get(obj);
+            if (tracks) compiled.set(wrapped, tracks);
+            dragHandles.set(id, drag);
+            dragObjects.set(id, wrapped);
+            objects[i] = wrapped;
+        }
     }
 
     for (const binding of fallbackMorphBindings) {
@@ -1159,52 +1219,102 @@ export function scene(
         return sampled;
     }
 
-    function searchDerivedHandle(list: readonly Mobject[], handleId: string, timeSeconds: number): DragHandle | undefined {
+    interface ResolvedDragTarget {
+        readonly handle: DragHandle;
+        readonly object: Mobject;
+        readonly baseMatrix: DragMatrix2D;
+        readonly parentMatrix: DragMatrix2D;
+    }
+
+    function searchDerivedHandle(
+        list: readonly Mobject[],
+        handleId: string,
+        timeSeconds: number,
+        parentMatrix: DragMatrix2D,
+        overrides?: ParamOverrides,
+    ): ResolvedDragTarget | undefined {
         for (const obj of list) {
-            if (obj.drag?.id === handleId) return obj.drag;
+            const baseAt = resolveBaseNodeAt(obj);
+            const baseMatrix = composeDragMatrix(parentMatrix, baseAt, 0, 1);
+            if (obj.drag?.id === handleId) {
+                return { handle: obj.drag, object: obj, baseMatrix, parentMatrix };
+            }
+            const move = getMoveOffset(obj.drag, overrides);
+            const movedAt: Point = move ? [baseAt[0] + move[0], baseAt[1] + move[1]] : baseAt;
+            const nextParent = composeDragMatrix(parentMatrix, movedAt, 0, 1);
             if (obj.geometry.kind === "group") {
-                const found = searchDerivedHandle(obj.geometry.children, handleId, timeSeconds);
+                const found = searchDerivedHandle(obj.geometry.children, handleId, timeSeconds, nextParent, overrides);
                 if (found) return found;
             } else if (obj.geometry.kind === "derived") {
                 const inner = obj.geometry.compute(timeSeconds);
-                const found = searchDerivedHandle([inner], handleId, timeSeconds);
+                const found = searchDerivedHandle([inner], handleId, timeSeconds, nextParent, overrides);
                 if (found) return found;
             }
         }
         return undefined;
     }
 
-    function findDragHandle(
+    function findDragTarget(
         handleId: string,
         ticks: number,
         timeSeconds: number,
         values: Record<string, ParamValue>,
         overrides?: ParamOverrides,
-    ): DragHandle | undefined {
-        const direct = dragHandles.get(handleId);
-        if (direct) return direct;
-        return withSampleContext(
+    ): ResolvedDragTarget | undefined {
+        const visibleTarget = withSampleContext(
             { time: timeSeconds, values, overrides, valuesAt: (t) => evaluateScheduledParams(clampTicks(t)) },
             () => {
                 const visible = sampleObjects(objects, ticks);
-                const check = (nodes: readonly SampledObject[]): DragHandle | undefined => {
+                const check = (
+                    nodes: readonly SampledObject[],
+                    parentMatrix: DragMatrix2D,
+                ): ResolvedDragTarget | undefined => {
                     for (const node of nodes) {
                         if (node.opacity <= 0 || node.draw <= 0 || node.scale === 0) continue;
-                        if (node.object.drag?.id === handleId) return node.object.drag;
+                        const baseAt = resolveBaseNodeAt(node.object, node.at);
+                        const baseMatrix = composeDragMatrix(parentMatrix, baseAt, node.rotation, node.scale);
+                        if (node.object.drag?.id === handleId) {
+                            return { handle: node.object.drag, object: node.object, baseMatrix, parentMatrix };
+                        }
+                        const move = getMoveOffset(node.object.drag, overrides);
+                        const movedAt: Point = move ? [baseAt[0] + move[0], baseAt[1] + move[1]] : baseAt;
+                        const nextParent = composeDragMatrix(parentMatrix, movedAt, node.rotation, node.scale);
                         if (node.object.geometry.kind === "derived") {
-                            const found = searchDerivedHandle([node.object.geometry.compute(timeSeconds)], handleId, timeSeconds);
+                            const found = searchDerivedHandle(
+                                [node.object.geometry.compute(timeSeconds)],
+                                handleId,
+                                timeSeconds,
+                                nextParent,
+                                overrides,
+                            );
                             if (found) return found;
                         }
                         if (node.children) {
-                            const found = check(node.children);
+                            const found = check(node.children, nextParent);
                             if (found) return found;
                         }
                     }
                     return undefined;
                 };
-                return check(visible);
+                return check(visible, DRAG_IDENTITY);
             },
         );
+        if (visibleTarget) return visibleTarget;
+        const direct = dragHandles.get(handleId);
+        const directObj = dragObjects.get(handleId);
+        if (direct && directObj) {
+            const baseAt = withSampleContext(
+                { time: timeSeconds, values, overrides, valuesAt: (t) => evaluateScheduledParams(clampTicks(t)) },
+                () => resolveBaseNodeAt(directObj, compiled.get(directObj)?.at(ticks)),
+            );
+            return {
+                handle: direct,
+                object: directObj,
+                baseMatrix: composeDragMatrix(DRAG_IDENTITY, baseAt, 0, 1),
+                parentMatrix: DRAG_IDENTITY,
+            };
+        }
+        return undefined;
     }
 
     return {
@@ -1245,13 +1355,37 @@ export function scene(
                     next[k] = cloneParamValue(v);
                 }
             }
-            const handle = findDragHandle(handleId, ticks, timeSeconds, values, next);
-            if (!handle) {
+            const target = findDragTarget(handleId, ticks, timeSeconds, values, next);
+            if (!target) {
                 throw new Error(`Unknown drag handle "${handleId}"`);
             }
+            const { handle, object, baseMatrix, parentMatrix } = target;
             return withSampleContext(
                 { time: timeSeconds, values, overrides: next, valuesAt: (t) => evaluateScheduledParams(clampTicks(t)) },
                 () => {
+                    if (handle.moveKey) {
+                        let objOwnAt: Point = object.at;
+                        if (object.dynamicAt) {
+                            try {
+                                objOwnAt = object.dynamicAt();
+                            } catch {
+                                // Fall back to static at
+                            }
+                        }
+                        const b = bounds(object);
+                        const localCenter: Point = [b.center[0] - objOwnAt[0], b.center[1] - objOwnAt[1]];
+                        const baseWorldCenter = applyDragMatrix(baseMatrix, localCenter);
+                        const worldDx = scenePoint[0] - baseWorldCenter[0];
+                        const worldDy = scenePoint[1] - baseWorldCenter[1];
+                        const [a, bM, c, d] = parentMatrix;
+                        const det = a * d - bM * c;
+                        const localDelta: Point =
+                            Math.abs(det) > 1e-12
+                                ? [(d * worldDx - c * worldDy) / det, (-bM * worldDx + a * worldDy) / det]
+                                : [worldDx, worldDy];
+                        next[handle.moveKey] = localDelta;
+                        return next;
+                    }
                     const helpers = {
                         set<T extends ParamValue>(p: Param<T>, value: T) {
                             next[p.id] = cloneParamValue(value);

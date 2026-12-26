@@ -31,7 +31,7 @@ export async function prepareDrawing(scene: Scene, viewport: Viewport, options: 
         }
     }
     return (seconds: number, size?: Point, overrides?: ParamOverrides): Picture => {
-        const drawing = sampleDrawing(scene, seconds, overrides);
+        const drawing = sampleDrawing(scene, seconds, overrides, resources);
         const pixelSize: Point = size ?? [viewport.width, viewport.height];
         const frameViewport = viewportFor({ view: drawing.view ?? scene.view }, pixelSize);
         return {
