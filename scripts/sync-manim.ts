@@ -63,15 +63,24 @@ function sha256(content: string): string {
 
 function readGitInfo(sourceDir: string): { commit: string; dirty: boolean } {
     try {
-        const commit = execFileSync("git", ["-C", sourceDir, "rev-parse", "HEAD"], {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-        }).trim();
-        const status = execFileSync("git", ["-C", sourceDir, "status", "--porcelain", "--", "src/core", "src/player/canvas.ts"], {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-        }).trim();
-        return { commit, dirty: status.length > 0 };
+        // Track the latest commit affecting synced engine files so unrelated CLI/editor commits don't cause false drift.
+        const commit = execFileSync(
+            "git",
+            ["-C", sourceDir, "log", "-n", "1", "--format=%H", "--", "src/core", "src/player/canvas.ts"],
+            {
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "ignore"],
+            },
+        ).trim();
+        const status = execFileSync(
+            "git",
+            ["-C", sourceDir, "status", "--porcelain", "--", "src/core", "src/player/canvas.ts"],
+            {
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "ignore"],
+            },
+        ).trim();
+        return { commit: commit || "unknown", dirty: status.length > 0 };
     } catch {
         return { commit: "unknown", dirty: true };
     }
