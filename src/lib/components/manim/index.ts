@@ -1,2 +1,9 @@
 export { default as ManimExplainer } from "./ManimExplainer.svelte";
-export { collectEquationOverlays, type EquationOverlayItem } from "./overlay.js";
+export {
+    collectEquationOverlays,
+    hitTestHandles,
+    projectHandleOverlays,
+    stageNormalizedToScene,
+    type EquationOverlayItem,
+    type HandleOverlayItem,
+} from "./overlay.js";

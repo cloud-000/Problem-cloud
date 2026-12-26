@@ -10,6 +10,7 @@ export interface ParamMeta {
     readonly max?: number;
     readonly step?: number;
     readonly interactive?: boolean;
+    readonly slider?: boolean;
 }
 
 export interface ParamDescriptor<T extends ParamValue = ParamValue> {
@@ -21,6 +22,7 @@ export interface ParamDescriptor<T extends ParamValue = ParamValue> {
     readonly max?: number;
     readonly step?: number;
     readonly interactive: boolean;
+    readonly slider?: boolean;
 }
 
 export interface Param<T extends ParamValue = ParamValue> extends ParamDescriptor<T> {
@@ -76,6 +78,7 @@ export function freezeParamDescriptor<T extends ParamValue>(descriptor: ParamDes
         ...(descriptor.max !== undefined ? { max: descriptor.max } : {}),
         ...(descriptor.step !== undefined ? { step: descriptor.step } : {}),
         interactive: Boolean(descriptor.interactive),
+        ...(descriptor.slider !== undefined ? { slider: Boolean(descriptor.slider) } : {}),
     };
     return Object.freeze(plain);
 }
@@ -90,6 +93,7 @@ export function paramDescriptor<T extends ParamValue>(p: Param<T>): ParamDescrip
         max: p.max,
         step: p.step,
         interactive: p.interactive,
+        slider: p.slider,
     });
 }
 
@@ -133,6 +137,10 @@ export function param<T extends ParamValue>(initial: T, meta?: ParamMeta): Param
         max: { value: meta?.max, enumerable: meta?.max !== undefined },
         step: { value: meta?.step, enumerable: meta?.step !== undefined },
         interactive: { value: interactive, enumerable: true },
+        slider: {
+            value: meta?.slider !== undefined ? Boolean(meta.slider) : undefined,
+            enumerable: meta?.slider !== undefined,
+        },
     });
     return read;
 }

@@ -1,13 +1,10 @@
 <script lang="ts">
     import { browser } from "$app/env";
-    import { serialize } from "#lib/asy/codec/index.js";
-    import type { Scene as AsyScene } from "#lib/asy/scene/types.js";
     import { Icon } from "#lib/components/icon/index.js";
     import {
         canvasPainter,
         renderSvg,
         sampleDrawing,
-        toAsyScene,
         viewportFor,
         type Beat,
         type ManimScene,
@@ -15,10 +12,17 @@
         type ParamOverrides,
         type ParamValue,
         type Picture,
+        type Point,
     } from "#lib/manim/index.js";
     import { ensureKaTeX, getKaTeX, isKaTeXReady } from "#lib/utils/katex-loader.js";
     import { onMount, untrack } from "svelte";
-    import { collectEquationOverlays, type EquationOverlayItem } from "./overlay.js";
+    import {
+        collectEquationOverlays,
+        hitTestHandles,
+        projectHandleOverlays,
+        stageNormalizedToScene,
+        type EquationOverlayItem,
+    } from "./overlay.js";
 
     interface Props {
         scene: ManimScene;
@@ -26,7 +30,7 @@
         initialRenderer?: "canvas" | "svg";
         autoplay?: boolean;
         loop?: boolean;
-        onOpenInWhiteboard?: (payload: { asyCode: string; asyScene: AsyScene; time: number }) => void;
+        currentTime?: number;
         class?: string;
     }
 
@@ -36,17 +40,16 @@
         initialRenderer = "canvas",
         autoplay = false,
         loop = false,
-        onOpenInWhiteboard,
+        currentTime = $bindable(0),
         class: className = "",
     }: Props = $props();
 
     const SPEEDS = [0.5, 1, 1.5, 2] as const;
 
     let renderer = $state<"canvas" | "svg">(untrack(() => initialRenderer));
-    let currentTime = $state(0);
     let playing = $state(untrack(() => autoplay));
     let repeatPlayback = $state(untrack(() => loop));
-    let speed = $state<(typeof SPEEDS)[number]>(1);
+    let speedIndex = $state(1);
     let paramOverrides = $state<Record<string, ParamValue>>({});
     let katexReady = $state(browser ? isKaTeXReady() : false);
 
@@ -54,6 +57,12 @@
     let canvasEl = $state<HTMLCanvasElement | null>(null);
     let stageWidth = $state(960);
     let stageHeight = $state(540);
+
+    // Direct on-canvas pointer interaction state
+    let pointerOverStage = $state(false);
+    let hoveredHandleId = $state<string | null>(null);
+    let draggingHandleId = $state<string | null>(null);
+    let activePointerId: number | null = null;
 
     const katexCache = new Map<string, string>();
     let paintFrame: ReturnType<typeof canvasPainter> | null = null;
@@ -66,12 +75,16 @@
         if (previousScene && previousScene !== nextScene) {
             currentTime = 0;
             paramOverrides = {};
+            hoveredHandleId = null;
+            draggingHandleId = null;
+            activePointerId = null;
             playing = autoplay;
         }
         previousScene = nextScene;
     });
 
-    const interactiveParams = $derived(scene.params.filter((p) => p.interactive));
+    const speed = $derived(SPEEDS[speedIndex] ?? 1);
+    const sliderParams = $derived(scene.params.filter((p) => p.slider === true));
     const hasOverrides = $derived(Object.keys(paramOverrides).length > 0);
     const activeOverrides = $derived<ParamOverrides | undefined>(hasOverrides ? paramOverrides : undefined);
 
@@ -81,7 +94,10 @@
         for (let i = 0; i < beats.length; i++) {
             const b = beats[i]!;
             const isLast = i === beats.length - 1;
-            if (currentTime >= b.start - 1e-4 && (currentTime < b.end - 1e-4 || (isLast && currentTime <= b.end + 1e-4))) {
+            if (
+                currentTime >= b.start - 1e-4 &&
+                (currentTime < b.end - 1e-4 || (isLast && currentTime <= b.end + 1e-4))
+            ) {
                 return i;
             }
         }
@@ -104,11 +120,33 @@
             resources: {},
         };
         const equations = collectEquationOverlays(drawing, vp.view, picture.resources);
-        return { drawing, picture, equations };
+        const handles = projectHandleOverlays(drawing.handles, vp.view);
+        return { drawing, picture, equations, handles };
     });
 
     const svgMarkup = $derived(
         renderer === "svg" ? renderSvg(frameState.picture, { skipMissingEquations: true }) : "",
+    );
+
+    const progressPct = $derived(
+        scene.duration > 0 ? Math.max(0, Math.min(100, (currentTime / scene.duration) * 100)) : 0,
+    );
+
+    const chapterDividers = $derived.by(() => {
+        if (scene.duration <= 0 || scene.beats.length <= 1) return [];
+        return scene.beats.slice(1).map((b) => ({
+            id: b.id,
+            title: b.title,
+            pct: Math.max(0, Math.min(100, (b.start / scene.duration) * 100)),
+        }));
+    });
+
+    const stageCursor = $derived(
+        draggingHandleId !== null ? "grabbing" : hoveredHandleId !== null ? "grab" : "default",
+    );
+
+    const stageTouchAction = $derived(
+        draggingHandleId !== null || hoveredHandleId !== null ? "none" : "auto",
     );
 
     // Load vendored KaTeX lazily on mount & observe stage size for crisp HiDPI canvas sizing.
@@ -119,12 +157,17 @@
                     katexReady = true;
                 },
                 () => {
-                    // Fallback renders raw LaTeX text if KaTeX fails to load
+                    // Fallback renders plain math text if KaTeX fails to load
                 },
             );
         }
 
         if (!stageEl || typeof ResizeObserver === "undefined") return;
+        const rect = stageEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+            stageWidth = rect.width;
+            stageHeight = rect.height;
+        }
         const observer = new ResizeObserver((entries) => {
             const entry = entries[0];
             if (!entry) return;
@@ -197,6 +240,83 @@
         });
     });
 
+    function pointerToScene(event: PointerEvent): Point | null {
+        if (!stageEl) return null;
+        const rect = stageEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        const nx = (event.clientX - rect.left) / rect.width;
+        const ny = (event.clientY - rect.top) / rect.height;
+        return stageNormalizedToScene(nx, ny, frameState.picture.view);
+    }
+
+    function handleStagePointerDown(event: PointerEvent) {
+        if (event.button !== 0 && event.pointerType === "mouse") return;
+        const pt = pointerToScene(event);
+        if (!pt) return;
+        const hit = hitTestHandles(pt, frameState.drawing.handles);
+        if (!hit) return;
+
+        event.preventDefault();
+        if (playing) playing = false;
+        draggingHandleId = hit.id;
+        hoveredHandleId = hit.id;
+        activePointerId = event.pointerId;
+        try {
+            stageEl?.setPointerCapture(event.pointerId);
+        } catch {
+            // Synthetic pointer events without active OS capture may throw
+        }
+        const updated = scene.drag(hit.id, pt, currentTime, activeOverrides);
+        paramOverrides = { ...updated };
+    }
+
+    function handleStagePointerMove(event: PointerEvent) {
+        pointerOverStage = true;
+        const pt = pointerToScene(event);
+        if (!pt) return;
+
+        if (draggingHandleId !== null && (activePointerId === null || event.pointerId === activePointerId)) {
+            event.preventDefault();
+            const updated = scene.drag(draggingHandleId, pt, currentTime, activeOverrides);
+            paramOverrides = { ...updated };
+            return;
+        }
+
+        const hit = hitTestHandles(pt, frameState.drawing.handles);
+        hoveredHandleId = hit ? hit.id : null;
+    }
+
+    function finishDrag(event: PointerEvent) {
+        if (draggingHandleId === null) return;
+        if (activePointerId !== null && event.pointerId !== activePointerId) return;
+        if (activePointerId !== null) {
+            try {
+                if (stageEl?.hasPointerCapture(activePointerId)) {
+                    stageEl.releasePointerCapture(activePointerId);
+                }
+            } catch {
+                // Ignore capture release errors
+            }
+        }
+        draggingHandleId = null;
+        activePointerId = null;
+
+        const pt = pointerToScene(event);
+        if (pt) {
+            const hit = hitTestHandles(pt, frameState.drawing.handles);
+            hoveredHandleId = hit ? hit.id : null;
+        } else {
+            hoveredHandleId = null;
+        }
+    }
+
+    function handleStagePointerLeave() {
+        pointerOverStage = false;
+        if (draggingHandleId === null) {
+            hoveredHandleId = null;
+        }
+    }
+
     function renderEquationHtml(formulaId: string): string {
         if (!katexReady) return "";
         const cached = katexCache.get(formulaId);
@@ -221,10 +341,15 @@
         return `translate(${tx}, -50%)${rot}`;
     }
 
-    function overlayClipPath(drawProgress: number): string | undefined {
+    function overlayMaskImage(drawProgress: number): string | undefined {
         if (drawProgress >= 0.999) return undefined;
-        const rightInset = Math.max(0, Math.min(100, (1 - drawProgress) * 100));
-        return `inset(0 ${rightInset.toFixed(2)}% 0 0)`;
+        const p = Math.max(0, Math.min(1, drawProgress));
+        const feather = 14;
+        const leadPct = p * (100 + feather);
+        const solidEnd = Math.max(0, leadPct - feather);
+        const midPct = Math.max(0, leadPct - feather * 0.45);
+        const fadeEnd = Math.min(100, leadPct);
+        return `linear-gradient(90deg, #000 0%, #000 ${solidEnd.toFixed(2)}%, rgba(0, 0, 0, 0.35) ${midPct.toFixed(2)}%, transparent ${fadeEnd.toFixed(2)}%)`;
     }
 
     function togglePlay() {
@@ -264,6 +389,10 @@
         }
     }
 
+    function cycleSpeed() {
+        speedIndex = (speedIndex + 1) % SPEEDS.length;
+    }
+
     function updateNumericParam(descriptor: ParamDescriptor, value: number) {
         if (!Number.isFinite(value)) return;
         paramOverrides = { ...paramOverrides, [descriptor.id]: value };
@@ -277,15 +406,8 @@
         paramOverrides = {};
     }
 
-    function handleOpenInWhiteboard() {
-        if (!onOpenInWhiteboard) return;
-        const asyScene = toAsyScene(frameState.drawing, { adaptLightBackground: true });
-        const asyCode = serialize(asyScene, { precision: 4 });
-        onOpenInWhiteboard({ asyCode, asyScene, time: currentTime });
-    }
-
     function formatClock(seconds: number): string {
-        return seconds.toFixed(2).padStart(5, "0");
+        return `${seconds.toFixed(1)}s`;
     }
 
     function formatParamValue(descriptor: ParamDescriptor, value: ParamValue | undefined): string {
@@ -303,11 +425,20 @@
         frameState.equations.map((eq) => ({
             eq,
             html: katexReady ? renderEquationHtml(eq.formulaId) : "",
+            mask: overlayMaskImage(eq.draw),
         })),
     );
 
-    const interactiveParamRows = $derived(
-        interactiveParams.map((p) => ({
+    const handleRows = $derived(
+        frameState.handles.map((h) => ({
+            h,
+            isDragging: draggingHandleId === h.id,
+            isHovered: hoveredHandleId === h.id,
+        })),
+    );
+
+    const sliderParamRows = $derived(
+        sliderParams.map((p) => ({
             p,
             val: currentParamValues[p.id] ?? p.initial,
         })),
@@ -316,20 +447,29 @@
     const isAtEnd = $derived(scene.duration > 0 && currentTime >= scene.duration - 1e-3);
 </script>
 
-<div class="flex flex-col gap-3 rounded-xl border border-border/80 bg-surface-container-lowest p-3 shadow-xs {className}">
+<div
+    class="overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0b0f17] shadow-xl shadow-black/25 {className}"
+>
     {#if title}
-        <div class="flex items-center justify-between gap-2 px-1">
-            <h2 class="text-sm font-semibold tracking-tight text-foreground">{title}</h2>
-            <span class="font-mono text-xs text-muted-foreground">
-                {renderer === "canvas" ? "Canvas 2D" : "Inline SVG"} · KaTeX Overlay
-            </span>
+        <div class="flex items-center justify-between gap-2 border-b border-slate-800/70 bg-[#0d121c] px-4 py-2">
+            <h2 class="text-sm font-medium tracking-tight text-slate-200">{title}</h2>
         </div>
     {/if}
 
-    <!-- 16:9 Stage with dark mathematical canvas + KaTeX HTML overlay -->
+    <!-- 16:9 Cinema Stage: Dark Mathematical Canvas + Interactive Handle Rings + KaTeX Overlay -->
     <div
         bind:this={stageEl}
-        class="manim-stage relative aspect-video w-full overflow-hidden rounded-lg border border-slate-700/70 bg-[#111725] select-none"
+        role="application"
+        aria-label={title || "Interactive mathematical animation stage"}
+        onpointerdown={handleStagePointerDown}
+        onpointermove={handleStagePointerMove}
+        onpointerup={finishDrag}
+        onpointercancel={finishDrag}
+        onpointerleave={handleStagePointerLeave}
+        style:cursor={stageCursor}
+        style:touch-action={stageTouchAction}
+        style:background-color={scene.background}
+        class="manim-stage relative aspect-video w-full overflow-hidden select-none"
     >
         {#if renderer === "canvas"}
             <canvas bind:this={canvasEl} class="block h-full w-full"></canvas>
@@ -340,9 +480,45 @@
             </div>
         {/if}
 
+        <!-- Subtle Direct-Manipulation Handle Affordance Rings -->
+        {#if handleRows.length > 0}
+            <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                {#each handleRows as { h, isDragging, isHovered } (h.id)}
+                    <div
+                        data-handle-id={h.id}
+                        class="manim-handle-ring absolute rounded-full transition-[width,height,opacity,background-color,box-shadow] duration-150 {pointerOverStage &&
+                        !isHovered &&
+                        !isDragging
+                            ? 'manim-handle-pulse'
+                            : ''}"
+                        style:left="{h.leftPct}%"
+                        style:top="{h.topPct}%"
+                        style:width={isDragging ? "34px" : isHovered ? "30px" : "24px"}
+                        style:height={isDragging ? "34px" : isHovered ? "30px" : "24px"}
+                        style:border="1.5px solid {h.color}"
+                        style:background-color={isDragging
+                            ? "rgba(237, 242, 252, 0.18)"
+                            : isHovered
+                              ? "rgba(237, 242, 252, 0.10)"
+                              : "transparent"}
+                        style:opacity={isDragging
+                            ? 0.96
+                            : isHovered
+                              ? 0.88
+                              : (pointerOverStage ? 0.42 : 0.16) * Math.max(0.25, h.opacity)}
+                        style:box-shadow={isDragging
+                            ? `0 0 14px ${h.color}55`
+                            : isHovered
+                              ? `0 0 10px ${h.color}38`
+                              : "none"}
+                    ></div>
+                {/each}
+            </div>
+        {/if}
+
         <!-- Synchronized KaTeX HTML Overlay for equation Mobjects -->
         <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            {#each equationRows as { eq, html } (eq.key)}
+            {#each equationRows as { eq, html, mask } (eq.key)}
                 <div
                     class="manim-katex-node absolute whitespace-nowrap leading-none"
                     style:left="{eq.leftPct}%"
@@ -351,7 +527,8 @@
                     style:color={eq.color}
                     style:opacity={eq.opacity}
                     style:transform={overlayTransform(eq)}
-                    style:clip-path={overlayClipPath(eq.draw)}
+                    style:mask-image={mask}
+                    style:-webkit-mask-image={mask}
                 >
                     {#if html}
                         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -364,186 +541,138 @@
         </div>
     </div>
 
-    <!-- Beat Caption Strip (placed cleanly below stage so it never obscures animation artwork) -->
-    {#if activeBeat && (activeBeat.title || activeBeat.caption)}
-        <div
-            class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-1.5"
-        >
-            <span class="text-xs font-semibold tracking-wide text-primary">
-                {activeBeatIndex + 1}. {activeBeat.title}
-            </span>
-            {#if activeBeat.caption}
-                <span class="text-xs text-muted-foreground">
-                    {activeBeat.caption}
-                </span>
-            {/if}
-        </div>
-    {/if}
+    <!-- Minimalist Cinema Transport Bar (Single Row + Integrated Chapter-Ticked Scrub Track) -->
+    <div class="border-t border-slate-800/80 bg-[#0d121c] text-slate-200">
+        <!-- Thin Refined Timeline Scrub Track with Embedded Chapter Divider Tick Marks -->
+        <div class="group relative flex h-4 w-full items-center px-3 pt-1">
+            <div class="relative h-1 w-full rounded-full bg-slate-800 transition-all group-hover:h-1.5">
+                <div
+                    class="pointer-events-none absolute inset-y-0 left-0 rounded-full bg-sky-400/90"
+                    style:width="{progressPct}%"
+                ></div>
 
-    <!-- Transport Bar -->
-    <div class="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-surface-container-low/60 px-2.5 py-2">
-        <button
-            type="button"
-            onclick={togglePlay}
-            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
-            title={playing ? "Pause" : isAtEnd ? "Replay" : "Play"}
-            aria-label={playing ? "Pause" : isAtEnd ? "Replay" : "Play"}
-        >
-            <Icon name={playing ? "pause" : isAtEnd ? "replay" : "play_arrow"} fontsize="1.15rem" />
-        </button>
-
-        <input
-            type="range"
-            min="0"
-            max={Math.max(0.01, scene.duration)}
-            step="0.01"
-            value={currentTime}
-            oninput={(e) => {
-                playing = false;
-                currentTime = Number(e.currentTarget.value);
-            }}
-            aria-label="Animation timeline"
-            class="h-1.5 min-w-[120px] flex-1 cursor-pointer accent-primary"
-        />
-
-        <span class="font-mono text-xs tabular-nums text-muted-foreground">
-            {formatClock(currentTime)} / {formatClock(scene.duration)}s
-        </span>
-
-        <!-- Speed selector -->
-        <div class="flex items-center rounded-md border border-border/60 bg-surface-container-lowest p-0.5">
-            {#each SPEEDS as s (s)}
-                <button
-                    type="button"
-                    onclick={() => (speed = s)}
-                    class="rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors {speed === s
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'}"
-                >
-                    {s}×
-                </button>
-            {/each}
-        </div>
-
-        <!-- Repeat toggle -->
-        <button
-            type="button"
-            onclick={() => (repeatPlayback = !repeatPlayback)}
-            class="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors {repeatPlayback
-                ? 'border-primary/60 bg-primary/10 text-primary'
-                : 'border-border/60 text-muted-foreground hover:bg-muted'}"
-            title="Toggle repeat playback"
-        >
-            <Icon name="replay" fontsize="0.95rem" />
-            <span>Repeat</span>
-        </button>
-
-        <!-- Canvas / SVG Toggle -->
-        <div class="flex items-center rounded-md border border-border/60 bg-surface-container-lowest p-0.5">
-            <button
-                type="button"
-                onclick={() => (renderer = "canvas")}
-                class="rounded px-2 py-0.5 text-xs font-medium transition-colors {renderer === 'canvas'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'}"
-            >
-                Canvas
-            </button>
-            <button
-                type="button"
-                onclick={() => (renderer = "svg")}
-                class="rounded px-2 py-0.5 text-xs font-medium transition-colors {renderer === 'svg'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'}"
-            >
-                SVG
-            </button>
-        </div>
-
-        {#if onOpenInWhiteboard}
-            <button
-                type="button"
-                onclick={handleOpenInWhiteboard}
-                class="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
-            >
-                <Icon name="shapes" fontsize="0.95rem" />
-                <span>Open in Whiteboard</span>
-            </button>
-        {/if}
-    </div>
-
-    <!-- Beat Stepper Pill Rail -->
-    {#if scene.beats.length > 0}
-        <div class="flex flex-wrap items-center gap-1.5">
-            <button
-                type="button"
-                onclick={prevBeat}
-                class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                title="Previous beat"
-            >
-                <Icon name="chevron_left" fontsize="1rem" />
-                <span>Prev</span>
-            </button>
-
-            <div class="flex flex-1 flex-wrap items-center gap-1.5">
-                {#each scene.beats as b, idx (b.id)}
-                    <button
-                        type="button"
-                        onclick={() => jumpToBeat(idx)}
-                        class="rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors {activeBeatIndex === idx
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border/70 bg-surface-container-low text-muted-foreground hover:border-border hover:text-foreground'}"
-                    >
-                        {idx + 1}. {b.title}
-                    </button>
+                {#each chapterDividers as divider (divider.id)}
+                    <div
+                        class="pointer-events-none absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-400/65"
+                        style:left="{divider.pct}%"
+                        title={divider.title}
+                    ></div>
                 {/each}
+
+                <div
+                    class="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-sky-200 bg-sky-400 opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
+                    style:left="{progressPct}%"
+                ></div>
             </div>
 
+            <input
+                type="range"
+                min="0"
+                max={Math.max(0.01, scene.duration)}
+                step="0.01"
+                value={currentTime}
+                oninput={(e) => {
+                    playing = false;
+                    currentTime = Number(e.currentTarget.value);
+                }}
+                aria-label="Animation timeline"
+                class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+        </div>
+
+        <!-- Single-Row Transport Controls -->
+        <div class="flex items-center gap-2 px-3 pt-1 pb-2.5">
+            <!-- Play / Pause -->
             <button
                 type="button"
-                onclick={nextBeat}
-                disabled={activeBeatIndex >= scene.beats.length - 1}
-                class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border/60 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
-                title="Next beat"
+                onclick={togglePlay}
+                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-950 transition-colors hover:bg-white"
+                title={playing ? "Pause" : isAtEnd ? "Replay" : "Play"}
+                aria-label={playing ? "Pause" : isAtEnd ? "Replay" : "Play"}
             >
-                <span>Next</span>
-                <Icon name="chevron_right" fontsize="1rem" />
+                <Icon name={playing ? "pause" : isAtEnd ? "replay" : "play_arrow"} fontsize="1.1rem" />
             </button>
-        </div>
-    {/if}
 
-    <!-- Interactive Parameters Panel (Inkling mode) -->
-    {#if interactiveParams.length > 0}
-        <div class="rounded-lg border border-border/70 bg-surface-container-low/50 p-3">
-            <div class="mb-2 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <Icon name="tune" fontsize="0.95rem" class="text-primary" />
-                    <span>Interactive Parameters</span>
-                    {#if hasOverrides}
-                        <span class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                            Manual Override
+            <!-- Inline Chapter Step Buttons -->
+            {#if scene.beats.length > 1}
+                <div class="flex shrink-0 items-center">
+                    <button
+                        type="button"
+                        onclick={prevBeat}
+                        class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-slate-100"
+                        title="Previous chapter"
+                        aria-label="Previous chapter"
+                    >
+                        <Icon name="chevron_left" fontsize="1.05rem" />
+                    </button>
+                    <button
+                        type="button"
+                        onclick={nextBeat}
+                        disabled={activeBeatIndex >= scene.beats.length - 1}
+                        class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-slate-100 disabled:opacity-30"
+                        title="Next chapter"
+                        aria-label="Next chapter"
+                    >
+                        <Icon name="chevron_right" fontsize="1.05rem" />
+                    </button>
+                </div>
+            {/if}
+
+            <!-- Current Chapter Title & Subtle Caption -->
+            <div class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden px-1">
+                {#if activeBeat}
+                    <span class="shrink-0 text-xs font-medium tracking-tight text-slate-100">
+                        {activeBeatIndex + 1}. {activeBeat.title}
+                    </span>
+                    {#if activeBeat.caption}
+                        <span class="hidden truncate text-xs text-slate-400 md:inline">
+                            {activeBeat.caption}
                         </span>
                     {/if}
-                </div>
+                {/if}
+            </div>
+
+            <!-- Right Cluster: Discrete Reset (only when dragged), Speed Cycle, Tabular Timestamp -->
+            <div class="flex shrink-0 items-center gap-2">
                 {#if hasOverrides}
                     <button
                         type="button"
                         onclick={clearOverrides}
-                        class="inline-flex items-center gap-1 rounded-md border border-border/70 bg-surface-container-lowest px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                        class="inline-flex h-7 items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-400/12 px-2.5 text-xs font-medium text-emerald-200 transition-colors hover:border-emerald-300/60 hover:bg-emerald-400/20"
+                        title="Reset dragged vertices to timeline"
                     >
                         <Icon name="restart_alt" fontsize="0.9rem" />
-                        <span>Follow Timeline</span>
+                        <span>Reset</span>
                     </button>
                 {/if}
-            </div>
 
+                <button
+                    type="button"
+                    onclick={cycleSpeed}
+                    class="inline-flex h-7 min-w-[2.4rem] items-center justify-center rounded-md border border-slate-700/80 bg-slate-900/70 px-1.5 font-mono text-[11px] tabular-nums text-slate-300 transition-colors hover:border-slate-600 hover:text-white"
+                    title="Cycle playback speed"
+                    aria-label="Cycle playback speed"
+                >
+                    {speed}×
+                </button>
+
+                <span class="font-mono text-xs tabular-nums text-slate-400">
+                    {formatClock(currentTime)} / {formatClock(scene.duration)}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Optional External Parameter Sliders (ONLY when scene explicitly declares param.slider === true) -->
+    {#if sliderParams.length > 0}
+        <div class="border-t border-slate-800/80 bg-[#0b1019] px-4 py-3 text-slate-200">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {#each interactiveParamRows as { p, val } (p.id)}
+                {#each sliderParamRows as { p, val } (p.id)}
                     {#if p.kind === "number"}
                         <label class="flex flex-col gap-1">
                             <div class="flex items-center justify-between text-xs">
-                                <span class="font-medium text-foreground">{p.label ?? p.id}</span>
-                                <span class="rounded bg-surface-container px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-foreground">
+                                <span class="font-medium text-slate-300">{p.label ?? p.id}</span>
+                                <span class="font-mono text-[11px] tabular-nums text-slate-400">
                                     {formatParamValue(p, val)}
                                 </span>
                             </div>
@@ -554,17 +683,17 @@
                                 step={p.step ?? 0.05}
                                 value={typeof val === "number" ? val : Number(p.initial)}
                                 oninput={(e) => updateNumericParam(p, Number(e.currentTarget.value))}
-                                class="h-1.5 w-full cursor-pointer accent-primary"
+                                class="h-1.5 w-full cursor-pointer accent-sky-400"
                             />
                         </label>
                     {:else if p.kind === "boolean"}
-                        <label class="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border/60 bg-surface-container-lowest px-2.5 py-1.5 text-xs">
-                            <span class="font-medium text-foreground">{p.label ?? p.id}</span>
+                        <label class="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-900/60 px-2.5 py-1.5 text-xs">
+                            <span class="font-medium text-slate-300">{p.label ?? p.id}</span>
                             <input
                                 type="checkbox"
                                 checked={Boolean(val)}
                                 onchange={(e) => updateBooleanParam(p, e.currentTarget.checked)}
-                                class="h-4 w-4 rounded border-border accent-primary"
+                                class="h-4 w-4 rounded border-slate-700 accent-sky-400"
                             />
                         </label>
                     {/if}
@@ -585,5 +714,23 @@
 
     .manim-katex-node :global(.katex) {
         font-size: 1em;
+    }
+
+    .manim-handle-ring {
+        transform: translate(-50%, -50%);
+    }
+
+    @keyframes manim-handle-breathe {
+        0%,
+        100% {
+            transform: translate(-50%, -50%) scale(1);
+        }
+        50% {
+            transform: translate(-50%, -50%) scale(1.12);
+        }
+    }
+
+    .manim-handle-pulse {
+        animation: manim-handle-breathe 2.4s ease-in-out infinite;
     }
 </style>

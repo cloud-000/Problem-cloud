@@ -2,9 +2,14 @@ export {
     add,
     beat,
     cameraTo,
+    delay,
     draw,
+    easeInCubic,
+    easeOutBack,
+    easeOutCubic,
     fadeIn,
     fadeOut,
+    fadeTo,
     focusOn,
     follow,
     followParam,
@@ -15,6 +20,7 @@ export {
     moveTo,
     panTo,
     parallel,
+    popIn,
     recolor,
     remove,
     replace,
@@ -25,7 +31,11 @@ export {
     sequence,
     setParam,
     smooth,
+    smoother,
+    stagger,
+    thereAndBack,
     tween,
+    write,
     zoomTo,
 } from "./engine/scene";
 export type {
@@ -43,22 +53,40 @@ export type {
 export {
     arrow,
     axes,
+    buildPathStyle,
     circle,
     derived,
     dot,
+    draggable,
+    dynamicPath,
     dynamicText,
     equation,
     group,
+    isDynamicNumber,
+    isDynamicPoint,
     line,
     parametric,
     plot,
     polyline,
     rectangle,
+    resolveNumber,
+    resolvePoint,
     svgPath,
     text,
 } from "./engine/geometry";
-export type { Axes, Geometry, LabelOptions, LabelStyle, PathOptions, PathStyle } from "./engine/geometry";
-export { param, paramDescriptor, sampleTime, withSampleContext } from "./engine/reactive";
+export type {
+    Axes,
+    DragHandle,
+    DragHelpers,
+    Geometry,
+    LabelOptions,
+    LabelStyle,
+    NumberSource,
+    PathOptions,
+    PathStyle,
+    PointSource,
+} from "./engine/geometry";
+export { param, paramDescriptor, sampleTime, withSampleContext, withSampleTime } from "./engine/reactive";
 export type {
     Param,
     ParamDescriptor,
@@ -88,6 +116,7 @@ export {
 export type { BBox, Direction, GridLayoutOptions, RowOptions, StackOptions } from "./engine/layout";
 export {
     angleArc,
+    angleSector,
     arc,
     areaUnder,
     brace,
@@ -96,8 +125,10 @@ export {
     curvedArrow,
     dashedLine,
     doubleArrow,
+    locusTrail,
     numberLine,
     polygon,
+    reflectPoint,
     regularPolygon,
     riemannRects,
     rightAngle,
@@ -109,10 +140,10 @@ export type { Brace, NumberLine } from "./engine/shapes";
 export { contourPlot, streamlines, vectorField } from "./engine/fields";
 export type { ContourPlotOptions, StreamlinesOptions, VectorFieldOptions } from "./engine/fields";
 export { expressions, immutableResources, sampleDrawing } from "./engine/drawing";
-export type { Drawing, DrawNode, Formula, Picture, Resources, Typesetter } from "./engine/drawing";
+export type { DrawHandle, Drawing, DrawNode, Formula, Picture, Resources, Typesetter } from "./engine/drawing";
 export { prepareDrawing } from "./engine/prepare";
 export type { PrepareOptions } from "./engine/prepare";
-export { renderSvg } from "./engine/svg-painter";
+export { renderSvg, writeFormulaMarkup } from "./engine/svg-painter";
 export type { RenderSvgOptions } from "./engine/svg-painter";
 export { canvasPainter, surface } from "./engine/canvas-painter";
 export type { CanvasPainterOptions } from "./engine/canvas-painter";
@@ -120,10 +151,3 @@ export { countFrames, rangeDuration, viewportFor } from "./engine/render";
 export type { Viewport } from "./engine/render";
 export { fromAsyScene, toAsyScene } from "./asy-bridge";
 export type { AsyTransform, FromAsySceneOptions, FromAsySceneResult, ToAsySceneOptions } from "./asy-bridge";
-export { animateWhiteboardSketch, createSlidingLadderDocument } from "./whiteboard-bridge";
-export type {
-    AnimatedWhiteboardSketch,
-    AnimateWhiteboardOptions,
-    TracePointConfig,
-    WhiteboardSolveStep,
-} from "./whiteboard-bridge";

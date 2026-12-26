@@ -1,4 +1,5 @@
 import type { Picture, DrawNode } from "./drawing";
+import { writeFormulaMarkup } from "./svg-painter";
 
 type Context = CanvasRenderingContext2D;
 type Equation = Extract<DrawNode["shape"], { kind: "equation" }>;
@@ -107,23 +108,28 @@ export function canvasPainter(options: CanvasPainterOptions = {}) {
         const w = (box[2] * size) / 1000;
         const h = (box[3] * size) / 1000;
         const x = align === "start" ? 0 : align === "middle" ? -w / 2 : -w;
-        const key = JSON.stringify([box, markup, color]);
-        let image = images.get(key);
-        if (!image) {
+        const escaped = color.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+        let image: HTMLImageElement;
+        if (draw >= 1) {
+            const key = JSON.stringify([box, markup, color]);
+            let cached = images.get(key);
+            if (!cached) {
+                cached = new Image();
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.join(" ")}" width="${box[2]}" height="${box[3]}" color="${escaped}">${markup}</svg>`;
+                cached.src = "data:image/svg+xml," + encodeURIComponent(svg);
+                await cached.decode();
+                if (images.size >= 128) images.delete(images.keys().next().value!);
+                images.set(key, cached);
+            }
+            image = cached;
+        } else {
             image = new Image();
-            const escaped = color.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.join(" ")}" width="${box[2]}" height="${box[3]}" color="${escaped}">${markup}</svg>`;
+            const written = writeFormulaMarkup(markup, draw);
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.join(" ")}" width="${box[2]}" height="${box[3]}" color="${escaped}">${written}</svg>`;
             image.src = "data:image/svg+xml," + encodeURIComponent(svg);
             await image.decode();
-            if (images.size >= 128) images.delete(images.keys().next().value!);
-            images.set(key, image);
         }
         ctx.scale(1, -1);
-        if (draw < 1) {
-            ctx.beginPath();
-            ctx.rect(x, -h / 2, w * draw, h);
-            ctx.clip();
-        }
         ctx.drawImage(image, x, -h / 2, w, h);
     }
 

@@ -1,20 +1,28 @@
 import type { Resources } from "./drawing";
 import {
     axesPoint,
+    buildPathStyle,
     circle,
     derived,
+    dynamicPath,
     equation,
     formatCoord,
     group,
+    isDynamicNumber,
+    isDynamicPoint,
     line,
     polyline,
     rectangle,
+    resolveNumber,
+    resolvePoint,
     text,
     type Axes,
+    type NumberSource,
     type PathOptions,
-    type PathStyle,
+    type PointSource,
 } from "./geometry";
 import { bounds, shift, type BBox } from "./layout";
+import { withSampleTime } from "./reactive";
 import { draw, fadeOut, hold, sequence, type Clip, type Mobject, type Point } from "./scene";
 
 const INK = "#e9eef8";
@@ -29,26 +37,19 @@ export type NumberLine = Mobject & {
     point(value: number): Point;
 };
 
-function positive(value: number, name: string): number {
-    if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${name} must be positive`);
-    return value;
-}
-
-function buildPathStyle({ stroke = INK, strokeWidth = 0.045, fill = "none", dash, fillOpacity = 1 }: PathOptions): PathStyle {
-    if (!Number.isFinite(strokeWidth) || strokeWidth < 0) throw new RangeError("Invalid strokeWidth");
-    if (!Number.isFinite(fillOpacity) || fillOpacity < 0 || fillOpacity > 1) throw new RangeError("Invalid fillOpacity");
-    const style: PathStyle = { stroke, strokeWidth, fill, fillOpacity };
-    if (dash && dash.length > 0) {
-        if (dash.some((v) => !Number.isFinite(v) || v < 0)) throw new RangeError("Invalid dash");
-        style.dash = [...dash];
-    }
-    return style;
+function positive(v: number, name: string): number {
+    if (!Number.isFinite(v) || v <= 0) throw new RangeError(`${name} must be positive`);
+    return v;
 }
 
 function makePath(d: string, options: PathOptions = {}): Mobject {
+    const style = buildPathStyle(options);
+    if (isDynamicPoint(options.at ?? ORIGIN)) {
+        return { at: ORIGIN, dynamicAt: options.at as () => Point, geometry: { kind: "path", path: d, style } };
+    }
     return {
-        at: options.at ?? ORIGIN,
-        geometry: { kind: "path", path: d, style: buildPathStyle(options) },
+        at: (options.at as Point | undefined) ?? ORIGIN,
+        geometry: { kind: "path", path: d, style },
     };
 }
 
@@ -56,6 +57,17 @@ function unitSeg(from: Point, to: Point): [dx: number, dy: number, len: number, 
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
     const len = positive(Math.hypot(dx, dy), "Length");
+    return [dx, dy, len, dx / len, dy / len];
+}
+
+function tryUnitSeg(from: Point, to: Point): [dx: number, dy: number, len: number, ux: number, uy: number] | undefined {
+    if (!Number.isFinite(from[0]) || !Number.isFinite(from[1]) || !Number.isFinite(to[0]) || !Number.isFinite(to[1])) {
+        return undefined;
+    }
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len <= 1e-9) return undefined;
     return [dx, dy, len, dx / len, dy / len];
 }
 
@@ -70,9 +82,9 @@ export function roundedRect(width: number, height: number, options: PathOptions 
     if (!Number.isFinite(rawR) || rawR < 0) throw new RangeError("Invalid radius");
     const r = Math.min(rawR, Math.min(width, height) / 2);
     if (r <= 1e-9) return rectangle(width, height, options);
-    const hw = width / 2,
-        hh = height / 2,
-        rs = formatCoord(r);
+    const hw = width / 2;
+    const hh = height / 2;
+    const rs = formatCoord(r);
     const a = `A ${rs} ${rs} 0 0 1`;
     return makePath(
         `M ${pt(-hw + r, -hh)} L ${pt(hw - r, -hh)} ${a} ${pt(hw, -hh + r)} ` +
@@ -118,12 +130,12 @@ export function brace(
 ): Brace {
     const [, , length, ux, uy] = unitSeg(from, to);
     const dir = options.direction ?? 1;
-    const nx = -uy * dir || 0,
-        ny = ux * dir || 0;
+    const nx = -uy * dir || 0;
+    const ny = ux * dir || 0;
     const depth = positive(options.depth ?? Math.min(0.32, length * 0.22), "Depth");
-    const half = length / 2,
-        midW = depth * 0.5,
-        r = Math.min(midW, length * 0.14);
+    const half = length / 2;
+    const midW = depth * 0.5;
+    const r = Math.min(midW, length * 0.14);
     const map = (s: number, w: number): Point => [from[0] + ux * s + nx * w, from[1] + uy * s + ny * w];
     const mp = (s: number, w: number) => {
         const [x, y] = map(s, w);
@@ -140,33 +152,52 @@ export function brace(
 }
 
 function chevronPath(tipPoint: Point, ux: number, uy: number, tip: number): string {
-    const bx = tipPoint[0] - ux * tip,
-        by = tipPoint[1] - uy * tip;
-    const wx = (-uy * tip) / 2,
-        wy = (ux * tip) / 2;
+    const bx = tipPoint[0] - ux * tip;
+    const by = tipPoint[1] - uy * tip;
+    const wx = (-uy * tip) / 2;
+    const wy = (ux * tip) / 2;
     return `M ${pt(bx + wx, by + wy)} L ${pt(tipPoint[0], tipPoint[1])} L ${pt(bx - wx, by - wy)}`;
 }
 
-export function curvedArrow(
-    from: Point,
-    to: Point,
-    options: PathOptions & { angle?: number; tip?: number } = {},
-): Mobject {
-    const [, , length, ux0, uy0] = unitSeg(from, to);
-    const tip = Math.min(positive(options.tip ?? 0.25, "Tip"), length / 2);
-    const offset = (length / 2) * Math.tan(Math.max(-1.35, Math.min(1.35, options.angle ?? 0.45)));
+function curvedArrowPath(from: Point, to: Point, angle: number, rawTip: number, strict: boolean): string {
+    const seg = strict ? unitSeg(from, to) : tryUnitSeg(from, to);
+    if (!seg) return "";
+    const [, , length, ux0, uy0] = seg;
+    if (!Number.isFinite(angle) || !Number.isFinite(rawTip) || rawTip <= 0) {
+        if (strict) positive(rawTip, "Tip");
+        return "";
+    }
+    const tip = Math.min(rawTip, length / 2);
+    const offset = (length / 2) * Math.tan(Math.max(-1.35, Math.min(1.35, angle)));
     const cx = (from[0] + to[0]) / 2 - uy0 * offset;
     const cy = (from[1] + to[1]) / 2 + ux0 * offset;
-    const tx = to[0] - cx,
-        ty = to[1] - cy;
+    const tx = to[0] - cx;
+    const ty = to[1] - cy;
     const tLen = Math.hypot(tx, ty) || 1;
-    return makePath(
-        `M ${pt(from[0], from[1])} Q ${pt(cx, cy)} ${pt(to[0], to[1])} ${chevronPath(to, tx / tLen, ty / tLen, tip)}`,
+    return `M ${pt(from[0], from[1])} Q ${pt(cx, cy)} ${pt(to[0], to[1])} ${chevronPath(to, tx / tLen, ty / tLen, tip)}`;
+}
+
+export function curvedArrow(
+    from: PointSource,
+    to: PointSource,
+    options: PathOptions & { angle?: NumberSource; tip?: NumberSource } = {},
+): Mobject {
+    const angleSrc = options.angle ?? 0.45;
+    const tipSrc = options.tip ?? 0.25;
+    if (!isDynamicPoint(from) && !isDynamicPoint(to) && !isDynamicNumber(angleSrc) && !isDynamicNumber(tipSrc)) {
+        return makePath(curvedArrowPath(from, to, angleSrc, tipSrc, true), options);
+    }
+    return dynamicPath(
+        () => curvedArrowPath(resolvePoint(from), resolvePoint(to), resolveNumber(angleSrc), resolveNumber(tipSrc), false),
         options,
     );
 }
 
-export function doubleArrow(from: Point, to: Point, options: PathOptions & { tip?: number } = {}): Mobject {
+export function doubleArrow(
+    from: Point,
+    to: Point,
+    options: PathOptions & { tip?: number } = {},
+): Mobject {
     const [, , length, ux, uy] = unitSeg(from, to);
     const tip = Math.min(positive(options.tip ?? 0.25, "Tip"), length / 2);
     return makePath(
@@ -213,8 +244,8 @@ export function circumscribe(
     return sequence(draw(frame, seconds * 0.55), hold(seconds * 0.15), fadeOut(frame, seconds * 0.3));
 }
 
-export function polygon(vertices: readonly Point[], options: PathOptions = {}): Mobject {
-    if (vertices.length < 3) throw new RangeError("A polygon needs at least three vertices.");
+export function polygon(vertices: readonly PointSource[], options: PathOptions = {}): Mobject {
+    if (vertices.length < 3) throw new RangeError("Need >=3 vertices");
     return polyline(vertices, { ...options, closed: true });
 }
 
@@ -223,14 +254,13 @@ export function regularPolygon(
     radius: number,
     options: PathOptions & { startAngle?: number } = {},
 ): Mobject {
-    if (!Number.isInteger(sides) || sides < 3) throw new RangeError("A regular polygon needs at least 3 sides.");
-    positive(radius, "Polygon radius");
-    const startAngle = options.startAngle ?? Math.PI / 2;
-    const vertices: Point[] = [];
-    for (let i = 0; i < sides; i++) {
-        const theta = startAngle + (2 * Math.PI * i) / sides;
-        vertices.push([radius * Math.cos(theta), radius * Math.sin(theta)]);
-    }
+    if (!Number.isInteger(sides) || sides < 3) throw new RangeError("Need >=3 sides");
+    positive(radius, "Radius");
+    const a0 = options.startAngle ?? Math.PI / 2;
+    const vertices = Array.from({ length: sides }, (_, i): Point => {
+        const t = a0 + (2 * Math.PI * i) / sides;
+        return [radius * Math.cos(t), radius * Math.sin(t)];
+    });
     return polygon(vertices, options);
 }
 
@@ -239,13 +269,16 @@ function arcSegments(
     radius: number,
     startDeg: number,
     endDeg: number,
-): {
-    start: Point;
-    arcCmd: string;
-    full: boolean;
-} {
-    positive(radius, "Arc radius");
+    strict = true,
+): { start: Point; arcCmd: string; full: boolean } | undefined {
+    if (!Number.isFinite(radius) || radius <= 0) {
+        if (strict) positive(radius, "Arc radius");
+        return undefined;
+    }
     const [cx, cy] = center;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(startDeg) || !Number.isFinite(endDeg)) {
+        return undefined;
+    }
     const sweep = endDeg - startDeg;
     const startRad = (startDeg * Math.PI) / 180;
     const start: Point = [cx + radius * Math.cos(startRad), cy + radius * Math.sin(startRad)];
@@ -276,44 +309,123 @@ function arcSegments(
 }
 
 export function arc(
-    center: Point,
-    radius: number,
-    startDeg: number,
-    endDeg: number,
+    center: PointSource,
+    radius: NumberSource,
+    startDeg: NumberSource,
+    endDeg: NumberSource,
     options: PathOptions = {},
 ): Mobject {
-    const { start, arcCmd } = arcSegments(center, radius, startDeg, endDeg);
-    return makePath(`M ${pt(start[0], start[1])} ${arcCmd}`, options);
+    if (!isDynamicPoint(center) && !isDynamicNumber(radius) && !isDynamicNumber(startDeg) && !isDynamicNumber(endDeg)) {
+        const seg = arcSegments(center, radius, startDeg, endDeg, true)!;
+        return makePath(`M ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd}`, options);
+    }
+    return dynamicPath(() => {
+        const seg = arcSegments(
+            resolvePoint(center),
+            resolveNumber(radius),
+            resolveNumber(startDeg),
+            resolveNumber(endDeg),
+            false,
+        );
+        return seg ? `M ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd}` : "";
+    }, options);
 }
 
 export function sector(
-    center: Point,
-    radius: number,
-    startDeg: number,
-    endDeg: number,
+    center: PointSource,
+    radius: NumberSource,
+    startDeg: NumberSource,
+    endDeg: NumberSource,
     options: PathOptions = {},
 ): Mobject {
-    const { start, arcCmd, full } = arcSegments(center, radius, startDeg, endDeg);
-    const d = full
-        ? `M ${pt(start[0], start[1])} ${arcCmd} Z`
-        : `M ${pt(center[0], center[1])} L ${pt(start[0], start[1])} ${arcCmd} Z`;
-    return makePath(d, {
+    const sectorOpts: PathOptions = {
         ...options,
         fill: options.fill ?? "#76b7ff",
         fillOpacity: options.fillOpacity ?? 0.3,
-    });
+    };
+    if (!isDynamicPoint(center) && !isDynamicNumber(radius) && !isDynamicNumber(startDeg) && !isDynamicNumber(endDeg)) {
+        const seg = arcSegments(center, radius, startDeg, endDeg, true)!;
+        const d = seg.full
+            ? `M ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd} Z`
+            : `M ${pt(center[0], center[1])} L ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd} Z`;
+        return makePath(d, sectorOpts);
+    }
+    return dynamicPath(() => {
+        const c = resolvePoint(center);
+        const seg = arcSegments(c, resolveNumber(radius), resolveNumber(startDeg), resolveNumber(endDeg), false);
+        if (!seg) return "";
+        return seg.full
+            ? `M ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd} Z`
+            : `M ${pt(c[0], c[1])} L ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd} Z`;
+    }, sectorOpts);
 }
 
-export function dashedLine(from: Point, to: Point, options: PathOptions = {}): Mobject {
+export function dashedLine(from: PointSource, to: PointSource, options: PathOptions = {}): Mobject {
     return line(from, to, { ...options, dash: options.dash ?? [0.16, 0.11] });
 }
 
-export function angleArc(
+function computeAngleSpan(
     vertex: Point,
     rayA: Point,
     rayB: Point,
+    reflex?: boolean,
+): { aDeg: number; delta: number } | undefined {
+    const ax = rayA[0] - vertex[0];
+    const ay = rayA[1] - vertex[1];
+    const bx = rayB[0] - vertex[0];
+    const by = rayB[1] - vertex[1];
+    if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by)) return undefined;
+    if (Math.hypot(ax, ay) <= 1e-12 || Math.hypot(bx, by) <= 1e-12) return undefined;
+    const aDeg = (Math.atan2(ay, ax) * 180) / Math.PI;
+    const bDeg = (Math.atan2(by, bx) * 180) / Math.PI;
+    let delta = (((bDeg - aDeg) % 360) + 540) % 360 - 180;
+    if (reflex) {
+        delta = delta >= 0 ? delta - 360 : delta + 360;
+    }
+    return { aDeg, delta };
+}
+
+export function angleSector(
+    vertex: PointSource,
+    rayA: PointSource,
+    rayB: PointSource,
+    options: PathOptions & { radius?: NumberSource; reflex?: boolean } = {},
+): Mobject {
+    const radiusSrc = options.radius ?? 0.45;
+    const { reflex, radius: _rad, ...rest } = options;
+    const sectorOpts: PathOptions = {
+        stroke: "none",
+        fill: "#76b7ff",
+        fillOpacity: 0.25,
+        ...rest,
+    };
+    if (!isDynamicPoint(vertex) && !isDynamicPoint(rayA) && !isDynamicPoint(rayB) && !isDynamicNumber(radiusSrc)) {
+        const r = positive(radiusSrc, "Angle sector radius");
+        const span = computeAngleSpan(vertex, rayA, rayB, reflex);
+        if (!span) return makePath("", sectorOpts);
+        return sector(vertex, r, span.aDeg, span.aDeg + span.delta, sectorOpts);
+    }
+    return dynamicPath(() => {
+        const v = resolvePoint(vertex);
+        const a = resolvePoint(rayA);
+        const b = resolvePoint(rayB);
+        const r = resolveNumber(radiusSrc);
+        const span = computeAngleSpan(v, a, b, reflex);
+        if (!span) return "";
+        const seg = arcSegments(v, r, span.aDeg, span.aDeg + span.delta, false);
+        if (!seg) return "";
+        return seg.full
+            ? `M ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd} Z`
+            : `M ${pt(v[0], v[1])} L ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd} Z`;
+    }, sectorOpts);
+}
+
+export function angleArc(
+    vertex: PointSource,
+    rayA: PointSource,
+    rayB: PointSource,
     options: PathOptions & {
-        radius?: number;
+        radius?: NumberSource;
         label?: string;
         labelSize?: number;
         labelColor?: string;
@@ -321,74 +433,250 @@ export function angleArc(
         reflex?: boolean;
     } = {},
 ): Mobject {
-    const aDeg = (Math.atan2(rayA[1] - vertex[1], rayA[0] - vertex[0]) * 180) / Math.PI;
-    const bDeg = (Math.atan2(rayB[1] - vertex[1], rayB[0] - vertex[0]) * 180) / Math.PI;
-    let delta = ((((bDeg - aDeg) % 360) + 540) % 360) - 180;
-    if (options.reflex) {
-        delta = delta >= 0 ? delta - 360 : delta + 360;
+    const radiusSrc = options.radius ?? 0.45;
+    const { at, label: labelValue, labelSize, labelColor, labelOffset, reflex, radius: _rad, ...pathOpts } = options;
+    const hasFill = pathOpts.fill !== undefined && pathOpts.fill !== "none";
+    const rimOpts: PathOptions = hasFill ? { ...pathOpts, fill: "none" } : pathOpts;
+    const isDynamic =
+        isDynamicPoint(vertex) || isDynamicPoint(rayA) || isDynamicPoint(rayB) || isDynamicNumber(radiusSrc);
+
+    let arcObj: Mobject;
+    let wedgeObj: Mobject | undefined;
+
+    if (!isDynamic) {
+        const v = vertex as Point;
+        const a = rayA as Point;
+        const b = rayB as Point;
+        const r = positive(radiusSrc as number, "Angle arc radius");
+        const aDeg = (Math.atan2(a[1] - v[1], a[0] - v[0]) * 180) / Math.PI;
+        const bDeg = (Math.atan2(b[1] - v[1], b[0] - v[0]) * 180) / Math.PI;
+        let delta = (((bDeg - aDeg) % 360) + 540) % 360 - 180;
+        if (reflex) {
+            delta = delta >= 0 ? delta - 360 : delta + 360;
+        }
+        arcObj = arc(v, r, aDeg, aDeg + delta, labelValue === undefined && !hasFill && at ? { ...rimOpts, at } : rimOpts);
+        if (hasFill) {
+            wedgeObj = sector(v, r, aDeg, aDeg + delta, {
+                stroke: "none",
+                fill: pathOpts.fill,
+                fillOpacity: pathOpts.fillOpacity ?? 0.25,
+            });
+        }
+
+        if (labelValue === undefined) {
+            if (wedgeObj) return group([wedgeObj, arcObj], at ?? ORIGIN);
+            return arcObj;
+        }
+
+        const midRad = ((aDeg + delta / 2) * Math.PI) / 180;
+        const dist = r + (labelOffset ?? 0.28);
+        const labelAt: Point = [v[0] + Math.cos(midRad) * dist, v[1] + Math.sin(midRad) * dist];
+        const labelOpts = {
+            at: labelAt,
+            size: labelSize ?? 0.34,
+            color: labelColor ?? options.stroke ?? INK,
+            align: "middle" as const,
+        };
+        const labelObj = labelValue.includes("\\") ? equation(labelValue, labelOpts) : text(labelValue, labelOpts);
+        return group(wedgeObj ? [wedgeObj, arcObj, labelObj] : [arcObj, labelObj], at ?? ORIGIN);
     }
-    const radius = positive(options.radius ?? 0.45, "Angle arc radius");
-    const { at, label: labelValue, labelSize, labelColor, labelOffset, reflex: _r, radius: _rad, ...pathOpts } = options;
-    const arcObj = arc(vertex, radius, aDeg, aDeg + delta, pathOpts);
+
+    arcObj = dynamicPath(() => {
+        const v = resolvePoint(vertex);
+        const a = resolvePoint(rayA);
+        const b = resolvePoint(rayB);
+        const r = resolveNumber(radiusSrc);
+        const span = computeAngleSpan(v, a, b, reflex);
+        if (!span) return "";
+        const seg = arcSegments(v, r, span.aDeg, span.aDeg + span.delta, false);
+        return seg ? `M ${pt(seg.start[0], seg.start[1])} ${seg.arcCmd}` : "";
+    }, labelValue === undefined && !hasFill && at ? { ...rimOpts, at } : rimOpts);
+
+    if (hasFill) {
+        wedgeObj = angleSector(vertex, rayA, rayB, {
+            radius: radiusSrc,
+            reflex,
+            stroke: "none",
+            fill: pathOpts.fill,
+            fillOpacity: pathOpts.fillOpacity ?? 0.25,
+        });
+    }
 
     if (labelValue === undefined) {
-        return at ? { ...arcObj, at } : arcObj;
+        if (wedgeObj) return group([wedgeObj, arcObj], at ?? ORIGIN);
+        return arcObj;
     }
 
-    const midRad = ((aDeg + delta / 2) * Math.PI) / 180;
-    const dist = radius + (labelOffset ?? 0.28);
-    const labelAt: Point = [vertex[0] + Math.cos(midRad) * dist, vertex[1] + Math.sin(midRad) * dist];
+    const labelAtFn = (): Point => {
+        const v = resolvePoint(vertex);
+        const a = resolvePoint(rayA);
+        const b = resolvePoint(rayB);
+        const r = resolveNumber(radiusSrc);
+        const span = computeAngleSpan(v, a, b, reflex);
+        if (!span || !Number.isFinite(r)) return v;
+        const midRad = ((span.aDeg + span.delta / 2) * Math.PI) / 180;
+        const dist = r + (labelOffset ?? 0.28);
+        return [v[0] + Math.cos(midRad) * dist, v[1] + Math.sin(midRad) * dist];
+    };
     const labelOpts = {
-        at: labelAt,
+        at: labelAtFn,
         size: labelSize ?? 0.34,
         color: labelColor ?? options.stroke ?? INK,
         align: "middle" as const,
     };
     const labelObj = labelValue.includes("\\") ? equation(labelValue, labelOpts) : text(labelValue, labelOpts);
-    return group([arcObj, labelObj], at ?? ORIGIN);
+    return group(wedgeObj ? [wedgeObj, arcObj, labelObj] : [arcObj, labelObj], at ?? ORIGIN);
 }
 
 export function rightAngle(
-    vertex: Point,
-    rayA: Point,
-    rayB: Point,
-    options: PathOptions & { size?: number } = {},
+    vertex: PointSource,
+    rayA: PointSource,
+    rayB: PointSource,
+    options: PathOptions & { size?: NumberSource } = {},
 ): Mobject {
-    const [, , , ux, uy] = unitSeg(vertex, rayA);
-    const [, , , vx, vy] = unitSeg(vertex, rayB);
-    const s = positive(options.size ?? 0.28, "Size");
-    return polyline(
-        [
-            [vertex[0] + ux * s, vertex[1] + uy * s],
-            [vertex[0] + (ux + vx) * s, vertex[1] + (uy + vy) * s],
-            [vertex[0] + vx * s, vertex[1] + vy * s],
-        ],
+    const sizeSrc = options.size ?? 0.28;
+    if (!isDynamicPoint(vertex) && !isDynamicPoint(rayA) && !isDynamicPoint(rayB) && !isDynamicNumber(sizeSrc)) {
+        const [, , , ux, uy] = unitSeg(vertex, rayA);
+        const [, , , vx, vy] = unitSeg(vertex, rayB);
+        const s = positive(sizeSrc, "Size");
+        return polyline(
+            [
+                [vertex[0] + ux * s, vertex[1] + uy * s],
+                [vertex[0] + (ux + vx) * s, vertex[1] + (uy + vy) * s],
+                [vertex[0] + vx * s, vertex[1] + vy * s],
+            ],
+            options,
+        );
+    }
+    return dynamicPath(() => {
+        const v = resolvePoint(vertex);
+        const a = resolvePoint(rayA);
+        const b = resolvePoint(rayB);
+        const s = resolveNumber(sizeSrc);
+        if (!Number.isFinite(s) || s <= 0) return "";
+        const segA = tryUnitSeg(v, a);
+        const segB = tryUnitSeg(v, b);
+        if (!segA || !segB) return "";
+        const [, , , ux, uy] = segA;
+        const [, , , vx, vy] = segB;
+        return `M ${pt(v[0] + ux * s, v[1] + uy * s)} L ${pt(v[0] + (ux + vx) * s, v[1] + (uy + vy) * s)} L ${pt(v[0] + vx * s, v[1] + vy * s)}`;
+    }, options);
+}
+
+function buildTickMarksPath(
+    from: Point,
+    to: Point,
+    count: number,
+    size: number,
+    spacing: number,
+    strict: boolean,
+): string {
+    const seg = strict ? unitSeg(from, to) : tryUnitSeg(from, to);
+    if (!seg) return "";
+    if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(spacing) || spacing <= 0) {
+        if (strict) {
+            positive(size, "Size");
+            positive(spacing, "Spacing");
+        }
+        return "";
+    }
+    const [, , , ux, uy] = seg;
+    const half = size / 2;
+    const nx = -uy;
+    const ny = ux;
+    const mx = (from[0] + to[0]) / 2;
+    const my = (from[1] + to[1]) / 2;
+    const parts: string[] = [];
+    for (let i = 0; i < count; i++) {
+        const off = (i - (count - 1) / 2) * spacing;
+        const cx = mx + ux * off;
+        const cy = my + uy * off;
+        parts.push(`M ${pt(cx - nx * half, cy - ny * half)} L ${pt(cx + nx * half, cy + ny * half)}`);
+    }
+    return parts.join(" ");
+}
+
+export function tickMarks(
+    from: PointSource,
+    to: PointSource,
+    count = 1,
+    options: PathOptions & { size?: NumberSource; spacing?: NumberSource } = {},
+): Mobject {
+    if (!Number.isInteger(count) || count < 1) throw new RangeError("Invalid count");
+    const sizeSrc = options.size ?? 0.22;
+    const spacingSrc = options.spacing ?? 0.11;
+    if (!isDynamicPoint(from) && !isDynamicPoint(to) && !isDynamicNumber(sizeSrc) && !isDynamicNumber(spacingSrc)) {
+        return makePath(buildTickMarksPath(from, to, count, sizeSrc, spacingSrc, true), options);
+    }
+    return dynamicPath(
+        () =>
+            buildTickMarksPath(
+                resolvePoint(from),
+                resolvePoint(to),
+                count,
+                resolveNumber(sizeSrc),
+                resolveNumber(spacingSrc),
+                false,
+            ),
         options,
     );
 }
 
-export function tickMarks(
-    from: Point,
-    to: Point,
-    count = 1,
-    options: PathOptions & { size?: number; spacing?: number } = {},
+export function reflectPoint(point: Point, axisA: Point, axisB: Point, progress = 1): Point {
+    const dx = axisB[0] - axisA[0];
+    const dy = axisB[1] - axisA[1];
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len <= 1e-12) return [point[0], point[1]];
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    const rx = point[0] - axisA[0];
+    const ry = point[1] - axisA[1];
+    const along = rx * ux + ry * uy;
+    const perp = rx * nx + ry * ny;
+    const rawCos = Math.cos(Math.PI * progress);
+    const scale = Math.abs(rawCos) < 1e-15 ? 0 : rawCos;
+    const perpScaled = perp * scale;
+    return [axisA[0] + ux * along + nx * perpScaled, axisA[1] + uy * along + ny * perpScaled];
+}
+
+export function locusTrail(
+    point: () => Point,
+    options: PathOptions & { startTime?: number; samples?: number } = {},
 ): Mobject {
-    if (!Number.isInteger(count) || count < 1) throw new RangeError("Invalid count");
-    const [, , , ux, uy] = unitSeg(from, to);
-    const half = positive(options.size ?? 0.22, "Size") / 2;
-    const spacing = positive(options.spacing ?? 0.11, "Spacing");
-    const nx = -uy,
-        ny = ux;
-    const mx = (from[0] + to[0]) / 2,
-        my = (from[1] + to[1]) / 2;
-    const parts: string[] = [];
-    for (let i = 0; i < count; i++) {
-        const off = (i - (count - 1) / 2) * spacing;
-        const cx = mx + ux * off,
-            cy = my + uy * off;
-        parts.push(`M ${pt(cx - nx * half, cy - ny * half)} L ${pt(cx + nx * half, cy + ny * half)}`);
-    }
-    return makePath(parts.join(" "), options);
+    const startTime = options.startTime ?? 0;
+    const samples = options.samples ?? 120;
+    if (!Number.isFinite(startTime)) throw new RangeError("Locus startTime must be finite");
+    if (!Number.isInteger(samples) || samples < 2) throw new RangeError("Locus samples must be an integer >= 2");
+    const { startTime: _st, samples: _s, ...pathOpts } = options;
+    return dynamicPath((seconds) => {
+        if (seconds <= startTime) return "";
+        let d = "";
+        let drawing = false;
+        let lastX = NaN;
+        let lastY = NaN;
+        let count = 0;
+        for (let i = 0; i <= samples; i++) {
+            const t = i === samples ? seconds : startTime + ((seconds - startTime) * i) / samples;
+            const p = withSampleTime(t, point);
+            if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) {
+                drawing = false;
+                lastX = NaN;
+                lastY = NaN;
+                continue;
+            }
+            if (drawing && Math.hypot(p[0] - lastX, p[1] - lastY) < 1e-4) {
+                continue;
+            }
+            d += `${drawing ? "L" : "M"}${formatCoord(p[0])} ${formatCoord(p[1])}`;
+            lastX = p[0];
+            lastY = p[1];
+            drawing = true;
+            count++;
+        }
+        return count >= 2 ? d : "";
+    }, pathOpts);
 }
 
 function validateDomain([min, max]: readonly [number, number]): readonly [number, number] {

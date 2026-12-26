@@ -1,525 +1,956 @@
-import { parse } from "#lib/asy/codec/index.js";
-import type { Diagnostic } from "#lib/asy/codec/index.js";
 import {
     add,
     angleArc,
-    animateWhiteboardSketch,
-    arrow,
     beat,
-    card,
     circle,
-    contourPlot,
-    createSlidingLadderDocument,
     dashedLine,
-    derived,
+    delay,
     dot,
+    draggable,
     draw,
-    dynamicText,
+    easeOutCubic,
     equation,
     fadeIn,
     fadeOut,
-    fromAsyScene,
+    fadeTo,
     group,
     hold,
     indicate,
     line,
-    param,
+    locusTrail,
+    panTo,
     parallel,
+    param,
+    polygon,
+    popIn,
+    reflectPoint,
+    remove,
+    resetCamera,
     rightAngle,
+    sampleTime,
     scene,
     sequence,
-    smooth,
-    text,
+    smoother,
+    stagger,
+    tickMarks,
     tween,
-    vectorField,
+    write,
+    type Clip,
     type ManimScene,
     type Mobject,
+    type Param,
     type Point,
 } from "#lib/manim/index.js";
 
-// ---------------------------------------------------------------------------
-// Tab 1: Asymptote -> 3b1b Orthocenter Reflection Proof
-// ---------------------------------------------------------------------------
+// ============================================================================
+// Pure 3Blue1Brown Blackboard Palette (Zero cards, zero boxes, zero HUD chrome)
+// ============================================================================
+const BG = "#0b0f17";
+const INK = "#edf2fc";
+const CIRCLE_STROKE = "#5b84bd";
+const CIRCLE_LABEL = "#7da5db";
+const CYAN = "#67d5ff";
+const CORAL = "#ff766b";
+const GOLD = "#ffd27d";
+const MINT = "#71e0bd";
+const LAVENDER = "#c4b5fd";
+const EXT_SIDE = "rgba(233, 238, 248, 0.38)";
+const EXT_ALT = "rgba(103, 213, 255, 0.58)";
+const GHOST_ALT = "rgba(103, 213, 255, 0.34)";
 
-export const DEFAULT_ORTHOCENTER_ASY = `// Classic Olympiad Theorem: Orthocenter Reflection onto Circumcircle
-pair O = (0, 0);
-pair A = (-0.98, 2.41);
-pair B = (-2.38, -1.04);
-pair C = (2.38, -1.04);
-pair H = (-0.98, 0.34);
-pair D = (-0.98, -1.04);
-pair Ha = (-0.98, -2.41);
+const O: Point = [0, 0];
+const R = 2.75;
+const DEG = Math.PI / 180;
+const MIN_VERTEX_SEP = 18;
 
-draw(circle(O, 2.6), rgb(0.42, 0.72, 1.0) + linewidth(1.6));
-draw(A--B--C--cycle, rgb(0.92, 0.95, 1.0) + linewidth(1.8));
-draw(A--Ha, rgb(1.0, 0.82, 0.49) + dashed + linewidth(1.2));
-draw(B--H--C, rgb(0.44, 0.88, 0.74) + linewidth(1.3));
-draw(B--Ha--C, rgb(1.0, 0.52, 0.48) + dashed + linewidth(1.3));
-
-dot(A, rgb(0.95, 0.97, 1.0));
-dot(B, rgb(0.95, 0.97, 1.0));
-dot(C, rgb(0.95, 0.97, 1.0));
-dot(H, rgb(0.44, 0.88, 0.74));
-dot(D, rgb(0.75, 0.82, 0.92));
-dot(Ha, rgb(1.0, 0.52, 0.48));
-
-label("$A$", A, N);
-label("$B$", B, SW);
-label("$C$", C, SE);
-label("$H$", H, NE);
-label("$D$", D, SE);
-label("$H_a$", Ha, S);`;
-
-export interface AsyProofBuildResult {
-    readonly scene: ManimScene;
-    readonly elementCount: number;
-    readonly diagnostics: readonly Diagnostic[];
+function normDeg(deg: number): number {
+    return ((deg % 360) + 360) % 360;
 }
 
-export function buildAsyProofScene(asySource: string): AsyProofBuildResult {
-    const parsed = parse(asySource);
-    const imported = fromAsyScene(parsed.scene, {
-        fitView: [-7.2, -3.4, 7.6, 6.8],
-        padding: 0.45,
-    });
+function signedAngDiff(a: number, b: number): number {
+    return (((a - b) % 360) + 540) % 360 - 180;
+}
 
-    const apexDeg = param(112, {
-        id: "apex-deg",
-        label: "Vertex A Angle (°)",
-        min: 52,
-        max: 132,
-        step: 1,
-    });
+function clampAngleWithClearance(rawDeg: number, other1: number, other2: number, minSep = MIN_VERTEX_SEP): number {
+    const target = normDeg(rawDeg);
+    const o1 = normDeg(other1);
+    const o2 = normDeg(other2);
+    const isValid = (deg: number) =>
+        Math.abs(signedAngDiff(deg, o1)) >= minSep - 1e-6 &&
+        Math.abs(signedAngDiff(deg, o2)) >= minSep - 1e-6;
 
-    const center: Point = [-3.4, 0.05];
-    const radius = 2.45;
-    const baseAngleRad = -0.41;
-    const ptB: Point = [center[0] - radius * Math.cos(baseAngleRad), center[1] + radius * Math.sin(baseAngleRad)];
-    const ptC: Point = [center[0] + radius * Math.cos(baseAngleRad), center[1] + radius * Math.sin(baseAngleRad)];
+    if (isValid(target)) return target;
 
-    function dynamicGeometry(deg: number) {
-        const rad = (deg * Math.PI) / 180;
-        const ptA: Point = [center[0] + radius * Math.cos(rad), center[1] + radius * Math.sin(rad)];
-        // In circumcircle centered at O, orthocenter satisfies H - O = (A - O) + (B - O) + (C - O)
-        const hx = ptA[0] + ptB[0] + ptC[0] - 2 * center[0];
-        const hy = ptA[1] + ptB[1] + ptC[1] - 2 * center[1];
-        const ptH: Point = [hx, hy];
-        const ptD: Point = [hx, ptB[1]];
-        const ptHa: Point = [hx, 2 * ptB[1] - hy];
-        return { ptA, ptH, ptD, ptHa };
+    const candidates = [
+        normDeg(o1 - minSep),
+        normDeg(o1 + minSep),
+        normDeg(o2 - minSep),
+        normDeg(o2 + minSep),
+    ].filter(isValid);
+
+    if (candidates.length === 0) return target;
+    let best = candidates[0]!;
+    let bestDist = Math.abs(signedAngDiff(best, target));
+    for (let i = 1; i < candidates.length; i++) {
+        const d = Math.abs(signedAngDiff(candidates[i]!, target));
+        if (d < bestDist) {
+            best = candidates[i]!;
+            bestDist = d;
+        }
     }
+    return best;
+}
 
-    const reactiveOverlay = derived(() => {
-        const { ptA, ptH, ptD, ptHa } = dynamicGeometry(apexDeg());
-        const items: Mobject[] = [
-            circle(radius, { at: center, stroke: "#6db7ff", strokeWidth: 0.045 }),
-            line(ptA, ptB, { stroke: "#e9eef8", strokeWidth: 0.052 }),
-            line(ptB, ptC, { stroke: "#e9eef8", strokeWidth: 0.052 }),
-            line(ptC, ptA, { stroke: "#e9eef8", strokeWidth: 0.052 }),
-            dashedLine(ptA, ptHa, { stroke: "#ffd27d", strokeWidth: 0.036 }),
-            rightAngle(ptD, ptA, ptC, { stroke: "#94a3b8", strokeWidth: 0.03, size: 0.22 }),
-            line(ptB, ptH, { stroke: "#71e0bd", strokeWidth: 0.04 }),
-            line(ptC, ptH, { stroke: "#71e0bd", strokeWidth: 0.04 }),
-            dashedLine(ptB, ptHa, { stroke: "#ff857b", strokeWidth: 0.042 }),
-            dashedLine(ptC, ptHa, { stroke: "#ff857b", strokeWidth: 0.042 }),
-            angleArc(ptH, ptB, ptC, { radius: 0.36, stroke: "#71e0bd", strokeWidth: 0.035 }),
-            angleArc(ptHa, ptC, ptB, { radius: 0.38, stroke: "#ff857b", strokeWidth: 0.035 }),
-            dot(ptA, { color: "#f8fafc", radius: 0.095 }),
-            dot(ptB, { color: "#f8fafc", radius: 0.095 }),
-            dot(ptC, { color: "#f8fafc", radius: 0.095 }),
-            dot(ptH, { color: "#71e0bd", radius: 0.1 }),
-            dot(ptD, { color: "#cbd5e1", radius: 0.075 }),
-            dot(ptHa, { color: "#ff857b", radius: 0.11 }),
-            equation("A", { at: [ptA[0], ptA[1] + 0.34], size: 0.34, color: "#f8fafc" }),
-            equation("B", { at: [ptB[0] - 0.3, ptB[1] - 0.25], size: 0.34, color: "#f8fafc" }),
-            equation("C", { at: [ptC[0] + 0.3, ptC[1] - 0.25], size: 0.34, color: "#f8fafc" }),
-            equation("H", { at: [ptH[0] + 0.28, ptH[1] + 0.24], size: 0.34, color: "#71e0bd" }),
-            equation("H_a", { at: [ptHa[0] + 0.32, ptHa[1] - 0.28], size: 0.34, color: "#ff857b" }),
-        ];
-        return group(items);
-    });
-
-    const proofTitle = text("Orthocenter Reflection", { at: [3.6, 3.05], size: 0.42, color: "#e2e8f0" });
-    const step1Card = card(
-        [
-            text("1. Imported from Asymptote IR", { at: [0, 0.28], size: 0.24, color: "#93c5fd" }),
-            equation("\\triangle ABC \\subset \\odot(O, R)", { at: [0, -0.18], size: 0.34, color: "#f8fafc" }),
-        ],
-        { at: [3.6, 1.75], stroke: "#3b82f6", fill: "#172133" },
-    );
-    const step2Card = card(
-        [
-            text("2. Orthocenter Angle Chase", { at: [0, 0.32], size: 0.24, color: "#71e0bd" }),
-            equation("\\angle BHC = 180^\\circ - \\angle A", { at: [0, -0.16], size: 0.34, color: "#d1fae5" }),
-        ],
-        { at: [3.6, 0.1], stroke: "#10b981", fill: "#142628" },
-    );
-    const step3Card = card(
-        [
-            text("3. Reflection Across BC", { at: [0, 0.34], size: 0.24, color: "#ff857b" }),
-            equation("\\angle BH_a C = \\angle BHC = 180^\\circ - A", { at: [0, -0.16], size: 0.28, color: "#ffe4e6" }),
-        ],
-        { at: [3.6, -1.65], padding: [0.58, 0.28], stroke: "#f43f5e", fill: "#2a1720" },
-    );
-    const conclusionEq = equation("\\therefore\\; H_a \\in \\odot(ABC)", {
-        at: [3.6, -3.0],
-        size: 0.42,
-        color: "#ffd27d",
-    });
-
-    const liveAngleReadout = dynamicText(() => {
-        const { ptA } = dynamicGeometry(apexDeg());
-        const vAB: Point = [ptB[0] - ptA[0], ptB[1] - ptA[1]];
-        const vAC: Point = [ptC[0] - ptA[0], ptC[1] - ptA[1]];
-        const cosA = (vAB[0] * vAC[0] + vAB[1] * vAC[1]) / (Math.hypot(...vAB) * Math.hypot(...vAC));
-        const angleA = (Math.acos(Math.max(-1, Math.min(1, cosA))) * 180) / Math.PI;
-        return `∠A = ${angleA.toFixed(1)}°   ·   ∠BHaC = ${(180 - angleA).toFixed(1)}°`;
-    }, { at: [-3.4, -3.45], size: 0.24, color: "#ffd27d" });
-
-    // Stagger drawing the imported Asymptote Mobjects for Beat 1 (reveal root group too!)
-    const importedDrawClips =
-        imported.elements.length > 0
-            ? [add(imported.root), parallel(...imported.elements.map((mob) => draw(mob, 1.4)))]
-            : [hold(0.5)];
-
-    const highlightTarget = imported.elements[2] ?? imported.elements[0];
-
-    const built = scene(
-        { view: [-8, -4.5, 16, 9], background: "#111725", params: [apexDeg] },
-        beat(
-            {
-                title: "Import Asymptote Diagram",
-                caption: "Parsed live via parse(asy) -> fromAsyScene() preserving curves, circles, dots & LaTeX labels.",
-            },
-            parallel(...importedDrawClips, fadeIn(proofTitle, 0.8), fadeIn(step1Card, 1.0)),
-            hold(0.6),
-        ),
-        beat(
-            {
-                title: "Orthocenter Angle Identity",
-                caption: "The altitudes to AC and AB form a cyclic quadrilateral with A, giving ∠BHC = 180° − ∠A.",
-            },
-            parallel(
-                fadeIn(step2Card, 0.9),
-                ...(highlightTarget ? [indicate(highlightTarget, { color: "#71e0bd", seconds: 1.1 })] : []),
-            ),
-            hold(0.7),
-        ),
-        beat(
-            {
-                title: "Reflect H Across Side BC",
-                caption: "Reflection preserves angle magnitude: ∠BHaC = ∠BHC = 180° − ∠A, so A, B, Ha, C are concyclic.",
-            },
-            parallel(fadeIn(step3Card, 0.9), draw(conclusionEq, 1.1)),
-            hold(0.8),
-        ),
-        beat(
-            {
-                title: "Interactive Circumcircle Sweep",
-                caption: "Drag Vertex A along the circumcircle — Ha stays pinned to ⊙(ABC) for every acute triangle!",
-            },
-            parallel(fadeOut(imported.root, 0.5), fadeIn(reactiveOverlay, 0.6), fadeIn(liveAngleReadout, 0.6)),
-            tween(apexDeg, 66, 2.2, smooth),
-            tween(apexDeg, 126, 2.4, smooth),
-            tween(apexDeg, 108, 1.4, smooth),
-        ),
-    );
-
-    return {
-        scene: built,
-        elementCount: imported.elements.length,
-        diagnostics: parsed.diagnostics,
+function makeCircleDragHandler(
+    selfParam: Param<number>,
+    otherA: Param<number>,
+    otherB: Param<number>,
+) {
+    return (
+        pt: Point,
+        { set, get }: { set<T extends number>(p: Param<T>, v: T): void; get<T extends number>(p: Param<T>): T },
+    ) => {
+        const raw = (Math.atan2(pt[1] - O[1], pt[0] - O[0]) * 180) / Math.PI;
+        const clamped = clampAngleWithClearance(raw, get(otherA), get(otherB));
+        set(selfParam, clamped);
     };
 }
 
-// ---------------------------------------------------------------------------
-// Tab 2: Electrostatics Field & Potential Explorer
-// ---------------------------------------------------------------------------
-
-export function buildElectrostaticsScene(): ManimScene {
-    const q2 = param(1, {
-        id: "q2",
-        label: "Right Charge q₂",
-        min: -1,
-        max: 1,
-        step: 0.05,
-    });
-    const probeX = param(0, {
-        id: "probe-x",
-        label: "Test Charge x",
-        min: -2.0,
-        max: 2.0,
-        step: 0.1,
-    });
-    const positiveTest = param(true, {
-        id: "test-sign",
-        label: "Positive Test Charge (+q₀)",
-        interactive: true,
-    });
-
-    const leftPos: Point = [-2.6, 0.25];
-    const rightPos: Point = [2.6, 0.25];
-    const probeY = 1.65;
-    const softenSq = 0.22;
-
-    function electricField(x: number, y: number): Point {
-        const dx1 = x - leftPos[0];
-        const dy1 = y - leftPos[1];
-        const r1 = Math.pow(dx1 * dx1 + dy1 * dy1 + softenSq, 1.5);
-
-        const dx2 = x - rightPos[0];
-        const dy2 = y - rightPos[1];
-        const r2 = Math.pow(dx2 * dx2 + dy2 * dy2 + softenSq, 1.5);
-
-        const qRight = q2();
-        return [dx1 / r1 + (qRight * dx2) / r2, dy1 / r1 + (qRight * dy2) / r2];
-    }
-
-    function electricPotential(x: number, y: number): number {
-        const r1 = Math.hypot(x - leftPos[0], y - leftPos[1]) + 0.12;
-        const r2 = Math.hypot(x - rightPos[0], y - rightPos[1]) + 0.12;
-        return 1 / r1 + q2() / r2;
-    }
-
-    const eField = vectorField((x, y) => electricField(x, y), {
-        x: [-6.8, 6.8],
-        y: [-2.7, 3.6],
-        step: 0.85,
-        maxLength: 0.62,
-        scale: 0.85,
-        strokeWidth: 0.032,
-        tip: 0.14,
-    });
-
-    const equipotentials = contourPlot((x, y) => electricPotential(x, y), {
-        x: [-7.2, 7.2],
-        y: [-2.8, 3.8],
-        levels: [-0.75, -0.42, -0.2, 0, 0.2, 0.42, 0.75, 1.15],
-        resolution: [62, 34],
-        stroke: (level) => (Math.abs(level) < 1e-6 ? "#e2e8f0" : level > 0 ? "#ff9c8a" : "#76b7ff"),
-        strokeWidth: (level) => (Math.abs(level) < 1e-6 ? 0.036 : 0.024),
-        dash: (level) => (Math.abs(level) < 1e-6 ? [0.16, 0.1] : undefined),
-    });
-
-    const charges = derived(() => {
-        const qRight = q2();
-        const rightColor = qRight > 0.12 ? "#ff7b72" : qRight < -0.12 ? "#6fd4ff" : "#94a3b8";
-        const rightSign = qRight > 0.12 ? `+${qRight.toFixed(1)}` : qRight < -0.12 ? `${qRight.toFixed(1)}` : "0";
-        return group([
-            circle(0.34, { at: leftPos, fill: "#ff7b72", fillOpacity: 0.9, stroke: "#fff1f2", strokeWidth: 0.04 }),
-            text("+q", { at: leftPos, size: 0.28, color: "#0f172a" }),
-            circle(0.34, { at: rightPos, fill: rightColor, fillOpacity: 0.9, stroke: "#f8fafc", strokeWidth: 0.04 }),
-            text(rightSign, { at: rightPos, size: 0.22, color: "#0f172a" }),
-        ]);
-    });
-
-    const testChargeLayer = derived(() => {
-        const px = probeX();
-        const sign = positiveTest() ? 1 : -1;
-        const [ex, ey] = electricField(px, probeY);
-        const fx = sign * ex;
-        const fy = sign * ey;
-        const mag = Math.hypot(fx, fy);
-        const arrowLen = Math.min(1.55, Math.max(0.35, Math.tanh(mag * 0.9) * 1.45));
-        const end: Point = mag > 1e-5 ? [px + (fx / mag) * arrowLen, probeY + (fy / mag) * arrowLen] : [px + 0.01, probeY];
-        const color = sign > 0 ? "#ffd27d" : "#c084fc";
-        return group([
-            ...(mag > 1e-4 ? [arrow([px, probeY], end, { stroke: color, strokeWidth: 0.055, tip: 0.22 })] : []),
-            circle(0.16, { at: [px, probeY], fill: color, stroke: "#0f172a", strokeWidth: 0.03 }),
-            text(sign > 0 ? "+q₀" : "−q₀", { at: [px, probeY - 0.34], size: 0.22, color }),
-        ]);
-    });
-
-    // 2x2 Electrostatics Bridge strip along the bottom
-    const bridgeBar = group([
-        card(equation("\\vec{E} = -\\nabla V", { size: 0.3, color: "#76b7ff" }), {
-            at: [-4.95, -3.55],
-            padding: [0.28, 0.18],
-            stroke: "#3b82f6",
-            fill: "#131e31",
-        }),
-        card(equation("\\vec{F} = q_0\\vec{E}", { size: 0.3, color: "#ffd27d" }), {
-            at: [-1.65, -3.55],
-            padding: [0.28, 0.18],
-            stroke: "#f59e0b",
-            fill: "#261f14",
-        }),
-        card(equation("V = \\sum \\frac{q_i}{r_i}", { size: 0.27, color: "#ff9c8a" }), {
-            at: [1.65, -3.55],
-            padding: [0.3, 0.28],
-            stroke: "#f43f5e",
-            fill: "#28161d",
-        }),
-        card(equation("U = q_0 V", { size: 0.3, color: "#71e0bd" }), {
-            at: [4.95, -3.55],
-            padding: [0.28, 0.18],
-            stroke: "#10b981",
-            fill: "#132624",
-        }),
-    ]);
-
-    const livePotentialHud = dynamicText(
-        () => {
-            const v = electricPotential(probeX(), probeY);
-            const [ex, ey] = electricField(probeX(), probeY);
-            const eMag = Math.hypot(ex, ey);
-            return `q₂ = ${q2().toFixed(2)}   ·   V(r₀) = ${v.toFixed(2)}   ·   |E(r₀)| = ${eMag.toFixed(2)}`;
-        },
-        { at: [0, 3.92], size: 0.24, color: "#cbd5e1" },
-    );
-
-    return scene(
-        { view: [-8, -4.5, 16, 9], background: "#111725", params: [q2, probeX, positiveTest] },
-        beat(
-            {
-                title: "Like Charges (+q, +q)",
-                caption: "Field arrows repel from both sources, creating a zero-field saddle point at the midpoint.",
-            },
-            parallel(fadeIn(eField, 1.0), fadeIn(charges, 0.8), fadeIn(livePotentialHud, 0.8)),
-            parallel(fadeIn(equipotentials, 1.1), fadeIn(bridgeBar, 0.9)),
-            hold(0.8),
-        ),
-        beat(
-            {
-                title: "Morph to Electric Dipole (+q, −q)",
-                caption: "Sweeping q₂ from +1 to −1 flips the right source into a sink and births the V = 0 bisector.",
-            },
-            tween(q2, -1, 3.2, smooth),
-            hold(0.9),
-        ),
-        beat(
-            {
-                title: "Test Charge Force Probe",
-                caption: "Drag Test Charge x or flip its sign to see F = q₀E align with or opposite to E = −∇V.",
-            },
-            fadeIn(testChargeLayer, 0.7),
-            tween(probeX, 1.9, 1.8, smooth),
-            tween(probeX, -1.8, 2.2, smooth),
-            tween(probeX, 0.4, 1.2, smooth),
-        ),
-    );
+function onCircle(deg: number, radius = R): Point {
+    const rad = deg * DEG;
+    return [O[0] + radius * Math.cos(rad), O[1] + radius * Math.sin(rad)];
 }
 
-// ---------------------------------------------------------------------------
-// Tab 3: Whiteboard Constraint-Solver Studio (Sliding Ladder Locus)
-// ---------------------------------------------------------------------------
+function dist(a: Point, b: Point): number {
+    return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
 
-export function buildSolverStudioScene(): ManimScene {
-    const ladderLength = param(4.0, {
-        id: "ladder-length",
-        label: "Ladder Length L",
-        min: 2.8,
-        max: 4.8,
-        step: 0.1,
-    });
-    const slideProgress = param(0.18, {
-        id: "slide-progress",
-        label: "Foot Position Ratio",
-        min: 0.12,
-        max: 0.94,
-        step: 0.02,
-    });
+function unitVec(from: Point, to: Point): Point {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const len = Math.hypot(dx, dy);
+    if (len <= 1e-9) return [1, 0];
+    return [dx / len, dy / len];
+}
 
-    const initialDoc = createSlidingLadderDocument({ length: 4.0, initialFootX: 0.72 });
-    const fitTransform = { scale: 1.08, offset: [-5.1, -2.55] as Point };
+function smoothstep(edge0: number, edge1: number, x: number): number {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+}
 
-    const animated = animateWhiteboardSketch(
-        initialDoc,
-        () => {
-            const len = ladderLength();
-            const frac = slideProgress();
-            const footX = Math.max(0.3, Math.min(len - 0.18, len * frac));
-            return {
-                parameters: {
-                    "ladder-length": len,
-                    "half-length": len / 2,
-                },
-                drivers: [
-                    {
-                        feature: { kind: "point", pointId: "B" },
-                        target: [footX, 0],
-                        weight: 10,
-                    },
-                ],
+function projectPointOntoLine(p: Point, a: Point, b: Point): Point {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const denom = dx * dx + dy * dy;
+    if (denom <= 1e-12) return a;
+    const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / denom;
+    return [a[0] + t * dx, a[1] + t * dy];
+}
+
+function nearestSegmentEndpoint(p: Point, q: Point, x: Point): Point {
+    const dx = q[0] - p[0];
+    const dy = q[1] - p[1];
+    const denom = dx * dx + dy * dy;
+    if (denom <= 1e-12) return x;
+    const t = ((x[0] - p[0]) * dx + (x[1] - p[1]) * dy) / denom;
+    if (t < 0) return p;
+    if (t > 1) return q;
+    return x;
+}
+
+function distPointToSegment(p: Point, a: Point, b: Point): number {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const denom = dx * dx + dy * dy;
+    if (denom <= 1e-12) return dist(p, a);
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / denom));
+    return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+function nudgeAway(pos: Point, origin: Point, obstacles: readonly Point[], minDist: number): Point {
+    let [x, y] = pos;
+    for (let pass = 0; pass < 3; pass++) {
+        for (const obs of obstacles) {
+            const dx = x - obs[0];
+            const dy = y - obs[1];
+            const d = Math.hypot(dx, dy);
+            if (d < minDist && d > 1e-6) {
+                const push = (minDist - d) * 0.85;
+                x += (dx / d) * push;
+                y += (dy / d) * push;
+            }
+        }
+        const rx = x - origin[0];
+        const ry = y - origin[1];
+        const rl = Math.hypot(rx, ry);
+        if (rl > 0.58) {
+            x = origin[0] + (rx / rl) * 0.58;
+            y = origin[1] + (ry / rl) * 0.58;
+        }
+    }
+    return [x, y];
+}
+
+function vertexLabelPos(
+    vertex: Point,
+    clearNeighbor: Point,
+    otherNeighbor: Point,
+    extraAvoid: readonly Point[],
+): Point {
+    const [ux, uy] = unitVec(O, vertex);
+    const [e1x, e1y] = unitVec(vertex, clearNeighbor);
+    const [e2x, e2y] = unitVec(vertex, otherNeighbor);
+
+    let bx = -(e1x + e2x);
+    let by = -(e1y + e2y);
+    const bl = Math.hypot(bx, by);
+    if (bl > 1e-6) {
+        bx /= bl;
+        by /= bl;
+    } else {
+        bx = ux;
+        by = uy;
+    }
+    let dx = ux * 0.65 + bx * 0.35;
+    let dy = uy * 0.65 + by * 0.35;
+    const dl = Math.hypot(dx, dy) || 1;
+    dx /= dl;
+    dy /= dl;
+
+    const cosAngle = e1x * e2x + e1y * e2y;
+    const obtuseWeight = smoothstep(0.16, -0.14, cosAngle);
+    if (obtuseWeight > 1e-4) {
+        let nx = -e1y;
+        let ny = e1x;
+        if (nx * e2x + ny * e2y > 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        const ex = 0.86 * e1x + 0.51 * nx;
+        const ey = 0.86 * e1y + 0.51 * ny;
+        const el = Math.hypot(ex, ey) || 1;
+        const a0 = Math.atan2(dy, dx);
+        const a1 = Math.atan2(ey / el, ex / el);
+        let diff = a1 - a0;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        while (diff < -Math.PI) diff += 2 * Math.PI;
+        const ang = a0 + diff * obtuseWeight;
+        dx = Math.cos(ang);
+        dy = Math.sin(ang);
+    }
+
+    const base: Point = [vertex[0] + dx * 0.41, vertex[1] + dy * 0.41];
+    return nudgeAway(base, vertex, extraAvoid, 0.44);
+}
+
+function clipDuration(clip: Clip): number {
+    switch (clip.kind) {
+        case "action":
+        case "morph":
+            return clip.duration;
+        case "sequence":
+        case "beat":
+            return clip.clips.reduce((sum, c) => sum + clipDuration(c), 0);
+        case "parallel":
+            return clip.clips.reduce((max, c) => Math.max(max, clipDuration(c)), 0);
+        case "stagger":
+            return clip.clips.reduce((max, c, i) => Math.max(max, i * clip.lag + clipDuration(c)), 0);
+    }
+}
+
+/**
+ * 49.15-second card-free 3Blue1Brown Orthocenter Reflection proof.
+ * Vertices A, B, and C are directly draggable on the circumcircle at any moment.
+ */
+export function buildOrthocenterReflectionScene(): ManimScene {
+    const degA = param(106, { id: "degA" });
+    const degB = param(212, { id: "degB" });
+    const degC = param(330, { id: "degC" });
+    const foldProgress = param(0, { id: "fold" });
+
+    // Exact reactive points (acute, right, and all 3 obtuse cases)
+    const A = (): Point => onCircle(degA());
+    const B = (): Point => onCircle(degB());
+    const C = (): Point => onCircle(degC());
+
+    // Sylvester's vector identity: OH = OA + OB + OC
+    const H = (): Point => {
+        const a = A();
+        const b = B();
+        const c = C();
+        return [
+            O[0] + (a[0] - O[0]) + (b[0] - O[0]) + (c[0] - O[0]),
+            O[1] + (a[1] - O[1]) + (b[1] - O[1]) + (c[1] - O[1]),
+        ];
+    };
+
+    const D = (): Point => projectPointOntoLine(A(), B(), C());
+    const E = (): Point => projectPointOntoLine(B(), A(), C());
+    const F = (): Point => projectPointOntoLine(C(), A(), B());
+
+    const Hp = (): Point => {
+        const h = H();
+        const d = D();
+        return [2 * d[0] - h[0], 2 * d[1] - h[1]];
+    };
+
+    const Hf = (): Point => reflectPoint(H(), B(), C(), foldProgress());
+
+    const farBCFromD = (): Point => {
+        const d = D();
+        const b = B();
+        const c = C();
+        return dist(d, c) >= dist(d, b) ? c : b;
+    };
+
+    const farACFromE = (): Point => {
+        const e = E();
+        const a = A();
+        const c = C();
+        return dist(e, c) >= dist(e, a) ? c : a;
+    };
+
+    // Smart collision-free label placement
+    const posLabelA = (): Point => vertexLabelPos(A(), C(), B(), [D(), E(), H(), Hp()]);
+    const posLabelB = (): Point => vertexLabelPos(B(), C(), A(), [D(), E(), H(), Hp()]);
+    const posLabelC = (): Point => {
+        const c = C();
+        const a = A();
+        const b = B();
+        const [ux, uy] = unitVec(O, c);
+        const [e1x, e1y] = unitVec(c, a);
+        const [e2x, e2y] = unitVec(c, b);
+        let bx = -(e1x + e2x);
+        let by = -(e1y + e2y);
+        const bl = Math.hypot(bx, by);
+        if (bl > 1e-6) {
+            bx /= bl;
+            by /= bl;
+        } else {
+            bx = ux;
+            by = uy;
+        }
+        const mx = ux * 0.55 + bx * 0.45;
+        const my = uy * 0.55 + by * 0.45;
+        const ml = Math.hypot(mx, my) || 1;
+        const base: Point = [c[0] + (mx / ml) * 0.40, c[1] + (my / ml) * 0.40];
+        return nudgeAway(base, c, [D(), E(), H(), Hp()], 0.44);
+    };
+
+    const posLabelHp = (): Point => {
+        const hp = Hp();
+        const [ux, uy] = unitVec(O, hp);
+        const base: Point = [hp[0] + ux * 0.43, hp[1] + uy * 0.43];
+        return nudgeAway(base, hp, [A(), B(), C(), D(), posLabelA(), posLabelB(), posLabelC()], 0.46);
+    };
+
+    const posLabelD = (): Point => {
+        const d = D();
+        const a = A();
+        const far = farBCFromD();
+        const [uax, uay] = unitVec(d, a);
+        const [ufx, ufy] = unitVec(d, far);
+        let dx = -0.58 * uax - 0.82 * ufx;
+        let dy = -0.58 * uay - 0.82 * ufy;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        const base: Point = [d[0] + dx * 0.37, d[1] + dy * 0.37];
+        return nudgeAway(base, d, [B(), C(), H(), Hp(), posLabelB(), posLabelC()], 0.44);
+    };
+
+    const posLabelE = (): Point => {
+        const e = E();
+        const b = B();
+        const far = farACFromE();
+        const [ubx, uby] = unitVec(e, b);
+        const [ufx, ufy] = unitVec(e, far);
+        let dx = -0.78 * ubx - 0.62 * ufx;
+        let dy = -0.78 * uby - 0.62 * ufy;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        const base: Point = [e[0] + dx * 0.37, e[1] + dy * 0.37];
+        return nudgeAway(base, e, [A(), C(), H(), posLabelA(), posLabelC()], 0.44);
+    };
+
+    const posLabelH = (): Point => {
+        const h = H();
+        const a = A();
+        const b = B();
+        const d = D();
+        const e = E();
+        const [uax, uay] = unitVec(d, a);
+        const [ubx, uby] = unitVec(e, b);
+        let dx = uax + ubx;
+        let dy = uay + uby;
+        const len = Math.hypot(dx, dy);
+        if (len < 0.2) {
+            dx = -uay;
+            dy = uax;
+        } else {
+            dx /= len;
+            dy /= len;
+        }
+        const rH = dist(O, h);
+        if (rH > R * 0.92) {
+            const cand1: Point = [h[0] + dx * 0.40, h[1] + dy * 0.40];
+            const cand2: Point = [h[0] - dx * 0.40, h[1] - dy * 0.40];
+            const c = C();
+            const score = (p: Point) => {
+                const clear = Math.min(
+                    distPointToSegment(p, a, d),
+                    distPointToSegment(p, b, e),
+                    distPointToSegment(p, b, c),
+                    dist(p, d),
+                    dist(p, e),
+                );
+                return clear + 0.08 * dist(p, O);
             };
-        },
+            const chosen = score(cand1) >= score(cand2) ? cand1 : cand2;
+            return nudgeAway(chosen, h, [a, b, c, d, e, Hp()], 0.44);
+        }
+        const base: Point = [h[0] + dx * 0.39, h[1] + dy * 0.39];
+        return nudgeAway(base, h, [a, b, C(), d, e, Hp()], 0.44);
+    };
+
+    const posLabelOmega = (): Point => {
+        const hp = Hp();
+        const degHp = normDeg((Math.atan2(hp[1] - O[1], hp[0] - O[0]) * 180) / Math.PI);
+        const occupied = [normDeg(degA()), normDeg(degB()), normDeg(degC()), degHp];
+        const preferred = 40;
+        if (occupied.every((a) => Math.abs(signedAngDiff(preferred, a)) >= 22)) {
+            return onCircle(preferred, R + 0.38);
+        }
+        const sorted = [...occupied].sort((u, v) => u - v);
+        let bestMid = preferred;
+        let bestGap = -1;
+        for (let i = 0; i < sorted.length; i++) {
+            const a = sorted[i]!;
+            const b = i + 1 < sorted.length ? sorted[i + 1]! : sorted[0]! + 360;
+            const gap = b - a;
+            if (gap > bestGap) {
+                bestGap = gap;
+                bestMid = normDeg(a + gap / 2);
+            }
+        }
+        return onCircle(bestMid, R + 0.38);
+    };
+
+    // Leaf-reactive geometric mobjects
+    const circumcircle = circle(R, {
+        at: O,
+        stroke: CIRCLE_STROKE,
+        strokeWidth: 0.036,
+        fill: "#121d33",
+        fillOpacity: 0.16,
+    });
+
+    const sideAB = line(A, B, { stroke: INK, strokeWidth: 0.044 });
+    const sideBC = line(B, C, { stroke: INK, strokeWidth: 0.044 });
+    const sideCA = line(C, A, { stroke: INK, strokeWidth: 0.044 });
+
+    const triBECFill = polygon([B, E, C], { stroke: "none", fill: CYAN, fillOpacity: 0.075 });
+    const segEC = line(E, C, { stroke: INK, strokeWidth: 0.046 });
+    const triADCFill = polygon([A, D, C], { stroke: "none", fill: CYAN, fillOpacity: 0.075 });
+    const segDC = line(D, C, { stroke: INK, strokeWidth: 0.046 });
+
+    const extBC = line(() => nearestSegmentEndpoint(B(), C(), D()), D, {
+        stroke: EXT_SIDE,
+        strokeWidth: 0.026,
+        dash: [0.11, 0.09],
+    });
+    const extAC = line(() => nearestSegmentEndpoint(A(), C(), E()), E, {
+        stroke: EXT_SIDE,
+        strokeWidth: 0.026,
+        dash: [0.11, 0.09],
+    });
+
+    const altAD = line(A, D, { stroke: CYAN, strokeWidth: 0.035 });
+    const altBE = line(B, E, { stroke: CYAN, strokeWidth: 0.035 });
+    const extAltA = line(() => nearestSegmentEndpoint(A(), D(), H()), H, {
+        stroke: EXT_ALT,
+        strokeWidth: 0.028,
+        dash: [0.10, 0.08],
+    });
+    const extAltB = line(() => nearestSegmentEndpoint(B(), E(), H()), H, {
+        stroke: EXT_ALT,
+        strokeWidth: 0.028,
+        dash: [0.10, 0.08],
+    });
+
+    const ghostCF = line(C, F, { stroke: GHOST_ALT, strokeWidth: 0.026, dash: [0.12, 0.09] });
+
+    const rightAngleD = rightAngle(D, farBCFromD, A, {
+        size: 0.24,
+        stroke: CYAN,
+        strokeWidth: 0.028,
+    });
+    const rightAngleE = rightAngle(E, farACFromE, B, {
+        size: 0.24,
+        stroke: CYAN,
+        strokeWidth: 0.028,
+    });
+
+    const segDHp = dashedLine(D, Hp, { stroke: MINT, strokeWidth: 0.040, dash: [0.13, 0.09] });
+    const tickSize = () => Math.min(0.21, dist(H(), D()) * 0.42);
+    const tickHD = tickMarks(H, D, 1, { size: tickSize, stroke: MINT, strokeWidth: 0.038 });
+    const tickDHp = tickMarks(D, Hp, 1, { size: tickSize, stroke: MINT, strokeWidth: 0.038 });
+
+    const segBH = line(B, H, { stroke: GOLD, strokeWidth: 0.042 });
+    const segCH = dashedLine(C, H, { stroke: "#8aa0c4", strokeWidth: 0.026, dash: [0.12, 0.09] });
+    const segBHp = dashedLine(B, Hp, { stroke: GOLD, strokeWidth: 0.034, dash: [0.13, 0.09] });
+    const segCHp = dashedLine(C, Hp, { stroke: "#8ca4cc", strokeWidth: 0.026, dash: [0.13, 0.09] });
+
+    const chordCHp = line(C, Hp, { stroke: MINT, strokeWidth: 0.056 });
+
+    const foldTri = polygon([B, C, Hf], {
+        stroke: GOLD,
+        strokeWidth: 0.034,
+        fill: GOLD,
+        fillOpacity: 0.13,
+    });
+    const foldArc = angleArc(B, C, Hf, {
+        radius: 0.58,
+        stroke: GOLD,
+        strokeWidth: 0.038,
+        fill: GOLD,
+        fillOpacity: 0.30,
+    });
+    const foldDot = dot(Hf, { radius: 0.075, color: GOLD });
+
+    const arcCBH = angleArc(B, C, H, {
+        radius: 0.58,
+        stroke: GOLD,
+        strokeWidth: 0.036,
+        fill: GOLD,
+        fillOpacity: 0.24,
+    });
+    const arcCBHp = angleArc(B, C, Hp, {
+        radius: 0.58,
+        stroke: GOLD,
+        strokeWidth: 0.036,
+        fill: GOLD,
+        fillOpacity: 0.24,
+    });
+    const arcC = angleArc(C, A, B, {
+        radius: 0.56,
+        stroke: LAVENDER,
+        strokeWidth: 0.036,
+        fill: LAVENDER,
+        fillOpacity: 0.26,
+    });
+    const arcCAD = angleArc(A, C, D, {
+        radius: 0.62,
+        stroke: GOLD,
+        strokeWidth: 0.036,
+        fill: GOLD,
+        fillOpacity: 0.26,
+    });
+
+    // Directly draggable vertices A, B, C
+    const dotA = draggable(dot(A, { radius: 0.092, color: INK }), {
+        id: "A",
+        radius: 0.48,
+        color: INK,
+        onDrag: makeCircleDragHandler(degA, degB, degC),
+    });
+    const dotB = draggable(dot(B, { radius: 0.092, color: INK }), {
+        id: "B",
+        radius: 0.48,
+        color: INK,
+        onDrag: makeCircleDragHandler(degB, degA, degC),
+    });
+    const dotC = draggable(dot(C, { radius: 0.092, color: INK }), {
+        id: "C",
+        radius: 0.48,
+        color: INK,
+        onDrag: makeCircleDragHandler(degC, degA, degB),
+    });
+
+    const dotD = dot(D, { radius: 0.068, color: CYAN });
+    const dotE = dot(E, { radius: 0.068, color: CYAN });
+    const dotH = dot(H, { radius: 0.095, color: CORAL });
+    const dotHp = dot(Hp, { radius: 0.096, color: MINT });
+    const haloHp = circle(0.18, { at: Hp, fill: MINT, fillOpacity: 0.22, stroke: MINT, strokeWidth: 0.026 });
+
+    // Real LaTeX math-italic point labels
+    const labelA = equation("A", { at: posLabelA, size: 0.42, color: INK });
+    const labelB = equation("B", { at: posLabelB, size: 0.42, color: INK });
+    const labelC = equation("C", { at: posLabelC, size: 0.42, color: INK });
+    const labelD = equation("D", { at: posLabelD, size: 0.36, color: CYAN });
+    const labelE = equation("E", { at: posLabelE, size: 0.36, color: CYAN });
+    const labelH = equation("H", { at: posLabelH, size: 0.40, color: CORAL });
+    const labelHp = equation("H'", { at: posLabelHp, size: 0.42, color: MINT });
+    const labelOmega = equation("\\omega", { at: posLabelOmega, size: 0.40, color: CIRCLE_LABEL });
+
+    // Naked color-coded LaTeX equations floating in open dark space (Beat 3)
+    const EQ_X = 6.95;
+    const eq1 = equation(String.raw`\textcolor{#ffd27d}{\angle CBH'} = \textcolor{#ffd27d}{\angle CBH}`, {
+        at: [EQ_X, 1.75],
+        size: 0.44,
+        color: INK,
+    });
+    const eq2 = equation(String.raw`\textcolor{#ffd27d}{\angle CBH} = 90^\circ - \textcolor{#c4b5fd}{\angle C}`, {
+        at: [EQ_X, 0.55],
+        size: 0.44,
+        color: INK,
+    });
+    const eq3 = equation(String.raw`90^\circ - \textcolor{#c4b5fd}{\angle C} = \textcolor{#ffd27d}{\angle CAD}`, {
+        at: [EQ_X, -0.65],
+        size: 0.44,
+        color: INK,
+    });
+    const eq4 = equation(
+        String.raw`\textcolor{#ffd27d}{\angle CBH'} = \textcolor{#ffd27d}{\angle CAH'} \;\Longrightarrow\; \textcolor{#71e0bd}{H' \in \omega}`,
         {
-            fitTransform,
-            tracePoints: [{ pointId: "M", stroke: "#ffd27d", strokeWidth: 0.055 }],
-            traceStepSeconds: 0.1,
+            at: [EQ_X, -2.02],
+            size: 0.42,
+            color: INK,
         },
     );
 
-    const pointLabels = derived(() => {
-        const pO = animated.pointAt("O");
-        const pA = animated.pointAt("A");
-        const pB = animated.pointAt("B");
-        const pM = animated.pointAt("M");
-        return group([
-            dashedLine(pO, pM, { stroke: "#ffd27d", strokeWidth: 0.032 }),
-            equation("O", { at: [pO[0] - 0.3, pO[1] - 0.26], size: 0.3, color: "#94a3b8" }),
-            equation("A", { at: [pA[0] - 0.34, pA[1]], size: 0.34, color: "#71e0bd" }),
-            equation("B", { at: [pB[0], pB[1] - 0.34], size: 0.34, color: "#ff857b" }),
-            equation("M", { at: [pM[0] + 0.3, pM[1] + 0.28], size: 0.34, color: "#ffd27d" }),
-        ]);
-    });
+    // Act-by-Act 3b1b Choreography (49.15s across 4 flowing beats)
+    const INIT_HOLD = 0.08;
 
-    const header = text("DampedLeastSquaresSolver · Live Constraint Animation", {
-        at: [0, 3.85],
-        size: 0.3,
-        color: "#cbd5e1",
-    });
-
-    const locusCard = card(
-        [
-            text("Midpoint Locus Theorem", { at: [0, 0.8], size: 0.26, color: "#ffd27d" }),
-            equation("|OM| = \\frac{1}{2}|AB| = \\frac{L}{2}", { at: [0, 0.18], size: 0.34, color: "#f8fafc" }),
-            equation("x_M^2 + y_M^2 = \\left(\\frac{L}{2}\\right)^2", { at: [0, -0.68], size: 0.34, color: "#93c5fd" }),
-        ],
-        { at: [3.85, 1.05], padding: [0.46, 0.36], stroke: "#3b4f70", fill: "#172133" },
+    const beat1 = beat(
+        {
+            id: "the-orthocenter",
+            title: "The Orthocenter",
+            caption: "Inscribe △ABC in ω and drop altitudes to meet at H",
+        },
+        parallel(
+            stagger(0.16, popIn(dotA, 0.42), popIn(dotB, 0.42), popIn(dotC, 0.42)),
+            delay(0.08, stagger(0.16, fadeIn(labelA, 0.36), fadeIn(labelB, 0.36), fadeIn(labelC, 0.36))),
+        ),
+        stagger(0.22, draw(sideAB, 0.68, smoother), draw(sideBC, 0.68, smoother), draw(sideCA, 0.68, smoother)),
+        parallel(draw(circumcircle, 1.35, smoother), delay(0.55, fadeIn(labelOmega, 0.50))),
+        hold(0.40),
+        indicate(dotA, { scale: 1.28, color: CYAN, seconds: 0.42 }),
+        parallel(draw(altAD, 0.86, smoother), add(extBC), add(extAltA)),
+        parallel(draw(rightAngleD, 0.30), popIn(dotD, 0.32), fadeIn(labelD, 0.32)),
+        hold(0.28),
+        indicate(dotB, { scale: 1.28, color: CYAN, seconds: 0.42 }),
+        parallel(draw(altBE, 0.86, smoother), add(extAC), add(extAltB)),
+        parallel(draw(rightAngleE, 0.30), popIn(dotE, 0.32), fadeIn(labelE, 0.32)),
+        hold(0.28),
+        parallel(popIn(dotH, 0.48), fadeIn(labelH, 0.42)),
+        indicate(dotH, { scale: 1.24, color: GOLD, seconds: 0.52 }),
+        hold(0.25),
+        draw(ghostCF, 0.68, smoother),
+        hold(0.55),
+        fadeOut(ghostCF, 0.58),
+        hold(0.75),
     );
 
-    const constraintBadge = dynamicText(
+    const beat2Intro = sequence(
+        indicate(sideBC, { scale: 1.0, color: MINT, seconds: 0.65 }),
+        draw(segDHp, 0.92, smoother),
+        stagger(0.16, draw(tickHD, 0.28), draw(tickDHp, 0.28)),
+    );
+
+    const PULSE_START = INIT_HOLD + clipDuration(beat1) + clipDuration(beat2Intro);
+    const PULSE_DUR = 0.92;
+    const pulseRing = circle(
         () => {
-            const pA = animated.pointAt("A");
-            const pB = animated.pointAt("B");
-            const pO = animated.pointAt("O");
-            const pM = animated.pointAt("M");
-            const ab = Math.hypot(pB[0] - pA[0], pB[1] - pA[1]) / fitTransform.scale;
-            const om = Math.hypot(pM[0] - pO[0], pM[1] - pO[1]) / fitTransform.scale;
-            return `Solved |AB| = ${ab.toFixed(3)}   ·   |OM| = ${om.toFixed(3)}   (L/2 = ${(ladderLength() / 2).toFixed(3)})`;
+            const p = Math.max(0, Math.min(1, (sampleTime() - PULSE_START) / PULSE_DUR));
+            return 0.14 + 0.56 * easeOutCubic(p);
         },
-        { at: [3.85, -1.65], size: 0.23, color: "#71e0bd" },
+        { at: Hp, stroke: MINT, strokeWidth: 0.032, fill: "none" },
     );
+
+    const beat2 = beat(
+        {
+            id: "reflecting-across-bc",
+            title: "Reflecting Across BC",
+            caption: "Reflect H across BC to H' on ω and fold △BHC onto △BH'C",
+        },
+        beat2Intro,
+        parallel(
+            popIn(dotHp, 0.48),
+            popIn(haloHp, 0.52),
+            fadeIn(labelHp, 0.42),
+            sequence(add(pulseRing), fadeOut(pulseRing, PULSE_DUR, easeOutCubic)),
+            delay(0.10, indicate(circumcircle, { scale: 1.0, color: MINT, seconds: 0.88 })),
+        ),
+        hold(1.05),
+        stagger(0.16, draw(segBH, 0.55, smoother), draw(segCH, 0.55, smoother)),
+        fadeIn(arcCBH, 0.48),
+        hold(0.50),
+        parallel(fadeIn(foldTri, 0.34), fadeIn(foldArc, 0.34), fadeIn(foldDot, 0.28)),
+        tween(foldProgress, 1, 1.85, smoother),
+        parallel(
+            fadeIn(segBHp, 0.38),
+            fadeIn(segCHp, 0.38),
+            fadeIn(arcCBHp, 0.38),
+            fadeOut(foldTri, 0.45),
+            fadeOut(foldArc, 0.35),
+            fadeOut(foldDot, 0.35),
+        ),
+        hold(0.95),
+    );
+
+    const beat3 = beat(
+        {
+            id: "two-right-triangles",
+            title: "Two Right Triangles, One Shared Corner",
+            caption: "∠CBH' = ∠CBH = 90° − ∠C = ∠CAD ⇒ H' ∈ ω",
+        },
+        parallel(panTo([3.0, 0], 1.40, smoother), delay(0.35, write(eq1, 1.30, smoother))),
+        hold(0.75),
+        parallel(
+            fadeTo(circumcircle, 0.16, 0.65),
+            fadeTo(labelOmega, 0.14, 0.65),
+            fadeTo(sideAB, 0.16, 0.65),
+            fadeTo(sideCA, 0.16, 0.65),
+            fadeTo(dotA, 0.18, 0.65),
+            fadeTo(labelA, 0.16, 0.65),
+            fadeTo(altAD, 0.14, 0.65),
+            fadeTo(rightAngleD, 0.14, 0.65),
+            fadeTo(dotD, 0.16, 0.65),
+            fadeTo(labelD, 0.14, 0.65),
+            fadeTo(segDHp, 0.14, 0.65),
+            fadeTo(tickHD, 0.14, 0.65),
+            fadeTo(tickDHp, 0.14, 0.65),
+            fadeTo(dotHp, 0.16, 0.65),
+            fadeTo(haloHp, 0.14, 0.65),
+            fadeTo(labelHp, 0.14, 0.65),
+            fadeTo(segBH, 0.0, 0.55),
+            fadeTo(segCH, 0.12, 0.65),
+            fadeTo(segBHp, 0.14, 0.65),
+            fadeTo(segCHp, 0.12, 0.65),
+            fadeTo(arcCBHp, 0.15, 0.65),
+            fadeIn(triBECFill, 0.65),
+            fadeIn(segEC, 0.65),
+            fadeIn(arcC, 0.55),
+        ),
+        indicate(arcC, { scale: 1.0, color: "#efe4ff", seconds: 0.48 }),
+        write(eq2, 1.30, smoother),
+        hold(1.25),
+        parallel(
+            fadeOut(triBECFill, 0.65),
+            fadeOut(segEC, 0.65),
+            fadeTo(sideBC, 0.16, 0.72),
+            fadeTo(altBE, 0.14, 0.72),
+            fadeTo(rightAngleE, 0.14, 0.72),
+            fadeTo(dotE, 0.16, 0.72),
+            fadeTo(labelE, 0.14, 0.72),
+            fadeTo(dotB, 0.18, 0.72),
+            fadeTo(labelB, 0.16, 0.72),
+            fadeTo(arcCBH, 0.14, 0.72),
+            fadeTo(dotH, 0.16, 0.72),
+            fadeTo(labelH, 0.14, 0.72),
+            fadeTo(sideCA, 1.0, 0.72),
+            fadeTo(altAD, 1.0, 0.72),
+            fadeTo(rightAngleD, 1.0, 0.72),
+            fadeTo(dotD, 1.0, 0.72),
+            fadeTo(labelD, 1.0, 0.72),
+            fadeTo(dotA, 1.0, 0.72),
+            fadeTo(labelA, 1.0, 0.72),
+            fadeIn(triADCFill, 0.72),
+            fadeIn(segDC, 0.72),
+        ),
+        parallel(
+            fadeIn(arcCAD, 0.50),
+            delay(0.12, indicate(arcCAD, { scale: 1.0, color: "#fff2c2", seconds: 0.58 })),
+        ),
+        write(eq3, 1.25, smoother),
+        hold(1.20),
+        parallel(
+            fadeTo(eq2, 0.32, 0.70),
+            fadeTo(eq3, 0.32, 0.70),
+            fadeOut(triADCFill, 0.60),
+            fadeOut(segDC, 0.60),
+            fadeTo(arcC, 0.0, 0.55),
+            fadeTo(arcCBH, 0.0, 0.55),
+            fadeTo(segCH, 0.0, 0.55),
+            fadeTo(segCHp, 0.0, 0.45),
+            fadeTo(rightAngleD, 0.22, 0.65),
+            fadeTo(dotD, 0.25, 0.65),
+            fadeTo(labelD, 0.22, 0.65),
+            fadeTo(circumcircle, 1.0, 0.70),
+            fadeTo(labelOmega, 1.0, 0.70),
+            fadeTo(sideAB, 0.55, 0.70),
+            fadeTo(sideBC, 1.0, 0.70),
+            fadeTo(dotB, 1.0, 0.70),
+            fadeTo(labelB, 1.0, 0.70),
+            fadeTo(segDHp, 1.0, 0.70),
+            fadeTo(segBHp, 1.0, 0.70),
+            fadeTo(arcCBHp, 1.0, 0.70),
+            fadeTo(dotHp, 1.0, 0.70),
+            fadeTo(haloHp, 1.0, 0.70),
+            fadeTo(labelHp, 1.0, 0.70),
+            delay(0.15, draw(chordCHp, 0.88, smoother)),
+        ),
+        hold(0.40),
+        write(eq4, 1.45, smoother),
+        parallel(
+            indicate(dotHp, { scale: 1.35, color: "#c2ffea", seconds: 0.92 }),
+            indicate(circumcircle, { scale: 1.0, color: MINT, seconds: 0.92 }),
+            indicate(chordCHp, { scale: 1.0, color: "#c2ffea", seconds: 0.92 }),
+        ),
+        hold(1.80),
+    );
+
+    const beat4Reset = parallel(
+        resetCamera(1.35, smoother),
+        fadeOut(eq1, 0.70),
+        fadeOut(eq2, 0.65),
+        fadeOut(eq3, 0.65),
+        fadeOut(eq4, 0.70),
+        fadeOut(arcCBHp, 0.60),
+        fadeOut(arcCAD, 0.60),
+        fadeOut(segBHp, 0.60),
+        fadeOut(chordCHp, 0.60),
+        fadeTo(sideAB, 1.0, 0.75),
+        fadeTo(altBE, 1.0, 0.75),
+        fadeTo(rightAngleE, 1.0, 0.75),
+        fadeTo(dotE, 1.0, 0.75),
+        fadeTo(labelE, 1.0, 0.75),
+        fadeTo(rightAngleD, 1.0, 0.75),
+        fadeTo(dotD, 1.0, 0.75),
+        fadeTo(labelD, 1.0, 0.75),
+        fadeTo(tickHD, 1.0, 0.75),
+        fadeTo(tickDHp, 1.0, 0.75),
+        fadeTo(dotH, 1.0, 0.75),
+        fadeTo(labelH, 1.0, 0.75),
+    );
+
+    const SWEEP_START =
+        INIT_HOLD +
+        clipDuration(beat1) +
+        clipDuration(beat2) +
+        clipDuration(beat3) +
+        clipDuration(beat4Reset);
+
+    const hpTrail = locusTrail(Hp, {
+        startTime: SWEEP_START,
+        samples: 200,
+        stroke: MINT,
+        strokeWidth: 0.046,
+    });
+
+    const beat4 = beat(
+        {
+            id: "into-the-obtuse",
+            title: "Into the Obtuse — Always on the Circle",
+            caption: "Sweep A into an obtuse triangle: H leaves ω while H' stays glued to ω",
+        },
+        beat4Reset,
+        add(hpTrail),
+        tween(degA, 172, 3.30, smoother),
+        hold(1.15),
+        tween(degA, 66, 3.30, smoother),
+        hold(0.55),
+        tween(degA, 100, 1.75, smoother),
+        hold(1.60),
+    );
+
+    // Explicit Back-to-Front Z-Order Layers
+    const layerBack = group([circumcircle, hpTrail]);
+    const layerFills = group([triBECFill, triADCFill, arcCBH, arcCBHp, arcC, arcCAD, foldTri, foldArc]);
+    const layerLines = group([
+        extBC,
+        extAC,
+        extAltA,
+        extAltB,
+        sideAB,
+        sideBC,
+        sideCA,
+        segEC,
+        segDC,
+        altAD,
+        altBE,
+        ghostCF,
+        rightAngleD,
+        rightAngleE,
+        segDHp,
+        tickHD,
+        tickDHp,
+        segBH,
+        segCH,
+        segBHp,
+        segCHp,
+        chordCHp,
+        pulseRing,
+    ]);
+    const layerDots = group([haloHp, dotD, dotE, dotA, dotB, dotC, dotH, foldDot, dotHp]);
+    const layerLabels = group([labelOmega, labelA, labelB, labelC, labelD, labelE, labelH, labelHp, eq1, eq2, eq3, eq4]);
+
+    const allLeafObjects: readonly Mobject[] = [
+        circumcircle,
+        hpTrail,
+        triBECFill,
+        triADCFill,
+        arcCBH,
+        arcCBHp,
+        arcC,
+        arcCAD,
+        foldTri,
+        foldArc,
+        extBC,
+        extAC,
+        extAltA,
+        extAltB,
+        sideAB,
+        sideBC,
+        sideCA,
+        segEC,
+        segDC,
+        altAD,
+        altBE,
+        ghostCF,
+        rightAngleD,
+        rightAngleE,
+        segDHp,
+        tickHD,
+        tickDHp,
+        segBH,
+        segCH,
+        segBHp,
+        segCHp,
+        chordCHp,
+        pulseRing,
+        haloHp,
+        dotD,
+        dotE,
+        dotA,
+        dotB,
+        dotC,
+        dotH,
+        foldDot,
+        dotHp,
+        labelOmega,
+        labelA,
+        labelB,
+        labelC,
+        labelD,
+        labelE,
+        labelH,
+        labelHp,
+        eq1,
+        eq2,
+        eq3,
+        eq4,
+    ];
 
     return scene(
-        { view: [-8, -4.5, 16, 9], background: "#111725", params: [ladderLength, slideProgress] },
-        beat(
-            {
-                title: "Constrained Whiteboard Sketch",
-                caption: "A lies on the wall rail, B on the floor rail, |AB| = L, and M is pinned to the midpoint.",
-            },
-            parallel(add(animated.sketchMobject), fadeIn(header, 0.6), fadeIn(pointLabels, 0.7), fadeIn(locusCard, 0.9)),
-            fadeIn(constraintBadge, 0.6),
-            hold(0.4),
+        {
+            background: BG,
+            params: [degA, degB, degC, foldProgress],
+        },
+        parallel(
+            add(layerBack),
+            add(layerFills),
+            add(layerLines),
+            add(layerDots),
+            add(layerLabels),
+            ...allLeafObjects.map(remove),
         ),
-        beat(
-            {
-                title: "Solve & Trace Midpoint Locus",
-                caption: "DampedLeastSquaresSolver solves every frame in real time — M traces an exact quarter-circle!",
-            },
-            tween(slideProgress, 0.92, 4.4, smooth),
-            hold(0.8),
-        ),
-        beat(
-            {
-                title: "Resize Ladder Length L",
-                caption: "ScalarParameter updates live inside the solver — adjust L or scrub to freeze any frame into Whiteboard.",
-            },
-            tween(slideProgress, 0.48, 1.5, smooth),
-            tween(ladderLength, 4.7, 1.6, smooth),
-            tween(ladderLength, 3.3, 1.6, smooth),
-            tween(ladderLength, 4.0, 1.0, smooth),
-        ),
+        hold(INIT_HOLD),
+        beat1,
+        beat2,
+        beat3,
+        beat4,
     );
 }

@@ -199,10 +199,10 @@ function measureEquation(
 }
 
 function boundsFromPoints(points: readonly Point[]): [number, number, number, number] | undefined {
-    let minX = Infinity,
-        minY = Infinity,
-        maxX = -Infinity,
-        maxY = -Infinity;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
     let found = false;
     for (const [x, y] of points) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -216,7 +216,15 @@ function boundsFromPoints(points: readonly Point[]): [number, number, number, nu
 }
 
 export function bounds(object: Mobject, resources?: Resources): BBox {
-    const [ax, ay] = object.at;
+    let at: Point = object.at;
+    if (object.dynamicAt) {
+        try {
+            at = object.dynamicAt();
+        } catch {
+            // Fall back to static anchor if dynamic callback throws outside sample context
+        }
+    }
+    const [ax, ay] = at;
     const g = object.geometry;
 
     switch (g.kind) {
@@ -224,6 +232,20 @@ export function bounds(object: Mobject, resources?: Resources): BBox {
             const pad = g.style.stroke !== "none" ? g.style.strokeWidth / 2 : 0;
             const pts: Point[] = [];
             for (const sp of parsePath(g.path)) pts.push(...sp.points);
+            const ext = boundsFromPoints(pts);
+            return ext
+                ? makeBBox(ax + ext[0] - pad, ay + ext[1] - pad, ax + ext[2] + pad, ay + ext[3] + pad)
+                : makeBBox(ax, ay, ax, ay);
+        }
+
+        case "dynamic-path": {
+            const pad = g.style.stroke !== "none" ? g.style.strokeWidth / 2 : 0;
+            const pts: Point[] = [];
+            try {
+                for (const sp of parsePath(g.build(sampleTime()))) pts.push(...sp.points);
+            } catch {
+                pts.length = 0;
+            }
             const ext = boundsFromPoints(pts);
             return ext
                 ? makeBBox(ax + ext[0] - pad, ay + ext[1] - pad, ax + ext[2] + pad, ay + ext[3] + pad)
@@ -269,7 +291,7 @@ export function bounds(object: Mobject, resources?: Resources): BBox {
         }
 
         case "text":
-            return measureText(g.value, g.style.size, g.style.align, object.at);
+            return measureText(g.value, g.style.size, g.style.align, at);
 
         case "dynamicText": {
             let value = "";
@@ -278,18 +300,18 @@ export function bounds(object: Mobject, resources?: Resources): BBox {
             } catch {
                 value = "";
             }
-            return measureText(value, g.style.size, g.style.align, object.at);
+            return measureText(value, g.style.size, g.style.align, at);
         }
 
         case "equation":
-            return measureEquation(g.value, g.style.size, g.style.align, object.at, resources);
+            return measureEquation(g.value, g.style.size, g.style.align, at, resources);
 
         case "group": {
             if (!g.children.length) return makeBBox(ax, ay, ax, ay);
-            let minX = Infinity,
-                minY = Infinity,
-                maxX = -Infinity,
-                maxY = -Infinity;
+            let minX = Infinity;
+            let minY = Infinity;
+            let maxX = -Infinity;
+            let maxY = -Infinity;
             for (const child of g.children) {
                 const b = bounds(child, resources);
                 if (b.minX < minX) minX = b.minX;
@@ -302,7 +324,7 @@ export function bounds(object: Mobject, resources?: Resources): BBox {
 
         case "derived": {
             try {
-                return shiftBBox(bounds(g.compute(sampleTime()), resources), object.at);
+                return shiftBBox(bounds(g.compute(sampleTime()), resources), at);
             } catch {
                 return makeBBox(ax, ay, ax, ay);
             }
@@ -311,6 +333,16 @@ export function bounds(object: Mobject, resources?: Resources): BBox {
 }
 
 export function shift<T extends Mobject>(object: T, delta: Point): T {
+    if (object.dynamicAt) {
+        const prev = object.dynamicAt;
+        return {
+            ...object,
+            dynamicAt: () => {
+                const p = prev();
+                return [p[0] + delta[0], p[1] + delta[1]];
+            },
+        };
+    }
     const at: Point = [object.at[0] + delta[0], object.at[1] + delta[1]];
     if (object.geometry.kind === "axes") {
         const geometry = object.geometry;
@@ -441,8 +473,8 @@ export function gridLayout(items: readonly Mobject[], options: GridLayoutOptions
     const colW = new Array<number>(usedCols).fill(0);
     const rowH = new Array<number>(rows).fill(0);
     boxes.forEach((b, i) => {
-        const r = Math.floor(i / columns),
-            c = i % columns;
+        const r = Math.floor(i / columns);
+        const c = i % columns;
         if (b.width > colW[c]!) colW[c] = b.width;
         if (b.height > rowH[r]!) rowH[r] = b.height;
     });
@@ -462,9 +494,9 @@ export function gridLayout(items: readonly Mobject[], options: GridLayoutOptions
 
     return group(
         items.map((item, i) => {
-            const r = Math.floor(i / columns),
-                c = i % columns,
-                b = boxes[i]!;
+            const r = Math.floor(i / columns);
+            const c = i % columns;
+            const b = boxes[i]!;
             const tx =
                 colLeft[c]! +
                 (alignX === "left" ? b.width / 2 : alignX === "right" ? colW[c]! - b.width / 2 : colW[c]! / 2);

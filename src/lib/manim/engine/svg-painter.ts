@@ -19,6 +19,42 @@ function xml(value: string): string {
         .replaceAll("'", "&apos;");
 }
 
+export function writeFormulaMarkup(markup: string, draw: number): string {
+    if (draw >= 1) return markup;
+    const clamped = Math.max(0, draw);
+    const matches = markup.match(/<path\b[^>]*>/g);
+    const count = matches?.length ?? 0;
+    if (count === 0) return markup;
+    const spread = Math.min(2.2, 0.55 + count * 0.12);
+    let index = 0;
+    const withColors = markup.replace(
+        /(<g\b[^>]*\bdata-mml-node="mstyle"[^>]*\bfill="([^"]+)")/g,
+        '$1 color="$2"',
+    );
+    const withPaths = withColors.replace(/<path\b[^>]*>/g, (tag) => {
+        const k = index++;
+        const pk = Math.max(0, Math.min(1, clamped * (1 + spread) - (count > 1 ? (k / (count - 1)) * spread : 0)));
+        if (pk <= 0) {
+            return tag.replace(/^<path\b/, '<path opacity="0"');
+        }
+        if (pk < 0.58) {
+            return tag.replace(
+                /^<path\b/,
+                `<path fill-opacity="0" stroke="currentColor" stroke-width="26" pathLength="1" stroke-dasharray="${number(pk / 0.58)} 1"`,
+            );
+        }
+        if (pk < 1) {
+            const f = (pk - 0.58) / 0.42;
+            return tag.replace(
+                /^<path\b/,
+                `<path fill-opacity="${number(f)}" stroke="currentColor" stroke-width="26" stroke-opacity="${number(1 - f)}"`,
+            );
+        }
+        return tag;
+    });
+    return withPaths.replace(/<rect\b[^>]*>/g, (tag) => tag.replace(/^<rect\b/, `<rect opacity="${number(clamped)}"`));
+}
+
 function paint(path: string, style: PathStyle, draw: number): string {
     const baseFillOpacity = style.fillOpacity ?? 1;
     const drawFillFactor = draw < 1 && style.stroke !== "none" ? Math.max(0, (draw - 0.8) * 5) : draw;
@@ -78,11 +114,8 @@ function renderGeometry(
             const { size, color, align } = geometry.style;
             const scaleFactor = size / 1000;
             const shiftX = align === "start" ? 0 : align === "middle" ? -width / 2 : -width;
-            const clip =
-                draw < 1
-                    ? `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${number(width * draw)}" height="${height}"/></clipPath>`
-                    : "";
-            return `<g transform="scale(${scaleFactor} ${-scaleFactor}) translate(${shiftX - x} ${-y - height / 2})" color="${xml(color)}">${clip}<g${clip ? ` clip-path="url(#${id})"` : ""}>${formula.markup}</g></g>`;
+            const body = draw < 1 ? writeFormulaMarkup(formula.markup, draw) : formula.markup;
+            return `<g transform="scale(${scaleFactor} ${-scaleFactor}) translate(${shiftX - x} ${-y - height / 2})" color="${xml(color)}">${body}</g>`;
         }
     }
 }

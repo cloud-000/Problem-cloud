@@ -1,5 +1,13 @@
 import { lerpColor } from "./color";
-import { axesPoint, sampleCurvePath, type Geometry, type LabelStyle, type PathStyle } from "./geometry";
+import {
+    axesPoint,
+    resolvePoint,
+    sampleCurvePath,
+    type DragHandle,
+    type Geometry,
+    type LabelStyle,
+    type PathStyle,
+} from "./geometry";
 import { withSampleContext, type ParamOverrides } from "./reactive";
 import type { Mobject, Point, SampledObject, Scene, StyleOverride, View } from "./scene";
 import type { Viewport } from "./render";
@@ -9,12 +17,62 @@ export type Typesetter = (
     expressions: ReadonlySet<string>,
 ) => Promise<ReadonlyMap<string, Formula>> | ReadonlyMap<string, Formula>;
 
+export interface DrawHandle {
+    readonly id: string;
+    readonly at: Point;
+    readonly radius: number;
+    readonly label?: string;
+    readonly color?: string;
+    readonly opacity?: number;
+}
+
 export function number(value: number): string {
     return String(Number(value.toFixed(6)));
 }
 
 export function pair([x, y]: Point): string {
     return `${number(x)} ${number(y)}`;
+}
+
+type Matrix2D = readonly [a: number, b: number, c: number, d: number, tx: number, ty: number];
+const IDENTITY: Matrix2D = [1, 0, 0, 1, 0, 0];
+
+function composeMatrix(parent: Matrix2D, at: Point, rotationDeg: number, scale: number): Matrix2D {
+    const [a, b, c, d, tx, ty] = parent;
+    const rad = (rotationDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const sc = scale * cos;
+    const ss = scale * sin;
+    return [
+        a * sc + c * ss,
+        b * sc + d * ss,
+        -a * ss + c * sc,
+        -b * ss + d * sc,
+        a * at[0] + c * at[1] + tx,
+        b * at[0] + d * at[1] + ty,
+    ];
+}
+
+function applyMatrix(m: Matrix2D, [x, y]: Point): Point {
+    return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+function recordHandle(drag: DragHandle | undefined, matrix: Matrix2D, handles: DrawHandle[], opacity = 1): void {
+    if (!drag) return;
+    const local: Point = drag.at !== undefined ? resolvePoint(drag.at) : [0, 0];
+    if (!Number.isFinite(local[0]) || !Number.isFinite(local[1])) return;
+    const worldAt = applyMatrix(matrix, local);
+    const worldScale = Math.hypot(matrix[0], matrix[1]);
+    const radius = drag.radius * (worldScale > 0 ? worldScale : 1);
+    handles.push({
+        id: drag.id,
+        at: worldAt,
+        radius,
+        ...(drag.label !== undefined ? { label: drag.label } : {}),
+        ...(drag.color !== undefined ? { color: drag.color } : {}),
+        opacity,
+    });
 }
 
 function axesLayout(axes: Extract<Geometry, { kind: "axes" }>, override?: StyleOverride) {
@@ -44,15 +102,17 @@ function axesLayout(axes: Extract<Geometry, { kind: "axes" }>, override?: StyleO
         const [position] = axesPoint(axes, value, 0);
         grid.push(`M${pair([position, bottom])}v${height}`);
         lines.push(`M${pair([position, horizontal - 0.055])}v0.11`);
-        if (axes.labels && value !== 0)
+        if (axes.labels && value !== 0) {
             labels.push({ value: number(value), point: [position, horizontal - 0.24], align: "middle" });
+        }
     }
     for (const value of ticks(y, yStep)) {
         const [, position] = axesPoint(axes, 0, value);
         grid.push(`M${pair([left, position])}h${width}`);
         lines.push(`M${pair([vertical - 0.055, position])}h0.11`);
-        if (axes.labels && value !== 0)
+        if (axes.labels && value !== 0) {
             labels.push({ value: number(value), point: [vertical - 0.14, position], align: "end" });
+        }
     }
 
     return { grid: axes.grid ? grid.join("") : "", lines: lines.join(""), labels, color };
@@ -99,6 +159,13 @@ function primitive(g: Geometry, time: number, override?: StyleOverride) {
                 style: resolvePathStyle(g.style, override),
                 clip: g.clip && ([...g.clip] as Point),
             };
+        case "dynamic-path":
+            return {
+                kind: "path" as const,
+                path: g.build(time),
+                style: resolvePathStyle(g.style, override),
+                clip: g.clip && ([...g.clip] as Point),
+            };
         case "axes":
             return { kind: "axes" as const, ...axesLayout(g, override) };
         case "equation":
@@ -124,7 +191,7 @@ export type DrawNode = {
     shape?: ReturnType<typeof primitive>;
     children?: DrawNode[];
 };
-export type Drawing = { view?: View; nodes: DrawNode[] };
+export type Drawing = { view?: View; nodes: DrawNode[]; handles?: DrawHandle[] };
 export type Resources = Readonly<Record<string, Formula>>;
 export type Picture = Drawing & Viewport & { background: string; resources: Resources };
 
@@ -139,7 +206,7 @@ export function immutableResources(resources: Resources): Resources {
     );
 }
 
-export function expressions(scene: Scene) {
+export function expressions(scene: Scene): Set<string> {
     const ids = new Set<string>();
     function collect({ geometry }: Mobject) {
         if (geometry.kind === "equation") ids.add(geometry.value);
@@ -150,32 +217,53 @@ export function expressions(scene: Scene) {
     return ids;
 }
 
-function resolveMobject(object: Mobject, time: number, inheritedStyle?: StyleOverride): DrawNode {
+function resolveNodeAt(object: Mobject, sampledAt?: Point): Point {
+    if (object.dynamicAt) {
+        const base = object.dynamicAt();
+        if (sampledAt) {
+            return [base[0] + (sampledAt[0] - object.at[0]), base[1] + (sampledAt[1] - object.at[1])];
+        }
+        return [base[0], base[1]];
+    }
+    const src = sampledAt ?? object.at;
+    return [src[0], src[1]];
+}
+
+function resolveMobject(
+    object: Mobject,
+    time: number,
+    inheritedStyle: StyleOverride | undefined,
+    parentMatrix: Matrix2D,
+    handles: DrawHandle[],
+): DrawNode {
+    const at = resolveNodeAt(object);
+    const matrix = composeMatrix(parentMatrix, at, 0, 1);
+    recordHandle(object.drag, matrix, handles, 1);
     const g = object.geometry;
     if (g.kind === "group") {
         return {
-            at: [...object.at],
+            at,
             opacity: 1,
             draw: 1,
             scale: 1,
             rotation: 0,
             shape: undefined,
-            children: g.children.map((child) => resolveMobject(child, time, inheritedStyle)),
+            children: g.children.map((child) => resolveMobject(child, time, inheritedStyle, matrix, handles)),
         };
     }
     if (g.kind === "derived") {
         return {
-            at: [...object.at],
+            at,
             opacity: 1,
             draw: 1,
             scale: 1,
             rotation: 0,
             shape: undefined,
-            children: [resolveMobject(g.compute(time), time, inheritedStyle)],
+            children: [resolveMobject(g.compute(time), time, inheritedStyle, matrix, handles)],
         };
     }
     return {
-        at: [...object.at],
+        at,
         opacity: 1,
         draw: 1,
         scale: 1,
@@ -189,33 +277,45 @@ export function sampleDrawing(scene: Scene, seconds: number, overrides?: ParamOv
     const valuesAt = scene.paramValuesAt ? (t: number) => scene.paramValuesAt(t) : undefined;
     const values = valuesAt ? valuesAt(time) : undefined;
     return withSampleContext({ time, values, overrides, valuesAt }, () => {
-        function resolve(nodes: readonly SampledObject[], inheritedStyle?: StyleOverride): DrawNode[] {
+        const handles: DrawHandle[] = [];
+        function resolve(
+            nodes: readonly SampledObject[],
+            inheritedStyle: StyleOverride | undefined,
+            parentMatrix: Matrix2D,
+            parentOpacity: number,
+        ): DrawNode[] {
             const visible: DrawNode[] = [];
             for (const { object, children, style, ...state } of nodes) {
                 if (state.opacity <= 0 || state.draw <= 0 || state.scale === 0) continue;
+                const effOpacity = parentOpacity * Math.min(1, state.opacity);
                 const effectiveStyle = mergeStyle(inheritedStyle, style);
+                const at = resolveNodeAt(object, state.at);
+                const matrix = composeMatrix(parentMatrix, at, state.rotation, state.scale);
+                recordHandle(object.drag, matrix, handles, effOpacity);
                 if (object.geometry.kind === "derived") {
                     const inner = object.geometry.compute(time);
                     visible.push({
                         ...state,
-                        at: [...state.at],
+                        at,
                         shape: undefined,
-                        children: [resolveMobject(inner, time, effectiveStyle)],
+                        children: [resolveMobject(inner, time, effectiveStyle, matrix, handles)],
                     });
                     continue;
                 }
                 visible.push({
                     ...state,
-                    at: [...state.at],
+                    at,
                     shape: primitive(object.geometry, time, effectiveStyle),
-                    children: children && resolve(children, effectiveStyle),
+                    children: children && resolve(children, effectiveStyle, matrix, effOpacity),
                 });
             }
             return visible;
         }
+        const nodes = resolve(scene.sample(time, overrides), undefined, IDENTITY, 1);
         return {
             view: [...scene.viewAt(time)] as View,
-            nodes: resolve(scene.sample(time, overrides)),
+            nodes,
+            ...(handles.length > 0 ? { handles } : {}),
         };
     });
 }

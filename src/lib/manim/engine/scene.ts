@@ -1,5 +1,5 @@
 import { lerpColor } from "./color";
-import { sampleCurvePath, type Geometry } from "./geometry";
+import { sampleCurvePath, type DragHandle, type Geometry } from "./geometry";
 import { alignSubpaths, interpolateSubpaths, subpathsToSvgPath, type Subpath } from "./morph";
 import {
     cloneParamValue,
@@ -18,6 +18,8 @@ export type View = readonly [x: number, y: number, width: number, height: number
 export interface Mobject {
     readonly geometry: Geometry;
     readonly at: Point;
+    readonly dynamicAt?: () => Point;
+    readonly drag?: DragHandle;
 }
 
 export interface StyleOverride {
@@ -55,9 +57,11 @@ export interface Scene {
     readonly objects: readonly Mobject[];
     readonly beats: readonly Beat[];
     readonly params: readonly ParamDescriptor[];
+    readonly hasHandles: boolean;
     viewAt(seconds: number): View;
     paramValuesAt(seconds: number, overrides?: ParamOverrides): Record<string, ParamValue>;
     sample(seconds: number, overrides?: ParamOverrides): readonly SampledObject[];
+    drag(handleId: string, scenePoint: Point, seconds: number, overrides?: ParamOverrides): ParamOverrides;
 }
 
 type CoreProperties = {
@@ -107,7 +111,6 @@ interface Effect {
 }
 
 interface ParamEffect {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     param: Param<any>;
     schedule(writes: Write<ParamValue>[], start: number, end: number): void;
 }
@@ -119,7 +122,14 @@ interface CameraEffect {
 export type Clip =
     | { readonly kind: "sequence"; readonly clips: readonly Clip[] }
     | { readonly kind: "parallel"; readonly clips: readonly Clip[] }
-    | { readonly kind: "beat"; readonly id?: string; readonly title: string; readonly caption?: string; readonly clips: readonly Clip[] }
+    | { readonly kind: "stagger"; readonly lag: number; readonly clips: readonly Clip[] }
+    | {
+          readonly kind: "beat";
+          readonly id?: string;
+          readonly title: string;
+          readonly caption?: string;
+          readonly clips: readonly Clip[];
+      }
     | { readonly kind: "morph"; readonly from: Mobject; readonly to: Mobject; readonly duration: number; readonly ease: Easing }
     | {
           readonly kind: "action";
@@ -133,6 +143,15 @@ const ticksPerSecond = 1_000_000;
 
 export const linear: Easing = (progress) => progress;
 export const smooth: Easing = (progress) => progress * progress * (3 - 2 * progress);
+export const smoother: Easing = (t) => t * t * t * (10 + t * (-15 + 6 * t));
+export const easeInCubic: Easing = (t) => t * t * t;
+export const easeOutCubic: Easing = (t) => 1 - (1 - t) ** 3;
+export const easeOutBack: Easing = (t) => {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+};
+export const thereAndBack: Easing = (t) => (t <= 0 || t >= 1 ? 0 : Math.sin(Math.PI * t));
 
 function lerp(from: number, to: number, progress: number): number {
     if (progress === 0) return from;
@@ -189,6 +208,17 @@ export function sequence(...clips: Clip[]): Clip {
 
 export function parallel(...clips: Clip[]): Clip {
     return { kind: "parallel", clips };
+}
+
+export function stagger(lagSeconds: number, ...clips: Clip[]): Clip {
+    if (!Number.isFinite(lagSeconds) || lagSeconds < 0) {
+        throw new RangeError("Stagger lag must be finite and nonnegative");
+    }
+    return { kind: "stagger", lag: lagSeconds, clips };
+}
+
+export function delay(seconds: number, ...clips: Clip[]): Clip {
+    return sequence(hold(seconds), ...clips);
 }
 
 export function beat(
@@ -274,6 +304,43 @@ export function fadeOut(object: Mobject, seconds = 1, ease: Easing = smooth): Cl
     return action(seconds, fade(object, 0, ease));
 }
 
+export function fadeTo(object: Mobject, opacity: number, seconds = 0.6, ease: Easing = smooth): Clip {
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+        throw new RangeError("Opacity must be finite and between 0 and 1");
+    }
+    return action(seconds, {
+        object,
+        reveals: opacity > 0,
+        schedule(writes, start, end) {
+            if (opacity > 0 && writes.draw.length === 0) set(writes.draw, start, 1);
+            scheduleTween(writes.opacity, start, end, ease, (from) => (progress) => lerp(from, opacity, progress));
+        },
+    });
+}
+
+export function popIn(object: Mobject, seconds = 0.42, ease: Easing = easeOutBack): Clip {
+    return action(seconds, {
+        object,
+        reveals: true,
+        schedule(writes, start, end) {
+            set(writes.draw, start, 1);
+            scheduleTween(writes.opacity, start, end, smooth, () => linear);
+            scheduleTween(writes.scale, start, end, ease, () => linear);
+        },
+    });
+}
+
+export function write(object: Mobject, seconds = 1, ease: Easing = smooth): Clip {
+    return action(seconds, {
+        object,
+        reveals: true,
+        schedule(writes, start, end) {
+            set(writes.opacity, start, 1);
+            scheduleTween(writes.draw, start, end, ease, () => linear);
+        },
+    });
+}
+
 export function replace(from: Mobject, to: Mobject, seconds = 1, ease: Easing = smooth): Clip {
     if (from === to) return hold(seconds);
     return action(seconds, fade(from, 0, ease), fade(to, 1, ease));
@@ -337,7 +404,7 @@ export function recolor(
         schedule(writes, start, end) {
             const g = object.geometry;
             if (typeof style === "string") {
-                if (g.kind === "path" || g.kind === "curve") {
+                if (g.kind === "path" || g.kind === "curve" || g.kind === "dynamic-path") {
                     if (g.style.stroke === "none") {
                         scheduleTween(writes.fill, start, end, ease, (from) => (p) => lerpColor(from ?? "none", style, p));
                     } else {
@@ -369,8 +436,9 @@ export function recolor(
             }
             if (style.strokeWidth !== undefined) {
                 const target = style.strokeWidth;
-                if (!Number.isFinite(target) || target < 0)
+                if (!Number.isFinite(target) || target < 0) {
                     throw new RangeError("Stroke width must be finite and nonnegative");
+                }
                 scheduleTween(writes.strokeWidth, start, end, ease, (from) => (p) =>
                     Math.max(0, lerp(from ?? 0.045, target, p)),
                 );
@@ -402,7 +470,7 @@ export function indicate(
         schedule(writes, start, end) {
             scheduleTween(writes.scale, start, end, linear, (from) => (p) => lerp(from, from * targetScale, pulse(p)));
             const g = object.geometry;
-            if (g.kind === "path" || g.kind === "curve") {
+            if (g.kind === "path" || g.kind === "curve" || g.kind === "dynamic-path") {
                 const channel = g.style.stroke === "none" ? writes.fill : writes.stroke;
                 scheduleTween(channel, start, end, linear, (from) => (p) => {
                     const w = pulse(p);
@@ -466,7 +534,9 @@ export function tween<T extends number | Point | string>(
                 });
             } else if (p.kind === "color") {
                 const endColor = target as string;
-                scheduleTween(writes, start, end, ease, (from) => (progress) => lerpColor(from as string, endColor, progress));
+                scheduleTween(writes, start, end, ease, (from) => (progress) =>
+                    lerpColor(from as string, endColor, progress),
+                );
             } else {
                 throw new TypeError(`Cannot tween parameter "${p.id}" of kind "${p.kind}".`);
             }
@@ -617,6 +687,7 @@ function initialStyle(object: Mobject): StyleProperties {
     switch (g.kind) {
         case "path":
         case "curve":
+        case "dynamic-path":
             return {
                 stroke: g.style.stroke,
                 fill: g.style.fill,
@@ -667,13 +738,14 @@ function slugifyBeat(title: string, index: number): string {
 }
 
 function isPathLike(object: Mobject): boolean {
-    return object.geometry.kind === "path" || object.geometry.kind === "curve";
+    return object.geometry.kind === "path" || object.geometry.kind === "curve" || object.geometry.kind === "dynamic-path";
 }
 
 function resolvePathString(object: Mobject, seconds: number): string {
     const g = object.geometry;
     if (g.kind === "path") return g.path;
     if (g.kind === "curve") return sampleCurvePath(g, seconds);
+    if (g.kind === "dynamic-path") return g.build(seconds);
     return "";
 }
 
@@ -694,7 +766,6 @@ interface FallbackMorphBinding {
 }
 
 export function scene(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     options: { view?: View; background?: string; params?: readonly Param<any>[] },
     ...clips: Clip[]
 ): Scene {
@@ -704,11 +775,8 @@ export function scene(
     validateView(view);
 
     const objectsWithWrites = new Map<Mobject, ObjectWrites>();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const paramWrites = new Map<Param<any>, Write<ParamValue>[]>();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const registeredParams: Param<any>[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const paramById = new Map<string, Param<any>>();
     const cameraWrites: Write<View>[] = [];
     const beatsList: Beat[] = [];
@@ -717,7 +785,6 @@ export function scene(
     const fallbackMorphBindings: FallbackMorphBinding[] = [];
     let appearanceOrder = 0;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     function registerParam(p: Param<any>): void {
         const existing = paramById.get(p.id);
         if (existing) {
@@ -753,6 +820,13 @@ export function scene(
         if (clip.kind === "parallel") {
             return clip.clips.reduce((end, child) => Math.max(end, schedule(child, start)), start);
         }
+        if (clip.kind === "stagger") {
+            return clip.clips.reduce((maxEnd, child, index) => {
+                const childStart = start + Math.round(index * clip.lag * ticksPerSecond);
+                if (!Number.isSafeInteger(childStart)) throw new RangeError("Scene duration exceeds the supported time range");
+                return Math.max(maxEnd, schedule(child, childStart));
+            }, start);
+        }
         if (clip.kind === "beat") {
             const idx = beatsList.length;
             const baseId = clip.id ?? slugifyBeat(clip.title, idx + 1);
@@ -766,13 +840,7 @@ export function scene(
             const end = clip.clips.reduce((time, child) => schedule(child, time), start);
             const entry: Beat =
                 clip.caption !== undefined
-                    ? {
-                          id,
-                          title: clip.title,
-                          caption: clip.caption,
-                          start: start / ticksPerSecond,
-                          end: end / ticksPerSecond,
-                      }
+                    ? { id, title: clip.title, caption: clip.caption, start: start / ticksPerSecond, end: end / ticksPerSecond }
                     : { id, title: clip.title, start: start / ticksPerSecond, end: end / ticksPerSecond };
             beatsList[idx] = Object.freeze(entry);
             return end;
@@ -802,9 +870,13 @@ export function scene(
                 let boundFromStyle = initialStyle(from);
                 let boundToStyle = initialStyle(to);
                 const fromDash =
-                    from.geometry.kind === "path" || from.geometry.kind === "curve" ? from.geometry.style.dash : undefined;
+                    from.geometry.kind === "path" || from.geometry.kind === "curve" || from.geometry.kind === "dynamic-path"
+                        ? from.geometry.style.dash
+                        : undefined;
                 const toDash =
-                    to.geometry.kind === "path" || to.geometry.kind === "curve" ? to.geometry.style.dash : undefined;
+                    to.geometry.kind === "path" || to.geometry.kind === "curve" || to.geometry.kind === "dynamic-path"
+                        ? to.geometry.style.dash
+                        : undefined;
 
                 const morphObject: Mobject = {
                     at: [0, 0],
@@ -939,7 +1011,9 @@ export function scene(
     );
 
     const children = new Set<Mobject>();
+    const dragHandles = new Map<string, DragHandle>();
     function collectChildren(object: Mobject): void {
+        if (object.drag) dragHandles.set(object.drag.id, object.drag);
         if (object.geometry.kind !== "group") return;
         for (const child of object.geometry.children) {
             if (children.has(child)) continue;
@@ -1085,13 +1159,62 @@ export function scene(
         return sampled;
     }
 
+    function searchDerivedHandle(list: readonly Mobject[], handleId: string, timeSeconds: number): DragHandle | undefined {
+        for (const obj of list) {
+            if (obj.drag?.id === handleId) return obj.drag;
+            if (obj.geometry.kind === "group") {
+                const found = searchDerivedHandle(obj.geometry.children, handleId, timeSeconds);
+                if (found) return found;
+            } else if (obj.geometry.kind === "derived") {
+                const inner = obj.geometry.compute(timeSeconds);
+                const found = searchDerivedHandle([inner], handleId, timeSeconds);
+                if (found) return found;
+            }
+        }
+        return undefined;
+    }
+
+    function findDragHandle(
+        handleId: string,
+        ticks: number,
+        timeSeconds: number,
+        values: Record<string, ParamValue>,
+        overrides?: ParamOverrides,
+    ): DragHandle | undefined {
+        const direct = dragHandles.get(handleId);
+        if (direct) return direct;
+        return withSampleContext(
+            { time: timeSeconds, values, overrides, valuesAt: (t) => evaluateScheduledParams(clampTicks(t)) },
+            () => {
+                const visible = sampleObjects(objects, ticks);
+                const check = (nodes: readonly SampledObject[]): DragHandle | undefined => {
+                    for (const node of nodes) {
+                        if (node.opacity <= 0 || node.draw <= 0 || node.scale === 0) continue;
+                        if (node.object.drag?.id === handleId) return node.object.drag;
+                        if (node.object.geometry.kind === "derived") {
+                            const found = searchDerivedHandle([node.object.geometry.compute(timeSeconds)], handleId, timeSeconds);
+                            if (found) return found;
+                        }
+                        if (node.children) {
+                            const found = check(node.children);
+                            if (found) return found;
+                        }
+                    }
+                    return undefined;
+                };
+                return check(visible);
+            },
+        );
+    }
+
     return {
         view,
-        background: options.background ?? "#111725",
+        background: options.background ?? "#11151e",
         duration: durationTicks / ticksPerSecond,
         objects,
         beats: frozenBeats,
         params: frozenParams,
+        hasHandles: dragHandles.size > 0,
         viewAt(seconds) {
             const time = clampTicks(seconds);
             const v = cameraTrack(time);
@@ -1111,6 +1234,43 @@ export function scene(
             const time = clampTicks(seconds);
             const values = evaluateScheduledParams(time);
             return withSampleContext({ time: time / ticksPerSecond, values, overrides }, () => sampleObjects(objects, time));
+        },
+        drag(handleId, scenePoint, seconds, overrides) {
+            const ticks = clampTicks(seconds);
+            const timeSeconds = ticks / ticksPerSecond;
+            const values = evaluateScheduledParams(ticks);
+            const next: Record<string, ParamValue> = {};
+            if (overrides) {
+                for (const [k, v] of Object.entries(overrides)) {
+                    next[k] = cloneParamValue(v);
+                }
+            }
+            const handle = findDragHandle(handleId, ticks, timeSeconds, values, next);
+            if (!handle) {
+                throw new Error(`Unknown drag handle "${handleId}"`);
+            }
+            return withSampleContext(
+                { time: timeSeconds, values, overrides: next, valuesAt: (t) => evaluateScheduledParams(clampTicks(t)) },
+                () => {
+                    const helpers = {
+                        set<T extends ParamValue>(p: Param<T>, value: T) {
+                            next[p.id] = cloneParamValue(value);
+                        },
+                        get<T extends ParamValue>(p: Param<T>): T {
+                            if (Object.hasOwn(next, p.id)) return cloneParamValue(next[p.id] as T);
+                            if (Object.hasOwn(values, p.id)) return cloneParamValue(values[p.id] as T);
+                            return cloneParamValue(p.initial);
+                        },
+                    };
+                    const returned = handle.onDrag([scenePoint[0], scenePoint[1]], helpers);
+                    if (returned && typeof returned === "object") {
+                        for (const [k, v] of Object.entries(returned)) {
+                            next[k] = cloneParamValue(v);
+                        }
+                    }
+                    return next;
+                },
+            );
         },
     };
 }

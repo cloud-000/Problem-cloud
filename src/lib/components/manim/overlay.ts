@@ -1,5 +1,4 @@
-import type { Drawing, DrawNode, Resources } from "#lib/manim/index.js";
-import type { Point, View } from "#lib/manim/index.js";
+import type { Drawing, DrawHandle, DrawNode, Point, Resources, View } from "#lib/manim/index.js";
 
 export interface EquationOverlayItem {
     readonly key: string;
@@ -12,6 +11,17 @@ export interface EquationOverlayItem {
     readonly color: string;
     readonly opacity: number;
     readonly draw: number;
+}
+
+export interface HandleOverlayItem {
+    readonly id: string;
+    readonly leftPct: number;
+    readonly topPct: number;
+    readonly radiusPctX: number;
+    readonly color: string;
+    readonly opacity: number;
+    readonly label?: string;
+    readonly handle: DrawHandle;
 }
 
 interface Affine2D {
@@ -37,6 +47,50 @@ function compose(parent: Affine2D, at: Point, rotationDeg: number, scaleFactor: 
         tx: parent.a * at[0] + parent.c * at[1] + parent.tx,
         ty: parent.b * at[0] + parent.d * at[1] + parent.ty,
     };
+}
+
+/**
+ * Map a stage-relative normalized pointer coordinate (nx, ny in [0, 1]) to scene coordinates.
+ */
+export function stageNormalizedToScene(nx: number, ny: number, view: View): Point {
+    const [vx, vy, vw, vh] = view;
+    return [vx + nx * vw, vy + (1 - ny) * vh];
+}
+
+/**
+ * Hit-test visible drag handles in scene coordinates; returns the closest matching handle.
+ */
+export function hitTestHandles(scenePoint: Point, handles: readonly DrawHandle[] | undefined): DrawHandle | null {
+    if (!handles || handles.length === 0) return null;
+    let best: DrawHandle | null = null;
+    let bestDist = Infinity;
+    for (const h of handles) {
+        const d = Math.hypot(scenePoint[0] - h.at[0], scenePoint[1] - h.at[1]);
+        if (d <= h.radius && d < bestDist) {
+            best = h;
+            bestDist = d;
+        }
+    }
+    return best;
+}
+
+/**
+ * Project visible drag handles onto stage-relative percentage coordinates for crisp interactive halos.
+ */
+export function projectHandleOverlays(handles: readonly DrawHandle[] | undefined, view: View): HandleOverlayItem[] {
+    if (!handles || handles.length === 0) return [];
+    const [vx, vy, vw, vh] = view;
+    if (vw <= 0 || vh <= 0) return [];
+    return handles.map((handle) => ({
+        id: handle.id,
+        leftPct: ((handle.at[0] - vx) / vw) * 100,
+        topPct: ((vy + vh - handle.at[1]) / vh) * 100,
+        radiusPctX: (handle.radius / vw) * 100,
+        color: handle.color ?? "#71e0bd",
+        opacity: handle.opacity ?? 1,
+        ...(handle.label !== undefined ? { label: handle.label } : {}),
+        handle,
+    }));
 }
 
 /**
@@ -83,8 +137,8 @@ export function collectEquationOverlays(
 
             const leftPct = ((wx - vx) / vw) * 100;
             const topPct = ((vy + vh - wy) / vh) * 100;
-            // Optical match between KaTeX em-box height and Manim world label size
-            const fontSizeCqh = ((shape.style.size * worldScale * 0.92) / vh) * 100;
+            // Calibrated to match MathJax optical cap-height proportion against viewHeight
+            const fontSizeCqh = ((shape.style.size * worldScale * 0.96) / vh) * 100;
 
             items.push({
                 key: `${nodeKey}:${shape.formulaId}`,
