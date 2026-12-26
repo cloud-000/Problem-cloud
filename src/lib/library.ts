@@ -377,8 +377,10 @@ export async function fetchTests(supabase: Supabase, f: Filters = {}, page = 0):
     if (f.year) q = q.gte("year", f.year[0]).lte("year", f.year[1]);
     if (f.type?.length) q = q.in("type", f.type);
     if (f.isComputational != null) q = q.eq("is_computational", f.isComputational);
+    const prioritizeComplete = !search && !f.name?.trim() && f.seriesId == null;
+    if (prioritizeComplete) q = q.order("has_all_answers", { ascending: false });
     const { data, error } = await q
-        .order("year", { ascending: false })
+        .order("year", { ascending: false, nullsFirst: false })
         .order("name")
         .order("id")
         .range(...pageRange(page));
@@ -555,7 +557,7 @@ export async function fetchAllTests(supabase: Supabase): Promise<TestSummary[]> 
     const { data, error } = await supabase
         .from("tests")
         .select("id, name, year, series_id, format, time_limit_seconds, problem_count")
-        .order("year", { ascending: false })
+        .order("year", { ascending: false, nullsFirst: false })
         .order("name");
     if (error) throw error;
     return (data ?? []).map(({ problem_count, ...rest }) => ({
@@ -571,7 +573,7 @@ export async function fetchTestsForSeries(supabase: Supabase, seriesId: number |
         .from("tests")
         .select("id, name, year, series_id, format, time_limit_seconds, problem_count")
         .eq("series_id", numId)
-        .order("year", { ascending: false })
+        .order("year", { ascending: false, nullsFirst: false })
         .order("name");
     if (error) throw error;
     return (data ?? []).map(({ problem_count, ...rest }) => ({

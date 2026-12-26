@@ -230,12 +230,20 @@
     {:else if level === "tests"}
         {const test = $derived(row as TestRow)}
         {const testHref = $derived(aopsCommunityUrl(test.aops_category_id))}
+        {const answerKeyLabel = $derived(
+            test.missing_answers_count <= 0
+                ? null
+                : test.problem_count > 0 && test.missing_answers_count >= test.problem_count
+                  ? "Answer key unavailable"
+                  : "Partial answer key",
+        )}
         {const metaParts = $derived(
             [
                 test.series?.name,
                 test.year ? String(test.year) : null,
                 test.type,
                 test.is_computational ? "Computational" : null,
+                answerKeyLabel,
             ].filter((part): part is string => Boolean(part)),
         )}
         <div
@@ -251,7 +259,7 @@
                 >
                     {test.name}
                 </span>
-                {#if metaParts.length > 0 || test.missing_answers_count > 0}
+                {#if metaParts.length > 0}
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1 type-caption text-muted-foreground">
                         {#each metaParts as part, idx (idx)}
                             {#if idx > 0}
@@ -259,16 +267,6 @@
                             {/if}
                             <span>{part}</span>
                         {/each}
-                        {#if test.missing_answers_count > 0}
-                            {#if metaParts.length > 0}
-                                <span class="text-border" aria-hidden="true">·</span>
-                            {/if}
-                            <span class="text-unsure">
-                                {test.missing_answers_count} missing {test.missing_answers_count === 1
-                                    ? "answer"
-                                    : "answers"}
-                            </span>
-                        {/if}
                     </span>
                 {/if}
             </button>
