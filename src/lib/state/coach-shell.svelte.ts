@@ -1,6 +1,39 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 
+const ALWAYS_HIDDEN_LAUNCHER_ROUTES: readonly string[] = ["/whiteboard", "/coach"];
+
+const GUEST_GATED_LAUNCHER_ROUTES: readonly string[] = [
+    "/progress",
+    "/tests",
+    "/goals",
+    "/history",
+    "/leaderboard",
+    "/offline",
+    "/usage",
+    "/admin",
+    "/testing-features",
+];
+
+function matchesRoutePrefix(pathname: string, prefix: string): boolean {
+    return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+/**
+ * Whether the floating Coach FAB should stay hidden for the current route.
+ * Keeps the FAB off canvas/dedicated Coach surfaces and off account-gated walls
+ * where unauthenticated guests only see a sign-up prompt.
+ */
+export function shouldHideCoachLauncher(pathname: string, isAuthenticated: boolean): boolean {
+    if (ALWAYS_HIDDEN_LAUNCHER_ROUTES.some((route) => matchesRoutePrefix(pathname, route))) {
+        return true;
+    }
+    if (!isAuthenticated && GUEST_GATED_LAUNCHER_ROUTES.some((route) => matchesRoutePrefix(pathname, route))) {
+        return true;
+    }
+    return false;
+}
+
 /**
  * Lightweight reactive facade for the Coach UI shell (`(app)/+layout.svelte`
  * and `CoachLauncher`).

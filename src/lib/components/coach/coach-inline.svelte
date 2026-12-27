@@ -154,15 +154,24 @@
     data-slot="coach-inline"
     data-compact={compact ? "" : undefined}
     class={cn(
-        "relative flex min-h-0 flex-col",
+        "relative flex min-h-0 flex-col border-t border-border/75 bg-background",
         compact
-            ? "h-auto bg-transparent"
-            : "h-full border-t border-border/75 bg-background max-md:rounded-t-2xl max-md:shadow-[0_-10px_28px_-14px_rgba(0,0,0,0.32)]",
+            ? "h-auto shadow-[0_-6px_16px_-12px_rgba(0,0,0,0.22)]"
+            : "h-full max-md:rounded-t-2xl max-md:shadow-[0_-10px_28px_-14px_rgba(0,0,0,0.32)]",
         className,
     )}
     style="--ai-chat-composer-h: {compact || coach.historyViewOpen ? 0 : composerHeight}px;"
     aria-label="Coach mode"
 >
+    {#if compact}
+        <!-- Soft scroll-fade scrim above the divider so tall statements and Asymptote
+             diagrams visually fade into a clean scrollable shelf instead of hard-slicing. -->
+        <div
+            class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background via-background/70 to-transparent"
+            aria-hidden="true"
+        ></div>
+    {/if}
+
     {#if coach.loading && !coach.initialized}
         {#if !compact}
             {@render sheetHeader(false)}
@@ -180,7 +189,9 @@
         {#if onClose}
             {@render sheetHeader(false)}
         {/if}
-        <CoachConnectionGate />
+        <div class={cn("min-h-0 overflow-y-auto overscroll-contain", compact ? "max-h-[45dvh]" : "flex-1")}>
+            <CoachConnectionGate compact={true} />
+        </div>
     {:else}
         <div bind:clientHeight={headerHeight} class="shrink-0">
             {#if !compact}
@@ -242,7 +253,7 @@
                     actions={quickActions}
                     layout="row"
                     disabled={coach.streaming}
-                    class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-1" : "pb-1 pt-2")}
+                    class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-2" : "pb-1 pt-2")}
                     onselect={handleQuickAction}
                 />
                 <AIChatComposer
@@ -356,8 +367,8 @@
         size="icon-sm"
         class="text-muted-foreground hover:text-foreground"
         onclick={() => coach.newConversation()}
-        aria-label="New conversation"
-        title="New conversation"
+        aria-label="New chat"
+        title="New chat"
         disabled={coach.streaming}
     >
         <Icon name="add_comment" fontsize={19} />

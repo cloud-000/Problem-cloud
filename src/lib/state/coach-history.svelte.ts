@@ -9,6 +9,40 @@ import type { AIErrorPart, ConversationSummary, NormalizedAIMessage } from "#lib
 
 const CONVERSATION_PAGE_SIZE = 20;
 
+export interface ToggleHistoryResult {
+    ok: boolean;
+    errorMessage?: string;
+}
+
+/**
+ * Safely toggles server-side conversation history persistence.
+ * Prevents unauthenticated 401 mutations and normalizes API errors so callers
+ * can roll back checkbox state and toast without unhandled promise rejections.
+ */
+export async function safeToggleHistory(options: {
+    isSignedIn: boolean;
+    next: boolean;
+    apply: (enabled: boolean) => Promise<void>;
+    onEnabled?: () => void | Promise<void>;
+}): Promise<ToggleHistoryResult> {
+    if (!options.isSignedIn) {
+        return { ok: false, errorMessage: "Sign in to save conversations." };
+    }
+    try {
+        await options.apply(options.next);
+        if (options.next) {
+            void options.onEnabled?.();
+        }
+        return { ok: true };
+    } catch (error) {
+        const message =
+            error instanceof Error && error.message && !error.message.startsWith("Request failed")
+                ? error.message
+                : "Could not update conversation saving preference. Please try again.";
+        return { ok: false, errorMessage: message };
+    }
+}
+
 export interface ConversationFeedState {
     readonly conversations: ConversationSummary[];
     readonly loaded: boolean;

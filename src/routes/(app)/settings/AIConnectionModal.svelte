@@ -12,7 +12,7 @@
     import { toasts } from "#lib/state/toast.svelte.js";
     import { testConnection } from "./test-connection";
 
-    let { existingId }: { existingId?: string } = $props();
+    let { existingId, onSaved }: { existingId?: string; onSaved?: (id: string) => void } = $props();
 
     // modal.show() mounts a fresh instance per open, so the edited connection is a
     // one-time snapshot: the form owns its fields from here and must not be clobbered
@@ -26,11 +26,27 @@
     // blank field means "keep the existing key" rather than "clear it".
     let apiKey = $state("");
     let testing = $state(false);
+    let testStatus = $state<"idle" | "ok" | "fail">("idle");
 
     let activePreset = $derived(presetFor(preset));
     let isCustom = $derived(preset === "custom");
     let keyRequired = $derived(activePreset.requiresKey && !existing);
-    let canSave = $derived(label.trim().length > 0 && baseURL.trim().length > 0 && (!keyRequired || apiKey.length > 0));
+    let baseURLError = $derived.by<string | null>(() => {
+        const trimmed = baseURL.trim();
+        if (!trimmed) return "Enter an endpoint URL.";
+        try {
+            const parsed = new URL(trimmed);
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+                return "Endpoint URL must start with http:// or https://.";
+            }
+            return null;
+        } catch {
+            return "Enter a valid URL starting with http:// or https://.";
+        }
+    });
+    let canSave = $derived(
+        label.trim().length > 0 && baseURLError === null && (!keyRequired || apiKey.trim().length > 0),
+    );
 
     const presetOptions = AI_PRESET_IDS.map((id) => ({ value: id, label: presetFor(id).label }));
 
@@ -41,6 +57,7 @@
         preset = next;
         if (untouched) label = presetFor(next).label;
         baseURL = presetFor(next).baseURL;
+        testStatus = "idle";
     }
 
     /** The effective connection being described, for save and for test. */
@@ -49,15 +66,23 @@
             preset,
             label: label.trim(),
             baseURL: baseURL.trim().replace(/\/$/, ""),
-            apiKey: apiKey || existing?.apiKey || "",
+            apiKey: apiKey.trim() || existing?.apiKey || "",
             models: existing?.models,
         };
     }
 
     async function test() {
+        if (!canSave || testing) return;
         testing = true;
-        await testConnection({ ...draft(), id: existing?.id ?? "probe" });
-        testing = false;
+        testStatus = "idle";
+        try {
+            const ok = await testConnection({ ...draft(), id: existing?.id ?? "probe" });
+            testStatus = ok ? "ok" : "fail";
+        } catch {
+            testStatus = "fail";
+        } finally {
+            testing = false;
+        }
     }
 
     async function handleSubmit(event: SubmitEvent) {
@@ -65,9 +90,11 @@
         if (!canSave) return;
         if (existing) {
             aiCredentials.update(existing.id, draft());
+            onSaved?.(existing.id);
             toasts.success("Connection updated.");
         } else {
-            aiCredentials.add(draft());
+            const addedId = aiCredentials.add(draft());
+            onSaved?.(addedId);
             toasts.success("Connection added.");
         }
         modal.close();
@@ -106,10 +133,14 @@
             id="ai-connection-url"
             bind:value={baseURL}
             readonly={!isCustom}
+            aria-invalid={Boolean(isCustom && baseURL.trim().length > 0 && baseURLError)}
+            oninput={() => (testStatus = "idle")}
             placeholder="http://localhost:11434/v1"
             class={isCustom ? "" : "text-muted-foreground"}
         />
-        {#if isCustom}
+        {#if isCustom && baseURL.trim().length > 0 && baseURLError}
+            <p role="alert" class="type-caption text-destructive">{baseURLError}</p>
+        {:else if isCustom}
             <p class="type-caption text-muted-foreground">
                 Any endpoint that speaks the OpenAI Chat Completions API. Local addresses work, since the request is
                 made by this browser.
@@ -124,6 +155,7 @@
             type="password"
             bind:value={apiKey}
             autocomplete="off"
+            oninput={() => (testStatus = "idle")}
             placeholder={existing ? "Leave blank to keep the current key" : activePreset.keyPlaceholder}
         />
         {#if activePreset.docsUrl}
@@ -140,6 +172,18 @@
             </p>
         {/if}
     </div>
+
+    {#if testStatus === "ok"}
+        <p role="status" class="flex items-center gap-1.5 type-caption text-correct">
+            <Icon name="check_circle" fontsize="15px" />
+            Connection succeeded.
+        </p>
+    {:else if testStatus === "fail"}
+        <p role="alert" class="flex items-center gap-1.5 type-caption text-destructive">
+            <Icon name="error" fontsize="15px" />
+            Connection test failed. Check your endpoint and API key.
+        </p>
+    {/if}
 
     <div class="flex justify-end gap-2 border-t border-border/60 pt-4">
         <Button type="button" variant="outline" onclick={() => modal.close()}>Cancel</Button>

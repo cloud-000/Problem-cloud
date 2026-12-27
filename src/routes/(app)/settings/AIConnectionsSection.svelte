@@ -14,10 +14,17 @@
     let testingId = $state<string | undefined>(undefined);
     let testResults = $state<Record<string, "ok" | "fail">>({});
 
+    function clearTestResult(id: string) {
+        if (!(id in testResults)) return;
+        const next = { ...testResults };
+        delete next[id];
+        testResults = next;
+    }
+
     function openModal(existingId?: string) {
         modal.show(
             AIConnectionModal,
-            { existingId },
+            { existingId, onSaved: clearTestResult },
             { title: existingId ? "Edit AI connection" : "Add AI connection", size: "md" },
         );
     }
@@ -49,7 +56,7 @@
     }
 </script>
 
-<Page.Section id="ai" title="AI connections">
+<Page.Section id="ai" title="AI connections" class="scroll-mt-16">
     {#snippet actions()}
         {#if aiCredentials.connections.length > 0}
             <Button size="sm" variant="outline" onclick={() => openModal()}>

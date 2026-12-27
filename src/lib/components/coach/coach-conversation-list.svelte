@@ -17,11 +17,15 @@
 </script>
 
 <script lang="ts">
+    import { untrack } from "svelte";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { groupConversations } from "#lib/ai/conversations.js";
     import { coach } from "#lib/state/coach.svelte.js";
+    import { safeToggleHistory } from "#lib/state/coach-history.svelte.js";
+    import { toasts } from "#lib/state/toast.svelte.js";
     import { cn } from "#lib/utils.js";
     import CoachConversationRow from "./coach-conversation-row.svelte";
 
@@ -29,12 +33,45 @@
 
     const STREAMING_HINT = "Stop the response before switching conversations.";
 
+    let savingHistory = $state(false);
+    const isSignedIn = $derived(Boolean(page.data.user));
+    const coachDisconnected = $derived(!coach.enabled || !coach.bootstrap || coach.connectionBlocked);
     const scoped = $derived(problemId != null);
     const feed = $derived(coach.historyFeed(problemId));
     const groups = $derived(groupConversations(feed.conversations));
 
     const showEmpty = $derived(feed.loaded && feed.conversations.length === 0 && !feed.loading && !feed.error);
     const showInitialLoading = $derived(feed.loading && !feed.loaded);
+
+    $effect(() => {
+        const enabled = coach.historyEnabled;
+        const pid = problemId;
+        if (!enabled) return;
+        untrack(() => {
+            void coach.ensureConversations(pid);
+        });
+    });
+
+    async function toggleHistory(event: Event) {
+        const target = event.currentTarget as HTMLInputElement;
+        const next = target.checked;
+        const previous = coach.historyEnabled;
+        savingHistory = true;
+        try {
+            const result = await safeToggleHistory({
+                isSignedIn,
+                next,
+                apply: (enabled) => coach.setHistoryEnabled(enabled),
+                onEnabled: () => coach.ensureConversations(problemId),
+            });
+            if (!result.ok) {
+                target.checked = previous;
+                toasts.error(result.errorMessage ?? "Could not update conversation saving preference.");
+            }
+        } finally {
+            savingHistory = false;
+        }
+    }
 </script>
 
 <div class={cn("flex min-h-0 flex-1 flex-col", className)}>
@@ -73,16 +110,43 @@
             variant="ghost"
             size="sm"
             class="mb-2 w-full justify-start gap-2 font-medium"
+            disabled={coachDisconnected}
             onclick={() => coach.newConversation()}
         >
             <Icon name="add_comment" fontsize={18} />
-            New conversation
+            New chat
         </Button>
 
         {#if !coach.historyEnabled}
-            <p class="px-3 py-6 text-center text-sm md:text-xs leading-6 md:leading-5 text-muted-foreground">
-                Saved conversations are off. Turn on “Save conversations” to browse your history.
-            </p>
+            {#if isSignedIn}
+                <div class="mx-1 mt-1 rounded-xl border border-border/60 bg-surface-container-low/60 p-3.5">
+                    <label class="flex cursor-pointer items-start gap-2.5 text-sm md:text-xs">
+                        <input
+                            type="checkbox"
+                            class="mt-0.5 rounded border-border text-primary focus:ring-ring"
+                            checked={coach.historyEnabled}
+                            disabled={savingHistory}
+                            onchange={toggleHistory}
+                        />
+                        <span>
+                            <span class="block font-medium text-foreground">Save conversations</span>
+                            <span class="mt-0.5 block leading-5 md:leading-4 text-muted-foreground">
+                                Turn this on to save and browse your Coach history.
+                            </span>
+                        </span>
+                    </label>
+                </div>
+            {:else}
+                <div class="mx-1 mt-1 rounded-xl border border-border/60 bg-surface-container-low/60 p-3.5 text-center">
+                    <p class="text-sm md:text-xs leading-5 text-muted-foreground">
+                        Sign in to save conversations and browse your Coach history.
+                    </p>
+                    <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                        <Button size="sm" href={resolve("auth/login")}>Log in</Button>
+                        <Button size="sm" variant="outline" href={resolve("auth/signup")}>Sign up</Button>
+                    </div>
+                </div>
+            {/if}
         {:else if showInitialLoading}
             <p class="px-3 py-6 text-center text-sm md:text-xs text-muted-foreground" aria-live="polite">
                 Loading conversations…

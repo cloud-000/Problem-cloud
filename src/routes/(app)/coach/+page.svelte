@@ -50,6 +50,8 @@
     let adopted = $state(false);
 
     let actions = $derived(coach.quickActions.length > 0 ? coach.quickActions : COACH_FALLBACK_QUICK_ACTIONS);
+    let isSignedIn = $derived(Boolean(page.data.user));
+    let coachDisconnected = $derived(!coach.enabled || !coach.bootstrap || coach.connectionBlocked);
     onMount(() => {
         // One transcript on screen: this page *is* the Coach, so the panel stands down,
         // the FAB has nothing to add, and the global chord resolves to the composer below
@@ -127,7 +129,13 @@
                 <h1 class="text-base md:text-sm font-semibold tracking-tight text-foreground">Coach</h1>
             </div>
 
-            <Button variant="ghost" size="sm" class="gap-1.5" onclick={() => coach.newConversation()}>
+            <Button
+                variant="ghost"
+                size="sm"
+                class="gap-1.5"
+                disabled={coachDisconnected}
+                onclick={() => coach.newConversation()}
+            >
                 <Icon name="add_comment" fontsize={18} />
                 New chat
             </Button>
@@ -156,7 +164,9 @@
                         size="icon-sm"
                         disabled
                         aria-label="Conversation history unavailable"
-                        title="Turn on “Save conversations” to browse your history."
+                        title={isSignedIn
+                            ? "Turn on “Save conversations” to browse your history."
+                            : "Sign in to save conversations."}
                     >
                         <Icon name="history" fontsize={19} />
                     </Button>

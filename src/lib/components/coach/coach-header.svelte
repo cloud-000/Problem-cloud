@@ -1,11 +1,15 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { coach } from "#lib/state/coach.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import CoachMoreMenu from "./coach-more-menu.svelte";
+
+    let isSignedIn = $derived(Boolean(page.data.user));
+    let coachDisconnected = $derived(!coach.enabled || !coach.bootstrap || coach.connectionBlocked);
 
     function openFullPage() {
         const id = coach.conversationId;
@@ -29,9 +33,10 @@
         variant="ghost"
         size="icon-sm"
         class="text-muted-foreground hover:text-foreground"
+        disabled={coachDisconnected}
         onclick={() => coach.newConversation()}
-        aria-label="New conversation"
-        title="New conversation"
+        aria-label="New chat"
+        title="New chat"
     >
         <Icon name="add_comment" fontsize={19} />
     </Button>
@@ -56,7 +61,9 @@
             size="icon-sm"
             disabled
             aria-label="Conversation history unavailable"
-            title="Turn on “Save conversations” to browse your history."
+            title={isSignedIn
+                ? "Turn on “Save conversations” to browse your history."
+                : "Sign in to save conversations."}
         >
             <Icon name="history" fontsize={19} />
         </Button>
