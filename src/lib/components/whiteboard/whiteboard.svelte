@@ -52,6 +52,7 @@
         panY = $bindable(0),
         minimumZoom = 20,
         resetViewportControl = false,
+        zoomControlsClass = "right-3",
         class: className,
     }: {
         store: WhiteboardStore;
@@ -77,6 +78,8 @@
         minimumZoom?: number;
         /** Make the viewport action reset to 100% and zero pan instead of fitting the scene. */
         resetViewportControl?: boolean;
+        /** Positioning classes applied to the zoom controls wrapper (defaults to `"right-3"`). */
+        zoomControlsClass?: string;
         class?: string;
     } = $props();
 
@@ -292,7 +295,7 @@
     bind:clientHeight={camera.height}
 >
     {#if navigation}
-        <div class="absolute bottom-3 right-3 z-10">
+        <div class={cn("absolute bottom-3 z-10", zoomControlsClass)}>
             <ZoomControls
                 percentage={zoomPercentage}
                 onZoomOut={() => camera.zoomBy(1 / 1.2)}

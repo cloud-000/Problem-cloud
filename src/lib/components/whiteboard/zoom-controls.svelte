@@ -43,30 +43,28 @@
 </script>
 
 <div
-    class="pointer-events-auto flex items-center gap-1 rounded-lg border border-border/60 bg-surface-container-lowest/95 p-1 shadow-xs backdrop-blur-(--backdrop-blur)"
+    class="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-border/60 bg-surface-container-lowest/95 p-1 shadow-xs backdrop-blur-(--backdrop-blur)"
     aria-label="Canvas zoom"
 >
     <Button variant="ghost" size="icon-sm" title="Zoom out" aria-label="Zoom out" onclick={onZoomOut}>
-        <Icon name="remove" />
+        <Icon name="remove" aria-hidden="true" />
     </Button>
-    <div class="relative min-w-14">
+    <div class="flex items-center px-1">
         <Input
             type="number"
             min={minimumPercentage}
             max={1000}
             step={1}
             aria-label="Zoom percentage"
-            class="h-7 w-14 appearance-none border-0 bg-transparent px-1 text-center text-xs font-medium tabular-nums shadow-none focus-visible:ring-0"
+            class="h-7 w-11 appearance-none border-0 bg-transparent px-0.5 py-0 text-right text-xs font-medium tabular-nums shadow-none focus-visible:ring-0 md:h-7 md:w-11 md:px-0.5 md:py-0 md:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             value={percentage}
             onchange={commitZoom}
             onkeydown={onKeyDown}
         />
-        <span class="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
-            >%</span
-        >
+        <span class="ml-0.5 select-none text-xs text-muted-foreground" aria-hidden="true">%</span>
     </div>
     <Button variant="ghost" size="icon-sm" title="Zoom in" aria-label="Zoom in" onclick={onZoomIn}>
-        <Icon name="add" />
+        <Icon name="add" aria-hidden="true" />
     </Button>
     <div class="mx-0.5 h-5 w-px bg-border/60"></div>
     <Button
@@ -77,6 +75,6 @@
         disabled={!canFitScene}
         onclick={onFitScene}
     >
-        <Icon name={resetViewport ? "restart_alt" : "fit_screen"} />
+        <Icon name={resetViewport ? "restart_alt" : "fit_screen"} aria-hidden="true" />
     </Button>
 </div>

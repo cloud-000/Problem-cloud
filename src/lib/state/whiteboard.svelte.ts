@@ -30,7 +30,15 @@
 import type { Pen, Scene } from "#lib/asy/scene/types.js";
 import { isStraightPathVertexEditable, positiveArcSweep } from "#lib/asy/scene/index.js";
 import type { EditorPropertyId, EditorPropertyValue, ResolvedEditorProperty } from "#lib/asy/editor-properties.js";
-import { documentToAsy, persistDocument, restoreDocument, sceneFromAsy } from "#lib/whiteboard/persistence.js";
+import {
+    createDocumentPersister,
+    documentToAsy,
+    persistDocument,
+    restoreDocument,
+    sceneFromAsy,
+    type DocumentPersisterOptions,
+    type WhiteboardStorage,
+} from "#lib/whiteboard/persistence.js";
 import { DocumentController } from "#lib/whiteboard/document-controller.svelte.js";
 import { SelectionModel, type Marquee } from "#lib/whiteboard/selection.svelte.js";
 import { StyleModel, type WhiteboardToolKind } from "#lib/whiteboard/style.svelte.js";
@@ -66,8 +74,22 @@ function documentSnapshot(document: WhiteboardDocument): WhiteboardDocument {
 
 export type { WhiteboardToolKind };
 
+export type WhiteboardDocumentChangeReason = "document-edit" | "undo" | "redo" | "clear-all";
+
+export type WhiteboardDocumentChangeListener = (
+    document: WhiteboardDocument,
+    reason: WhiteboardDocumentChangeReason,
+) => void;
+
+export interface WhiteboardStoreOptions {
+    /** Optional starting tool (defaults to `"select"`). */
+    initialTool?: WhiteboardToolKind;
+}
+
 export class WhiteboardStore {
     toolKind = $state<WhiteboardToolKind>("select");
+    /** Monotonic counter incremented on every committed document mutation or history jump. */
+    revision = $state(0);
     /** Transient render override during a drag (rubber-band / live move). */
     preview = $state<Scene | null>(null);
     /** Active path continuation offered immediately after a line is drawn. */
@@ -90,14 +112,16 @@ export class WhiteboardStore {
     promptLabel?: (at: readonly [number, number]) => string | null;
 
     #documents = new DocumentController();
+    #changeListeners = new Set<WhiteboardDocumentChangeListener>();
     #selection: SelectionModel;
     #style: StyleModel;
     #constraints: ConstraintService;
     #interaction: InteractionController;
 
-    constructor(initial?: Scene | WhiteboardDocument) {
+    constructor(initial?: Scene | WhiteboardDocument, options?: WhiteboardStoreOptions) {
         if (initial) {
-            this.document = "schemaVersion" in initial ? initial : migrateSceneToWhiteboardDocument(initial);
+            this.#documents.document =
+                "schemaVersion" in initial ? initial : migrateSceneToWhiteboardDocument(initial);
         }
         const self = this;
         this.#selection = new SelectionModel({
@@ -155,6 +179,9 @@ export class WhiteboardStore {
         // (document, scene, the transient view state, tool kind) is already part
         // of this class's public surface.
         this.#interaction = new InteractionController(this, this.#selection, this.#style, this.#constraints);
+        if (options?.initialTool && options.initialTool !== this.toolKind) {
+            this.setTool(options.initialTool);
+        }
     }
 
     /** The editable source of truth (owned by DocumentController). */
@@ -163,6 +190,7 @@ export class WhiteboardStore {
     }
     set document(next: WhiteboardDocument) {
         this.#documents.document = next;
+        this.#notifyDocumentChange("document-edit");
     }
 
     // Selection state lives in SelectionModel; these forward so tool/interaction
@@ -339,14 +367,38 @@ export class WhiteboardStore {
 
     applyDocument(next: WhiteboardDocument): void {
         this.#documents.applyDocument(next);
+        this.#notifyDocumentChange("document-edit");
     }
 
     undo(): void {
-        if (this.#documents.undo()) this.#resetViewStateAfterHistory();
+        if (this.#documents.undo()) {
+            this.#resetViewStateAfterHistory();
+            this.#notifyDocumentChange("undo");
+        }
     }
 
     redo(): void {
-        if (this.#documents.redo()) this.#resetViewStateAfterHistory();
+        if (this.#documents.redo()) {
+            this.#resetViewStateAfterHistory();
+            this.#notifyDocumentChange("redo");
+        }
+    }
+
+    /** Subscribe to committed document changes (edits, undo, redo, clear-all). */
+    onDocumentChange(listener: WhiteboardDocumentChangeListener): () => void {
+        this.#changeListeners.add(listener);
+        return () => {
+            this.#changeListeners.delete(listener);
+        };
+    }
+
+    #notifyDocumentChange(reason: WhiteboardDocumentChangeReason): void {
+        this.revision += 1;
+        if (this.#changeListeners.size === 0) return;
+        const snapshot = documentSnapshot(this.document);
+        for (const listener of this.#changeListeners) {
+            listener(snapshot, reason);
+        }
     }
 
     /** Clear transient view state after an undo/redo jumps the document. */
@@ -453,12 +505,17 @@ export class WhiteboardStore {
     }
 
     clearAll(): void {
-        this.applyDocument(emptyWhiteboardDocument());
+        this.#documents.applyDocument(emptyWhiteboardDocument());
         this.selection = [];
         this.selectionPreview = null;
         this.marquee = null;
         this.lineContinuation = null;
         this.arcGuide = null;
+        this.selectedConstraintId = null;
+        this.selectedDimensionId = null;
+        this.featureSelection = [];
+        this.snapProposal = null;
+        this.#notifyDocumentChange("clear-all");
     }
 
     get constraintGlyphs(): ConstraintGlyph[] {
@@ -578,11 +635,33 @@ export class WhiteboardStore {
         return new WhiteboardStore(sceneFromAsy(asy));
     }
 
-    persist(key: string): void {
-        persistDocument(key, documentSnapshot(this.document));
+    persist(key: string, storage?: WhiteboardStorage): void {
+        persistDocument(key, documentSnapshot(this.document), storage);
     }
 
-    static restore(key: string): WhiteboardDocument | null {
-        return restoreDocument(key);
+    /**
+     * Wire debounced autosave + synchronous history/lifecycle flushes to this store.
+     *
+     * Normal edits coalesce over `delayMs` (flushed on `pagehide`, `beforeunload`,
+     * `visibilitychange`, and cleanup), while `undo`, `redo`, and `clearAll` flush
+     * immediately so an instant reload never drops the restored state.
+     */
+    connectPersistence(key: string, options?: DocumentPersisterOptions): () => void {
+        const persister = createDocumentPersister(key, options);
+        const unsubscribe = this.onDocumentChange((document, reason) => {
+            if (reason === "undo" || reason === "redo" || reason === "clear-all") {
+                persister.flush(document);
+            } else {
+                persister.schedule(document);
+            }
+        });
+        return () => {
+            unsubscribe();
+            persister.dispose(true);
+        };
+    }
+
+    static restore(key: string, storage?: WhiteboardStorage): WhiteboardDocument | null {
+        return restoreDocument(key, storage);
     }
 }

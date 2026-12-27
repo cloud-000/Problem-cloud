@@ -126,7 +126,7 @@
         </div>
         {#if onClose}
             <Button variant="ghost" size="icon-xs" aria-label="Close properties" onclick={onClose}>
-                <Icon name="close" />
+                <Icon name="close" aria-hidden="true" />
             </Button>
         {/if}
     </header>

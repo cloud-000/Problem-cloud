@@ -1590,3 +1590,97 @@ describe("WhiteboardStore rectangle constraints + oriented selection box", () =>
         expect(overlayFor(store).selectionQuad).toBeNull();
     });
 });
+
+describe("WhiteboardStore persistence & initial tool", () => {
+    function createMemoryStorage() {
+        const entries = new Map<string, string>();
+        return {
+            getItem: (key: string) => entries.get(key) ?? null,
+            setItem: (key: string, value: string) => {
+                entries.set(key, value);
+            },
+        };
+    }
+
+    test("draw stroke + line -> undo -> redo persists the redone line immediately for reload", () => {
+        const storage = createMemoryStorage();
+        const key = "whiteboard:test:undo-redo";
+        const store = new WhiteboardStore(undefined, { initialTool: "pen" });
+        const persistedCounts: number[] = [];
+        const disconnect = store.connectPersistence(key, {
+            delayMs: 10_000,
+            storage,
+            flushOnLifecycle: false,
+            onPersist: (_k, doc) => persistedCounts.push(doc.items.length),
+        });
+
+        // Draw a freehand stroke.
+        store.pointerDown([0, 0]);
+        store.pointerMove([1, 1]);
+        store.pointerMove([2, 2]);
+        store.pointerUp([2, 2]);
+        expect(store.scene.elements).toHaveLength(1);
+
+        // Draw a smart line.
+        store.setTool("line");
+        store.pointerDown([3, 0]);
+        store.pointerMove([7, 0]);
+        store.pointerUp([7, 0]);
+        expect(store.scene.elements).toHaveLength(2);
+
+        // Undo removes the line and immediately flushes the undone state.
+        store.undo();
+        expect(store.scene.elements).toHaveLength(1);
+        const afterUndo = WhiteboardStore.restore(key, storage);
+        expect(afterUndo?.items).toHaveLength(1);
+
+        // Redo restores the line and immediately flushes so an instant reload keeps both elements.
+        store.redo();
+        expect(store.scene.elements).toHaveLength(2);
+        const afterRedo = WhiteboardStore.restore(key, storage);
+        expect(afterRedo).not.toBeNull();
+        expect(afterRedo?.items).toHaveLength(2);
+
+        // Rehydrating into a fresh store (simulating page reload) recovers both stroke and redone line.
+        const reloaded = new WhiteboardStore(afterRedo!);
+        expect(reloaded.scene.elements).toHaveLength(2);
+        expect(persistedCounts).toEqual([1, 2]);
+
+        disconnect();
+    });
+
+    test("disposing persistence flushes pending debounced edits without waiting for the timer", () => {
+        const storage = createMemoryStorage();
+        const key = "whiteboard:test:flush-on-dispose";
+        const store = new WhiteboardStore(undefined, { initialTool: "pen" });
+        const disconnect = store.connectPersistence(key, {
+            delayMs: 10_000,
+            storage,
+            flushOnLifecycle: false,
+        });
+
+        store.pointerDown([0, 0]);
+        store.pointerMove([2, 1]);
+        store.pointerUp([2, 1]);
+
+        // Before the debounce expires, nothing is written yet.
+        expect(WhiteboardStore.restore(key, storage)).toBeNull();
+
+        // Disposing (e.g. unmount / problem switch) flushes the pending edit synchronously.
+        disconnect();
+        const restored = WhiteboardStore.restore(key, storage);
+        expect(restored?.items).toHaveLength(1);
+    });
+
+    test("initialTool option starts directly on pen ready to draw freehand ink", () => {
+        const store = new WhiteboardStore(undefined, { initialTool: "pen" });
+        expect(store.toolKind).toBe("pen");
+
+        store.pointerDown([0, 0]);
+        store.pointerMove([3, 4]);
+        store.pointerUp([3, 4]);
+
+        expect(store.scene.elements).toHaveLength(1);
+        expect(store.document.items[0]?.kind).toBe("baked");
+    });
+});

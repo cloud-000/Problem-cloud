@@ -194,7 +194,7 @@
                 onpointerup={onDragEnd}
                 onpointercancel={onDragEnd}
             >
-                <Icon name="drag_indicator" />
+                <Icon name="drag_indicator" aria-hidden="true" />
             </button>
             {#each store.contextualRelationActions as action (action.kind)}
                 {#if action.kind !== "distance" || (action.constraintId && !store.selectedFeatureDimensions.some(({ constraintId }) => constraintId === action.constraintId))}
@@ -225,7 +225,7 @@
                     title="Length dimensions"
                     onclick={() => (lengthMenuOpen = !lengthMenuOpen)}
                 >
-                    <Icon name="straighten" />
+                    <Icon name="straighten" aria-hidden="true" />
                     <span>Length</span>
                 </Button>
             {/if}
@@ -239,7 +239,7 @@
                     store.clearFeatureSelection();
                 }}
             >
-                <Icon name="close" />
+                <Icon name="close" aria-hidden="true" />
             </Button>
         </div>
 
@@ -289,7 +289,7 @@
                                     title={`Remove ${dimension.mode} length dimension`}
                                     onclick={() => store.removeDimension(dimension.id)}
                                 >
-                                    <Icon name="delete" />
+                                    <Icon name="delete" aria-hidden="true" />
                                 </Button>
                             </div>
                         {/each}
