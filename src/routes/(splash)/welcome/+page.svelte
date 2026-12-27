@@ -134,6 +134,12 @@
 
     let rows = $derived(contestRows(catalog.series));
     let featuredContest = $state(untrack(() => initialFeaturedContest(catalog.series.map((series) => series.name))));
+    let matrixAtEnd = $state(false);
+
+    function handleMatrixScroll(event: Event) {
+        const el = event.currentTarget as HTMLDivElement;
+        matrixAtEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
+    }
 
     $effect(() => {
         const names = catalog.series.map((series) => series.name);
@@ -238,7 +244,7 @@
                         </Button>
                     {:else}
                         <Button
-                            href="/practice"
+                            href="/practice?guest=1"
                             variant="outline"
                             size="lg"
                             class="px-lg"
@@ -263,7 +269,7 @@
                     <WelcomeTrainer problems={catalog.problems} />
                 {:else}
                     <div
-                        class="border-border bg-background flex h-[22rem] w-full items-center justify-center rounded-xl border p-md sm:h-[26rem]"
+                        class="border-border bg-background flex min-h-[24rem] w-full items-center justify-center rounded-xl border p-md sm:min-h-[30rem]"
                         role="status"
                         aria-live="polite"
                     >
@@ -311,44 +317,58 @@
             </figure>
 
             <figure class="min-w-0">
-                <div class="scrollbar-none overflow-x-auto">
-                    <div class="w-max min-w-full" aria-hidden="true">
-                        <div class="flex items-center gap-1">
-                            <span class="w-28 shrink-0"></span>
-                            {#each matrixColumns as column (column)}
-                                <span
-                                    class="type-caption text-muted-foreground w-5 shrink-0 text-center font-mono text-[10px]"
-                                    >{column}</span
-                                >
-                            {/each}
-                        </div>
-
-                        {#each matrixRows as row (row.label)}
-                            <div class="mt-1 flex items-center gap-1">
-                                <span class="type-caption text-muted-foreground w-28 shrink-0 truncate"
-                                    >{row.label}</span
-                                >
-                                {#each row.cells as cell, i (i)}
+                <div class="relative">
+                    <div class="scrollbar-none overflow-x-auto pb-1" onscroll={handleMatrixScroll}>
+                        <div class="w-max min-w-full pr-6 lg:pr-0" aria-hidden="true">
+                            <div class="flex items-center gap-1">
+                                <span class="w-28 shrink-0"></span>
+                                {#each matrixColumns as column (column)}
                                     <span
-                                        class={cn(
-                                            "flex size-5 shrink-0 items-center justify-center rounded border",
-                                            MASTERY_CLASS[cell.mastery],
-                                            "due" in cell &&
-                                                cell.due &&
-                                                "ring-primary/60 ring-offset-background ring-2 ring-offset-1",
-                                        )}
+                                        class="type-caption text-muted-foreground w-5 shrink-0 text-center font-mono text-[10px]"
+                                        >{column}</span
                                     >
-                                        {#if cell.mark}
-                                            <Icon name={cell.mark} fontsize="0.7rem" />
-                                        {:else}
-                                            <span class="size-1 rounded-full bg-current opacity-25"></span>
-                                        {/if}
-                                    </span>
                                 {/each}
                             </div>
-                        {/each}
+
+                            {#each matrixRows as row (row.label)}
+                                <div class="mt-1 flex items-center gap-1">
+                                    <span class="type-caption text-muted-foreground w-28 shrink-0 truncate"
+                                        >{row.label}</span
+                                    >
+                                    {#each row.cells as cell, i (i)}
+                                        <span
+                                            class={cn(
+                                                "flex size-5 shrink-0 items-center justify-center rounded border",
+                                                MASTERY_CLASS[cell.mastery],
+                                                "due" in cell &&
+                                                    cell.due &&
+                                                    "ring-primary/60 ring-offset-background ring-2 ring-offset-1",
+                                            )}
+                                        >
+                                            {#if cell.mark}
+                                                <Icon name={cell.mark} fontsize="0.7rem" />
+                                            {:else}
+                                                <span class="size-1 rounded-full bg-current opacity-25"></span>
+                                            {/if}
+                                        </span>
+                                    {/each}
+                                </div>
+                            {/each}
+                        </div>
                     </div>
+                    <div
+                        class={cn(
+                            "from-background via-background/75 pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l to-transparent transition-opacity duration-200 lg:hidden",
+                            matrixAtEnd && "opacity-0",
+                        )}
+                        aria-hidden="true"
+                    ></div>
                 </div>
+
+                <p class="type-caption text-muted-foreground mt-2 flex items-center gap-1 md:hidden">
+                    <span>Scroll horizontally for problems 1–25</span>
+                    <Icon name="arrow_forward" fontsize="14px" aria-hidden="true" />
+                </p>
 
                 <figcaption
                     class="type-caption text-muted-foreground mt-md flex flex-wrap items-center gap-x-lg gap-y-2"
@@ -367,11 +387,61 @@
 
 <div class="mx-auto w-full min-w-0 max-w-[1040px] px-sm pb-xl sm:px-md md:px-xl">
     <section aria-labelledby="filters-heading" class="pt-xl pb-xl">
-        <h2 id="filters-heading" class="type-display text-foreground max-w-[22ch] text-balance">Custom filters.</h2>
-        <p class="type-secondary text-muted-foreground mt-md max-w-[48ch]">Practice the slice you want.</p>
-        <figure class="mt-xl min-w-0">
-            <WelcomeFilters />
-        </figure>
+        <div class="grid min-w-0 items-start gap-lg sm:gap-xl lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+            <div class="min-w-0">
+                <h2 id="filters-heading" class="type-display text-foreground max-w-[20ch] text-balance">
+                    Custom filters.
+                </h2>
+                <p class="type-secondary text-muted-foreground mt-md max-w-[44ch]">
+                    Practice the slice you want. Combine topics, contests, divisions, problem numbers, and years in one
+                    place.
+                </p>
+                <ul class="mt-lg space-y-3.5">
+                    <li class="flex items-start gap-3">
+                        <span
+                            class="bg-surface-container text-primary-soft-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg"
+                        >
+                            <Icon name="topic" fontsize="18px" />
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-foreground">Topics &amp; series</p>
+                            <p class="type-caption text-muted-foreground">
+                                Slice algebra, geometry, number theory, and combinatorics across any contest.
+                            </p>
+                        </div>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span
+                            class="bg-surface-container text-primary-soft-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg"
+                        >
+                            <Icon name="tune" fontsize="18px" />
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-foreground">Divisions &amp; problem numbers</p>
+                            <p class="type-caption text-muted-foreground">
+                                Drill late AMC problems (16–25), AIME 10–15, or specific rounds.
+                            </p>
+                        </div>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span
+                            class="bg-surface-container text-primary-soft-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg"
+                        >
+                            <Icon name="calendar_month" fontsize="18px" />
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-foreground">Year ranges</p>
+                            <p class="type-caption text-muted-foreground">
+                                Stay on recent exams or work through classic archives.
+                            </p>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+            <figure class="min-w-0">
+                <WelcomeFilters />
+            </figure>
+        </div>
     </section>
 
     {#if catalog.series.length}
@@ -419,7 +489,7 @@
             </Button>
             {#if !signedIn}
                 <Button
-                    href="/"
+                    href="/practice?guest=1"
                     variant="outline"
                     size="lg"
                     class="px-lg"
@@ -477,8 +547,8 @@
 
     .hero-content {
         pointer-events: none;
-        padding-top: 3rem;
-        padding-bottom: 3rem;
+        padding-top: 2rem;
+        padding-bottom: 2.5rem;
     }
 
     .hero-content > section > div {
@@ -496,7 +566,7 @@
         user-select: none;
     }
 
-    /* Soften only the reading area; the rows remain visible behind the hero. */
+    /* Soften the reading and CTA area so drifting pills stay atmospheric behind the hero. */
     .hero::after {
         content: "";
         position: absolute;
@@ -504,10 +574,11 @@
         inset: 0;
         pointer-events: none;
         background: radial-gradient(
-            ellipse at 40% 50%,
-            color-mix(in srgb, var(--color-background) 94%, transparent),
-            color-mix(in srgb, var(--color-background) 75%, transparent) 40%,
-            transparent 80%
+            ellipse 68% 78% at 32% 50%,
+            color-mix(in srgb, var(--color-background) 98%, transparent),
+            color-mix(in srgb, var(--color-background) 90%, transparent) 45%,
+            color-mix(in srgb, var(--color-background) 55%, transparent) 72%,
+            transparent 100%
         );
     }
 
@@ -527,7 +598,7 @@
     }
 
     .contest-chip {
-        opacity: 0.5;
+        opacity: 0.24;
         transition:
             opacity 180ms ease,
             background-color 180ms ease,
@@ -537,7 +608,7 @@
     }
 
     .contest-chip.featured {
-        opacity: 0.8;
+        opacity: 0.36;
     }
 
     .contest-chip:hover {

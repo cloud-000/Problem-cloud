@@ -37,7 +37,7 @@
                 <span class="truncate text-base font-semibold tracking-[-0.01em] max-sm:sr-only">ProblemCloud</span>
             </a>
 
-            <div class="flex shrink-0 items-center gap-0.5 sm:gap-2">
+            <div class="flex shrink-0 items-center gap-1 sm:gap-2">
                 <button
                     onclick={toggleTheme}
                     class="text-muted-foreground hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-md transition-colors"
@@ -54,7 +54,7 @@
                         href="/auth/login"
                         variant="ghost"
                         size="sm"
-                        class="hidden sm:inline-flex"
+                        class="px-2.5 sm:px-3"
                         id="nav-login-btn">Log in</Button
                     >
                     <Button href="/auth/signup" size="sm" id="nav-signup-btn">

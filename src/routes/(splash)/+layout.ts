@@ -19,6 +19,7 @@ export const load: LayoutLoad = async ({ data, fetch }) => {
             persistSession: false,
             autoRefreshToken: false,
             detectSessionInUrl: false,
+            storageKey: "pc-public-anon",
         },
     });
 

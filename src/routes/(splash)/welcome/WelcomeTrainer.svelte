@@ -83,12 +83,14 @@
     }
 </script>
 
-<div class="border-border bg-background flex h-[22rem] min-w-0 flex-col overflow-hidden rounded-xl border sm:h-[26rem]">
+<div
+    class="border-border bg-background flex min-h-[24rem] min-w-0 flex-col overflow-hidden rounded-xl border sm:min-h-[30rem] lg:max-h-[min(44rem,calc(100dvh-8rem))]"
+>
     <div class="flex min-h-0 flex-1 flex-col">
         {#key problem.id}
             <div class="flex h-full min-h-0 flex-col" in:fade={{ duration: 140 * motion }}>
                 <div class="border-border/60 w-full shrink-0 border-b">
-                    <div class="flex min-h-11 items-center justify-between gap-4 px-4 py-2 sm:px-5">
+                    <div class="flex min-h-10 items-center justify-between gap-4 px-4 py-2 sm:px-5">
                         <p class="type-caption text-muted-foreground min-w-0 truncate" title={source}>
                             {source}
                         </p>
@@ -101,13 +103,13 @@
                 </div>
 
                 <div
-                    class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-6"
+                    class="flex min-h-0 flex-1 flex-col items-center gap-3.5 overflow-y-auto overscroll-y-contain px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4"
                 >
-                    <div class="my-auto flex min-h-fit w-full flex-none items-start justify-center">
+                    <div class="flex w-full flex-none items-start justify-center">
                         <ProblemStatement
                             {problem}
                             stripChoices={mcq}
-                            class="w-full max-w-[48rem] pt-4 pb-1"
+                            class="w-full max-w-[48rem] pt-0.5 pb-0"
                             statementClass="w-full text-left font-serif"
                         />
                     </div>

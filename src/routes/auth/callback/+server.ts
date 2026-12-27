@@ -1,11 +1,32 @@
 import { redirect } from "@sveltejs/kit";
 import { oauthCallbackFailureURL, takeOAuthPresetReturn, takeOAuthSignupIntent } from "#lib/server/oauth.js";
-import { withSessionPresetReturn } from "#lib/practice-launch.js";
+import { sessionPresetReturnPath, withSessionPresetReturn } from "#lib/practice-launch.js";
 import type { RequestHandler } from "./$types";
+
+const PASSWORD_RESET_PATH = "/auth/reset-password";
 
 export const GET: RequestHandler = async ({ url, cookies, locals: { supabase } }) => {
     const code = url.searchParams.get("code");
-    const returnTo = takeOAuthPresetReturn(cookies);
+    const tokenHash = url.searchParams.get("token_hash");
+    const type = url.searchParams.get("type");
+    const nextParam = url.searchParams.get("next");
+    const isPasswordReset = nextParam === PASSWORD_RESET_PATH || type === "recovery";
+    const returnTo = takeOAuthPresetReturn(cookies) ?? sessionPresetReturnPath(nextParam);
+
+    if (isPasswordReset) {
+        if (code) {
+            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            if (error) redirect(303, `${PASSWORD_RESET_PATH}?error=expired`);
+            redirect(303, PASSWORD_RESET_PATH);
+        }
+        if (tokenHash && type === "recovery") {
+            const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+            if (error) redirect(303, `${PASSWORD_RESET_PATH}?error=expired`);
+            redirect(303, PASSWORD_RESET_PATH);
+        }
+        redirect(303, `${PASSWORD_RESET_PATH}?error=expired`);
+    }
+
     if (!code)
         redirect(
             303,

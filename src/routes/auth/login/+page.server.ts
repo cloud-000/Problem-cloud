@@ -44,4 +44,31 @@ export const actions: Actions = {
         const message = redirectToOAuth(data, error);
         return fail(400, { message });
     },
+    reset: async ({ request, locals: { supabase }, url }) => {
+        const formData = await request.formData();
+        const email = String(formData.get("email") ?? "").trim();
+        if (!email) {
+            return fail(400, {
+                resetMode: true,
+                resetError: "Enter your email address.",
+                email,
+            });
+        }
+
+        const redirectTo = new URL("/auth/callback?next=/auth/reset-password", url.origin).toString();
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+        if (error) {
+            return fail(400, {
+                resetMode: true,
+                resetError: authFailureMessage(error),
+                email,
+            });
+        }
+
+        return {
+            resetMode: true,
+            resetSent: true,
+            email,
+        };
+    },
 };
