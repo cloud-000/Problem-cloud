@@ -222,6 +222,7 @@ describe("Library problem ordering", () => {
         expect(filters).toContainEqual({ op: "lte", args: ["user_problem_index", "rating", 1600] });
         expect(filters).toContainEqual({ op: "eq", args: ["user_problem_index", "times_seen", 0] });
         expect(filters).toContainEqual({ op: "is", args: ["user_problem_index", "canonical_id", null] });
+        expect(filters).toContainEqual({ op: "eq", args: ["user_problem_index", "standalone", true] });
         expect(filters).toContainEqual({ op: "eq", args: ["user_problem_index", "answer_status", "known"] });
 
         expect(page0).toHaveLength(20);
@@ -229,6 +230,13 @@ describe("Library problem ordering", () => {
         const combined = [...page0.map((p) => p.id), ...page1.map((p) => p.id)];
         expect(new Set(combined).size).toBe(40);
         expect(combined).not.toEqual(indexRows.map((r) => r.problem_id));
+    });
+
+    test("public unscoped discover also filters standalone=true", async () => {
+        const problemRows = Array.from({ length: 25 }, (_, i) => ({ id: i + 1 }));
+        const { supabase, filters } = makeSupabaseStub({ problemRows });
+        await fetchPublicProblems(supabase, {}, 0, { seed: 42 });
+        expect(filters).toContainEqual({ op: "eq", args: ["problems", "standalone", true] });
     });
 });
 

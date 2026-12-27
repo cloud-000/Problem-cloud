@@ -272,8 +272,51 @@ describe("guest practice draw", () => {
         expect(requests.slice(1).map((url) => url.searchParams.get("offset"))).toEqual(["0", "25", "50", "75", "100"]);
         for (const url of requests) {
             expect(url.searchParams.get("canonical_id")).toBe("is.null");
+            expect(url.searchParams.get("standalone")).toBe("eq.true");
             expect(url.searchParams.get("answer_status")).toBe("eq.known");
             expect(url.searchParams.get("official_solutions")).toBe("neq.{}");
+        }
+    });
+
+    test("excludes non-standalone rows and aliases of non-standalone canonicals in guest draws", async () => {
+        const relayRow = {
+            ...candidate(10, 0),
+            standalone: false,
+            coupling_kind: "relay",
+            bundle_key: "R1",
+        } as unknown as ProblemRow;
+        const aliasOfRelay = {
+            ...candidate(12, 0),
+            canonical_id: 10,
+            standalone: true,
+            canonical: { standalone: false },
+        } as unknown as ProblemRow;
+        const standaloneRow = {
+            ...candidate(11, 0),
+            standalone: true,
+            canonical: null,
+        } as unknown as ProblemRow;
+        const { supabase, requests } = catalog([], (_url, request) =>
+            request.method === "HEAD"
+                ? new Response(null, { headers: { "Content-Range": "0-2/3" } })
+                : Response.json([relayRow, aliasOfRelay, standaloneRow]),
+        );
+        const random = Math.random;
+        Math.random = () => 0;
+        try {
+            const result = await nextGuestPracticeProblem(
+                supabase,
+                { ...defaultPracticeSettings(), seriesIds: ["10"] },
+                createSession(),
+            );
+            expect(result.problem?.id).toBe(11);
+            expect("canonical" in (result.problem ?? {})).toBe(false);
+        } finally {
+            Math.random = random;
+        }
+        for (const url of requests) {
+            expect(url.searchParams.get("standalone")).toBe("eq.true");
+            expect(url.searchParams.get("select")).toContain("canonical:canonical_id(standalone)");
         }
     });
 });
@@ -313,6 +356,35 @@ describe("unified practice draw", () => {
             createSession(),
         );
         expect(result.problem?.id).toBe(2);
+    });
+
+    test("practiceIndexQuery enforces standalone=true and eligibleIndexRows skips non-standalone and coupled-canonical alias rows", async () => {
+        const relay = {
+            ...candidate(1, 1),
+            standalone: false,
+            coupling_kind: "relay",
+            bundle_key: "R1",
+        } as unknown as ProblemRow;
+        const aliasOfRelay = {
+            ...candidate(3, 1),
+            canonical_id: 1,
+            standalone: true,
+            canonical: { standalone: false, coupling_kind: "relay" },
+        } as unknown as ProblemRow;
+        const ok = { ...candidate(2, 1), standalone: true } as unknown as ProblemRow;
+        const { supabase, requests } = catalog([relay, aliasOfRelay, ok]);
+
+        const result = await nextPracticeProblem(
+            supabase,
+            { ...defaultReviewSettings(), adaptive: false },
+            createSession(),
+        );
+        expect(result.problem?.id).toBe(2);
+        const indices = requests.filter((url) => url.pathname.endsWith("user_problem_index"));
+        expect(indices.length).toBeGreaterThan(0);
+        for (const url of indices) {
+            expect(url.searchParams.get("standalone")).toBe("eq.true");
+        }
     });
 
     test("oldest scans multiple invalid pages and preserves index order through hydration", async () => {
@@ -1042,5 +1114,41 @@ describe("single-RTT draw_practice_problems RPC", () => {
         expect(calls).toHaveLength(2);
         expect((calls[0]!.body.p_params as Record<string, unknown>).limit).toBe(4);
         expect((calls[1]!.body.p_params as Record<string, unknown>).limit).toBe(5);
+    });
+
+    test("RPC draw defense-in-depth skips non-standalone rows and never opts into includeNonStandalone", async () => {
+        const rows = [
+            {
+                id: 30,
+                canonical_id: null,
+                statement: "Relay",
+                answer_status: "known",
+                choices: ["1"],
+                answer_index: 0,
+                standalone: false,
+                coupling_kind: "relay",
+                bundle_key: "R1",
+                progress: null,
+                rating: null,
+            },
+            {
+                id: 31,
+                canonical_id: null,
+                statement: "Standalone",
+                answer_status: "known",
+                choices: ["2"],
+                answer_index: 0,
+                standalone: true,
+                coupling_kind: null,
+                bundle_key: null,
+                progress: null,
+                rating: null,
+            },
+        ] as unknown as ProblemRow[];
+        const { supabase, calls } = rpcSupabase(rows);
+        const set = await drawProblemSet(supabase, { ...defaultPracticeSettings(), adaptive: false }, 5, null);
+        expect(set.map((r) => r.id)).toEqual([31]);
+        const params = calls[0]!.body.p_params as Record<string, unknown>;
+        expect(params.includeNonStandalone).toBeUndefined();
     });
 });

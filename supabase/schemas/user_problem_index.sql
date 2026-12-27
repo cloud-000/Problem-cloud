@@ -65,8 +65,13 @@ select
   -- body change, which DROPS the grant below. The generated migration must re-add
   -- `grant select ... to authenticated` by hand -- pgdelta will not re-emit an
   -- otherwise-unchanged grant after the DROP.
-  p.canonical_id
+  p.canonical_id,
+  (p.standalone and coalesce(cp.standalone, true)) as standalone,
+  coalesce(p.coupling_kind, cp.coupling_kind) as coupling_kind,
+  p.bundle_key,
+  t.coupling_mode
 from public.problems p
+left join public.problems cp on cp.id = p.canonical_id
 left join public.tests t on t.id = p.test_id
 -- Progress is keyed on the canonical, so an alias placement reflects the shared
 -- progress of the real problem (submissions are canonicalized on insert, so an
@@ -81,6 +86,7 @@ left join public.problem_debriefs pd
 left join public.problem_ratings pr
   on pr.problem_id = coalesce(p.canonical_id, p.id) and pr.scope = 'overall';
 
+revoke all on public.user_problem_index from public, anon;
 grant select on public.user_problem_index to authenticated;
 
 -- Current all-time snapshot for the Progress page. Factual time-ranged analytics
@@ -235,6 +241,11 @@ declare
   v_rating_center     double precision := (p_params ->> 'ratingCenter')::double precision;
   v_answer_avail      text := coalesce(p_params ->> 'answerAvailability', 'with');
   v_solution_avail    text := coalesce(p_params ->> 'solutionAvailability', 'any');
+  v_include_non_standalone boolean := case
+    when jsonb_typeof(p_params -> 'includeNonStandalone') = 'boolean'
+    then (p_params ->> 'includeNonStandalone')::boolean
+    else false
+  end;
   v_verified_only     boolean := coalesce((p_params ->> 'verifiedOnly')::boolean, false);
   v_computational     boolean := case when p_params ? 'computational' and jsonb_typeof(p_params -> 'computational') = 'boolean'
     then (p_params ->> 'computational')::boolean end;
@@ -305,9 +316,10 @@ begin
   end if;
 
   -- Fast path: unscoped + rating band + answerAvailability = 'with' + no
-  -- heap-only filters -> pure index-only scan on problem_ratings_scope_rating_idx
-  -- + problems_canonical_gradeable_idx (0 heap/TOAST fetches for candidates!).
-  if not v_has_series and v_rating_lo is not null and v_rating_hi is not null and not v_need_heap_filter then
+  -- heap-only filters + standalone-only -> pure index-only scan on
+  -- problem_ratings_scope_rating_idx + problems_canonical_standalone_gradeable_idx
+  -- (0 heap/TOAST fetches for candidates!).
+  if not v_has_series and v_rating_lo is not null and v_rating_hi is not null and not v_need_heap_filter and not v_include_non_standalone then
     with chosen as (
       select pr.problem_id, pr.problem_id as canonical_id
       from public.problem_ratings pr
@@ -319,6 +331,7 @@ begin
           select 1 from public.problems c
           where c.id = pr.problem_id
             and c.canonical_id is null
+            and c.standalone
             and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices)
         )
         and (cardinality(v_exclude_ids) = 0 or not (pr.problem_id = any(v_exclude_ids)))
@@ -399,18 +412,20 @@ begin
       and v_rating_lo is not null and v_rating_hi is not null
       and pr.scope = 'overall'
       and pr.rating >= v_rating_lo and pr.rating <= v_rating_hi
+      and (v_include_non_standalone or p.standalone)
       and (not v_has_tags or v_tags is null or p.tags && v_tags)
 
     union all
 
     -- Branch B: Unscoped by series + no rating band + answerAvailability = 'with'
-    -- -> drive from partial index problems_canonical_gradeable_idx (or problems_tags_gin_idx)
+    -- -> drive from partial index problems_canonical_standalone_gradeable_idx (or problems_tags_gin_idx)
     select p.id as problem_id, p.id as canonical_id
     from public.problems p
     where not v_has_series
       and (v_rating_lo is null or v_rating_hi is null)
       and v_answer_avail = 'with'
       and p.canonical_id is null
+      and (v_include_non_standalone or p.standalone)
       and public.is_gradeable(p.statement, p.answer_status, p.answer_index, p.choices)
       and (not v_has_tags or v_tags is null or p.tags && v_tags)
 
@@ -423,6 +438,7 @@ begin
       and (v_rating_lo is null or v_rating_hi is null)
       and v_answer_avail <> 'with'
       and p.canonical_id is null
+      and (v_include_non_standalone or p.standalone)
       and p.statement is not null
       and (not v_has_tags or v_tags is null or p.tags && v_tags)
 
@@ -439,6 +455,7 @@ begin
           or (t.year is not null and t.year >= cl.year_lo and t.year <= cl.year_hi))
     join public.problems p
       on p.test_id = t.id
+     and (v_include_non_standalone or p.standalone)
      and (cl.n_lo is null or cl.n_hi is null
           or (p.n >= cl.n_lo - 1 and p.n <= cl.n_hi - 1))
     where v_has_series
@@ -456,6 +473,15 @@ begin
     where (cardinality(v_exclude_ids) = 0
            or (not (s.problem_id = any(v_exclude_ids))
                and (not v_has_series or not (s.canonical_id = any(v_exclude_ids)))))
+      and (
+        v_include_non_standalone
+        or s.problem_id = s.canonical_id
+        or exists (
+          select 1 from public.problems c
+          where c.id = s.canonical_id
+            and c.standalone
+        )
+      )
       and (
         v_answer_avail <> 'with'
         or exists (
@@ -603,6 +629,7 @@ begin
       select p.id as problem_id, p.id as canonical_id
       from public.problems p
       where not v_has_series and p.canonical_id is null
+        and (v_include_non_standalone or p.standalone)
         and (not v_has_tags or v_tags is null or p.tags && v_tags)
       union all
       select p.id as problem_id, coalesce(p.canonical_id, p.id) as canonical_id
@@ -615,6 +642,7 @@ begin
             or (t.year is not null and t.year >= cl.year_lo and t.year <= cl.year_hi))
       join public.problems p
         on p.test_id = t.id
+       and (v_include_non_standalone or p.standalone)
        and (cl.n_lo is null or cl.n_hi is null
             or (p.n >= cl.n_lo - 1 and p.n <= cl.n_hi - 1))
       where v_has_series
@@ -631,6 +659,16 @@ begin
       left join public.problem_ratings pr
         on pr.problem_id = s.canonical_id and pr.scope = 'overall'
       where not (s.canonical_id = any(v_picked_canonicals))
+        and (v_include_non_standalone or p.standalone)
+        and (
+          v_include_non_standalone
+          or s.problem_id = s.canonical_id
+          or exists (
+            select 1 from public.problems c
+            where c.id = s.canonical_id
+              and c.standalone
+          )
+        )
         and (cardinality(v_exclude_ids) = 0
              or (not (s.problem_id = any(v_exclude_ids))
                  and (not v_has_series or not (s.canonical_id = any(v_exclude_ids)))))
@@ -739,7 +777,8 @@ begin
             'series', case when se.id is null then null else jsonb_build_object('name', se.name) end,
             'aops_category_id', t.aops_category_id,
             'division', t.division,
-            'format', t.format
+            'format', t.format,
+            'coupling_mode', t.coupling_mode
           ) end,
           'progress',
           case when pp.user_id is null then null else jsonb_build_object(
@@ -777,7 +816,7 @@ begin
 end;
 $$;
 
-revoke all on function public.draw_practice_problems(jsonb) from public;
+revoke all on function public.draw_practice_problems(jsonb) from public, anon;
 grant execute on function public.draw_practice_problems(jsonb) to authenticated;
 
 -- Single-RTT Home dashboard bootstrap RPC collapsing 8 startup queries into 1.
@@ -986,12 +1025,16 @@ begin
           'tags', p.tags,
           'answer_status', p.answer_status,
           'response_kind', p.response_kind,
+          'standalone', (p.standalone and coalesce(cp.standalone, true)),
+          'coupling_kind', coalesce(p.coupling_kind, cp.coupling_kind),
+          'bundle_key', p.bundle_key,
           'has_solution', (coalesce(pg_catalog.cardinality(p.official_solutions), 0) > 0),
           'tests',
           case when t.id is null then null else jsonb_build_object(
             'name', t.name,
             'series_id', t.series_id,
             'format', t.format,
+            'coupling_mode', t.coupling_mode,
             'series', case when se.id is null then null else jsonb_build_object('name', se.name) end
           ) end,
           'rating',
@@ -1004,6 +1047,7 @@ begin
       )
       from needed_problem_ids np
       join public.problems p on p.id = np.id
+      left join public.problems cp on cp.id = p.canonical_id
       left join public.tests t on t.id = p.test_id
       left join public.series se on se.id = t.series_id
       left join public.problem_ratings pr
@@ -1019,7 +1063,7 @@ begin
 end;
 $$;
 
-revoke all on function public.review_workspace_summary(integer) from public;
+revoke all on function public.review_workspace_summary(integer) from public, anon;
 grant execute on function public.review_workspace_summary(integer) to authenticated;
 
 -- Single-RTT Practice workspace bootstrap RPC collapsing 3-4 sequential waves into 1.
@@ -1104,7 +1148,8 @@ begin
             'series', case when se.id is null then null else jsonb_build_object('name', se.name) end,
             'aops_category_id', t.aops_category_id,
             'division', t.division,
-            'format', t.format
+            'format', t.format,
+            'coupling_mode', t.coupling_mode
           ) end,
           'progress',
           case when pp.user_id is null then null else jsonb_build_object(
@@ -1165,7 +1210,7 @@ begin
 end;
 $$;
 
-revoke all on function public.practice_bootstrap(bigint) from public;
+revoke all on function public.practice_bootstrap(bigint) from public, anon;
 grant execute on function public.practice_bootstrap(bigint) to authenticated;
 
 -- Public tag catalog (canonical problems only) for Library & Practice tag pickers.

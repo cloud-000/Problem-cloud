@@ -23,8 +23,10 @@ describe("canonical & duplicate problem resolution", () => {
         attempts: 12,
     };
 
-    test("CANONICAL_STATE_SELECT embeds problem_progress and problem_ratings under canonical_id", () => {
+    test("CANONICAL_STATE_SELECT embeds standalone, coupling_kind, problem_progress, and problem_ratings under canonical_id", () => {
         expect(CANONICAL_STATE_SELECT).toContain("canonical:canonical_id");
+        expect(CANONICAL_STATE_SELECT).toContain("standalone");
+        expect(CANONICAL_STATE_SELECT).toContain("coupling_kind");
         expect(CANONICAL_STATE_SELECT).toContain("problem_progress");
         expect(CANONICAL_STATE_SELECT).toContain("problem_ratings");
     });
@@ -99,5 +101,29 @@ describe("canonical & duplicate problem resolution", () => {
         expect(normalized.id).toBe(203);
         expect(normalized.progress).toBeNull();
         expect(normalized.rating).toBeNull();
+    });
+
+    test("alias inherits non-standalone state and coupling_kind from a coupled canonical", () => {
+        const aliasOfCoupled = {
+            id: 204,
+            n: 5,
+            topic: "A",
+            canonical_id: 105,
+            standalone: true,
+            coupling_kind: null as string | null,
+            problem_progress: null,
+            problem_ratings: null,
+            canonical: {
+                standalone: false,
+                coupling_kind: "relay",
+                problem_progress: null,
+                problem_ratings: null,
+            },
+        };
+
+        const normalized = normalizeEmbeds(aliasOfCoupled);
+
+        expect(normalized.standalone).toBe(false);
+        expect(normalized.coupling_kind).toBe("relay");
     });
 });

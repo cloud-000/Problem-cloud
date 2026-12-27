@@ -21,7 +21,12 @@
         formatDifficultyFromElo,
     } from "#lib/difficulty-scale.js";
     import { cn, formatElapsed, isMultipleChoice } from "#lib/utils.js";
-    import { inputModeFor, isReferenceAnswerMissing, resolveResponseKind } from "#lib/problem-response.js";
+    import {
+        couplingBadgeLabel,
+        inputModeFor,
+        isReferenceAnswerMissing,
+        resolveResponseKind,
+    } from "#lib/problem-response.js";
     import type { Snippet } from "svelte";
     import ProblemAnswer from "./problem-answer.svelte";
     import ProblemSolution from "./problem-solution.svelte";
@@ -147,10 +152,12 @@
     let mcq = $derived(isMultipleChoice(problem.choices));
     let responseKind = $derived(resolveResponseKind(problem));
     let responseMode = $derived(inputModeFor(responseKind));
+    let couplingLabel = $derived(couplingBadgeLabel(problem.coupling_kind, problem.standalone));
     let hasMetaSubline = $derived(
         Boolean(
             topicName ||
                 problem.rating ||
+                couplingLabel ||
                 attemptStatus ||
                 status === "solved" ||
                 status === "attempted" ||
@@ -287,6 +294,16 @@
                                 {formatElapsed(elapsedMs)}
                             </span>
                         {/if}
+                        {#if couplingLabel}
+                            <span
+                                class="inline-flex shrink-0 items-center rounded-md border border-border/80 bg-surface-container-low px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
+                                title={problem.bundle_key
+                                    ? `${couplingLabel} · part of linked set ${problem.bundle_key}`
+                                    : `${couplingLabel} · requires companion problems or round context`}
+                            >
+                                {couplingLabel}
+                            </span>
+                        {/if}
                         {#if responseKind === "proof"}
                             <span>· Proof</span>
                         {:else if responseMode === "unsupported"}
@@ -371,6 +388,9 @@
                             {@render detail("difficulty", problem.difficulty)}
                             {@render detail("quality", problem.quality)}
                             {@render detail("computational", problem.is_computational)}
+                            {@render detail("standalone", problem.standalone === false ? false : null)}
+                            {@render detail("coupling", problem.coupling_kind)}
+                            {@render detail("bundle", problem.bundle_key)}
                             {@render detail("topic", problem.topic)}
                             {@render detail(
                                 "tags",

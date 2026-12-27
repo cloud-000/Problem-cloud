@@ -511,6 +511,9 @@ export function offlineProblemRow(entry: OfflinePracticeProblemV1): ProblemRow {
         difficulty: source.difficulty,
         quality: source.quality,
         notes: source.notes,
+        standalone: source.standalone ?? true,
+        coupling_kind: source.couplingKind ?? null,
+        bundle_key: source.bundleKey ?? null,
         built_at: source.builtAt,
         tests: placement?.test
             ? {
@@ -520,6 +523,7 @@ export function offlineProblemRow(entry: OfflinePracticeProblemV1): ProblemRow {
                   aops_category_id: placement.test.aopsCategoryId,
                   division: placement.test.division,
                   format: placement.test.format,
+                  coupling_mode: placement.test.couplingMode ?? null,
               }
             : null,
         progress: entry.progress,

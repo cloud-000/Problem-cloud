@@ -35,6 +35,8 @@ create table public.tests (
                         'estimation', 'interactive', 'unknown')),
   answer_status    text check (answer_status in
                        ('source_missing', 'not_applicable', 'needs_review')),
+  coupling_mode    text not null default 'independent' check (coupling_mode in
+                       ('independent', 'partial_bundles', 'bundled', 'progressive')),
   difficulty       integer default 0,
   quality          integer default 0,
   -- Default time allotment for taking this test, in seconds. null = untimed /
@@ -97,6 +99,10 @@ create table public.problems (
                           'estimation', 'interactive', 'unknown')),
   answer_status      text check (answer_status in
                          ('known', 'source_missing', 'not_applicable', 'needs_review')),
+  standalone         boolean not null default true,
+  coupling_kind      text check (coupling_kind in
+                         ('relay', 'cycle', 'shared_context', 'whole_test_only')),
+  bundle_key         text,
   difficulty         integer default 0,
   quality            integer default 0,
   verified           boolean not null default false,
@@ -110,11 +116,15 @@ create table public.problems (
   -- syncs. Nullable only during the one-time backfill of legacy rows.
   sync_key           text,
 
+  constraint problems_standalone_coupling_check
+    check (not standalone or (coupling_kind is null and bundle_key is null)),
   unique (test_id, n)
 );
 
 create index problems_test_id_idx on public.problems(test_id);
 create index problems_null_test_id_idx on public.problems(id) where test_id is null;
+create index problems_test_bundle_idx on public.problems(test_id, bundle_key)
+  where bundle_key is not null;
 -- Covering index for series/test-scoped goal resolution and practice draws:
 -- lets (test_id, n) scans read (id, canonical_id, topic) via Index-Only Scan
 -- without touching statement-heavy heap/TOAST pages.

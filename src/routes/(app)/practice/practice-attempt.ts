@@ -226,7 +226,10 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
             cleanFirstTry && (isRetryOverlay || ctx.targetPaceMode === "off" || cls.shouldAutoGraduate);
         if (shouldGraduate) {
             ctx.onGraduateReview(submittedCanonicalId);
-        } else if (isCorrect === false || wasAssisted || answerState.triesUsed > 0) {
+        } else if (
+            problem.standalone !== false &&
+            (isCorrect === false || wasAssisted || answerState.triesUsed > 0)
+        ) {
             const reason: RequeueReason = isCorrect === false ? "missed" : wasAssisted ? "hinted" : "missed";
             ctx.onScheduleRetry(submittedCanonicalId, reason, DEFAULT_REQUEUE_DAYS);
         }

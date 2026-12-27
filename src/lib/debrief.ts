@@ -599,11 +599,15 @@ type ReviewWorkspaceSummaryProblem = {
     tags?: string[] | null;
     answer_status: string | null;
     response_kind: string | null;
+    standalone?: boolean;
+    coupling_kind?: string | null;
+    bundle_key?: string | null;
     has_solution: boolean;
     tests: {
         name: string;
         series_id: number | null;
         format: string | null;
+        coupling_mode?: string | null;
         series: { name: string } | null;
     } | null;
     rating: {
@@ -650,6 +654,9 @@ function summaryToProblemRow(raw: ReviewWorkspaceSummaryProblem): LogProblemRow 
         difficulty: null,
         is_computational: false,
         quality: null,
+        standalone: raw.standalone ?? true,
+        coupling_kind: raw.coupling_kind ?? null,
+        bundle_key: raw.bundle_key ?? null,
         sync_key: null,
         tags: raw.tags ?? null,
         verified: false,
@@ -661,6 +668,7 @@ function summaryToProblemRow(raw: ReviewWorkspaceSummaryProblem): LogProblemRow 
                   aops_category_id: null,
                   division: null,
                   format: raw.tests.format ?? null,
+                  coupling_mode: raw.tests.coupling_mode ?? null,
               }
             : null,
         progress: null,

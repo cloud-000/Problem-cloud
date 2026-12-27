@@ -24,6 +24,7 @@ function setup(
         hasAnswer?: boolean;
         hints?: number;
         assisted?: boolean;
+        standalone?: boolean;
         persistence?: Promise<TrainerSubmissionResult>;
     } = {},
 ) {
@@ -38,6 +39,7 @@ function setup(
         id: 7,
         choices: isProblemMcq ? ["A", "B"] : ["10"],
         answer_index: isProblemMcq ? 1 : 0,
+        standalone: options.standalone ?? true,
         rating: options.rating ?? null,
     } as ProblemRow;
     const history = [createPracticeHistoryEntry({ problem, source: "practice", progress: null })];
@@ -174,6 +176,20 @@ describe("PracticeView review scheduling", () => {
         await assisted.submit();
         expect(assisted.graduateRequeuedProblem).not.toHaveBeenCalled();
         expect(assisted.scheduleRetry).toHaveBeenCalledWith(7, "hinted", 5);
+    });
+
+    test("never auto-schedules a non-standalone problem for blind retry on miss or hint", async () => {
+        const missedRelay = setup(false, { standalone: false });
+        missedRelay.answerState.answer = "1";
+        await missedRelay.submit(true);
+        expect(missedRelay.answerState.submitted).toBe(true);
+        expect(missedRelay.answerState.correct).toBe(false);
+        expect(missedRelay.scheduleRetry).not.toHaveBeenCalled();
+
+        const hintedRelay = setup(false, { standalone: false, hints: 1 });
+        hintedRelay.answerState.answer = "10";
+        await hintedRelay.submit();
+        expect(hintedRelay.scheduleRetry).not.toHaveBeenCalled();
     });
 });
 

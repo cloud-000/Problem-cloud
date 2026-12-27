@@ -238,20 +238,23 @@ begin
           select 1 from public.problems c
           where c.id = pp.problem_id
             and c.canonical_id is null
+            and c.standalone
             and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices)
         );
 
       select pg_catalog.count(*) into v_eligible
       from public.problems c
       where c.canonical_id is null
+        and c.standalone
         and public.is_gradeable(c.statement, c.answer_status, c.answer_index, c.choices);
     else
       select
-        pg_catalog.count(*) filter (where g.gradeable and coalesce(pp.times_reviewed, 0) > 0),
-        pg_catalog.count(*) filter (where g.gradeable and coalesce(pp.solved, false)),
-        pg_catalog.count(g.canonical_id) filter (where g.gradeable)
+        pg_catalog.count(*) filter (where g.gradeable and c.standalone and coalesce(pp.times_reviewed, 0) > 0),
+        pg_catalog.count(*) filter (where g.gradeable and c.standalone and coalesce(pp.solved, false)),
+        pg_catalog.count(g.canonical_id) filter (where g.gradeable and c.standalone)
       into v_attempted, v_solved, v_eligible
       from public.goal_scope_canonicals(v_scope) g
+      join public.problems c on c.id = g.canonical_id
       left join public.problem_progress pp
         on pp.problem_id = g.canonical_id and pp.user_id = v_uid;
     end if;
@@ -504,6 +507,7 @@ as $$
   order by r.ord;
 $$;
 
+revoke all on function public.goal_set_progress(jsonb) from public, anon;
 grant execute on function public.goal_set_progress(jsonb)    to authenticated;
 grant execute on function public.goal_window_progress(jsonb) to authenticated;
 grant execute on function public.goal_volume_progress(jsonb) to authenticated;

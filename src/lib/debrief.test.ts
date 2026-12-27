@@ -348,8 +348,17 @@ describe("fetchReviewWorkspace RPC and lazy problem hydration", () => {
                     topic: "G",
                     answer_status: "verified",
                     response_kind: "short_answer",
+                    standalone: false,
+                    coupling_kind: "relay",
+                    bundle_key: "R1",
                     has_solution: true,
-                    tests: { name: "2023 AIME II", series_id: 1, format: null, series: { name: "AIME" } },
+                    tests: {
+                        name: "2023 AIME II",
+                        series_id: 1,
+                        format: null,
+                        coupling_mode: "bundled",
+                        series: { name: "AIME" },
+                    },
                     rating: null,
                 },
             ],
@@ -391,6 +400,10 @@ describe("fetchReviewWorkspace RPC and lazy problem hydration", () => {
         const item303 = ws.items.find((i) => i.canonicalId === 303)!;
         expect(item303.attempts).toHaveLength(0);
         expect(item303.problem.tests?.name).toBe("2023 AIME II");
+        expect(item303.problem.tests?.coupling_mode).toBe("bundled");
+        expect(item303.problem.standalone).toBe(false);
+        expect(item303.problem.coupling_kind).toBe("relay");
+        expect(item303.problem.bundle_key).toBe("R1");
         expect(item303.problem.has_solution).toBe(true);
         expect(item303.problem.summaryOnly).toBe(true);
 

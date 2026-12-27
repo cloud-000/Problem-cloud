@@ -73,6 +73,8 @@ create unlogged table public._import_tests (
                         'estimation', 'interactive', 'unknown')),
   answer_status    text check (answer_status in
                        ('source_missing', 'not_applicable', 'needs_review')),
+  coupling_mode    text not null default 'independent' check (coupling_mode in
+                       ('independent', 'partial_bundles', 'bundled', 'progressive')),
   difficulty       integer default 0,   -- seed-only
   quality          integer default 0    -- seed-only
 );
@@ -99,6 +101,10 @@ create unlogged table public._import_problems (
                           'estimation', 'interactive', 'unknown')),
   answer_status      text check (answer_status in
                          ('known', 'source_missing', 'not_applicable', 'needs_review')),
+  standalone         boolean not null default true,
+  coupling_kind      text check (coupling_kind in
+                         ('relay', 'cycle', 'shared_context', 'whole_test_only')),
+  bundle_key         text,
   difficulty         integer default 0,   -- seed-only
   quality            integer default 0,   -- seed-only
   verified           boolean not null default false,  -- seed-only
@@ -368,7 +374,8 @@ begin
     select it.sync_key, s.id as series_id, it.name, it.year, it.aops_category_id,
            it.section, it.type, it.division, it.division_order,
            it.format, it.format_order, it.is_computational,
-           it.response_kind, it.answer_status, it.difficulty, it.quality
+           it.response_kind, it.answer_status, it.coupling_mode,
+           it.difficulty, it.quality
     from public._import_tests it
     join public.series s on s.name = it.series_name
   ),
@@ -376,10 +383,12 @@ begin
     insert into public.tests
       (sync_key, series_id, name, year, aops_category_id, section,
        type, division, division_order, format, format_order,
-       is_computational, response_kind, answer_status, difficulty, quality)
+       is_computational, response_kind, answer_status, coupling_mode,
+       difficulty, quality)
     select sync_key, series_id, name, year, aops_category_id, section,
            type, division, division_order, format, format_order,
-           is_computational, response_kind, answer_status, difficulty, quality
+           is_computational, response_kind, answer_status, coupling_mode,
+           difficulty, quality
     from src
     on conflict (sync_key) do update
       set series_id        = excluded.series_id,
@@ -392,7 +401,8 @@ begin
           format_order     = excluded.format_order,
           is_computational = excluded.is_computational,
           response_kind    = excluded.response_kind,
-          answer_status    = excluded.answer_status
+          answer_status    = excluded.answer_status,
+          coupling_mode    = excluded.coupling_mode
       where tests.series_id        is distinct from excluded.series_id
          or tests.name             is distinct from excluded.name
          or tests.year             is distinct from excluded.year
@@ -404,6 +414,7 @@ begin
          or tests.is_computational is distinct from excluded.is_computational
          or tests.response_kind    is distinct from excluded.response_kind
          or tests.answer_status    is distinct from excluded.answer_status
+         or tests.coupling_mode    is distinct from excluded.coupling_mode
     returning (xmax = 0) as inserted
   )
   select
@@ -438,6 +449,9 @@ begin
            ) as response_kind,
            ip.answer_status as problem_answer_status,
            t.answer_status as test_answer_status,
+           ip.standalone,
+           case when ip.standalone then null else ip.coupling_kind end as coupling_kind,
+           case when ip.standalone then null else nullif(pg_catalog.btrim(ip.bundle_key), '') end as bundle_key,
            ip.difficulty, ip.quality, ip.verified, ip.notes
     from public._import_problems ip
     join public.tests t on t.sync_key = ip.test_sync_key
@@ -457,9 +471,11 @@ begin
     insert into public.problems
       (sync_key, test_id, n, aops_id, statement, choices, answer_index,
        official_solutions, topic, tags, is_computational, response_kind, answer_status,
+       standalone, coupling_kind, bundle_key,
        difficulty, quality, verified, notes)
     select sync_key, test_id, n, aops_id, statement, choices, answer_index,
            official_solutions, topic, tags, is_computational, response_kind, answer_status,
+           standalone, coupling_kind, bundle_key,
            difficulty, quality, verified, notes
     from src
     on conflict (sync_key) do update
@@ -473,6 +489,9 @@ begin
           is_computational   = excluded.is_computational,
           response_kind      = excluded.response_kind,
           answer_status      = excluded.answer_status,
+          standalone         = excluded.standalone,
+          coupling_kind      = excluded.coupling_kind,
+          bundle_key         = excluded.bundle_key,
           difficulty         = case
                                  when coalesce(problems.difficulty, 0) = 0
                                   and coalesce(excluded.difficulty, 0) > 0
@@ -495,6 +514,9 @@ begin
          or problems.is_computational   is distinct from excluded.is_computational
          or problems.response_kind      is distinct from excluded.response_kind
          or problems.answer_status      is distinct from excluded.answer_status
+         or problems.standalone         is distinct from excluded.standalone
+         or problems.coupling_kind      is distinct from excluded.coupling_kind
+         or problems.bundle_key         is distinct from excluded.bundle_key
          or (coalesce(problems.difficulty, 0) = 0 and coalesce(excluded.difficulty, 0) > 0)
          or (coalesce(problems.quality, 0) = 0 and coalesce(excluded.quality, 0) > 0)
     returning (xmax = 0) as inserted
@@ -623,6 +645,9 @@ $$;
 
 
 -- Admin surface only — never exposed to anon/authenticated.
+revoke all on function public.backfill_content_sync_keys() from public, anon, authenticated;
+revoke all on function public.sync_scraped_content(boolean) from public, anon, authenticated;
+revoke all on function public.sync_unmatched_problems() from public, anon, authenticated;
 grant execute on function public.backfill_content_sync_keys  to service_role;
 grant execute on function public.sync_scraped_content        to service_role;
 grant execute on function public.sync_unmatched_problems     to service_role;

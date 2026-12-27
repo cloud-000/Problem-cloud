@@ -639,7 +639,9 @@ function practiceIndexQuery(
         supabase.from("user_problem_index").select("problem_id, canonical_id", options),
         settings,
         settings.historyNow ?? Date.now(),
-    ).eq("has_statement", true);
+    )
+        .eq("has_statement", true)
+        .eq("standalone", true);
     if (!settings.seriesIds?.length) query = query.is("canonical_id", null);
     else {
         const scopes = settings.seriesScopes ?? {};
@@ -696,6 +698,7 @@ async function eligibleIndexRows(supabase: Supabase, ids: number[], settings: Pr
         .filter(
             (row): row is ProblemRow =>
                 Boolean(row?.statement?.trim()) &&
+                row!.standalone !== false &&
                 ((settings.answerAvailability ?? "with") !== "with" || hasComparableAnswer(row!)),
         );
 }
@@ -752,12 +755,17 @@ export async function nextGuestPracticeProblem(
     const ratingBand = manualRatingBand(settings.difficulty);
     const testsEmbed = scoped && !hasProblemNumberScope(settings) ? TESTS_EMBED_INNER : TESTS_EMBED;
     const ratingEmbed = ratingBand ? ", problem_ratings!inner(scope, rating)" : "";
-    const select = `*, ${testsEmbed}${ratingEmbed}${seriesScopeSelectAliases(settings)}`;
+    const canonicalEmbed = scoped ? ", canonical:canonical_id(standalone)" : "";
+    const select = `*, ${testsEmbed}${ratingEmbed}${canonicalEmbed}${seriesScopeSelectAliases(settings)}`;
     const answerAvailability = settings.answerAvailability ?? "with";
     const exclude = exclusionList(session.shownIds);
 
     function candidates(options?: { count: "exact"; head: true }) {
-        let query = supabase.from("problems").select(select, options).not("statement", "is", null);
+        let query = supabase
+            .from("problems")
+            .select(select, options)
+            .not("statement", "is", null)
+            .eq("standalone", true);
         if (scoped) query = applySeriesScopeFilter(query, settings);
         else query = query.is("canonical_id", null);
         if (ratingBand) {
@@ -802,10 +810,19 @@ export async function nextGuestPracticeProblem(
                     .order("id")
                     .range(from, Math.min(end, from + FALLBACK_PAGE_SIZE) - 1);
                 if (pageError) throw pageError;
-                const problem = ((data ?? []) as unknown as ProblemRow[]).find(
-                    (row) => row.statement?.trim() && (answerAvailability !== "with" || hasComparableAnswer(row)),
+                const matched = ((data ?? []) as unknown as (ProblemRow & {
+                    canonical?: { standalone?: boolean } | null;
+                })[]).find(
+                    (row) =>
+                        row.statement?.trim() &&
+                        row.standalone !== false &&
+                        row.canonical?.standalone !== false &&
+                        (answerAvailability !== "with" || hasComparableAnswer(row)),
                 );
-                if (problem) return { problem, source: "practice", progress: null };
+                if (matched) {
+                    const { canonical: _canonical, ...problem } = matched;
+                    return { problem, source: "practice", progress: null };
+                }
             }
         }
     }
@@ -942,7 +959,10 @@ async function drawPracticeProblemsRpc(
     if (!Array.isArray(data)) return [];
     const answerAvailability = resolved.answerAvailability ?? "with";
     return (data as unknown as ProblemRow[]).filter(
-        (row) => Boolean(row?.statement?.trim()) && (answerAvailability !== "with" || hasComparableAnswer(row)),
+        (row) =>
+            Boolean(row?.statement?.trim()) &&
+            row.standalone !== false &&
+            (answerAvailability !== "with" || hasComparableAnswer(row)),
     );
 }
 

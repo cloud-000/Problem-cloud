@@ -52,6 +52,8 @@ export type ProblemRow = Tables<"problems"> & {
         division: string | null;
         /** Paper type (Sprint / Target / Team / …); null = unclassified. */
         format: string | null;
+        /** Coupling structure of the paper (independent / partial_bundles / bundled / progressive). */
+        coupling_mode?: string | null;
     } | null;
     /** The current user's interaction state, normalized to a single row (or null). */
     progress?: ProblemProgress | null;
@@ -93,8 +95,9 @@ export type ProblemReviewEntry = {
  * select that embeds a test (trainer draws, review queue, session history) so
  * the projection can't drift out of sync with the `ProblemRow.tests` type above.
  */
-export const TESTS_EMBED = "tests(name, series_id, series(name), aops_category_id, division, format)";
-export const TESTS_EMBED_INNER = "tests!inner(name, series_id, series(name), aops_category_id, division, format)";
+export const TESTS_EMBED = "tests(name, series_id, series(name), aops_category_id, division, format, coupling_mode)";
+export const TESTS_EMBED_INNER =
+    "tests!inner(name, series_id, series(name), aops_category_id, division, format, coupling_mode)";
 
 const AOPS_COMMUNITY = "https://artofproblemsolving.com/community";
 
@@ -136,7 +139,7 @@ export const RATING_SELECT = "problem_ratings(scope, rating, rd, attempts)";
 // This self-referential embed (problems.canonical_id -> problems.id) nests the
 // canonical's progress + rating so the app can show shared state on either
 // placement. Null for a canonical/standalone row (then its own embeds are used).
-export const CANONICAL_STATE_SELECT = `canonical:canonical_id(${PROGRESS_SELECT}, ${RATING_SELECT})`;
+export const CANONICAL_STATE_SELECT = `canonical:canonical_id(standalone, coupling_kind, ${PROGRESS_SELECT}, ${RATING_SELECT})`;
 
 /** Pick the single `overall`-scope rating out of an embedded `problem_ratings` array. */
 export function overallProblemRating(
@@ -280,11 +283,15 @@ export function glickoMatchPreview(player: PlayerRating, problem: ProblemRating)
 
 type ProblemEmbeds = {
     canonical_id?: number | null;
+    standalone?: boolean;
+    coupling_kind?: string | null;
     problem_progress?: ProblemProgress[] | null;
     problem_ratings?: (ProblemRating & { scope: string })[] | null;
     // The canonical's shared state, present only for alias rows (see
     // CANONICAL_STATE_SELECT). Its embeds override the row's own empty ones.
     canonical?: {
+        standalone?: boolean;
+        coupling_kind?: string | null;
         problem_progress?: ProblemProgress[] | null;
         problem_ratings?: (ProblemRating & { scope: string })[] | null;
     } | null;
@@ -305,11 +312,18 @@ export function normalizeEmbeds<T extends ProblemEmbeds>(
     // row (canonical == null) uses its own embeds.
     const progressRows = canonical?.problem_progress ?? problem_progress;
     const ratingRows = canonical?.problem_ratings ?? problem_ratings;
-    return {
+    const normalized = {
         ...rest,
         progress: progressRows?.[0] ?? null,
         rating: overallProblemRating(ratingRows),
     };
+    if (canonical?.standalone === false) {
+        (normalized as Record<string, unknown>).standalone = false;
+        if ((normalized as Record<string, unknown>).coupling_kind == null && canonical.coupling_kind != null) {
+            (normalized as Record<string, unknown>).coupling_kind = canonical.coupling_kind;
+        }
+    }
+    return normalized;
 }
 
 export type { Level, Filters, ProblemSort } from "#lib/library/filters.js";
@@ -443,9 +457,7 @@ async function hydrateRemoteProblems(supabase: Supabase, ids: number[]): Promise
     if (ids.length === 0) return [];
     const { data, error } = await supabase
         .from("problems")
-        .select(
-            `*, tests(name, series_id, series(name), aops_category_id, division, format), ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`,
-        )
+        .select(`*, ${TESTS_EMBED}, ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`)
         .in("id", ids);
     if (error) throw error;
     const order = new Map(ids.map((id, i) => [id, i]));
@@ -689,7 +701,7 @@ async function fetchDiscoverRemoteIds(
         q = applyRemoteProblemFilters(q, baseFilters);
         q = applyResolvedSearchToIndex(q, effectiveResolved);
         if (opts.qualityGuards && !f.testId && !search) {
-            q = q.is("canonical_id", null).eq("has_statement", true);
+            q = q.is("canonical_id", null).eq("has_statement", true).eq("standalone", true);
             if (f.isComputational !== false) q = q.eq("answer_status", "known");
         }
         if (opts.ratingBand) {
@@ -775,7 +787,7 @@ async function fetchDiscoverPublicIds(
             : supabase.from("problems").select(selectStr);
         q = applyPublicProblemPredicates(q, f, resolved, { applyDifficulty: Boolean(f.difficulty) });
         if (opts.qualityGuards && !f.testId && !search) {
-            q = q.is("canonical_id", null).not("statement", "is", null);
+            q = q.is("canonical_id", null).not("statement", "is", null).eq("standalone", true);
             if (f.isComputational !== false) q = q.eq("answer_status", "known");
         }
         if (opts.ratingBand) {
@@ -1114,9 +1126,7 @@ export async function fetchByIds(
     try {
         const { data, error } = await supabase
             .from("problems")
-            .select(
-                `*, tests(name, series_id, series(name)), ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`,
-            )
+            .select(`*, ${TESTS_EMBED}, ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`)
             .in("id", ids);
         if (error) throw error;
         if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
@@ -1140,14 +1150,17 @@ export async function fetchByIds(
  * `problemCount` is the count of `problems` rows the test owns, derived from the
  * PostgREST `problems(count)` embed.
  */
-export type TestSummary = Pick<TestRow, "id" | "name" | "year" | "series_id" | "format" | "time_limit_seconds"> & {
+export type TestSummary = Pick<
+    TestRow,
+    "id" | "name" | "year" | "series_id" | "format" | "time_limit_seconds" | "coupling_mode"
+> & {
     problemCount: number;
 };
 
 export async function fetchAllTests(supabase: Supabase): Promise<TestSummary[]> {
     const { data, error } = await supabase
         .from("tests")
-        .select("id, name, year, series_id, format, time_limit_seconds, problem_count")
+        .select("id, name, year, series_id, format, time_limit_seconds, coupling_mode, problem_count")
         .order("year", { ascending: false, nullsFirst: false })
         .order("name");
     if (error) throw error;
@@ -1162,7 +1175,7 @@ export async function fetchTestsForSeries(supabase: Supabase, seriesId: number |
     const numId = typeof seriesId === "string" ? Number(seriesId) : seriesId;
     const { data, error } = await supabase
         .from("tests")
-        .select("id, name, year, series_id, format, time_limit_seconds, problem_count")
+        .select("id, name, year, series_id, format, time_limit_seconds, coupling_mode, problem_count")
         .eq("series_id", numId)
         .order("year", { ascending: false, nullsFirst: false })
         .order("name");
@@ -1266,6 +1279,9 @@ function localProblemRow(row: OfflineBrowseProblemV1): ProblemRow {
         difficulty: p.difficulty,
         quality: p.quality,
         notes: p.notes,
+        standalone: p.standalone ?? true,
+        coupling_kind: p.couplingKind ?? null,
+        bundle_key: p.bundleKey ?? null,
         built_at: p.builtAt,
         progress: row.progress,
         rating: row.rating
@@ -1283,6 +1299,7 @@ function localProblemRow(row: OfflineBrowseProblemV1): ProblemRow {
                   aops_category_id: placement.test.aopsCategoryId,
                   division: placement.test.division,
                   format: placement.test.format,
+                  coupling_mode: placement.test.couplingMode ?? null,
               }
             : null,
     };

@@ -16,6 +16,14 @@ export const ANSWER_STATUSES = ["known", "source_missing", "not_applicable", "ne
 
 export type AnswerStatus = (typeof ANSWER_STATUSES)[number];
 
+export const PROBLEM_COUPLING_KINDS = ["relay", "cycle", "shared_context", "whole_test_only"] as const;
+
+export type ProblemCouplingKind = (typeof PROBLEM_COUPLING_KINDS)[number];
+
+export const TEST_COUPLING_MODES = ["independent", "partial_bundles", "bundled", "progressive"] as const;
+
+export type TestCouplingMode = (typeof TEST_COUPLING_MODES)[number];
+
 export type ResponseInputMode = "choice" | "short-text" | "long-text" | "unsupported";
 
 export type SubmissionOutcome = "correct" | "incorrect" | "ungraded" | "skipped";
@@ -38,6 +46,52 @@ export function isResponseKind(value: unknown): value is ResponseKind {
 
 export function isAnswerStatus(value: unknown): value is AnswerStatus {
     return typeof value === "string" && (ANSWER_STATUSES as readonly string[]).includes(value);
+}
+
+export function isProblemCouplingKind(value: unknown): value is ProblemCouplingKind {
+    return typeof value === "string" && (PROBLEM_COUPLING_KINDS as readonly string[]).includes(value);
+}
+
+export function isTestCouplingMode(value: unknown): value is TestCouplingMode {
+    return typeof value === "string" && (TEST_COUPLING_MODES as readonly string[]).includes(value);
+}
+
+/**
+ * Human-readable badge label for a non-standalone problem's coupling kind,
+ * or `null` when the problem is standalone.
+ */
+export function couplingBadgeLabel(
+    kind: ProblemCouplingKind | string | null | undefined,
+    standalone: boolean | null | undefined,
+): string | null {
+    if (standalone !== false) return null;
+    switch (kind) {
+        case "relay":
+            return "Relay";
+        case "cycle":
+            return "Linked cycle";
+        case "shared_context":
+            return "Requires round context";
+        case "whole_test_only":
+            return "Whole test only";
+        default:
+            return "Linked set";
+    }
+}
+
+/**
+ * Human-readable badge label for whole-paper coupled test modes (`bundled` /
+ * `progressive`), or `null` for independent / partially bundled papers.
+ */
+export function testCouplingBadgeLabel(mode: TestCouplingMode | string | null | undefined): string | null {
+    switch (mode) {
+        case "bundled":
+            return "Bundled";
+        case "progressive":
+            return "Progressive";
+        default:
+            return null;
+    }
 }
 
 /**

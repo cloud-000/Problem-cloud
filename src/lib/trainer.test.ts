@@ -64,6 +64,31 @@ describe("fixed test loading", () => {
         expect(loaded.map((problem) => problem.id)).toEqual([1, 2, 3, 4, 5]);
     });
 
+    test("retains non-standalone coupled problems in order for whole-test runs", async () => {
+        const rows = [
+            { ...testProblem(1, "short_answer"), standalone: true, coupling_kind: null, bundle_key: null },
+            { ...testProblem(2, "short_answer"), standalone: false, coupling_kind: "relay", bundle_key: "R1" },
+            { ...testProblem(3, "short_answer"), standalone: false, coupling_kind: "cycle", bundle_key: "C1" },
+            {
+                ...testProblem(4, "short_answer"),
+                standalone: false,
+                coupling_kind: "shared_context",
+                bundle_key: "S1",
+            },
+            {
+                ...testProblem(5, "short_answer"),
+                standalone: false,
+                coupling_kind: "whole_test_only",
+                bundle_key: null,
+            },
+        ] as ProblemRow[];
+
+        const loaded = await fetchTestProblems(supabaseReturning(rows), 10);
+
+        expect(loaded.map((problem) => problem.id)).toEqual([1, 2, 3, 4, 5]);
+        expect(loaded.map((problem) => problem.standalone)).toEqual([true, false, false, false, false]);
+    });
+
     test("fetchProblemsByIds preserves requested order and drops blank statements", async () => {
         const rows = [testProblem(20, "short_answer"), testProblem(10, "mcq"), testProblem(30, "short_answer", "   ")];
         const query = {

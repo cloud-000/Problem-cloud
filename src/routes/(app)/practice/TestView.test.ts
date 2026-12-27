@@ -248,4 +248,88 @@ describe("TestView test submission ratings", () => {
             5,
         ]);
     });
+
+    test("never auto-queues missed or skipped non-standalone problems into the 1-by-1 re-solve queue", async () => {
+        const graduateProblem = mock(async () => true);
+        const scheduleRetries = mock(async () => []);
+        const history = [
+            // #1: missed non-standalone relay problem -> must NOT be auto-queued
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 11,
+                    n: 0,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                    standalone: false,
+                    coupling_kind: "relay",
+                    bundle_key: "R1",
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "99",
+                elapsedMs: 60_000,
+            }),
+            // #2: skipped non-standalone shared_context problem -> must NOT be auto-queued
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 12,
+                    n: 1,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                    standalone: false,
+                    coupling_kind: "shared_context",
+                    bundle_key: "S1",
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "",
+                elapsedMs: 60_000,
+            }),
+            // #3: missed standalone problem -> MUST still be auto-queued
+            createPracticeHistoryEntry({
+                problem: {
+                    id: 13,
+                    n: 2,
+                    choices: ["10"],
+                    answer_index: 0,
+                    response_kind: "short_answer",
+                    answer_status: "known",
+                    standalone: true,
+                } as ProblemRow,
+                source: "practice",
+                progress: null,
+                answer: "99",
+                elapsedMs: 60_000,
+            }),
+        ];
+
+        await executeTestSubmission({
+            history,
+            user: { id: "user-1" },
+            sessionId: 10,
+            supabase: null as unknown as SupabaseClient<Database>,
+            targetPaceMode: "custom",
+            targetPaceSeconds: 300,
+            trainerSource: {
+                kind: "online",
+                recordTestSubmissions: async () => {},
+                finishSession: async () => {},
+            },
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            graduateProblem,
+            scheduleRetries,
+            onErrorLog: () => {},
+        });
+
+        expect(scheduleRetries).toHaveBeenCalledTimes(1);
+        expect(scheduleRetries.mock.calls[0]?.slice(1)).toEqual([
+            "user-1",
+            [{ problemId: 13, reason: "missed" }],
+            5,
+        ]);
+    });
 });

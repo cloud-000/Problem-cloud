@@ -299,7 +299,9 @@
     let results = $state<(SeriesRow | TestRow | ProblemRow)[]>([]);
     let resultsLevel = $state<Level | null>(null);
     const loadedProblemIds = $derived(
-        resultsLevel === "problems" ? (results as ProblemRow[]).map((row) => row.id) : [],
+        resultsLevel === "problems"
+            ? (results as ProblemRow[]).filter((row) => row.standalone !== false).map((row) => row.id)
+            : [],
     );
     const practiceLaunch = $derived(
         buildLibraryPracticeLaunch(filters, {

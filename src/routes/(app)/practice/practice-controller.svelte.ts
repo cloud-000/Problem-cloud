@@ -1400,7 +1400,7 @@ export class PracticeController {
             elapsedMs: elapsed,
             hintsUsed: this.coachCtrl.hintLevel,
         });
-        if (this.review.isOnlineAuth) {
+        if (this.review.isOnlineAuth && this.problem.standalone !== false) {
             void this.review.scheduleRetry(cid, "skipped", DEFAULT_REQUEUE_DAYS);
         }
     }
@@ -1418,9 +1418,10 @@ export class PracticeController {
         if (this.loading || this.paused || !this.problem || this.answerState.submitted) return;
         const confirmed = await modal.confirm({
             title: "See the solution?",
-            message: this.review.isOnlineAuth
-                ? `This ends your attempt as unsolved and queues a blind re-solve in ${DEFAULT_REQUEUE_DAYS} days. Your work stays saved in Problems.`
-                : "This ends your attempt as unsolved. Your work stays saved in Problems.",
+            message:
+                this.review.isOnlineAuth && this.problem.standalone !== false
+                    ? `This ends your attempt as unsolved and queues a blind re-solve in ${DEFAULT_REQUEUE_DAYS} days. Your work stays saved in Problems.`
+                    : "This ends your attempt as unsolved. Your work stays saved in Problems.",
             confirmLabel: "See solution",
             cancelLabel: "Keep trying",
         });

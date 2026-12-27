@@ -38,6 +38,7 @@ import type {
     PracticeQueryV1,
 } from "./types";
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
+import { PROBLEM_COUPLING_KINDS, TEST_COUPLING_MODES } from "#lib/problem-response.js";
 import type { PlayerRating } from "#lib/library.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 
@@ -264,6 +265,9 @@ export const parseOfflineProblem: p.Parser<OfflineProblemV1> = p.objectOf<Offlin
     difficulty: p.nullable(p.finiteNumber),
     quality: p.nullable(p.finiteNumber),
     notes: p.nullable(p.string),
+    standalone: p.optional(p.boolean),
+    couplingKind: p.optional(p.nullable(p.enumOf(PROBLEM_COUPLING_KINDS))),
+    bundleKey: p.optional(p.nullable(p.string)),
     builtAt: p.isoInstant,
     assetKeys: p.arrayOf(p.nonEmptyString, { max: PAGE_MAX_ASSETS }),
 });
@@ -290,6 +294,7 @@ export const parsePlacement: p.Parser<OfflinePlacementV1> = p.objectOf<OfflinePl
             format: p.nullable(p.string),
             year: p.nullable(p.integer),
             aopsCategoryId: p.nullable(p.string),
+            couplingMode: p.optional(p.nullable(p.enumOf(TEST_COUPLING_MODES))),
         }),
     ),
     series: p.nullable(

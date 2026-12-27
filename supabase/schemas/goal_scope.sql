@@ -63,6 +63,12 @@ create index problems_canonical_gradeable_idx
   where canonical_id is null
     and public.is_gradeable(statement, answer_status, answer_index, choices);
 
+create index problems_canonical_standalone_gradeable_idx
+  on public.problems(id)
+  where canonical_id is null
+    and standalone
+    and public.is_gradeable(statement, answer_status, answer_index, choices);
+
 -- Fast C-level timezone validation: replaces scanning pg_catalog.pg_timezone_names
 -- (~25ms of zoneinfo filesystem scans per call) with a direct timestamptz cast
 -- check (<0.01ms).

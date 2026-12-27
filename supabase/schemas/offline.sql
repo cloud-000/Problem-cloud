@@ -290,9 +290,11 @@ begin
   -- hidden truncation or page sampling occurs.
   insert into offline_scope_ids(canonical_id, page_index)
   with selected as (
-    select canonical_id
-    from public.goal_scope_canonicals(p_scope - 'problemLimit')
-    order by md5(p_package_id::text || ':' || canonical_id::text)
+    select g.canonical_id
+    from public.goal_scope_canonicals(p_scope - 'problemLimit') g
+    join public.problems c on c.id = g.canonical_id
+    where c.standalone
+    order by md5(p_package_id::text || ':' || g.canonical_id::text)
     limit v_problem_limit
   )
   select canonical_id,
@@ -306,7 +308,8 @@ begin
 
   select count(*) into v_placement_count
   from public.problems p join offline_scope_ids i
-    on i.canonical_id = coalesce(p.canonical_id, p.id);
+    on i.canonical_id = coalesce(p.canonical_id, p.id)
+  where p.standalone;
 
   select coalesce(jsonb_object_agg(i.canonical_id::text,
     jsonb_build_object(
@@ -377,7 +380,8 @@ begin
         join offline_scope_ids i on i.canonical_id = coalesce(p.canonical_id, p.id)
         left join public.tests t on t.id = p.test_id
         left join public.series s on s.id = t.series_id
-        where i.page_index = v_page), '[]'::jsonb),
+        where i.page_index = v_page
+          and p.standalone), '[]'::jsonb),
       'assets', '[]'::jsonb,
       'personalStates', coalesce((select jsonb_agg(jsonb_build_object(
         'userId', v_user, 'canonicalId', i.canonical_id,
@@ -902,7 +906,7 @@ as $$ select public.offline_sync_v1(
 ); $$;
 
 revoke all on function public.offline_checkout_created(uuid) from public;
-revoke all on function public.offline_begin_package(uuid, uuid, uuid, jsonb, bigint, text, jsonb) from public;
+revoke all on function public.offline_begin_package(uuid, uuid, uuid, jsonb, bigint, text, jsonb) from public, anon;
 revoke all on function public.offline_finalize_package(uuid, jsonb) from public;
 revoke all on function public.offline_mark_checkout_ready(uuid) from public;
 revoke all on function public.offline_close_checkout(uuid) from public;

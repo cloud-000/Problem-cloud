@@ -1,14 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import {
     ANSWER_STATUSES,
+    PROBLEM_COUPLING_KINDS,
     RESPONSE_KINDS,
+    TEST_COUPLING_MODES,
+    couplingBadgeLabel,
     hasComparableAnswer,
     inputModeFor,
     isAnswerStatus,
+    isProblemCouplingKind,
     isReferenceAnswerMissing,
     isResponseKind,
+    isTestCouplingMode,
     resolveResponseKind,
     submissionOutcome,
+    testCouplingBadgeLabel,
 } from "./problem-response";
 
 describe("response metadata values", () => {
@@ -120,5 +126,39 @@ describe("submissionOutcome", () => {
     test("skip wins over inconsistent correctness and absent values are ungraded", () => {
         expect(submissionOutcome({ skipped: true, is_correct: false })).toBe("skipped");
         expect(submissionOutcome({})).toBe("ungraded");
+    });
+});
+
+describe("coupling metadata & badges", () => {
+    test("validates problem coupling kinds and test coupling modes", () => {
+        for (const kind of PROBLEM_COUPLING_KINDS) expect(isProblemCouplingKind(kind)).toBe(true);
+        for (const mode of TEST_COUPLING_MODES) expect(isTestCouplingMode(mode)).toBe(true);
+
+        for (const bad of [null, undefined, "", "chained", 1]) {
+            expect(isProblemCouplingKind(bad)).toBe(false);
+            expect(isTestCouplingMode(bad)).toBe(false);
+        }
+    });
+
+    test("couplingBadgeLabel returns null for standalone problems and maps non-standalone kinds", () => {
+        expect(couplingBadgeLabel("relay", true)).toBeNull();
+        expect(couplingBadgeLabel("relay", null)).toBeNull();
+        expect(couplingBadgeLabel("relay", undefined)).toBeNull();
+
+        expect(couplingBadgeLabel("relay", false)).toBe("Relay");
+        expect(couplingBadgeLabel("cycle", false)).toBe("Linked cycle");
+        expect(couplingBadgeLabel("shared_context", false)).toBe("Requires round context");
+        expect(couplingBadgeLabel("whole_test_only", false)).toBe("Whole test only");
+        expect(couplingBadgeLabel(null, false)).toBe("Linked set");
+        expect(couplingBadgeLabel(undefined, false)).toBe("Linked set");
+    });
+
+    test("testCouplingBadgeLabel signposts bundled and progressive papers only", () => {
+        expect(testCouplingBadgeLabel("bundled")).toBe("Bundled");
+        expect(testCouplingBadgeLabel("progressive")).toBe("Progressive");
+        expect(testCouplingBadgeLabel("independent")).toBeNull();
+        expect(testCouplingBadgeLabel("partial_bundles")).toBeNull();
+        expect(testCouplingBadgeLabel(null)).toBeNull();
+        expect(testCouplingBadgeLabel(undefined)).toBeNull();
     });
 });

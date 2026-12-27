@@ -28,15 +28,17 @@ export type WelcomeProblem = {
     answer_index: number | null;
     answer_status: string | null;
     response_kind: string | null;
+    standalone?: boolean;
     tests: { name: string | null; year: number | null } | null;
 };
 
 const WELCOME_PROBLEM_SELECT =
-    "id, n, statement, choices, answer_index, answer_status, response_kind, tests!inner(name, year, series_id)";
+    "id, n, statement, choices, answer_index, answer_status, response_kind, standalone, tests!inner(name, year, series_id)";
 const WELCOME_PROBLEM_SERIES_NAME_SELECT =
-    "id, n, statement, choices, answer_index, answer_status, response_kind, tests!inner(name, year, series_id, series!inner(name))";
+    "id, n, statement, choices, answer_index, answer_status, response_kind, standalone, tests!inner(name, year, series_id, series!inner(name))";
 
 export function isWelcomeTrainerProblem(problem: WelcomeProblem): boolean {
+    if (problem.standalone === false) return false;
     const statement = problem.statement.trim();
     if (!statement) return false;
     if (statement.length > WELCOME_STATEMENT_MAX) return false;
@@ -78,6 +80,7 @@ export async function loadWelcomeProblems(
         .from("problems")
         .select(select)
         .eq("answer_status", "known")
+        .eq("standalone", true)
         .is("canonical_id", null)
         .lte("n", WELCOME_MAX_N)
         .eq("response_kind", "mcq")
@@ -109,6 +112,7 @@ function parseWelcomeProblem(row: unknown): WelcomeProblem | null {
         answer_index: typeof value.answer_index === "number" ? value.answer_index : null,
         answer_status: typeof value.answer_status === "string" ? value.answer_status : null,
         response_kind: typeof value.response_kind === "string" ? value.response_kind : null,
+        standalone: typeof value.standalone === "boolean" ? value.standalone : undefined,
         tests: parseTests(value.tests),
     };
 }

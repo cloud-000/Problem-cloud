@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "#lib/types/database.types.js";
 import {
     WELCOME_STATEMENT_MAX,
     WELCOME_TRAINER_LIMIT,
     isWelcomeTrainerProblem,
+    loadWelcomeProblems,
     pickWelcomeProblems,
     welcomeProblemSource,
     type WelcomeProblem,
@@ -54,6 +57,7 @@ describe("isWelcomeTrainerProblem", () => {
         expect(
             isWelcomeTrainerProblem(problem({ id: 6, n: 0, answer_status: "source_missing", answer_index: -1 })),
         ).toBe(false);
+        expect(isWelcomeTrainerProblem(problem({ id: 7, n: 0, standalone: false }))).toBe(false);
     });
 });
 
@@ -96,5 +100,33 @@ describe("welcomeProblemSource", () => {
     test("names the test the way the trainer chrome does", () => {
         expect(welcomeProblemSource(problem({ id: 1, n: 0 }))).toBe("2024 AMC 10A · Problem 1");
         expect(welcomeProblemSource(problem({ id: 2, n: 4, tests: null }))).toBe("Problem 5");
+    });
+});
+
+describe("loadWelcomeProblems", () => {
+    test("filters standalone=true at the database query level", async () => {
+        const eqFilters: Array<[string, unknown]> = [];
+        const builder: Record<string, unknown> = {};
+        for (const method of ["select", "is", "lte", "not", "gte", "order"]) {
+            builder[method] = () => builder;
+        }
+        builder.eq = (col: string, val: unknown) => {
+            eqFilters.push([col, val]);
+            return builder;
+        };
+        builder.limit = async () => ({
+            data: [
+                problem({ id: 1, n: 0, standalone: true }),
+                problem({ id: 2, n: 0, standalone: false, tests: { name: "2025 Relay", year: 2025 } }),
+            ],
+            error: null,
+        });
+        const supabase = {
+            from: () => builder,
+        } as unknown as SupabaseClient<Database>;
+
+        const loaded = await loadWelcomeProblems(supabase, 10);
+        expect(eqFilters).toContainEqual(["standalone", true]);
+        expect(loaded.map((p) => p.id)).toEqual([1]);
     });
 });

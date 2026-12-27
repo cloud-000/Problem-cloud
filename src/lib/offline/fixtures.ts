@@ -63,6 +63,9 @@ export type FixtureProblem = {
     officialSolutions?: string[] | null;
     verified?: boolean;
     isComputational?: boolean;
+    standalone?: boolean;
+    couplingKind?: OfflineProblemV1["couplingKind"];
+    bundleKey?: string | null;
     rating?: { rating: number; rd: number; attempts: number } | null;
     progress?: ProblemProgress | null;
     placements: {
@@ -75,6 +78,7 @@ export type FixtureProblem = {
         division?: string | null;
         format?: string | null;
         year?: number | null;
+        couplingMode?: NonNullable<OfflinePlacementV1["test"]>["couplingMode"];
     }[];
 };
 
@@ -117,6 +121,9 @@ function toProblem(fixture: FixtureProblem, contentRevision: string, assets: Off
         difficulty: null,
         quality: null,
         notes: null,
+        ...(fixture.standalone !== undefined ? { standalone: fixture.standalone } : {}),
+        ...(fixture.couplingKind !== undefined ? { couplingKind: fixture.couplingKind } : {}),
+        ...(fixture.bundleKey !== undefined ? { bundleKey: fixture.bundleKey } : {}),
         builtAt: "2026-01-01T00:00:00.000Z",
         assetKeys: assets.map((asset) => asset.key),
     };
@@ -137,6 +144,7 @@ function toPlacements(fixture: FixtureProblem, packageRevision: string): Offline
             format: placement.format ?? null,
             year: placement.year ?? null,
             aopsCategoryId: null,
+            ...(placement.couplingMode !== undefined ? { couplingMode: placement.couplingMode } : {}),
         },
         series: { id: placement.seriesId, name: placement.seriesName },
     }));

@@ -263,6 +263,25 @@ describe("New-mode eligibility", () => {
         });
         expect(newModeEligible(broken, filters)).toBe(false);
     });
+
+    test("excludes non-standalone problems while allowing standalone and legacy packages lacking standalone", () => {
+        const coupled = candidate(1, {
+            problem: problem({ standalone: false, couplingKind: "relay", bundleKey: "R1" }),
+        });
+        const standalone = candidate(2, {
+            problem: problem({ standalone: true, couplingKind: null, bundleKey: null }),
+        });
+        const legacy = candidate(3, {
+            problem: problem({ standalone: undefined }),
+        });
+
+        expect(newModeEligible(coupled, filters)).toBe(false);
+        expect(newModeEligible(standalone, filters)).toBe(true);
+        expect(newModeEligible(legacy, filters)).toBe(true);
+
+        const drawn = runPracticeQuery([coupled, standalone, legacy], query({ limit: 10 }));
+        expect(drawn.problems.map((entry) => entry.canonicalId).sort((a, b) => a - b)).toEqual([2, 3]);
+    });
 });
 
 describe("deterministic ordering", () => {
@@ -448,5 +467,47 @@ describe("browse intent", () => {
             limit: 20,
         });
         expect(result.problems.map((entry) => entry.placement.placementId)).toEqual([1]);
+    });
+
+    test("browse retains non-standalone problems for Library inspection", () => {
+        const coupled = candidate(10, {
+            problem: problem({ canonicalId: 10, standalone: false, couplingKind: "relay", bundleKey: "R1" }),
+            placements: [placement({ placementId: 100, canonicalId: 10, problemNumber: 0 })],
+        });
+        const result = runBrowseQuery([coupled], {
+            version: 1,
+            intent: BROWSE_INTENT,
+            userId: "u",
+            packageIds: [],
+            filters: {},
+            offset: 0,
+            limit: 20,
+        });
+        expect(result.problems.map((entry) => entry.canonicalId)).toEqual([10]);
+        expect(result.problems[0]?.problem.standalone).toBe(false);
+        expect(result.problems[0]?.problem.couplingKind).toBe("relay");
+    });
+
+    test("unscoped discover browse excludes non-standalone problems when standalone candidates exist", () => {
+        const coupled = candidate(10, {
+            problem: problem({ canonicalId: 10, standalone: false, couplingKind: "relay", bundleKey: "R1" }),
+            placements: [placement({ placementId: 100, canonicalId: 10, problemNumber: 0 })],
+        });
+        const standalone = candidate(11, {
+            problem: problem({ canonicalId: 11, standalone: true }),
+            placements: [placement({ placementId: 101, canonicalId: 11, problemNumber: 1 })],
+        });
+        const result = runBrowseQuery([coupled, standalone], {
+            version: 1,
+            intent: BROWSE_INTENT,
+            userId: "u",
+            packageIds: [],
+            filters: {},
+            sort: "discover",
+            seed: 42,
+            offset: 0,
+            limit: 20,
+        });
+        expect(result.problems.map((entry) => entry.canonicalId)).toEqual([11]);
     });
 });

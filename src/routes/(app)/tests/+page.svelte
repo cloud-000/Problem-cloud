@@ -55,6 +55,7 @@
         type MockGeneratorTemplate,
     } from "#lib/mock-generator.js";
     import { formatDifficultyBadgeRange } from "#lib/difficulty-scale.js";
+    import { testCouplingBadgeLabel } from "#lib/problem-response.js";
     import { tagLabel } from "#lib/tags.js";
     import { cn, formatElapsed } from "#lib/utils.js";
     import { toasts } from "#lib/state/toast.svelte.js";
@@ -1251,6 +1252,7 @@
                                 {#each visibleMockTests as t (t.id)}
                                     {const isPicked = $derived(selectedTestId === String(t.id))}
                                     {const cov = $derived(testCoverageById.get(t.id) ?? null)}
+                                    {const couplingLabel = $derived(testCouplingBadgeLabel(t.coupling_mode))}
                                     <button
                                         type="button"
                                         role="option"
@@ -1264,11 +1266,20 @@
                                         )}
                                     >
                                         <div class="flex items-center justify-between gap-2">
-                                            <span class="min-w-0 truncate text-xs font-medium">
-                                                {t.year && !t.name.includes(String(t.year))
-                                                    ? `${t.name} (${t.year})`
-                                                    : t.name}
-                                            </span>
+                                            <div class="flex min-w-0 items-center gap-1.5">
+                                                <span class="min-w-0 truncate text-xs font-medium">
+                                                    {t.year && !t.name.includes(String(t.year))
+                                                        ? `${t.name} (${t.year})`
+                                                        : t.name}
+                                                </span>
+                                                {#if couplingLabel}
+                                                    <span
+                                                        class="shrink-0 rounded-md border border-border/80 bg-surface-container-low px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
+                                                    >
+                                                        {couplingLabel}
+                                                    </span>
+                                                {/if}
+                                            </div>
                                             {#if cov}
                                                 {#if cov.isClean}
                                                     <span

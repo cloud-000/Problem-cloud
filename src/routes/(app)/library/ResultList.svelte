@@ -27,7 +27,7 @@
         formatDifficultyBadgeFromElo,
         formatDifficultyFromElo,
     } from "#lib/difficulty-scale.js";
-    import { hasComparableAnswer } from "#lib/problem-response.js";
+    import { couplingBadgeLabel, hasComparableAnswer, testCouplingBadgeLabel } from "#lib/problem-response.js";
     import { statusFor } from "#lib/progress.js";
     import { practiceLaunchHref } from "#lib/practice-launch.js";
     import { canonicalTag, normalizeProblemTags, tagLabel } from "#lib/tags.js";
@@ -262,6 +262,7 @@
     {const diffText = $derived(problem.rating ? formatDifficultyFromElo(problem.rating.rating) : null)}
     {const diffAnchor = $derived(problem.rating ? difficultyAnchorFromElo(problem.rating.rating) : "")}
     {const provisional = $derived(problem.rating ? ratingIsProvisional(problem.rating) : true)}
+    {const couplingLabel = $derived(couplingBadgeLabel(problem.coupling_kind, problem.standalone))}
     {const titleText = $derived(
         filters.testId
             ? `Problem #${problem.n + 1}`
@@ -306,6 +307,16 @@
                     </span>
                     {#if problem.verified}
                         <Icon name="verified" class="shrink-0 text-correct" fontsize="0.95rem" fill />
+                    {/if}
+                    {#if couplingLabel}
+                        <span
+                            class="inline-flex shrink-0 items-center rounded-md border border-border/80 bg-surface-container-low px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
+                            title={problem.bundle_key
+                                ? `${couplingLabel} · linked set ${problem.bundle_key}`
+                                : `${couplingLabel} · requires companion problems or round context`}
+                        >
+                            {couplingLabel}
+                        </span>
                     {/if}
                     {#if topicName}
                         <span class="hidden shrink-0 text-xs text-muted-foreground sm:inline">
@@ -474,6 +485,7 @@
                   : "Partial answer key",
         )}
         {const metaParts = $derived(formatTestSubtitleParts(test, answerKeyLabel))}
+        {const testCouplingLabel = $derived(testCouplingBadgeLabel(test.coupling_mode))}
         <div
             class="group/row flex flex-col gap-2.5 rounded-xl border border-border/80 bg-surface-container-lowest px-4 py-3.5 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-input hover:shadow-sm sm:flex-row sm:items-center sm:gap-3"
         >
@@ -482,10 +494,15 @@
                 class="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 onclick={() => onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
             >
-                <span
-                    class="block max-w-full truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground"
-                >
-                    {test.name}
+                <span class="flex max-w-full items-center gap-2">
+                    <span
+                        class="truncate type-body font-semibold text-foreground transition-colors group-hover/row:text-primary-soft-foreground"
+                    >
+                        {test.name}
+                    </span>
+                    {#if testCouplingLabel}
+                        {@render badge(testCouplingLabel)}
+                    {/if}
                 </span>
                 {#if metaParts.length > 0}
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1 type-caption text-muted-foreground">

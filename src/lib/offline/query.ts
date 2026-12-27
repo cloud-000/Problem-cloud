@@ -163,6 +163,7 @@ export function matchesAttributes(candidate: QueryCandidate, filters: Filters): 
  */
 export function newModeEligible(candidate: QueryCandidate, filters: Filters): boolean {
     const problem = candidate.problem;
+    if (problem.standalone === false) return false;
     if (!problem.statement?.trim()) return false;
 
     const allowsAnswerless = filters.answerAvailability !== "with";
@@ -365,6 +366,7 @@ export function runBrowseQuery(
             ? canonicalRows.filter(
                   (row) =>
                       Boolean(row.problem.statement) &&
+                      row.problem.standalone !== false &&
                       (query.filters.isComputational === false || row.problem.answerStatus === "known"),
               )
             : canonicalRows;

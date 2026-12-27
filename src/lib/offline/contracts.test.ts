@@ -212,6 +212,69 @@ describe("package pages", () => {
         page.records.problems[0].answerStatus = "probably_fine";
         expect(() => parsePackagePage(page, "page")).toThrow(OfflineParseError);
     });
+
+    test("legacy v1 pages without coupling keys preserve exact checksums, and optional coupling fields validate cleanly", async () => {
+        const fixture = await buildFixturePackage({
+            userId: USER,
+            scope: GEOMETRY_SCOPE,
+            problems: geometryFixtureProblems(),
+        });
+        const page = fixture.pages[0];
+        const legacyRecords = structuredClone(page.records) as Record<string, unknown> & {
+            problems: Record<string, unknown>[];
+            placements: Array<{ test: Record<string, unknown> | null }>;
+        };
+        delete legacyRecords.problems[0].standalone;
+        delete legacyRecords.problems[0].couplingKind;
+        delete legacyRecords.problems[0].bundleKey;
+        delete legacyRecords.placements[0].test!.couplingMode;
+
+        const legacyChecksum = await pageChecksum({
+            packageId: page.packageId,
+            checkoutId: page.checkoutId,
+            packageRevision: page.packageRevision,
+            pageIndex: page.pageIndex,
+            records: legacyRecords,
+        });
+
+        const parsedLegacy = parseRecords(legacyRecords);
+        expect(parsedLegacy.problems[0].standalone).toBeUndefined();
+        expect(parsedLegacy.problems[0].couplingKind).toBeUndefined();
+        expect(parsedLegacy.problems[0].bundleKey).toBeUndefined();
+        expect(parsedLegacy.placements[0].test?.couplingMode).toBeUndefined();
+        expect(
+            await pageChecksum({
+                packageId: page.packageId,
+                checkoutId: page.checkoutId,
+                packageRevision: page.packageRevision,
+                pageIndex: page.pageIndex,
+                records: parsedLegacy,
+            }),
+        ).toBe(legacyChecksum);
+
+        const coupledRecords = structuredClone(page.records) as Record<string, unknown> & {
+            problems: Record<string, unknown>[];
+            placements: Array<{ test: Record<string, unknown> | null }>;
+        };
+        coupledRecords.problems[0].standalone = false;
+        coupledRecords.problems[0].couplingKind = "relay";
+        coupledRecords.problems[0].bundleKey = "R1";
+        coupledRecords.placements[0].test!.couplingMode = "bundled";
+
+        const parsedCoupled = parseRecords(coupledRecords);
+        expect(parsedCoupled.problems[0].standalone).toBe(false);
+        expect(parsedCoupled.problems[0].couplingKind).toBe("relay");
+        expect(parsedCoupled.problems[0].bundleKey).toBe("R1");
+        expect(parsedCoupled.placements[0].test?.couplingMode).toBe("bundled");
+
+        const badKind = structuredClone(coupledRecords);
+        badKind.problems[0].couplingKind = "chained";
+        expect(() => parseRecords(badKind)).toThrow(OfflineParseError);
+
+        const badMode = structuredClone(coupledRecords);
+        badMode.placements[0].test!.couplingMode = "entangled";
+        expect(() => parseRecords(badMode)).toThrow(OfflineParseError);
+    });
 });
 
 describe("sync results", () => {

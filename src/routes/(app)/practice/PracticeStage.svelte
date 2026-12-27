@@ -14,6 +14,8 @@
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
     import { formatPaceDuration } from "#lib/pacing.js";
+    import { practiceLaunchHref } from "#lib/practice-launch.js";
+    import { couplingBadgeLabel } from "#lib/problem-response.js";
     import { cn, isMultipleChoice } from "#lib/utils.js";
     import DebugInfo from "./DebugInfo.svelte";
     import HintRail from "./HintRail.svelte";
@@ -26,6 +28,7 @@
     let problem = $derived(ctrl.problem!);
     let displayedProblemId = $derived(problem.id);
     let problemTags = $derived(normalizeProblemTags(problem.tags));
+    let couplingLabel = $derived(couplingBadgeLabel(problem.coupling_kind, problem.standalone));
     let tagsPeeked = $derived(ctrl.tagsPeekedForId === displayedProblemId);
     let coachCtrl = $derived(ctrl.coachCtrl);
     let answerKey = $derived(
@@ -268,6 +271,48 @@
                         bind:showRawLatex={ctrl.showRawLatex}
                         onClose={() => (ctrl.debugPanelOpen = false)}
                     />
+                {/if}
+
+                {#if couplingLabel}
+                    <div
+                        class="flex w-full max-w-[48rem] flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-container-low/80 px-3 py-2 text-xs text-muted-foreground"
+                        role="status"
+                    >
+                        <span class="inline-flex min-w-0 items-center gap-1.5">
+                            <Icon name="info" fontsize={14} class="shrink-0 text-muted-foreground" />
+                            <span>
+                                <strong class="font-medium text-foreground">{couplingLabel}</strong>{#if problem.bundle_key}<span class="font-mono text-[11px]"> ({problem.bundle_key})</span>{/if}
+                                — best solved in the full test.
+                            </span>
+                        </span>
+                        {#if problem.test_id != null}
+                            <div class="flex shrink-0 items-center gap-1.5">
+                                {#if problem.tests?.series_id != null}
+                                    <Button
+                                        variant="outline"
+                                        size="xs"
+                                        href={practiceLaunchHref(
+                                            {
+                                                kind: "mock-test",
+                                                testId: problem.test_id,
+                                                seriesId: problem.tests.series_id,
+                                            },
+                                            resolve("tests"),
+                                        )}
+                                    >
+                                        Take full test
+                                    </Button>
+                                {/if}
+                                <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    href={resolve(`library?test=${problem.test_id}` as `library?${string}`)}
+                                >
+                                    View paper
+                                </Button>
+                            </div>
+                        {/if}
+                    </div>
                 {/if}
 
                 <div

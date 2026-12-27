@@ -1,9 +1,12 @@
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { PlayerRating } from "#lib/library.js";
 import type { ProblemSort } from "#lib/library/problem-order.js";
+import type { ProblemCouplingKind, TestCouplingMode } from "#lib/problem-response.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { TagMatchMode } from "#lib/tags.js";
 import type { PracticeSettings } from "#lib/trainer.js";
+
+export type { ProblemCouplingKind, TestCouplingMode } from "#lib/problem-response.js";
 
 export type UUID = string;
 export type ISOInstant = string;
@@ -126,6 +129,9 @@ export type OfflineProblemV1 = {
     difficulty: number | null;
     quality: number | null;
     notes: string | null;
+    standalone?: boolean;
+    couplingKind?: ProblemCouplingKind | null;
+    bundleKey?: string | null;
     builtAt: ISOInstant;
     /** Every image the statement, choices, or solutions reference. */
     assetKeys: string[];
@@ -153,6 +159,7 @@ export type OfflinePlacementV1 = {
         format: string | null;
         year: number | null;
         aopsCategoryId: string | null;
+        couplingMode?: TestCouplingMode | null;
     } | null;
     series: { id: number; name: string } | null;
 };

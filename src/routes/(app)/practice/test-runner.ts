@@ -208,7 +208,7 @@ export async function executeTestSubmission(input: {
             );
             if (cls.shouldAutoGraduate) {
                 void graduate(supabase, user.id, cid).catch(() => undefined);
-            } else if (cls.shouldAutoQueue) {
+            } else if (cls.shouldAutoQueue && entry.problem.standalone !== false) {
                 toQueue.push({
                     problemId: cid,
                     reason: cls.isMissed ? "missed" : "skipped",
