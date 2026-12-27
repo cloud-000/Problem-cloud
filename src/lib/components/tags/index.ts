@@ -1,3 +1,4 @@
 export { default as TagPill } from "./TagPill.svelte";
 export { default as TagPicker } from "./TagPicker.svelte";
-export { topicDotClass, TOPIC_SHORT_LABELS } from "./topic-style";
+export { default as TagBrowserModal } from "./TagBrowserModal.svelte";
+export { topicDotClass, filterAndRankTags } from "./topic-style";

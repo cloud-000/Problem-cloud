@@ -13,6 +13,11 @@
      */
     export type ModalVariant = "panel" | "bare";
 
+    // Stack of open modal tokens so nested modals only handle Escape on the
+    // topmost dialog and release body scroll lock only when the last closes.
+    const openModalStack: symbol[] = [];
+    let savedBodyOverflow: string | null = null;
+
     export type ModalProps = WithElementRef<HTMLAttributes<HTMLDivElement>> & {
         open: boolean;
         title?: string;
@@ -53,6 +58,8 @@
         ...restProps
     }: ModalProps = $props();
 
+    const modalToken = Symbol("modal");
+
     function close() {
         open = false;
         onClose?.();
@@ -65,7 +72,13 @@
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-        if (closeOnEscape && event.key === "Escape" && open) {
+        if (
+            closeOnEscape &&
+            event.key === "Escape" &&
+            open &&
+            openModalStack[openModalStack.length - 1] === modalToken
+        ) {
+            event.stopPropagation();
             close();
         }
     }
@@ -77,15 +90,22 @@
         return () => node.remove();
     };
 
-    // Lock background scroll when open
+    // Track modal stacking & lock background scroll while any modal is open
     $effect(() => {
-        if (open) {
-            const originalStyle = window.getComputedStyle(document.body).overflow;
+        if (!open) return;
+        if (openModalStack.length === 0) {
+            savedBodyOverflow = window.getComputedStyle(document.body).overflow;
             document.body.style.overflow = "hidden";
-            return () => {
-                document.body.style.overflow = originalStyle;
-            };
         }
+        openModalStack.push(modalToken);
+        return () => {
+            const idx = openModalStack.lastIndexOf(modalToken);
+            if (idx >= 0) openModalStack.splice(idx, 1);
+            if (openModalStack.length === 0) {
+                document.body.style.overflow = savedBodyOverflow ?? "";
+                savedBodyOverflow = null;
+            }
+        };
     });
 
     const sizeClasses: Record<ModalSize, string> = {
