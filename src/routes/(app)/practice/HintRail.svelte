@@ -122,15 +122,22 @@
     <button
         type="button"
         aria-expanded={open}
-        aria-label={spent ? "Hints, all used" : `Hints, ${level} of ${HINT_LADDER_LENGTH} used`}
+        aria-label={spent ? "AI Coach hints, all used" : `AI Coach hints, ${level} of ${HINT_LADDER_LENGTH} used`}
+        title="AI Coach hints"
         class={cn(
-            "flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-container-lowest px-3 md:px-2.5 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors motion-reduce:transition-none",
+            "relative flex h-9 md:h-8 shrink-0 items-center gap-1 rounded-full border border-border bg-surface-container-lowest px-3 md:px-2.5 text-[13px] font-medium text-muted-foreground shadow-xs transition-colors motion-reduce:transition-none",
             "hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
             open && "border-input text-foreground",
         )}
         onclick={() => (pinned = !pinned)}
     >
         <Icon name="lightbulb" fontsize={17} fill={level > 0} />
+        <Icon
+            name="auto_awesome"
+            fontsize={12}
+            class="shrink-0 text-primary-soft-foreground opacity-85"
+            aria-hidden="true"
+        />
         {#if level > 0}
             <span class="tabular-nums">{level}/{HINT_LADDER_LENGTH}</span>
         {/if}

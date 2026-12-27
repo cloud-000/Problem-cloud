@@ -6,6 +6,7 @@
     let {
         clockMs,
         clockLabel,
+        mode = "practice",
         clockLow = false,
         paceState = null,
         targetPaceSeconds = null,
@@ -18,6 +19,7 @@
     }: {
         clockMs: number | null;
         clockLabel: string;
+        mode?: "practice" | "test";
         clockLow?: boolean;
         paceState?: PaceState | null;
         targetPaceSeconds?: number | null;
@@ -28,6 +30,8 @@
         autoPaused?: boolean;
         onTogglePause?: () => void;
     } = $props();
+
+    let actionNoun = $derived(mode === "test" ? "test" : "practice");
 
     let clockTone = $derived(
         clockLow || paceState === "over" || paceState === "slow"
@@ -46,7 +50,7 @@
     let displayedTime = $derived(clockMs == null ? "--:--" : formatElapsed(clockMs));
 
     let ariaLabel = $derived(
-        `${paused || autoPaused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? ". Resume practice" : ". Pause practice") : ""}`,
+        `${paused || autoPaused ? "Paused" : clockLabel}: ${displayedTime}${canTogglePause ? (paused ? `. Resume ${actionNoun}` : `. Pause ${actionNoun}`) : ""}`,
     );
 </script>
 
@@ -61,12 +65,12 @@
         )}
         aria-label={ariaLabel}
         title={paused
-            ? "Resume practice"
+            ? `Resume ${actionNoun}`
             : autoPaused
               ? `Timer paused while menu is open · ${displayedTime}`
               : targetDisplay
-                ? `Pause practice · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
-                : `Pause · ${displayedTime}`}
+                ? `Pause ${actionNoun} · ${displayedTime} / ${targetDisplay}${targetPaceLabel ? ` (${targetPaceLabel})` : ""}`
+                : `Pause ${actionNoun} · ${displayedTime}`}
     >
         <Icon name={paused ? "play_arrow" : "pause"} fontsize={16} class="shrink-0" />
         <span>

@@ -1,9 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "#lib/types/database.types.js";
 import type { ProblemRow } from "#lib/library.js";
 import { createPracticeAnswerState, createPracticeHistoryEntry } from "./practice-state";
+import { executeTestSubmission } from "./test-runner";
 import {
     clearTestDraft,
     createTestDraft,
+    isUnattemptedTestEntry,
     loadTestDraft,
     parseTestDraft,
     restoreTestDraft,
@@ -317,5 +321,172 @@ describe("reconcileTestHistory", () => {
         const fallback = reconcileTestHistory([], submissions);
         expect(fallback).toHaveLength(1);
         expect(fallback[0].problem.id).toBe(1);
+    });
+});
+
+describe("early-submitted test unattempted semantics", () => {
+    test("isUnattemptedTestEntry distinguishes never-viewed 0s blanks from viewed or drafted problems", () => {
+        const neverViewed = entry(1, ["A", "B"], 1);
+        expect(isUnattemptedTestEntry(neverViewed)).toBe(true);
+
+        const viewedBlank = entry(2, ["A", "B"], 1);
+        viewedBlank.elapsedMs = 4500;
+        expect(isUnattemptedTestEntry(viewedBlank)).toBe(false);
+
+        const answeredAtZero = entry(3, ["A", "B"], 1);
+        answeredAtZero.selectedChoice = 0;
+        expect(isUnattemptedTestEntry(answeredAtZero)).toBe(false);
+
+        const draftedFreeAtZero = entry(4, ["42"], 0);
+        draftedFreeAtZero.answer = "42";
+        expect(isUnattemptedTestEntry(draftedFreeAtZero)).toBe(false);
+
+        const whitespaceOnlyAtZero = entry(5, ["42"], 0);
+        whitespaceOnlyAtZero.answer = "   ";
+        expect(isUnattemptedTestEntry(whitespaceOnlyAtZero)).toBe(true);
+
+        const flaggedAtZero = entry(6, ["A", "B"], 1);
+        flaggedAtZero.flagged = true;
+        expect(isUnattemptedTestEntry(flaggedAtZero)).toBe(false);
+    });
+
+    test("early submit omits never-viewed problems from submissions and Re-solve queue while keeping TestResults complete", async () => {
+        // Simulate a 25-problem mock exam submitted early after working only #1 (correct) and #2 (viewed & skipped).
+        const history = Array.from({ length: 25 }, (_, i) => {
+            const item = createPracticeHistoryEntry({
+                problem: {
+                    id: 100 + i,
+                    n: i,
+                    choices: ["A", "B", "C", "D", "E"],
+                    answer_index: 1,
+                    response_kind: "mcq",
+                    answer_status: "known",
+                } as ProblemRow,
+                source: "test",
+                progress: null,
+            });
+            if (i === 0) {
+                item.selectedChoice = 1;
+                item.elapsedMs = 45_000;
+            } else if (i === 1) {
+                item.elapsedMs = 20_000;
+            }
+            return item;
+        });
+
+        const recordedBatches: unknown[][] = [];
+        const finishSession = mock(async () => {});
+        const graduateProblem = mock(async () => true);
+        const scheduleRetries = mock(async () => []);
+        const removedKeys: string[] = [];
+
+        await executeTestSubmission({
+            history,
+            user: { id: "user-1" },
+            sessionId: 55,
+            supabase: null as unknown as SupabaseClient<Database>,
+            targetPaceMode: "custom",
+            targetPaceSeconds: 180,
+            trainerSource: {
+                kind: "online",
+                recordTestSubmissions: async (rows) => {
+                    recordedBatches.push(rows);
+                },
+                finishSession,
+            },
+            storage: {
+                getItem: () => null,
+                setItem: () => {},
+                removeItem: (key) => removedKeys.push(key),
+            },
+            graduateProblem,
+            scheduleRetries,
+            onErrorLog: () => {},
+        });
+
+        // Only the 2 viewed problems (#1 answered, #2 viewed & skipped) are recorded in submissions.
+        expect(recordedBatches).toHaveLength(1);
+        expect(recordedBatches[0]).toHaveLength(2);
+        expect((recordedBatches[0] as Array<{ problemId: number; skipped: boolean }>).map((r) => [r.problemId, r.skipped])).toEqual([
+            [100, false],
+            [101, true],
+        ]);
+
+        // Only #2 (genuinely viewed & skipped) is scheduled for Re-solve — never-viewed #3..#25 are NOT queued.
+        expect(scheduleRetries).toHaveBeenCalledTimes(1);
+        expect(scheduleRetries.mock.calls[0]?.slice(1)).toEqual(["user-1", [{ problemId: 101, reason: "skipped" }], 5]);
+        expect(graduateProblem).toHaveBeenCalledTimes(1);
+        expect(finishSession).toHaveBeenCalledTimes(1);
+        expect(removedKeys).toEqual(["pc:test-draft:55"]);
+
+        // Live TestResults summary still sees all 25 problems cleanly.
+        expect(summarizeTestResults(history)).toEqual({
+            correct: 1,
+            incorrect: 0,
+            ungraded: 0,
+            skipped: 24,
+        });
+
+        // Reloading the ended session reconciles all 25 problems with #3..#25 cleanly blank/unattempted at 0ms.
+        const reloaded = reconcileTestHistory(
+            history.map((e) => e.problem),
+            [
+                {
+                    problem: history[0]!.problem,
+                    progress: null,
+                    source: "test",
+                    selectedChoice: 1,
+                    answer: "",
+                    isCorrect: true,
+                    skipped: false,
+                    flagged: false,
+                    elapsedMs: 45_000,
+                },
+                {
+                    problem: history[1]!.problem,
+                    progress: null,
+                    source: "test",
+                    selectedChoice: null,
+                    answer: "",
+                    isCorrect: null,
+                    skipped: true,
+                    flagged: false,
+                    elapsedMs: 20_000,
+                },
+            ],
+        );
+        expect(reloaded).toHaveLength(25);
+        expect(reloaded[0]).toMatchObject({ submitted: true, correct: true, elapsedMs: 45_000 });
+        expect(reloaded[1]).toMatchObject({ submitted: false, skipped: true, elapsedMs: 20_000 });
+        expect(reloaded[2]).toMatchObject({ submitted: false, skipped: true, elapsedMs: 0 });
+    });
+
+    test("submitting immediately with zero viewed problems skips recordTestSubmissions but still ends the session", async () => {
+        const history = [entry(1, ["A", "B"], 0), entry(2, ["A", "B"], 1)];
+        const recordTestSubmissions = mock(async () => {});
+        const finishSession = mock(async () => {});
+        const scheduleRetries = mock(async () => []);
+
+        await executeTestSubmission({
+            history,
+            user: { id: "user-1" },
+            sessionId: 77,
+            supabase: null as unknown as SupabaseClient<Database>,
+            targetPaceMode: "auto",
+            targetPaceSeconds: null,
+            trainerSource: {
+                kind: "online",
+                recordTestSubmissions,
+                finishSession,
+            },
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            graduateProblem: mock(async () => false),
+            scheduleRetries,
+            onErrorLog: () => {},
+        });
+
+        expect(recordTestSubmissions).not.toHaveBeenCalled();
+        expect(scheduleRetries).not.toHaveBeenCalled();
+        expect(finishSession).toHaveBeenCalledTimes(1);
     });
 });

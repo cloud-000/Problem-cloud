@@ -11,6 +11,7 @@
         type PlayerRating,
         type ProblemRating,
     } from "#lib/library.js";
+    import { normalizeProblemTags, tagLabel } from "#lib/tags.js";
 
     interface Props {
         problem: ProblemRow;
@@ -44,6 +45,7 @@
     }
 
     let topicName = $derived(problem.topic ? topicLabel(problem.topic) : "N/A");
+    let tagSummary = $derived(normalizeProblemTags(problem.tags).map((slug) => tagLabel(slug)).join(", "));
 </script>
 
 <div
@@ -140,6 +142,18 @@
                     {topicName}
                 </span>
             </div>
+
+            {#if tagSummary}
+                <div class="flex items-center justify-between gap-4 py-0.5">
+                    <span class="text-muted-foreground font-mono">Tags</span>
+                    <span
+                        class="font-mono bg-surface-container px-2 py-0.5 rounded border border-border/50 text-foreground truncate max-w-[240px]"
+                        title={tagSummary}
+                    >
+                        {tagSummary}
+                    </span>
+                </div>
+            {/if}
 
             <!-- Answer / Answer Index -->
             {#if problem.answer_index !== null && problem.answer_index !== undefined}

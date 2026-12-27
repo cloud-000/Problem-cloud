@@ -4,7 +4,9 @@
     import { Combobox } from "#lib/components/combobox/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
-    import { TOPICS } from "#lib/library.js";
+    import { TagPicker } from "#lib/components/tags/index.js";
+    import { fetchAllTags, TOPICS, type CatalogTag } from "#lib/library.js";
+    import type { TagMatchMode } from "#lib/tags.js";
     import {
         dimensionOptions,
         fetchSeriesDimensions,
@@ -31,6 +33,10 @@
 
     let {
         value = $bindable<TrackValue>(),
+        tags = $bindable<string[]>([]),
+        tagMatch = $bindable<TagMatchMode>("any"),
+        showTags = false,
+        tagCatalog,
         seriesOptions = [],
         supabase,
         loadSeriesDimensions,
@@ -38,12 +44,46 @@
         loadSeriesYearSpan,
     }: {
         value: TrackValue;
+        tags?: string[];
+        tagMatch?: TagMatchMode;
+        showTags?: boolean;
+        tagCatalog?: readonly CatalogTag[];
         seriesOptions: { value: string; label: string }[];
         supabase?: Supabase;
         loadSeriesDimensions?: (seriesId: number) => Promise<SeriesDimensionRow[]>;
         loadSeriesNumberLine?: (seriesId: number, scope?: NumberLineScope) => Promise<number>;
         loadSeriesYearSpan?: (seriesId: number, scope?: NumberLineScope) => Promise<SeriesYearSpan | null>;
     } = $props();
+
+    let fetchedTags = $state<CatalogTag[]>([]);
+    let tagsLoading = $state(false);
+    const effectiveTagCatalog = $derived(tagCatalog ?? fetchedTags);
+    const topicItems = TOPICS.map((option) => option as { value: string; label: string });
+    const selectedTopics = $derived(new Set(value.topic));
+
+    function toggleTopic(code: string) {
+        value.topic = selectedTopics.has(code)
+            ? value.topic.filter((item) => item !== code)
+            : [...value.topic, code];
+    }
+
+    $effect(() => {
+        if (!showTags || tagCatalog != null || !supabase) return;
+        const client = supabase;
+        let cancelled = false;
+        tagsLoading = true;
+        fetchAllTags(client)
+            .then((rows) => {
+                if (!cancelled) fetchedTags = rows;
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) tagsLoading = false;
+            });
+        return () => {
+            cancelled = true;
+        };
+    });
 
     // Per-series scope rows expand/collapse independently. A row defaults to open
     // when it's the only one or already carries a selection; `expandedScopes`
@@ -316,7 +356,7 @@
 
     function rangeCaption(id: string, length: number): string {
         const [lo, hi] = seriesRange(id, length);
-        return lo === hi ? `Problem ${lo}` : `Problems ${lo}–${hi}`;
+        return lo === hi ? `#${lo}` : `#${lo}–${hi}`;
     }
 
     function seriesYears(id: string, span: SeriesYearSpan): [number, number] {
@@ -337,12 +377,65 @@
     }
 </script>
 
-<div class="flex flex-col gap-2 border-b border-border/30 pb-4">
-    <span class="text-xs font-medium text-muted-foreground">Topic</span>
-    <Combobox bind:value={value.topic} options={TOPICS} strict placeholder="Any topic" inputPlaceholder="Add topic" />
+<div class="flex flex-col gap-2 border-b border-border/40 pb-3.5">
+    <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-muted-foreground">Subject</span>
+        {#if value.topic.length > 0}
+            <button
+                type="button"
+                onclick={() => (value.topic = [])}
+                class="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+                Reset
+            </button>
+        {/if}
+    </div>
+    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by subject">
+        {#each topicItems as topic (topic.value)}
+            {const active = $derived(selectedTopics.has(topic.value))}
+            <button
+                type="button"
+                aria-pressed={active}
+                onclick={() => toggleTopic(topic.value)}
+                class={cn(
+                    "inline-flex h-7 items-center rounded-md border px-2.5 text-xs font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                    active
+                        ? "border-primary/30 bg-primary-soft text-primary-soft-foreground"
+                        : "border-border/70 bg-transparent text-foreground/80 hover:border-input hover:bg-surface-container-low hover:text-foreground",
+                )}
+            >
+                {topic.label}
+            </button>
+        {/each}
+    </div>
 </div>
 
-<div class="flex flex-col gap-2 border-b border-border/30 pb-4">
+{#if showTags}
+    <div class="flex flex-col gap-2 border-b border-border/40 pb-3.5">
+        <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">Tags</span>
+            {#if tags.length > 0}
+                <button
+                    type="button"
+                    onclick={() => (tags = [])}
+                    class="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                    Reset
+                </button>
+            {/if}
+        </div>
+        <TagPicker
+            tags={effectiveTagCatalog}
+            loading={tagsLoading}
+            variant="compact"
+            preferredTopics={value.topic}
+            bind:value={tags}
+            bind:matchMode={tagMatch}
+        />
+    </div>
+{/if}
+
+<div class="flex flex-col gap-2 border-b border-border/40 pb-3.5">
     <span class="text-xs font-medium text-muted-foreground">Series</span>
     <Combobox
         bind:value={value.seriesIds}
@@ -386,11 +479,7 @@
                             >
                                 {#if cfg.divisionOptions.length > 0}
                                     <div class="flex flex-col gap-1.5">
-                                        <span
-                                            class="text-xxs font-medium uppercase tracking-wide text-muted-foreground"
-                                        >
-                                            Division
-                                        </span>
+                                        <span class="text-xs font-medium text-muted-foreground">Division</span>
                                         <Combobox
                                             bind:value={
                                                 () => scopeField(cfg.id, "divisions"),
@@ -405,11 +494,7 @@
                                 {/if}
                                 {#if cfg.formatOptions.length > 0}
                                     <div class="flex flex-col gap-1.5">
-                                        <span
-                                            class="text-xxs font-medium uppercase tracking-wide text-muted-foreground"
-                                        >
-                                            Format
-                                        </span>
+                                        <span class="text-xs font-medium text-muted-foreground">Format</span>
                                         <Combobox
                                             bind:value={
                                                 () => scopeField(cfg.id, "formats"),
@@ -424,11 +509,14 @@
                                 {/if}
                                 {#if length >= 1}
                                     <div class="flex flex-col gap-1.5">
-                                        <span
-                                            class="text-xxs font-medium uppercase tracking-wide text-muted-foreground"
-                                        >
-                                            Problem numbers
-                                        </span>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs font-medium text-muted-foreground">
+                                                Problem numbers
+                                            </span>
+                                            <span class="font-mono text-xs tabular-nums text-muted-foreground">
+                                                {rangeCaption(cfg.id, length)}
+                                            </span>
+                                        </div>
                                         <RangeSlider
                                             bind:value={
                                                 () => seriesRange(cfg.id, length),
@@ -438,20 +526,19 @@
                                             max={length}
                                             step={1}
                                             minGap={0}
+                                            showBounds={false}
                                             label="Problem numbers"
                                         />
-                                        <span class="text-xs text-muted-foreground">
-                                            {rangeCaption(cfg.id, length)}
-                                        </span>
                                     </div>
                                 {/if}
                                 {#if span}
                                     <div class="flex flex-col gap-1.5">
-                                        <span
-                                            class="text-xxs font-medium uppercase tracking-wide text-muted-foreground"
-                                        >
-                                            Years
-                                        </span>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs font-medium text-muted-foreground">Years</span>
+                                            <span class="font-mono text-xs tabular-nums text-muted-foreground">
+                                                {yearCaption(cfg.id, span)}
+                                            </span>
+                                        </div>
                                         <RangeSlider
                                             bind:value={
                                                 () => seriesYears(cfg.id, span),
@@ -461,11 +548,9 @@
                                             max={span.max}
                                             step={1}
                                             minGap={0}
+                                            showBounds={false}
                                             label="Years"
                                         />
-                                        <span class="text-xs text-muted-foreground">
-                                            {yearCaption(cfg.id, span)}
-                                        </span>
                                     </div>
                                 {/if}
                             </div>

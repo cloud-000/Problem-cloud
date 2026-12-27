@@ -1,28 +1,52 @@
 <script lang="ts">
     import { onDestroy } from "svelte";
+    import { SvelteSet } from "svelte/reactivity";
     import { Icon } from "#lib/components/icon/index.js";
     import { Button } from "#lib/components/button/index.js";
     import { page } from "$app/state";
     import { resolve } from "$app/paths";
     import { Problem } from "#lib/components/problem/index.js";
     import { ProblemSkeleton, ListRowSkeleton } from "#lib/components/skeleton/index.js";
+    import { TagPill } from "#lib/components/tags/index.js";
     import { VirtualList } from "#lib/components/virtual-list/index.js";
-    import { aopsCommunityUrl, type Level, type ProblemRow, type SeriesRow, type TestRow } from "#lib/library.js";
+    import {
+        aopsCommunityUrl,
+        ratingIsProvisional,
+        topicLabel,
+        type Level,
+        type ProblemRow,
+        type SeriesRow,
+        type TestRow,
+    } from "#lib/library.js";
+    import { formatTestSubtitleParts } from "#lib/library/search.js";
+    import { statementPreviewText } from "#lib/library/statement-preview.js";
     import type { LibraryView, LibraryAction } from "#lib/library/view.js";
     import type { Filters } from "#lib/library/filters.js";
+    import {
+        difficultyAnchorFromElo,
+        formatDifficultyBadgeFromElo,
+        formatDifficultyFromElo,
+    } from "#lib/difficulty-scale.js";
+    import { hasComparableAnswer } from "#lib/problem-response.js";
+    import { statusFor } from "#lib/progress.js";
     import { practiceLaunchHref } from "#lib/practice-launch.js";
+    import { canonicalTag, normalizeProblemTags, tagLabel } from "#lib/tags.js";
     import { problemContextLayer } from "#lib/ai/context/surfaces.js";
     import { anchorFor } from "#lib/ai/session/anchor.js";
     import { CoachContextRegister } from "#lib/components/coach/index.js";
     import { coach } from "#lib/state/coach.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { offlineMode } from "#lib/state/offline-mode.svelte.js";
+    import { cn } from "#lib/utils.js";
 
     type ResultRow = SeriesRow | TestRow | ProblemRow;
+    export type LibraryDensity = "full" | "compact";
+
     class ProblemDraft {
         answer = $state("");
         selectedChoice = $state<number | null>(null);
         eliminated = $state<number[]>([]);
+        checked = $state(false);
     }
 
     let {
@@ -32,16 +56,14 @@
         resultsLevel,
         loading,
         error,
+        density = "full",
+        showProblemTags = true,
+        onToggleTag,
         isInstantFeedback = false,
         contained = false,
         onEndReached,
         resetKey,
         onRetry,
-
-        /**
-         * Stay on this surface: no practice launch, AoPS menus, or Coach Ask.
-         * The tour's Library mock uses this so the real rows cannot leave the tour.
-         */
     }: {
         view: LibraryView;
         onaction: (action: LibraryAction) => void;
@@ -49,6 +71,9 @@
         resultsLevel: Level | null;
         loading: boolean;
         error: string | null;
+        density?: LibraryDensity;
+        showProblemTags?: boolean;
+        onToggleTag?: (tag: string) => void;
         isInstantFeedback?: boolean;
         contained?: boolean;
         onEndReached?: () => void;
@@ -58,35 +83,26 @@
 
     const level = $derived(view.tab);
     const filters: Filters = $derived(view.filters);
-    /**
-     * Problem rows name their test only when the page isn't already naming it.
-     * Drilling into a test puts its name in the scope chip above the list, but
-     * each row keeps its problem number so it remains identifiable while the
-     * chip has scrolled out of view. An unscoped list (a filtered search across
-     * tests) genuinely needs both the test and number on each row.
-     */
     const problemHeader = $derived(filters.testId ? "number" : "full");
     const displayedResults = $derived(resultsLevel === level ? results : []);
-    // This is a persistence cache, not render state. It is populated lazily from
-    // the result snippet, so it must remain non-reactive: mutating a SvelteMap
-    // during template evaluation triggers `state_unsafe_mutation`.
+    const activeTagSet = $derived(new Set((filters.tags ?? []).map((item) => canonicalTag(item))));
+
+    // Expanded problem IDs when browsing in compact scannable mode.
+    const expandedIds = new SvelteSet<number>();
+
+    // Non-reactive cache of per-problem inline drafts (prevents state_unsafe_mutation during template render).
     const problemDrafts = new Map<number, ProblemDraft>();
     let askedProblem = $state<ProblemRow | null>(null);
 
-    /**
-     * The library's sitting has no practice session —
-     * the null slot the anchor index reserves for exactly this. Nothing here ever
-     * concludes: a library chat is not an attempt, so it stays live and offerable until
-     * it goes stale, which is what lets a return visit be offered it back.
-     */
     const LIBRARY_WORK = { submitted: false, skipped: false } as const;
+
+    function toggleExpanded(problemId: number) {
+        if (expandedIds.has(problemId)) expandedIds.delete(problemId);
+        else expandedIds.add(problemId);
+    }
 
     function askAboutProblem(problem: ProblemRow, invoker: HTMLElement) {
         askedProblem = problem;
-        // Anchored, not merely scoped. This is what makes the chat about a problem
-        // findable again: pressing Ask on a problem you have discussed before offers
-        // that thread back, and pressing it on a different one leaves this thread for
-        // its own and starts that problem's. Both fall out of the anchor switch.
         void coach.openWorkThread(anchorFor(problem, null), LIBRARY_WORK);
         if (utilityPanel.activeView === "coach") {
             void coach.initialize();
@@ -97,25 +113,12 @@
 
     let coachShowing = $derived(utilityPanel.activeView === "coach");
 
-    /**
-     * Closing the Coach ends the library's sitting.
-     *
-     * Unlike the trainer's, this anchor is raised by a *gesture* rather than by what is
-     * on screen: the library has no "current problem", only the one whose Ask button was
-     * pressed, so "still on it" can only mean "the Coach summoned for it is still up".
-     * Releasing is a real side effect on a one-way transition, which is what an effect is
-     * for — but nothing local is cleared here, because the store's own anchor is what
-     * says which problem this page is talking about.
-     */
     $effect(() => {
         if (contained) return;
         if (coachShowing) return;
         void coach.releaseWorkAnchor(LIBRARY_WORK);
     });
 
-    // Leaving the library is the same departure as closing the Coach. Guarded on the
-    // session-less anchor because that slot is this page's alone — the trainer's anchors
-    // always carry a session, and releasing one of those from here would retire it.
     onDestroy(() => {
         if (contained) return;
         if (coach.workAnchor?.practiceSessionId === null) {
@@ -123,14 +126,6 @@
         }
     });
 
-    /**
-     * The row whose chat is open, read back through the anchor the store actually holds
-     * rather than through the click that set it. `askedProblem` only carries the row so
-     * its label can be rendered; the anchor decides whether it counts. That is what makes
-     * a stale selection impossible to resurrect — releasing on close drops the anchor, so
-     * reopening the Coach by any other route (the chord) finds nothing scoped, where a
-     * remembered click would have handed the old problem straight back.
-     */
     let scopedProblem = $derived(
         askedProblem &&
             coach.workAnchor?.practiceSessionId === null &&
@@ -147,23 +142,264 @@
         return draft;
     }
 
-    function estimateRowSize() {
-        if (level === "series") return 72;
-        if (level === "tests") return 104;
+    function estimateRowSize(row: ResultRow) {
+        if (level === "series") return 64;
+        if (level === "tests") return 84;
+        if (density === "compact") {
+            const problem = row as ProblemRow;
+            return expandedIds.has(problem.id) ? 420 : 88;
+        }
         return 360;
     }
 
     function overscanForLevel() {
-        return level === "problems" ? 2 : 4;
+        if (level === "problems" && density === "full") return 2;
+        return 5;
     }
+
+    const virtualGap = $derived(level === "problems" ? (density === "full" ? 14 : 8) : 8);
 </script>
 
 {#snippet badge(text: string)}
     <span
-        class="inline-flex items-center rounded-full border border-border/80 bg-surface-container-low px-2 py-0.5 type-caption text-muted-foreground"
+        class="inline-flex items-center rounded-md border border-border/80 bg-surface-container-low px-2 py-0.5 type-caption text-muted-foreground"
     >
         {text}
     </span>
+{/snippet}
+
+{#snippet fullProblemCard(problem: ProblemRow, onCollapse?: () => void)}
+    {const draft = $derived(problemDraft(problem))}
+    {const canCheck = $derived(!contained && hasComparableAnswer(problem))}
+    {const hasResponse = $derived(draft.selectedChoice != null || draft.answer.trim().length > 0)}
+    <Problem
+        {problem}
+        header={problemHeader}
+        appearance="card"
+        solution="collapsed"
+        showTags={showProblemTags}
+        activeTags={filters.tags ?? []}
+        onTagClick={contained ? undefined : onToggleTag}
+        showResponseHint={false}
+        showAnswerState={canCheck && draft.checked}
+        isInstantFeedback={contained ? isInstantFeedback : false}
+        externalLinks={!contained}
+        bind:answer={draft.answer}
+        bind:selectedChoice={draft.selectedChoice}
+        bind:eliminated={draft.eliminated}
+        onEnter={canCheck
+            ? () => {
+                  if (draft.answer.trim()) draft.checked = true;
+              }
+            : undefined}
+        onAsk={!contained && coach.enabled ? (invoker) => askAboutProblem(problem, invoker) : undefined}
+    >
+        {#snippet actions()}
+            {#if !contained && page.data.user && offlineMode.effective !== "local" && problem.statement}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    class="h-8 gap-1 px-2.5 text-xs font-medium"
+                    href={resolve(`practice?problem=${problem.id}`)}
+                >
+                    <span>Solve</span>
+                    <Icon name="arrow_forward" fontsize={13} />
+                </Button>
+            {/if}
+            {#if onCollapse}
+                <button
+                    type="button"
+                    onclick={onCollapse}
+                    aria-label="Collapse problem"
+                    title="Collapse problem"
+                    class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-container hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                    <Icon name="expand_less" fontsize={18} />
+                </button>
+            {/if}
+        {/snippet}
+
+        {#snippet footerActions()}
+            {#if canCheck && (draft.checked || hasResponse)}
+                {#if draft.checked}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                        onclick={() => {
+                            draft.checked = false;
+                            draft.selectedChoice = null;
+                            draft.answer = "";
+                        }}
+                    >
+                        <Icon name="refresh" fontsize={14} />
+                        Reset
+                    </Button>
+                {:else}
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        class="h-7 gap-1 px-2.5 text-xs"
+                        onclick={() => (draft.checked = true)}
+                    >
+                        <Icon name="check" fontsize={15} />
+                        Check answer
+                    </Button>
+                {/if}
+            {/if}
+        {/snippet}
+    </Problem>
+{/snippet}
+
+{#snippet compactProblemRow(problem: ProblemRow)}
+    {const isExpanded = $derived(expandedIds.has(problem.id))}
+    {const status = $derived(statusFor(problem.progress))}
+    {const topicName = $derived(topicLabel(problem.topic))}
+    {const tags = $derived(normalizeProblemTags(problem.tags))}
+    {const visibleTags = $derived(tags.slice(0, 4))}
+    {const extraTagCount = $derived(Math.max(0, tags.length - visibleTags.length))}
+    {const preview = $derived(statementPreviewText(problem.statement, 165))}
+    {const diffText = $derived(problem.rating ? formatDifficultyFromElo(problem.rating.rating) : null)}
+    {const diffAnchor = $derived(problem.rating ? difficultyAnchorFromElo(problem.rating.rating) : "")}
+    {const provisional = $derived(problem.rating ? ratingIsProvisional(problem.rating) : true)}
+    {const titleText = $derived(
+        filters.testId
+            ? `Problem #${problem.n + 1}`
+            : problem.tests?.name
+              ? `${problem.tests.name} #${problem.n + 1}`
+              : `Problem #${problem.n + 1}`,
+    )}
+
+    {#if isExpanded}
+        {@render fullProblemCard(problem, () => toggleExpanded(problem.id))}
+    {:else}
+        <div
+            class="group/compact flex flex-col gap-1.5 rounded-xl border border-border/80 bg-surface-container-lowest px-3.5 py-3 shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm sm:px-4"
+        >
+            <!-- Row 1: Single-line title + right actions -->
+            <div class="flex items-center justify-between gap-2.5">
+                <button
+                    type="button"
+                    onclick={() => toggleExpanded(problem.id)}
+                    aria-expanded="false"
+                    class="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                    <span
+                        class={cn(
+                            "size-2 shrink-0 rounded-full",
+                            status === "solved"
+                                ? "bg-correct"
+                                : status === "attempted"
+                                  ? "bg-unsure"
+                                  : "border border-muted-foreground/45 bg-transparent",
+                        )}
+                        title={status === "solved"
+                            ? "Solved"
+                            : status === "attempted"
+                              ? "Attempted"
+                              : "Unseen"}
+                    ></span>
+                    <span
+                        class="min-w-0 truncate type-secondary font-semibold text-foreground transition-colors group-hover/compact:text-primary-soft-foreground"
+                    >
+                        {titleText}
+                    </span>
+                    {#if problem.verified}
+                        <Icon name="verified" class="shrink-0 text-correct" fontsize="0.95rem" fill />
+                    {/if}
+                    {#if topicName}
+                        <span class="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                            · {topicName}
+                        </span>
+                    {/if}
+                </button>
+
+                <div class="flex shrink-0 items-center gap-2">
+                    {#if problem.rating && diffText}
+                        <span
+                            title={`Difficulty ${diffText}/10${diffAnchor ? ` (${diffAnchor})` : ""}${provisional ? " · provisional" : ""}`}
+                            class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums"
+                        >
+                            {formatDifficultyBadgeFromElo(problem.rating.rating)}
+                        </span>
+                    {/if}
+                    {#if !contained && page.data.user && offlineMode.effective !== "local" && problem.statement}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                            href={resolve(`practice?problem=${problem.id}`)}
+                        >
+                            <span class="hidden sm:inline">Solve</span>
+                            <Icon name="arrow_forward" fontsize={14} />
+                        </Button>
+                    {/if}
+                    <button
+                        type="button"
+                        onclick={() => toggleExpanded(problem.id)}
+                        aria-label={`Expand ${titleText}`}
+                        title="Expand problem inline"
+                        class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-container hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    >
+                        <Icon name="expand_more" fontsize={18} />
+                    </button>
+                </div>
+            </div>
+
+            <!-- Row 2: Full-width statement preview -->
+            {#if preview}
+                <button
+                    type="button"
+                    onclick={() => toggleExpanded(problem.id)}
+                    class="w-full rounded-sm text-left sm:pl-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                    <p class="line-clamp-2 font-serif text-sm leading-snug text-muted-foreground/95 sm:line-clamp-1">
+                        {preview}
+                    </p>
+                </button>
+            {/if}
+
+            <!-- Row 3: Subject (mobile) + Tag pills -->
+            {#if (showProblemTags && tags.length > 0) || topicName}
+                <div
+                    class={cn(
+                        "flex flex-wrap items-center gap-1.5 pt-0.5 sm:pl-4",
+                        !(showProblemTags && tags.length > 0) && "sm:hidden",
+                    )}
+                >
+                    {#if topicName}
+                        <span class="text-[11px] font-medium text-muted-foreground sm:hidden">
+                            {topicName}
+                        </span>
+                    {/if}
+                    {#if showProblemTags && tags.length > 0}
+                        {#each visibleTags as tag (tag)}
+                            <TagPill
+                                {tag}
+                                size="xs"
+                                active={activeTagSet.has(tag)}
+                                onclick={contained || !onToggleTag ? undefined : () => onToggleTag(tag)}
+                                title={onToggleTag
+                                    ? activeTagSet.has(tag)
+                                        ? `Remove ${tagLabel(tag)} filter`
+                                        : `Filter by ${tagLabel(tag)}`
+                                    : tagLabel(tag)}
+                            />
+                        {/each}
+                        {#if extraTagCount > 0}
+                            <button
+                                type="button"
+                                onclick={() => toggleExpanded(problem.id)}
+                                class="inline-flex h-6 items-center rounded-md px-1.5 text-[11px] font-medium text-muted-foreground hover:bg-surface-container-low hover:text-foreground"
+                            >
+                                {extraTagCount === 1 ? "+1 tag" : `+${extraTagCount} tags`}
+                            </button>
+                        {/if}
+                    {/if}
+                </div>
+            {/if}
+        </div>
+    {/if}
 {/snippet}
 
 {#snippet resultRow(row: ResultRow)}
@@ -171,11 +407,11 @@
         {const series = $derived(row as SeriesRow)}
         {const seriesHref = $derived(aopsCommunityUrl(series.aops_id))}
         <div
-            class="group/row flex items-center gap-3 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:px-3"
+            class="group/row flex items-center gap-3 rounded-xl border border-border/80 bg-surface-container-lowest px-4 py-3.5 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-input hover:shadow-sm"
         >
             <button
                 type="button"
-                class="flex min-w-0 flex-1 flex-col items-start gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-sm"
+                class="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 onclick={() => onaction({ type: "series", seriesId: series.id })}
             >
                 <span class="flex max-w-full items-center gap-2">
@@ -219,7 +455,7 @@
                 {/if}
                 <button
                     type="button"
-                    aria-label={`Browse ${series.name}`}
+                    aria-label={`Open ${series.name}`}
                     onclick={() => onaction({ type: "series", seriesId: series.id })}
                     class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground/70 transition-colors group-hover/row:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
@@ -237,21 +473,13 @@
                   ? "Answer key unavailable"
                   : "Partial answer key",
         )}
-        {const metaParts = $derived(
-            [
-                test.series?.name,
-                test.year ? String(test.year) : null,
-                test.type,
-                test.is_computational ? "Computational" : null,
-                answerKeyLabel,
-            ].filter((part): part is string => Boolean(part)),
-        )}
+        {const metaParts = $derived(formatTestSubtitleParts(test, answerKeyLabel))}
         <div
-            class="group/row flex flex-col gap-2.5 border-b border-border/80 px-2 py-3.5 transition-colors hover:bg-surface-container-low/60 sm:flex-row sm:items-center sm:gap-3 sm:px-3"
+            class="group/row flex flex-col gap-2.5 rounded-xl border border-border/80 bg-surface-container-lowest px-4 py-3.5 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-input hover:shadow-sm sm:flex-row sm:items-center sm:gap-3"
         >
             <button
                 type="button"
-                class="flex min-w-0 flex-1 flex-col items-start gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-sm"
+                class="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 onclick={() => onaction({ type: "test", testId: test.id, seriesId: test.series_id ?? undefined })}
             >
                 <span
@@ -313,34 +541,11 @@
         </div>
     {:else}
         {const problem = $derived(row as ProblemRow)}
-        {const draft = $derived(problemDraft(problem))}
-        <Problem
-            {problem}
-            header={problemHeader}
-            appearance="row"
-            solution="collapsed"
-            {isInstantFeedback}
-            externalLinks={!contained}
-            bind:answer={draft.answer}
-            bind:selectedChoice={draft.selectedChoice}
-            bind:eliminated={draft.eliminated}
-            onAsk={!contained && coach.enabled ? (invoker) => askAboutProblem(problem, invoker) : undefined}
-        >
-            {#snippet actions()}
-                {#if !contained && page.data.user && offlineMode.effective !== "local" && problem.statement}
-                    <span class="mx-1 h-4 w-px bg-border/70" aria-hidden="true"></span>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        class="h-8 gap-1 px-2.5 text-xs"
-                        href={resolve(`practice?problem=${problem.id}`)}
-                    >
-                        <Icon name="play_arrow" fontsize={16} />
-                        Solve
-                    </Button>
-                {/if}
-            {/snippet}
-        </Problem>
+        {#if density === "compact"}
+            {@render compactProblemRow(problem)}
+        {:else}
+            {@render fullProblemCard(problem)}
+        {/if}
     {/if}
 {/snippet}
 
@@ -356,41 +561,110 @@
 {/if}
 
 {#if error}
-    <div class="flex flex-col items-start gap-3 py-8">
+    <div class="flex flex-col items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5">
         <p class="type-secondary text-destructive">{error}</p>
         {#if onRetry}<Button size="sm" variant="outline" onclick={onRetry}>Retry</Button>{/if}
     </div>
 {:else if loading && displayedResults.length === 0}
-    <div class="flex flex-col" role="status" aria-label={`Loading ${level}`}>
-        {#if level === "problems"}
-            {#each Array(4) as _, i (i)}
-                <ProblemSkeleton appearance="row" />
+    <div class="flex flex-col gap-3" role="status" aria-label={`Loading ${level}`}>
+        {#if level === "problems" && density === "full"}
+            {#each Array(3) as _, i (i)}
+                <ProblemSkeleton appearance="card" />
             {/each}
         {:else}
-            {#each Array(5) as _, i (i)}
-                <ListRowSkeleton />
+            {#each Array(6) as _, i (i)}
+                <div class="rounded-xl border border-border/70 bg-surface-container-lowest px-4 py-1">
+                    <ListRowSkeleton />
+                </div>
             {/each}
         {/if}
         <span class="sr-only">Loading results…</span>
     </div>
 {:else if !loading && displayedResults.length === 0}
-    <p class="py-12 text-center type-secondary text-muted-foreground">
-        {offlineMode.lastLocalRead || offlineMode.effective === "local"
-            ? "None of your downloaded problems match this search and filter combination."
-            : "No results match this search and filter combination."}
-    </p>
+    {#if level === "problems" && (filters.tags?.length ?? 0) >= 2 && (filters.tagMatch ?? "all") === "all"}
+        <div
+            class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-surface-container-lowest/60 px-6 py-12 text-center"
+        >
+            <p class="type-secondary font-medium text-foreground">
+                No problems have all {filters.tags?.length} selected tags together.
+            </p>
+            <p class="max-w-md type-caption text-muted-foreground">
+                Switch tag matching to <strong>Any</strong> to include problems matching at least one of these tags.
+            </p>
+            <Button
+                variant="outline"
+                size="sm"
+                onclick={() => onaction({ type: "patch", filters: { tagMatch: "any" } })}
+            >
+                Match any selected tag
+            </Button>
+        </div>
+    {:else if level === "problems" && filters.seriesId != null && Boolean(filters.topic?.length)}
+        <div
+            class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-surface-container-lowest/60 px-6 py-12 text-center"
+        >
+            <p class="type-secondary font-medium text-foreground">
+                No problems match this series and subject combination.
+            </p>
+            <p class="max-w-md type-caption text-muted-foreground">
+                Some contest series don’t have subject tags yet. Reset the subject filter to explore all problems in
+                this series.
+            </p>
+            <Button
+                variant="outline"
+                size="sm"
+                onclick={() => onaction({ type: "patch", filters: { topic: undefined } })}
+            >
+                Reset subject filter
+            </Button>
+        </div>
+    {:else}
+        <div
+            class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface-container-lowest/60 px-6 py-12 text-center"
+        >
+            <Icon name="filter_alt_off" fontsize={22} class="text-muted-foreground/70" />
+            <p class="type-secondary font-medium text-foreground">No matching results</p>
+            <p class="max-w-md type-caption text-muted-foreground">
+                {offlineMode.lastLocalRead || offlineMode.effective === "local"
+                    ? "None of your downloaded problems match this search and filter combination."
+                    : "Try broadening your tags, difficulty range, or search terms."}
+            </p>
+        </div>
+    {/if}
 {/if}
 
 {#if displayedResults.length > 0}
-    <VirtualList
-        items={displayedResults}
-        getKey={(row) => `${level}:${row.id}`}
-        estimateSize={estimateRowSize}
-        overscan={overscanForLevel()}
-        gap={0}
-        {onEndReached}
-        {resetKey}
-        ariaLabel={`${level} results`}
-        item={resultRow}
-    />
+    <div data-library-results>
+        {#key density}
+            <VirtualList
+                items={displayedResults}
+                getKey={(row) => `${level}:${row.id}`}
+                estimateSize={estimateRowSize}
+                overscan={overscanForLevel()}
+                gap={virtualGap}
+                {onEndReached}
+                {resetKey}
+                ariaLabel={`${level} results`}
+                item={resultRow}
+            />
+        {/key}
+    </div>
 {/if}
+
+<style>
+    /* Lift virtual rows whose Problem details (`i`) popover is open above the sticky search toolbar (z-20). */
+    :global([data-library-results] [data-virtual-row]:has(details[open])) {
+        z-index: 40;
+    }
+
+    /* Keep Library problem headers on one compact horizontal row on mobile so Ask / Discuss / i / Solve stay aligned. */
+    :global([data-library-results] article > header) {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    :global([data-library-results] article > header > nav) {
+        width: auto;
+        flex-wrap: nowrap;
+    }
+</style>

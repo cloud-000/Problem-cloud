@@ -2,8 +2,15 @@
     import { onMount } from "svelte";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { Modal } from "#lib/components/modal/index.js";
+    import { markGuestQuickSetupDone, shouldAutoOpenGuestQuickSetup } from "#lib/guest-app-shell.js";
+    import { fetchAllSeries } from "#lib/library.js";
+    import { buildFocusPracticeHandoff, type TourFocusId } from "#lib/onboarding/index.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { createGuestTrainerDataSource } from "#lib/trainer-data-source.js";
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
+    import TourView from "../TourView.svelte";
     import PracticeView from "./PracticeView.svelte";
     import type { PageData } from "./$types";
 
@@ -12,6 +19,8 @@
     // Keep that teardown state harmless instead of calling `.slice()` on null.
     let sessionId = $derived(sessionParam?.startsWith("guest:") ? Number(sessionParam.slice("guest:".length)) : null);
     let source = $state<TrainerDataSource | null>(null);
+    let quickSetupOpen = $state(false);
+    let startingQuickSetup = $state(false);
 
     // Guest sessions live in IndexedDB, which only exists in the browser. Defer the
     // data source — and its repository open — until after hydration so SSR can safely
@@ -21,10 +30,77 @@
             void goto(resolve("practice"), { replaceState: true });
             return;
         }
+        if (
+            shouldAutoOpenGuestQuickSetup({
+                isAuthenticated: Boolean(data.user),
+                url: page.url,
+            })
+        ) {
+            quickSetupOpen = true;
+        }
         source = createGuestTrainerDataSource({ supabase: data.supabase, sessionId });
     });
+
+    function dismissQuickSetup() {
+        markGuestQuickSetupDone("dismissed");
+        quickSetupOpen = false;
+    }
+
+    function finishQuickSetup() {
+        markGuestQuickSetupDone("completed");
+        quickSetupOpen = false;
+    }
+
+    async function startPracticeFromQuickSetup(focusId: TourFocusId | null) {
+        if (startingQuickSetup) return;
+        startingQuickSetup = true;
+        try {
+            markGuestQuickSetupDone("completed");
+            if (focusId) {
+                const rows = await fetchAllSeries(data.supabase).catch(() => []);
+                const handoff = buildFocusPracticeHandoff(
+                    focusId,
+                    rows.map((row) => ({ value: String(row.id), label: row.name })),
+                );
+                if (handoff) {
+                    writePracticeHandoff(handoff);
+                    quickSetupOpen = false;
+                    await goto(resolve("practice"), { replaceState: true });
+                    return;
+                }
+            }
+            quickSetupOpen = false;
+        } finally {
+            startingQuickSetup = false;
+        }
+    }
 </script>
 
-{#if source}
+{#if source && !quickSetupOpen}
     <PracticeView {data} sessionParam={`guest:${sessionId}`} trainerSource={source} />
 {/if}
+
+<Modal
+    bind:open={quickSetupOpen}
+    variant="bare"
+    class="bg-black/35 backdrop-blur-[2px] p-md"
+    aria-labelledby="tour-step-title"
+    onClose={dismissQuickSetup}
+>
+    {#if quickSetupOpen}
+        <div
+            class="w-full max-w-[48rem] rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xl md:p-6"
+        >
+            <TourView
+                layout="dialog"
+                username={null}
+                aiCoachEnabled={Boolean(data.aiCoachEnabled)}
+                busy={startingQuickSetup}
+                onskip={dismissQuickSetup}
+                onadvance={() => {}}
+                onfinish={finishQuickSetup}
+                onstartpractice={startPracticeFromQuickSetup}
+            />
+        </div>
+    {/if}
+</Modal>

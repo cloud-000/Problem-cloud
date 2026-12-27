@@ -66,6 +66,7 @@
         answer: entry.answer,
     }}
     showAnswerState={true}
+    showTags={true}
     disabled={false}
     isInstantFeedback={true}
     solution={autoRevealSolution && entry.correct === false ? "open" : "collapsed"}

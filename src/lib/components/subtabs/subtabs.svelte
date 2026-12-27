@@ -5,10 +5,13 @@
 
     export const SUBTABS_CONTEXT_KEY = Symbol("subtabs");
 
+    export type SubtabsSize = "sm" | "md";
+
     export interface SubtabsContext {
         value: string;
         variant: "line" | "pill" | "card";
         orientation: "horizontal" | "vertical";
+        size: SubtabsSize;
     }
 
     export function useSubtabs() {
@@ -23,6 +26,9 @@
         value: string;
         variant?: "line" | "pill" | "card";
         orientation?: "horizontal" | "vertical";
+        size?: SubtabsSize;
+        /** Render as an inline toolbar control (no full-width column wrapper or gap). */
+        inline?: boolean;
         onchange?: (value: string) => void;
     };
 </script>
@@ -34,6 +40,8 @@
         value = $bindable(),
         variant = "line",
         orientation = "horizontal",
+        size = "md",
+        inline = false,
         onchange,
         children,
         ...restProps
@@ -56,6 +64,9 @@
         get orientation() {
             return orientation;
         },
+        get size() {
+            return size;
+        },
     });
 </script>
 
@@ -64,7 +75,13 @@
     data-slot="subtabs-root"
     data-variant={variant}
     data-orientation={orientation}
-    class={cn("flex w-full", orientation === "vertical" ? "flex-row gap-6" : "flex-col gap-4", className)}
+    data-size={size}
+    class={cn(
+        inline
+            ? "inline-flex shrink-0"
+            : ["flex w-full", orientation === "vertical" ? "flex-row gap-6" : "flex-col gap-4"],
+        className,
+    )}
     {...restProps}
 >
     {@render children?.()}

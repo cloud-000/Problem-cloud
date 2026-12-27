@@ -65,8 +65,10 @@
         // Pill styling
         context.variant === "pill" &&
             (context.orientation === "vertical"
-                ? "flex-col items-stretch p-1.5 rounded-xl bg-surface-container-low border border-border/40 gap-1 w-48"
-                : "flex-row items-center p-1 rounded-lg bg-surface-container/60 border border-border/40 w-fit gap-1"),
+                ? "flex-col items-stretch p-1.5 rounded-xl bg-surface-container-low border border-border/75 gap-1 w-48"
+                : context.size === "sm"
+                  ? "flex-row items-center p-1 rounded-lg bg-surface-container-low/80 border border-border/75 w-fit gap-0.5"
+                  : "flex-row items-center p-1 rounded-lg bg-surface-container-low/80 border border-border/75 w-fit gap-1"),
         // Card styling
         context.variant === "card" &&
             (context.orientation === "vertical"

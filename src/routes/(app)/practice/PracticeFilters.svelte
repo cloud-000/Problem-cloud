@@ -10,6 +10,17 @@
     import { Switch, TriStateSwitch } from "#lib/components/toggle/index.js";
     import { MAX_HISTORY_COUNT, ADAPTIVE_RANGE_BOUNDS, RATING_RANGE } from "#lib/trainer.js";
     import {
+        DIFFICULTY_SCALE_MAX,
+        DIFFICULTY_SCALE_MIN,
+        DIFFICULTY_SCALE_STEP,
+        ELO_PER_LEVEL,
+        difficultyAnchorLabel,
+        difficultyRangeToElo,
+        eloRangeToDifficulty,
+        formatDifficultyLevel,
+        formatDifficultyRange,
+    } from "#lib/difficulty-scale.js";
+    import {
         CUSTOM_PACE_DEFAULT_SECONDS,
         CUSTOM_PACE_MAX_SECONDS,
         CUSTOM_PACE_MIN_SECONDS,
@@ -89,6 +100,33 @@
     const sectionClass = "flex flex-col gap-4 border-t border-border/30 pt-4";
     const labelClass = "text-xs font-medium text-muted-foreground";
 
+    const manualDifficultyRange = $derived(eloRangeToDifficulty(form.difficulty));
+
+    function formatAdaptiveSpread(eloSpread: number): string {
+        const levels = eloSpread / ELO_PER_LEVEL;
+        const oneDecimal = Math.round(levels * 10) / 10;
+        if (Math.abs(levels - oneDecimal) < 0.01) return `±${oneDecimal.toFixed(1)}`;
+        return `±${levels.toFixed(2)}`;
+    }
+
+    function difficultyBandAnchor(range: readonly [number, number]): string {
+        if (range[0] <= DIFFICULTY_SCALE_MIN && range[1] >= DIFFICULTY_SCALE_MAX) {
+            return "All levels";
+        }
+        const loLabel = difficultyAnchorLabel(range[0]);
+        const hiLabel = difficultyAnchorLabel(range[1]);
+        if (!loLabel && !hiLabel) return "";
+        if (loLabel === hiLabel) return loLabel;
+        return `${loLabel} → ${hiLabel}`;
+    }
+
+    const manualDifficultyAnchor = $derived(difficultyBandAnchor(manualDifficultyRange));
+
+    function updateManualDifficultyFromScale(next: [number, number]) {
+        const [loElo, hiElo] = difficultyRangeToElo(next);
+        form.difficulty = [next[0] <= DIFFICULTY_SCALE_MIN ? RATING_RANGE[0] : loElo, hiElo];
+    }
+
     function attemptText(index: 0 | 1): string {
         if (attemptDrafts[index] != null) return attemptDrafts[index];
         const value = form.counterRanges.reviewed[index];
@@ -145,6 +183,9 @@
     <h3 class="text-sm font-semibold">Scope</h3>
     <Track
         bind:value={form}
+        bind:tags={form.tags}
+        bind:tagMatch={form.tagMatch}
+        showTags
         {seriesOptions}
         {supabase}
         {loadSeriesDimensions}
@@ -248,26 +289,34 @@
                     />
                 </div>
                 {#each counters as counter (counter.key)}
-                    <div class="flex flex-col gap-2">
-                        <div class="flex items-center justify-between gap-3">
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between gap-2">
                             <span class={labelClass}>{counter.label}</span>
-                            <Switch
-                                size="sm"
-                                checked={form.counterEnabled[counter.key]}
-                                onclick={() => (form.counterEnabled[counter.key] = !form.counterEnabled[counter.key])}
-                                disabled={!historyAvailable}
-                                aria-label={`Filter ${counter.label}`}
-                            />
+                            <div class="flex shrink-0 items-center gap-2">
+                                {#if form.counterEnabled[counter.key]}
+                                    <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                                        {form.counterRanges[counter.key][0] === form.counterRanges[counter.key][1]
+                                            ? form.counterRanges[counter.key][0]
+                                            : form.counterRanges[counter.key].join("–")}
+                                    </span>
+                                {/if}
+                                <Switch
+                                    size="sm"
+                                    checked={form.counterEnabled[counter.key]}
+                                    onclick={() =>
+                                        (form.counterEnabled[counter.key] = !form.counterEnabled[counter.key])}
+                                    disabled={!historyAvailable}
+                                    aria-label={`Filter ${counter.label}`}
+                                />
+                            </div>
                         </div>
                         {#if form.counterEnabled[counter.key]}
-                            <span class="text-xs text-muted-foreground"
-                                >{form.counterRanges[counter.key].join("–")}</span
-                            >
                             <RangeSlider
                                 bind:value={form.counterRanges[counter.key]}
                                 min={0}
                                 max={Math.max(COUNTER_RANGE[1], form.counterRanges[counter.key][1])}
                                 step={1}
+                                showBounds={false}
                                 label={counter.label}
                                 disabled={!historyAvailable}
                             />
@@ -317,25 +366,46 @@
                 />
             </div>
             {#if form.adaptive && adaptiveAvailable}
-                <span class={labelClass}>Rating range</span>
-                <RangeSlider
-                    single
-                    bind:singleValue={form.adaptiveRange}
-                    min={ADAPTIVE_RANGE_BOUNDS[0]}
-                    max={ADAPTIVE_RANGE_BOUNDS[1]}
-                    step={25}
-                    label="Adaptive rating range"
-                />
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class={labelClass}>Adaptive range</span>
+                        <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                            {formatAdaptiveSpread(form.adaptiveRange)}
+                        </span>
+                    </div>
+                    <RangeSlider
+                        single
+                        bind:singleValue={form.adaptiveRange}
+                        min={ADAPTIVE_RANGE_BOUNDS[0]}
+                        max={ADAPTIVE_RANGE_BOUNDS[1]}
+                        step={50}
+                        showBounds={false}
+                        formatValue={formatAdaptiveSpread}
+                        label="Adaptive difficulty range"
+                    />
+                </div>
             {:else}
-                <span class={labelClass}>Difficulty — {form.difficulty[0]}–{form.difficulty[1]}</span>
-                <RangeSlider
-                    bind:value={form.difficulty}
-                    min={RATING_RANGE[0]}
-                    max={RATING_RANGE[1]}
-                    step={50}
-                    label="Difficulty"
-                    disabled={!adaptiveAvailable}
-                />
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class={labelClass}>Difficulty</span>
+                        <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                            {formatDifficultyRange(manualDifficultyRange)}
+                        </span>
+                    </div>
+                    <RangeSlider
+                        bind:value={() => manualDifficultyRange, updateManualDifficultyFromScale}
+                        min={DIFFICULTY_SCALE_MIN}
+                        max={DIFFICULTY_SCALE_MAX}
+                        step={DIFFICULTY_SCALE_STEP}
+                        showBounds={false}
+                        formatValue={(v) => formatDifficultyLevel(v)}
+                        label="Difficulty"
+                        disabled={!adaptiveAvailable}
+                    />
+                    {#if manualDifficultyAnchor}
+                        <span class="text-[11px] text-muted-foreground">{manualDifficultyAnchor}</span>
+                    {/if}
+                </div>
             {/if}
         </section>
         <section class="flex flex-col gap-3 border-t border-border/30 pt-4" aria-label="Problem requirements">
@@ -371,15 +441,23 @@
         </section>
         <section class="flex flex-col gap-3 border-t border-border/30 pt-4" aria-label="Timing and behavior">
             <h4 class="text-xs font-semibold">Timing and behavior</h4>
-            <span class={labelClass}>Tries per problem — {form.triesPerProblem}</span>
-            <RangeSlider
-                single
-                bind:singleValue={form.triesPerProblem}
-                min={TRIES_RANGE[0]}
-                max={TRIES_RANGE[1]}
-                step={1}
-                label="Tries per problem"
-            />
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class={labelClass}>Tries per problem</span>
+                    <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                        {form.triesPerProblem}
+                    </span>
+                </div>
+                <RangeSlider
+                    single
+                    bind:singleValue={form.triesPerProblem}
+                    min={TRIES_RANGE[0]}
+                    max={TRIES_RANGE[1]}
+                    step={1}
+                    showBounds={false}
+                    label="Tries per problem"
+                />
+            </div>
             <div class="flex flex-col gap-2">
                 <span class={labelClass}>Target pace</span>
                 <Select
@@ -389,39 +467,62 @@
                     aria-label="Target pace"
                 />
                 {#if form.targetPaceMode === "custom"}
+                    <div class="flex flex-col gap-1.5 pt-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class={labelClass}>Target time</span>
+                            <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                                {formatPaceDuration(form.targetPaceSeconds ?? CUSTOM_PACE_DEFAULT_SECONDS)}
+                            </span>
+                        </div>
+                        <RangeSlider
+                            single
+                            bind:singleValue={
+                                () => form.targetPaceSeconds ?? CUSTOM_PACE_DEFAULT_SECONDS,
+                                (value) => (form.targetPaceSeconds = value)
+                            }
+                            min={CUSTOM_PACE_MIN_SECONDS}
+                            max={CUSTOM_PACE_MAX_SECONDS}
+                            step={60}
+                            showBounds={false}
+                            label="Target time per problem"
+                            formatValue={formatPaceDuration}
+                        />
+                    </div>
+                {/if}
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class={labelClass}>Time limit</span>
+                    <div class="flex shrink-0 items-center gap-2">
+                        {#if form.perProblemSeconds != null}
+                            <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                                {formatPaceDuration(form.perProblemSeconds)}
+                            </span>
+                        {/if}
+                        <Switch
+                            checked={form.perProblemSeconds != null}
+                            onclick={toggleTimedPractice}
+                            size="sm"
+                            aria-label="Time limit"
+                        />
+                    </div>
+                </div>
+                {#if form.perProblemSeconds != null}
                     <RangeSlider
                         single
                         bind:singleValue={
-                            () => form.targetPaceSeconds ?? CUSTOM_PACE_DEFAULT_SECONDS,
-                            (value) => (form.targetPaceSeconds = value)
+                            () => form.perProblemSeconds ?? 600,
+                            (value) => (form.perProblemSeconds = value)
                         }
-                        min={CUSTOM_PACE_MIN_SECONDS}
-                        max={CUSTOM_PACE_MAX_SECONDS}
-                        step={60}
-                        label="Target time per problem"
+                        min={15}
+                        max={3600}
+                        step={15}
+                        showBounds={false}
+                        label="Hard time limit per problem"
                         formatValue={formatPaceDuration}
                     />
                 {/if}
             </div>
-            <div class="flex items-center justify-between gap-3">
-                <span class={labelClass}>Time limit</span><Switch
-                    checked={form.perProblemSeconds != null}
-                    onclick={toggleTimedPractice}
-                    size="sm"
-                    aria-label="Time limit"
-                />
-            </div>
-            {#if form.perProblemSeconds != null}
-                <RangeSlider
-                    single
-                    bind:singleValue={() => form.perProblemSeconds ?? 600, (value) => (form.perProblemSeconds = value)}
-                    min={15}
-                    max={3600}
-                    step={15}
-                    label="Hard time limit per problem"
-                    formatValue={formatPaceDuration}
-                />
-            {/if}
             <div class="flex items-center justify-between gap-3">
                 <span class={labelClass}>Focus mode</span><Switch
                     checked={form.focusMode}

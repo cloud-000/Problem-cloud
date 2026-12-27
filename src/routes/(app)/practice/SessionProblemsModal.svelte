@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { Subtabs } from "#lib/components/subtabs/index.js";
     import PracticeSheet from "./PracticeSheet.svelte";
     import {
         entryDetailSubtitle,
@@ -81,6 +82,7 @@
         open = $bindable(false),
         anchorEl = null,
         initialTab = "all",
+        showBookmarks = true,
         session,
         bookmarkedCanonicalIds,
         extraBookmarks = [],
@@ -94,6 +96,7 @@
         open?: boolean;
         anchorEl?: HTMLElement | null;
         initialTab?: DrawerTab;
+        showBookmarks?: boolean;
         session: PracticeSessionModel | null;
         bookmarkedCanonicalIds: ReadonlySet<number>;
         extraBookmarks?: readonly BookmarkedProblemSummary[];
@@ -110,9 +113,15 @@
     let wasOpen = false;
     $effect(() => {
         if (open && !wasOpen) {
-            activeTab = initialTab;
+            activeTab = !showBookmarks && initialTab === "savedTab" ? "all" : initialTab;
         }
         wasOpen = open;
+    });
+
+    $effect(() => {
+        if (!showBookmarks && activeTab === "savedTab") {
+            activeTab = "all";
+        }
     });
 
     let allEntries = $derived(session?.entries ?? []);
@@ -160,6 +169,19 @@
         return [...byCanonical.values()];
     });
 
+    let tabs = $derived(
+        showBookmarks
+            ? ([
+                  { id: "all" as const, label: "All", count: allEntries.length },
+                  { id: "unfinished" as const, label: "Unfinished", count: unfinishedEntries.length },
+                  { id: "savedTab" as const, label: "Bookmarks", count: bookmarkItems.length },
+              ] as const)
+            : ([
+                  { id: "all" as const, label: "All", count: allEntries.length },
+                  { id: "unfinished" as const, label: "Unfinished", count: unfinishedEntries.length },
+              ] as const),
+    );
+
     function entryTooltip(entry: SessionEntry): string {
         const detail = entryDetailSubtitle(entry);
         const parts = [detail ?? entryStatusLabel(entry)];
@@ -186,41 +208,29 @@
 
 {#snippet sheetSubheader()}
     <div class="flex flex-col gap-2">
-        <div
-            class="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-muted p-1"
-            role="tablist"
-            aria-label="Session problem views"
-        >
-            {#each [{ id: "all" as const, label: "All", count: allEntries.length }, { id: "unfinished" as const, label: "Unfinished", count: unfinishedEntries.length }, { id: "savedTab" as const, label: "Bookmarks", count: bookmarkItems.length }] as tab (tab.id)}
-                {const selected = $derived(activeTab === tab.id)}
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onclick={() => {
-                        activeTab = tab.id;
-                    }}
-                    class={cn(
-                        "flex min-h-9 md:min-h-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm md:text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                        selected
-                            ? "bg-surface-container-lowest text-foreground shadow-xs"
-                            : "text-muted-foreground hover:text-foreground",
-                    )}
-                >
-                    <span class="truncate">{tab.label}</span>
-                    {#if tab.count > 0}
-                        <span
-                            class={cn(
-                                "text-[11px] tabular-nums",
-                                selected ? "text-muted-foreground" : "text-muted-foreground/70",
-                            )}
-                        >
-                            {tab.count}
-                        </span>
-                    {/if}
-                </button>
-            {/each}
-        </div>
+        <Subtabs variant="pill" size="sm" bind:value={activeTab}>
+            <Subtabs.List
+                class={cn("grid w-full", showBookmarks ? "grid-cols-3" : "grid-cols-2")}
+                aria-label="Session problem views"
+            >
+                {#each tabs as tab (tab.id)}
+                    {const selected = $derived(activeTab === tab.id)}
+                    <Subtabs.Trigger value={tab.id} class="min-w-0 gap-1.5 px-2">
+                        <span class="truncate">{tab.label}</span>
+                        {#if tab.count > 0}
+                            <span
+                                class={cn(
+                                    "text-[11px] tabular-nums",
+                                    selected ? "text-muted-foreground" : "text-muted-foreground/70",
+                                )}
+                            >
+                                {tab.count}
+                            </span>
+                        {/if}
+                    </Subtabs.Trigger>
+                {/each}
+            </Subtabs.List>
+        </Subtabs>
 
         {#if showUtilityStrip}
             <div class="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">

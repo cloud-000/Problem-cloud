@@ -192,9 +192,12 @@ export async function removeCustomSession(
     toasts.info(action === "archive" ? "Session archived" : "Session deleted");
     if (wasActive) {
         const next =
-            findSessionForPreset(host.storeState.sessions, "aime_10_plus") ?? host.storeState.sessions[0] ?? null;
+            findSessionForPreset(host.storeState.sessions, "core_mix") ??
+            findSessionForPreset(host.storeState.sessions, "aime_10_plus") ??
+            host.storeState.sessions[0] ??
+            null;
         if (next) await host.activateSession(next);
-        else await selectOrCreatePresetSession(host, "aime_10_plus");
+        else await selectOrCreatePresetSession(host, "core_mix");
     }
 }
 

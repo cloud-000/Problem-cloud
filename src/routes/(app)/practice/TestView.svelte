@@ -21,7 +21,9 @@
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
     import { countdownRemainingMs } from "#lib/countdown.js";
     import { isLastSegment, segmentCount, segmentElapsedMs, segmentRange } from "#lib/segment-timing.js";
-    import type { PracticeSessionRow } from "#lib/sessions.js";
+    import { startSession, type PracticeSessionRow } from "#lib/sessions.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
+    import { activeNavState } from "#lib/state/active-nav.svelte.js";
     import { cn } from "#lib/utils.js";
     import {
         hasComparableAnswer,
@@ -58,7 +60,6 @@
     } from "./practice-settings";
     import {
         applyTestOutcome,
-        clearTestDraft as clearStoredTestDraft,
         createTestDraft,
         summarizeTestResults,
         writeTestDraft as writeStoredTestDraft,
@@ -387,6 +388,10 @@
 
     let unansweredCount = $derived(history.reduce((n, _entry, i) => n + (isAnsweredAt(i) ? 0 : 1), 0));
 
+    let flaggedCount = $derived(
+        history.reduce((n, entry, i) => n + ((i === historyIndex ? answerState.flagged : entry.flagged) ? 1 : 0), 0),
+    );
+
     let overviewCells = $derived.by<ProblemGridCell[]>(() => {
         return history.map((entry, i) => {
             const current = i === historyIndex;
@@ -402,7 +407,7 @@
                 state = isAnsweredAt(i) ? "answered" : "unanswered";
             }
             const disabled = isSegmented && !testFinished ? i < segBounds[0] || i >= segBounds[1] : false;
-            return { label: entry.problem.n + 1, state, current, flagged, disabled };
+            return { label: isCustomSet ? i + 1 : entry.problem.n + 1, state, current, flagged, disabled };
         });
     });
 
@@ -421,7 +426,7 @@
 
     function requestSubmitTest() {
         if (submittingTest || testFinished || paused) return;
-        if (remainingMs == null || remainingMs > 0 || unansweredCount > 0) {
+        if (remainingMs == null || remainingMs > 0 || unansweredCount > 0 || flaggedCount > 0) {
             confirmKind = "submit";
             confirmOpen = true;
             return;
@@ -531,13 +536,13 @@
         }
     }
 
-    async function finishSession() {
+    async function leaveTest() {
         if (sessionBusy) return;
         sessionBusy = true;
+        flushSettings();
+        writeTestDraft();
         allowLeaving = true;
         try {
-            await trainerSource.finishSession();
-            clearStoredTestDraft(localStorage, currentSessionId);
             await goto(resolve(backHref));
         } catch (e) {
             error = (e as Error).message;
@@ -632,6 +637,43 @@
             : []),
     ]);
 
+    let retakeBusy = $state(false);
+
+    async function retakeTest() {
+        if (retakeBusy || !user) return;
+        retakeBusy = true;
+        try {
+            const row = await startSession(supabase, user.id, {
+                name: activeSession.name ?? testName ?? "Timed test",
+                settings: currentSettings(),
+            });
+            allowLeaving = true;
+            await goto(resolve(`practice?session=${row.id}`));
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not start retake");
+            retakeBusy = false;
+        }
+    }
+
+    async function practiceMissed(problemIds: number[]) {
+        if (problemIds.length === 0) return;
+        writePracticeHandoff({
+            kind: "review-queue",
+            name: `Missed · ${activeSession.name ?? testName ?? "Test"}`,
+            problemIds,
+        });
+        allowLeaving = true;
+        await goto(resolve("practice"));
+    }
+
+    // ---- Keep Tests highlighted in app nav during active & finished tests ------
+    $effect(() => {
+        activeNavState.override = "tests";
+        return () => {
+            activeNavState.override = null;
+        };
+    });
+
     // ---- Coach suppression while test is in progress ---------------------------
     $effect(() => {
         if (testFinished) return;
@@ -659,7 +701,8 @@
         void modal
             .confirm({
                 title: "Leave test?",
-                message: "Your answers are saved on this device, and you can resume from Tests. Leave this test now?",
+                message:
+                    "Your answers are saved on this device and the countdown timer pauses while you're away. You can resume from Tests anytime. Leave this test now?",
                 confirmLabel: "Leave test",
                 cancelLabel: "Stay",
             })
@@ -829,6 +872,8 @@
         {paused}
         {autoPaused}
         {segmentRemainingMs}
+        flagged={answerState.flagged}
+        onToggleFlag={toggleFlag}
         {moreOptions}
         onToggleWhiteboard={() => utilityPanel.toggle("whiteboard")}
         onTogglePause={togglePause}
@@ -898,6 +943,9 @@
                     targetPaceSeconds={settingsForm.targetPaceSeconds}
                     {supabase}
                     userId={user?.id ?? null}
+                    onRetake={user ? () => void retakeTest() : undefined}
+                    onPracticeMissed={user ? (ids) => void practiceMissed(ids) : undefined}
+                    {retakeBusy}
                 />
             {:else if history.length === 0 || !problem}
                 <div class="flex-1 flex flex-col items-center justify-center gap-4 text-center">
@@ -995,6 +1043,7 @@
                         {#if paused}
                             <PauseOverlay
                                 timeMs={pauseTimeMs}
+                                isTest={true}
                                 canEndSession={true}
                                 endingSession={sessionBusy}
                                 onResume={togglePause}
@@ -1002,7 +1051,7 @@
                                     acknowledgePracticeSettingsOpen();
                                     utilityPanel.open("practice-settings");
                                 }}
-                                onEndSession={finishSession}
+                                onEndSession={leaveTest}
                             />
                         {/if}
 
@@ -1188,11 +1237,21 @@
                 {#if confirmKind === "advance"}
                     You haven't answered anything in this round. Continuing locks it — you won't be able to come back.
                 {:else}
-                    {#if unansweredCount > 0}
+                    {#if unansweredCount > 0 && flaggedCount > 0}
+                        {unansweredCount}
+                        {unansweredCount === 1 ? "problem is" : "problems are"}
+                        still unanswered, and {flaggedCount}
+                        {flaggedCount === 1 ? "is" : "are"} flagged for review. Submit anyway, or go back and check them.
+                    {:else if unansweredCount > 0}
                         {unansweredCount}
                         {unansweredCount === 1 ? "problem is" : "problems are"}
                         still unanswered. Submit anyway, or go back and finish
                         {unansweredCount === 1 ? "it" : "them"}.
+                    {:else if flaggedCount > 0}
+                        {flaggedCount}
+                        {flaggedCount === 1 ? "problem is" : "problems are"}
+                        still flagged for review. Submit anyway, or go back and check
+                        {flaggedCount === 1 ? "it" : "them"}.
                     {:else}
                         Are you ready to submit your test?
                     {/if}
@@ -1201,7 +1260,11 @@
             {#snippet footer()}
                 <Button variant="outline" size="sm" onclick={() => (confirmOpen = false)}>Keep working</Button>
                 <Button size="sm" variant="primary" onclick={confirmProceed}>
-                    {confirmKind === "advance" ? "Continue" : unansweredCount > 0 ? "Submit anyway" : "Submit test"}
+                    {confirmKind === "advance"
+                        ? "Continue"
+                        : unansweredCount > 0 || flaggedCount > 0
+                          ? "Submit anyway"
+                          : "Submit test"}
                 </Button>
             {/snippet}
         </Modal>

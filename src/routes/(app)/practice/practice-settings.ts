@@ -3,6 +3,7 @@ import type { Pacing } from "#lib/test-timing.js";
 import type { TargetPaceMode } from "#lib/pacing.js";
 import type { DimensionOption } from "#lib/series-review.js";
 import type { Engagement, Mastery } from "#lib/progress.js";
+import { normalizeTagList, type TagMatchMode } from "#lib/tags.js";
 import {
     MAX_HISTORY_COUNT,
     ADAPTIVE_RANGE_DEFAULT,
@@ -107,6 +108,8 @@ export type PracticeSettingsForm = {
     revealPerSegment: boolean;
     focusMode: boolean;
     topic: string[];
+    tags: string[];
+    tagMatch: TagMatchMode;
     difficulty: Range;
     verifiedOnly: boolean;
     computational: PracticeTriState;
@@ -200,6 +203,8 @@ export function createPracticeSettingsForm(raw: Partial<PracticeSettings> = {}):
         revealPerSegment: settings.revealPerSegment ?? false,
         focusMode: settings.focusMode ?? false,
         topic: [...settings.topic],
+        tags: normalizeTagList(settings.tags),
+        tagMatch: settings.tagMatch ?? "any",
         difficulty: normalizeDifficulty(settings.difficulty),
         verifiedOnly: settings.verifiedOnly,
         computational: boolToTri(settings.computational),
@@ -250,6 +255,8 @@ export function practiceSettingsFromForm(form: PracticeSettingsForm): PracticeSe
         seriesIds: [...form.seriesIds],
         seriesScopes: cloneScopes(form.seriesScopes),
         topic: [...form.topic],
+        tags: normalizeTagList(form.tags),
+        tagMatch: form.tagMatch,
         difficulty: [form.difficulty[0], form.difficulty[1]],
         verifiedOnly: form.verifiedOnly,
         computational: triToBool(form.computational),

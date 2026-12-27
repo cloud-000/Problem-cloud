@@ -1,4 +1,8 @@
+import { MAX_RECORDED_ELAPSED_MS, clampElapsedMs } from "#lib/pacing.js";
+
 const AUTO_PAUSE_AWAY_MS = 10_000;
+/** Wall-clock gap between consecutive ticks treated as system sleep or background stall. */
+const MAX_TICK_JUMP_MS = 60_000;
 
 export type TrainerClockOptions = {
     getPaused: () => boolean;
@@ -16,7 +20,8 @@ export type TrainerClockOptions = {
 /**
  * Shared reactive timer & visibility/auto-pause controller for Practice and Test
  * views. Keeps wall-clock elapsed time anchored to `startedAt`, freezes while
- * overlays/tabs are hidden, and auto-pauses when returning after a long absence.
+ * overlays/tabs are hidden, auto-pauses when returning after a long absence, and
+ * guards against sleep/wake wall-clock jumps and runaway single-problem timers.
  */
 export class TrainerClockController {
     startedAt = $state(Date.now());
@@ -25,6 +30,8 @@ export class TrainerClockController {
 
     #options: TrainerClockOptions;
     #tabHiddenAt: number | null = null;
+    #lastTickAt: number | null = null;
+    #cappedFlushed = false;
     #wasRunning = false;
 
     constructor(options: TrainerClockOptions) {
@@ -41,8 +48,17 @@ export class TrainerClockController {
         return this.#options.isActive() && !this.#options.getPaused() && !this.autoPaused;
     }
 
+    #clampedRunningElapsed(now: number): number {
+        const effectiveNow =
+            this.#lastTickAt != null && now - this.#lastTickAt > MAX_TICK_JUMP_MS ? this.#lastTickAt : now;
+        return clampElapsedMs(Math.max(0, effectiveNow - this.startedAt));
+    }
+
     elapsedAt(now: number): number {
-        return this.running ? Math.max(0, now - this.startedAt) : this.#options.getStoredElapsedMs();
+        if (this.running) {
+            return this.#clampedRunningElapsed(now);
+        }
+        return clampElapsedMs(this.#options.getStoredElapsedMs());
     }
 
     get elapsedMs(): number {
@@ -56,18 +72,24 @@ export class TrainerClockController {
     /** Re-anchor clock when mounting or resuming a problem with known elapsedMs. */
     reset(elapsedMs: number): void {
         const now = Date.now();
+        const clamped = clampElapsedMs(elapsedMs);
         this.timerNow = now;
-        this.startedAt = now - elapsedMs;
+        this.startedAt = now - clamped;
+        this.#cappedFlushed = clamped >= MAX_RECORDED_ELAPSED_MS;
+        if (this.#lastTickAt != null) {
+            this.#lastTickAt = now;
+        }
     }
 
     /** Call inside an `$effect` to sync `startedAt` and flush on running transitions. */
     syncRunningTransition(running: boolean): void {
         if (running && !this.#wasRunning) {
             const now = Date.now();
+            const stored = clampElapsedMs(this.#options.getStoredElapsedMs());
             this.timerNow = now;
-            this.startedAt = now - this.#options.getStoredElapsedMs();
+            this.startedAt = now - stored;
         } else if (!running && this.#wasRunning && this.#options.isActive()) {
-            this.#options.setStoredElapsedMs(Math.max(0, Date.now() - this.startedAt));
+            this.#options.setStoredElapsedMs(this.#clampedRunningElapsed(Date.now()));
             this.#options.onFlush?.();
         }
         this.#wasRunning = running;
@@ -75,10 +97,47 @@ export class TrainerClockController {
 
     /** Start the periodic UI tick when `running` is true; return cleanup for `$effect`. */
     startTick(): () => void {
+        this.#lastTickAt = Date.now();
         const timer = setInterval(() => {
-            this.timerNow = Date.now();
+            const now = Date.now();
+            const prevTick = this.#lastTickAt;
+            this.#lastTickAt = now;
+
+            // Guard against system sleep/wake or severe background throttling.
+            if (prevTick != null && now - prevTick > MAX_TICK_JUMP_MS) {
+                const preJumpElapsed = clampElapsedMs(Math.max(0, prevTick - this.startedAt));
+                this.startedAt = now - preJumpElapsed;
+                this.timerNow = now;
+                this.#options.setStoredElapsedMs(preJumpElapsed);
+                if (this.#options.canAutoPause() && this.#options.isActive() && !this.#options.getPaused()) {
+                    this.#options.onAutoPause?.();
+                    this.#options.setPaused(true);
+                }
+                this.#options.onFlush?.();
+                return;
+            }
+
+            this.timerNow = now;
+
+            // Cap runaway single-problem timers (e.g. visible tab left open without sleep).
+            const currentElapsed = Math.max(0, now - this.startedAt);
+            if (currentElapsed >= MAX_RECORDED_ELAPSED_MS) {
+                this.startedAt = now - MAX_RECORDED_ELAPSED_MS;
+                this.#options.setStoredElapsedMs(MAX_RECORDED_ELAPSED_MS);
+                if (!this.#cappedFlushed) {
+                    this.#cappedFlushed = true;
+                    if (this.#options.canAutoPause() && this.#options.isActive() && !this.#options.getPaused()) {
+                        this.#options.onAutoPause?.();
+                        this.#options.setPaused(true);
+                    }
+                    this.#options.onFlush?.();
+                }
+            }
         }, this.#options.tickIntervalMs ?? 250);
-        return () => clearInterval(timer);
+        return () => {
+            clearInterval(timer);
+            this.#lastTickAt = null;
+        };
     }
 
     /** Attach `pagehide` and `visibilitychange` listeners; return cleanup for `onMount`. */
@@ -87,7 +146,7 @@ export class TrainerClockController {
             if (!this.tabHidden) this.#tabHiddenAt = Date.now();
             this.tabHidden = true;
             if (this.#wasRunning && this.#options.isActive()) {
-                this.#options.setStoredElapsedMs(Math.max(0, Date.now() - this.startedAt));
+                this.#options.setStoredElapsedMs(this.#clampedRunningElapsed(Date.now()));
             }
             this.#options.onFlush?.();
         };

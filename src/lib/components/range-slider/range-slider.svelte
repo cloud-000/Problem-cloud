@@ -250,7 +250,7 @@
         aria-valuenow={pair[i]}
         aria-valuetext={formatValue(pair[i])}
         aria-disabled={disabled}
-        class="absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-input bg-surface-container-lowest shadow-sm transition-[color,box-shadow] outline-none not-disabled:cursor-grab focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-disabled:cursor-grabbing"
+        class="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary bg-background shadow-sm transition-[transform,box-shadow,border-color] outline-none not-disabled:cursor-grab hover:not-disabled:scale-110 focus-visible:ring-3 focus-visible:ring-ring/40 active:not-disabled:scale-110 active:not-disabled:cursor-grabbing"
         style="left: {pct}%"
         {disabled}
         onpointerdown={(e) => startThumbDrag(e, i)}
@@ -269,11 +269,11 @@
 {/snippet}
 
 <div bind:this={ref} data-slot="range-slider" class={cn(rangeSliderVariants({ disabled }), className)} {...restProps}>
-    <div class="relative flex h-5 items-center">
+    <div class="relative flex h-5 items-center px-2.5">
         <div
             bind:this={trackEl}
             role="presentation"
-            class="relative h-1.5 w-full rounded-full bg-surface-container-high"
+            class="relative h-1 w-full rounded-full bg-surface-container-highest/90"
             onpointerdown={onTrackPointerDown}
             onpointermove={onPointerMove}
             onpointerup={onPointerUp}

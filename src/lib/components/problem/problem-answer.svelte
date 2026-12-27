@@ -93,6 +93,7 @@
     let displayChoice = $derived(gradedResponse != null ? gradedResponse.selectedChoice : selectedChoice);
     let hasOutcome = $derived(answerResult !== null);
     let isCorrect = $derived(answerResult === true);
+    let canEliminate = $derived(!disabled && !hasOutcome && gradedResponse == null);
     let answerBlocked = $state(true);
     // The student's outcome is never secret. Only the canonical answer stays
     // behind the disclosure after an incorrect submission.
@@ -147,7 +148,7 @@
     // Toggle a choice's crossed-out state. Eliminating the currently selected
     // choice also clears the selection (a struck answer can't be the submission).
     function toggleEliminated(index: number) {
-        if (disabled) return;
+        if (!canEliminate) return;
         if (eliminated.includes(index)) {
             eliminated = eliminated.filter((i) => i !== index);
         } else {
@@ -157,6 +158,7 @@
     }
 
     function handleChoiceContextMenu(event: MouseEvent, index: number) {
+        if (!canEliminate) return;
         event.preventDefault();
         toggleEliminated(index);
     }
@@ -274,7 +276,7 @@
 {:else if responseMode === "choice"}
     <div
         class={cn(
-            "grid gap-2 rounded-md",
+            "grid gap-1.5 rounded-md",
             feedback?.result === null && feedback.target == null && "bg-unsure/10 ring-2 ring-unsure/40",
         )}
     >
@@ -290,7 +292,8 @@
                     {disabled}
                     aria-pressed={selected}
                     class={cn(
-                        "flex min-h-12 md:min-h-11 w-full items-start gap-3 md:gap-2.5 rounded-lg border border-border bg-surface-container-lowest py-3 md:py-2.5 pr-12 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 ease-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none hover:border-input hover:bg-surface-container-lowest hover:shadow-sm active:scale-[0.995]",
+                        "flex min-h-11 md:min-h-10 w-full items-start gap-3 md:gap-2.5 rounded-lg border border-border bg-surface-container-lowest py-2.5 md:py-2 pl-3.5 md:pl-3 text-left text-base shadow-xs transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 ease-out outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none hover:border-input hover:bg-surface-container-lowest hover:shadow-sm active:scale-[0.995]",
+                        canEliminate ? "pr-12" : "pr-3.5 md:pr-3",
                         disabled && !selected && !correct && !incorrect && "opacity-65",
                         selected && "border-primary bg-primary-soft/65 hover:bg-primary-soft/85 hover:border-primary",
                         correct && "border-correct bg-correct/10",
@@ -333,29 +336,31 @@
                         )}
                     ></div>
                 </button>
-                <button
-                    type="button"
-                    {disabled}
-                    aria-pressed={struck}
-                    aria-label={struck ? "Restore choice" : "Eliminate choice"}
-                    title={struck ? "Restore choice" : "Eliminate choice"}
-                    class={cn(
-                        "absolute top-1/2 right-0.5 z-10 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md outline-none disabled:pointer-events-none",
-                        "[&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-ring [&:focus-visible>span]:ring-offset-1 [&:focus-visible>span]:opacity-100",
-                    )}
-                    onclick={() => toggleEliminated(i)}
-                >
-                    <span
+                {#if canEliminate}
+                    <button
+                        type="button"
+                        {disabled}
+                        aria-pressed={struck}
+                        aria-label={struck ? "Restore choice" : "Eliminate choice"}
+                        title={struck ? "Restore choice" : "Eliminate choice"}
                         class={cn(
-                            "flex size-6 items-center justify-center rounded-md transition-all duration-150",
-                            struck
-                                ? "text-muted-foreground/60 opacity-60 group-hover/choice:opacity-90 hover:bg-muted/60 hover:text-foreground active:scale-95 [@media(hover:none)]:opacity-70"
-                                : "text-muted-foreground/50 opacity-0 group-hover/choice:opacity-50 hover:bg-muted/60 hover:text-foreground hover:opacity-100 active:scale-95 [@media(hover:none)]:opacity-35",
+                            "absolute top-1/2 right-0.5 z-10 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md outline-none disabled:pointer-events-none",
+                            "[&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-ring [&:focus-visible>span]:ring-offset-1 [&:focus-visible>span]:opacity-100",
                         )}
+                        onclick={() => toggleEliminated(i)}
                     >
-                        <Icon name={struck ? "undo" : "close"} fontsize="0.875rem" />
-                    </span>
-                </button>
+                        <span
+                            class={cn(
+                                "flex size-6 items-center justify-center rounded-md transition-all duration-150",
+                                struck
+                                    ? "text-muted-foreground/60 opacity-60 group-hover/choice:opacity-90 hover:bg-muted/60 hover:text-foreground active:scale-95 [@media(hover:none)]:opacity-70"
+                                    : "text-muted-foreground/50 opacity-0 group-hover/choice:opacity-50 hover:bg-muted/60 hover:text-foreground hover:opacity-100 active:scale-95 [@media(hover:none)]:opacity-35",
+                            )}
+                        >
+                            <Icon name={struck ? "undo" : "close"} fontsize="0.875rem" />
+                        </span>
+                    </button>
+                {/if}
             </div>
         {/each}
     </div>
@@ -409,16 +414,16 @@
             </button>
         {:else}
             {#if isFocused && answer.trim()}
-                <!-- Floating live rendered preview popover -->
-                <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 z-90 pointer-events-none select-none">
+                <!-- Floating live rendered preview popover positioned below the input so it never covers HintRail above -->
+                <div class="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-30 pointer-events-none select-none">
                     <div
-                        class="relative bg-surface-container-lowest border border-border rounded-lg shadow-xl p-2.5 min-h-8 min-w-[70px] flex items-center justify-center"
+                        class="relative bg-surface-container-lowest border border-border rounded-lg shadow-xl px-3 py-2 min-h-8 min-w-[70px] flex items-center justify-center"
                     >
-                        <LaTeX class="text-center">${answer}$</LaTeX>
                         <!-- Small pointer arrow -->
                         <div
-                            class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"
+                            class="absolute bottom-full left-1/2 -translate-x-1/2 -mb-1.5 w-3 h-3 bg-surface-container-lowest border-l border-t border-border rotate-45"
                         ></div>
+                        <LaTeX class="text-center">${answer}$</LaTeX>
                     </div>
                 </div>
             {/if}

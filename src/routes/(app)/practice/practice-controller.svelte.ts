@@ -48,6 +48,7 @@ import {
     type SteeringDirection,
 } from "#lib/practice/steering.js";
 import {
+    activeUncustomizedPreset,
     appendSessionEntry,
     applyDraftPatch,
     canGoBack,
@@ -64,7 +65,6 @@ import {
     jumpToPosition,
     nextAppendPosition,
     numericSessionId,
-    sessionUsesDefaultAimeMix,
     skipOpenEntry,
     stepBackPosition,
     stepForwardPosition,
@@ -128,6 +128,33 @@ export type PracticeControllerParams = {
     getStartReviewQueue: () => boolean;
 };
 
+export const SKIP_CONFIRM_MIN_ELAPSED_MS = 3000;
+
+/**
+ * Only ask for confirmation before skipping a practice problem when the student
+ * has spent meaningful time (>= 3s) or entered work (answer/choice/eliminations/
+ * wrong tries/hints/scratchpad ink), or when skipping a transient overlay.
+ */
+export function shouldConfirmPracticeSkip(input: {
+    isTransient: boolean;
+    elapsedMs: number;
+    hasDraftOrChoice: boolean;
+    eliminatedCount: number;
+    triesUsed: number;
+    hintsUsed: number;
+    hasScratchInk: boolean;
+}): boolean {
+    if (input.isTransient) return true;
+    if (input.elapsedMs >= SKIP_CONFIRM_MIN_ELAPSED_MS) return true;
+    return (
+        input.hasDraftOrChoice ||
+        input.eliminatedCount > 0 ||
+        input.triesUsed > 0 ||
+        input.hintsUsed > 0 ||
+        input.hasScratchInk
+    );
+}
+
 /**
  * Main reactive state coordinator for PracticeView. Composes ratings, clock,
  * review/bookmarks, and coach sub-controllers while delegating session CRUD,
@@ -179,6 +206,7 @@ export class PracticeController {
     // Solver preferences & ephemeral stage UI toggles
     solverPrefs = $state<PracticePreferences>(defaultPracticePreferences());
     sourcePeekedForId = $state<number | null>(null);
+    tagsPeekedForId = $state<number | null>(null);
     notePeekedForId = $state<number | null>(null);
     debriefExpandedForId = $state<number | null>(null);
     checkpointDismissedForId = $state<number | null>(null);
@@ -276,7 +304,7 @@ export class PracticeController {
     }
     get headerSessionName(): string {
         return this.hasSessionUI
-            ? this.activeSession?.name?.trim() || "AIME 10+"
+            ? this.activeSession?.name?.trim() || "For You"
             : this.fallbackRouteSession?.name?.trim() || "Practice";
     }
     get currentSessionNumericId(): number | null {
@@ -836,17 +864,13 @@ export class PracticeController {
             this.session.shownIds.add(e.problemId);
         }
         this.session.drawIndex = target.entries.length;
-        const preset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(target, this.seriesOptions)
-            ? "aime_10_plus"
-            : null;
+        const preset: BuiltInPresetId | null = activeUncustomizedPreset(target, this.seriesOptions);
         this.practiceQueue.configure(target.settings, preset);
     }
 
     configureQueueForActiveSession(): void {
         if (this.activeSession) {
-            const preset: BuiltInPresetId | null = sessionUsesDefaultAimeMix(this.activeSession, this.seriesOptions)
-                ? "aime_10_plus"
-                : null;
+            const preset: BuiltInPresetId | null = activeUncustomizedPreset(this.activeSession, this.seriesOptions);
             this.practiceQueue.configure(this.activeSession.settings, preset);
         } else {
             const s = this.currentSettings();
@@ -912,10 +936,9 @@ export class PracticeController {
         try {
             await this.ratings.resetOfflineRatingCenterAfterSync();
             const drawSettings = overrideSettings ?? targetSession.settings;
-            const queuePreset: BuiltInPresetId | null =
-                !overrideSettings && sessionUsesDefaultAimeMix(targetSession, this.seriesOptions)
-                    ? "aime_10_plus"
-                    : null;
+            const queuePreset: BuiltInPresetId | null = !overrideSettings
+                ? activeUncustomizedPreset(targetSession, this.seriesOptions)
+                : null;
             this.practiceQueue.configure(drawSettings, queuePreset);
             const result = await this.practiceQueue.take();
             if (token !== this.#loadToken) return;
@@ -1095,23 +1118,37 @@ export class PracticeController {
     async handleSkip(): Promise<void> {
         if (this.loading || this.drawingNext || this.paused || !this.problem || this.answerState.submitted) return;
         const isTransient = this.transientOverlay != null;
-        const confirmed = await modal.confirm({
-            title: "Skip this problem?",
-            message: isTransient
-                ? "This closes the current problem and returns you to your session."
-                : "Your progress, draft, and time stay saved in Unfinished so you can come back to it later.",
-            confirmLabel: "Skip problem",
-            cancelLabel: "Keep trying",
+        const hasDraftOrChoice = this.isProblemMcq
+            ? this.answerState.selectedChoice != null
+            : Boolean(this.answerState.answer.trim());
+        const needsConfirm = shouldConfirmPracticeSkip({
+            isTransient,
+            elapsedMs: this.clock.liveElapsed(),
+            hasDraftOrChoice,
+            eliminatedCount: this.answerState.eliminatedChoices.length,
+            triesUsed: this.answerState.triesUsed,
+            hintsUsed: this.coachCtrl.hintLevel,
+            hasScratchInk: this.hasScratchInk,
         });
-        if (
-            !confirmed ||
-            this.loading ||
-            this.drawingNext ||
-            this.paused ||
-            !this.problem ||
-            this.answerState.submitted
-        )
-            return;
+        if (needsConfirm) {
+            const confirmed = await modal.confirm({
+                title: "Skip this problem?",
+                message: isTransient
+                    ? "This closes the current problem and returns you to your session."
+                    : "Your progress, draft, and time stay saved in Unfinished so you can come back to it later.",
+                confirmLabel: "Skip problem",
+                cancelLabel: "Keep trying",
+            });
+            if (
+                !confirmed ||
+                this.loading ||
+                this.drawingNext ||
+                this.paused ||
+                !this.problem ||
+                this.answerState.submitted
+            )
+                return;
+        }
         this.flushCurrentEntrySync(true);
         if (await this.#advanceTransientOverlay()) return;
         if (!this.activeSession || !this.currentEntry) return;
@@ -1228,6 +1265,16 @@ export class PracticeController {
     async startReviewQueuePass(problemIds: readonly number[]): Promise<void> {
         const uniqueIds = Array.from(new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0)));
         if (uniqueIds.length > 0) await this.startBlindRetry(uniqueIds[0]!, { queueIds: uniqueIds, queueIndex: 0 });
+    }
+
+    async startDueReviewPass(): Promise<void> {
+        if (!this.review.isOnlineAuth) return;
+        const due = this.review.reviewDueIds;
+        if (due.length > 0) {
+            await this.startReviewQueuePass(due);
+        } else {
+            await this.openReviewModal(this.sessionsAnchorEl);
+        }
     }
 
     async exitTransientOverlay(): Promise<void> {

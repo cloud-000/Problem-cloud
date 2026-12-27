@@ -160,6 +160,18 @@ export function testOutcome(entry: PracticeHistoryEntry): TestOutcome {
     };
 }
 
+/**
+ * True when a test entry was never viewed (`elapsedMs <= 0`) and has no
+ * entered response, draft, or flag. On an early test submit, these remain
+ * unattempted rather than being persisted as `Skipped` submissions or
+ * auto-queued for Re-solve.
+ */
+export function isUnattemptedTestEntry(
+    entry: Pick<PracticeHistoryEntry, "elapsedMs" | "selectedChoice" | "answer" | "flagged">,
+): boolean {
+    return Math.round(entry.elapsedMs) <= 0 && entry.selectedChoice == null && !entry.answer.trim() && !entry.flagged;
+}
+
 export function applyTestOutcome(entry: PracticeHistoryEntry): TestOutcome {
     const outcome = testOutcome(entry);
     entry.submitted = !outcome.skipped;

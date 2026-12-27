@@ -166,7 +166,7 @@ export async function hydratePracticeOnlineWorkspace(input: {
 
         const current = getActiveSession(input.getStoreState());
         if (current) await input.activateSession(current);
-        else await input.selectPresetSession("aime_10_plus");
+        else await input.selectPresetSession("core_mix");
     } catch (e) {
         input.onError((e as Error | null)?.message || "Could not load practice session.");
     }

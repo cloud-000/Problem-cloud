@@ -11,6 +11,7 @@
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
     import { Select } from "#lib/components/select/index.js";
+    import { Subtabs } from "#lib/components/subtabs/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import { fetchAllSeries, fetchPlayerRating, fetchTestsForSeries, type TestSummary } from "#lib/library.js";
@@ -48,11 +49,28 @@
         writeSessionDraft,
         type SessionDraft,
     } from "#lib/practice-launch.js";
+    import {
+        MOCK_GENERATOR_TEMPLATES,
+        generateCurvedMock,
+        type MockGeneratorTemplate,
+    } from "#lib/mock-generator.js";
+    import { formatDifficultyBadgeRange } from "#lib/difficulty-scale.js";
+    import { tagLabel } from "#lib/tags.js";
     import { cn, formatElapsed } from "#lib/utils.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { onDestroy, onMount, untrack } from "svelte";
     import Track from "../practice/Track.svelte";
     import { createPracticeSettingsForm, practiceSettingsFromForm } from "../practice/practice-settings";
+    import { loadTestDraft } from "../practice/test-state";
+    import {
+        PROOF_CONTEST_DEFAULT_MINUTES,
+        PROOF_CONTEST_MAX_MINUTES,
+        computePastSessionScore,
+        contestScoringRuleForSeries,
+        formatMockTestName,
+        isProofContest,
+        summarizeInProgressDraft,
+    } from "../practice/contest-scoring";
 
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
@@ -61,6 +79,7 @@
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let busy = $state(false);
+    let generatingTemplateId = $state<string | null>(null);
 
     function isTestFormatSession(s: PracticeSessionRow): boolean {
         const settings = s.settings;
@@ -124,12 +143,46 @@
         { value: "off", label: "Off" },
     ];
 
+    const AMC_8_TIMED_PRESET: TimedSetPreset = {
+        id: "amc8-16-25-drill",
+        label: "AMC 8 #16–25 Drill",
+        subtitle: "5 problems · 15m",
+        seriesMatcher: /\bamc\s*8\b/i,
+        problemNumbers: [16, 25],
+        count: 5,
+        totalMinutes: 15,
+    };
+
+    const ALL_TIMED_SET_PRESETS: readonly TimedSetPreset[] = [...TIMED_SET_PRESETS, AMC_8_TIMED_PRESET];
+
     let availablePresets = $derived.by(() =>
-        TIMED_SET_PRESETS.flatMap((preset) => {
+        ALL_TIMED_SET_PRESETS.flatMap((preset) => {
             const match = series.find((s) => preset.seriesMatcher.test(s.name));
             return match ? [{ preset, series: match }] : [];
         }),
     );
+
+    let draftReadTick = $state(0);
+
+    function inProgressSubtitle(test: PracticeSessionRow): string {
+        void draftReadTick;
+        const storage = typeof window !== "undefined" ? window.localStorage : null;
+        const settings =
+            typeof test.settings === "object" && test.settings !== null && !Array.isArray(test.settings)
+                ? (test.settings as Partial<PracticeSettings>)
+                : null;
+        const timeLimitSeconds = settings?.timeLimitSeconds ?? null;
+        const draft = loadTestDraft(storage, test.id);
+        const summary = summarizeInProgressDraft(draft, timeLimitSeconds, test.current_elapsed_ms ?? 0);
+        if (!summary) {
+            return `In progress · ${formatElapsed(test.current_elapsed_ms ?? 0)} elapsed`;
+        }
+        const progressPart = `${summary.answered} of ${summary.total} answered`;
+        if (summary.remainingMs != null) {
+            return `${progressPart} · ${formatElapsed(summary.remainingMs)} left`;
+        }
+        return `${progressPart} · ${formatElapsed(summary.elapsedMs)} elapsed`;
+    }
 
     $effect(() => {
         if (dialogFormat !== "set" || setMinutesManual) return;
@@ -147,7 +200,10 @@
     });
 
     let seriesOptions = $derived<{ value: string; label: string }[]>(
-        series.map((s) => ({ value: String(s.id), label: s.name })),
+        series.map((s) => ({
+            value: String(s.id),
+            label: isProofContest({ seriesName: s.name }) ? `${s.name} (Proof)` : s.name,
+        })),
     );
     let seriesTests = $derived(
         selectedSeriesId === "" ? [] : tests.filter((t) => String(t.series_id) === selectedSeriesId),
@@ -168,18 +224,45 @@
     let selectedTest = $derived(seriesTests.find((t) => String(t.id) === selectedTestId) ?? null);
     let selectedTestCoverage = $derived(selectedTest ? (testCoverageById.get(selectedTest.id) ?? null) : null);
     let selectedSeriesName = $derived(series.find((s) => String(s.id) === selectedSeriesId)?.name ?? null);
-    let rule = $derived<TimingRule | null>(
-        selectedTest
-            ? resolveTimingRule({
-                  seriesName: selectedSeriesName,
-                  format: selectedTest.format,
-                  problemCount: selectedTest.problemCount,
-                  dbTimeLimitSeconds: selectedTest.time_limit_seconds,
-              })
-            : null,
+    let selectedIsProofContest = $derived(
+        isProofContest({
+            seriesName: selectedSeriesName,
+            testName: selectedTest?.name,
+            format: selectedTest?.format,
+        }),
     );
+    let selectedScoringRule = $derived(
+        selectedIsProofContest ? null : contestScoringRuleForSeries(selectedSeriesName, selectedTest?.problemCount),
+    );
+    function resolveMockTimingRule(test: TestSummary): TimingRule {
+        const base = resolveTimingRule({
+            seriesName: selectedSeriesName,
+            format: test.format,
+            problemCount: test.problemCount,
+            dbTimeLimitSeconds: test.time_limit_seconds,
+        });
+        if (
+            base.mode === "total-minutes" &&
+            test.time_limit_seconds == null &&
+            isProofContest({
+                seriesName: selectedSeriesName,
+                testName: test.name,
+                format: test.format,
+            })
+        ) {
+            return {
+                ...base,
+                unitDefault: PROOF_CONTEST_DEFAULT_MINUTES,
+                unitMax: PROOF_CONTEST_MAX_MINUTES,
+            };
+        }
+        return base;
+    }
+    let rule = $derived<TimingRule | null>(selectedTest ? resolveMockTimingRule(selectedTest) : null);
     function sliderFormat(v: number): string {
-        return rule?.mode === "per-problem-seconds" ? `${v}s` : `${v}m`;
+        if (rule?.mode === "per-problem-seconds") return `${v}s`;
+        if (rule?.mode === "total-minutes") return formatPaceDuration(v * 60);
+        return `${v}m`;
     }
     let isSegmentedRule = $derived(rule?.mode === "per-pair-minutes" || rule?.mode === "per-problem-seconds");
     let isCountdownRule = $derived(rule?.mode === "per-problem-seconds");
@@ -315,12 +398,7 @@
         unlimited = false;
         mockTimeManual = false;
         invalidMockTime = null;
-        unitValue = resolveTimingRule({
-            seriesName: selectedSeriesName,
-            format: test.format,
-            problemCount: test.problemCount,
-            dbTimeLimitSeconds: test.time_limit_seconds,
-        }).unitDefault;
+        unitValue = resolveMockTimingRule(test).unitDefault;
     }
 
     async function applyDraft(draft: SessionDraft, revision: number) {
@@ -388,11 +466,11 @@
         const name = dialogName;
         const pace = { targetPaceMode: setPaceMode, targetPaceSeconds: setPaceSeconds };
         if (dialogFormat === "set") {
-            const { topic, seriesIds, seriesScopes } = practiceSettingsFromForm(practiceForm);
+            const { topic, tags, tagMatch, seriesIds, seriesScopes } = practiceSettingsFromForm(practiceForm);
             return {
                 kind: "timed",
                 name,
-                scope: { topic, seriesIds, seriesScopes },
+                scope: { topic, tags, tagMatch, seriesIds, seriesScopes },
                 count: setCount,
                 pool: setPool,
                 allowPause,
@@ -474,6 +552,7 @@
     }
 
     onMount(() => {
+        draftReadTick += 1;
         void loadTests();
         void loadSeries();
     });
@@ -486,6 +565,12 @@
             return `${seriesName} #${numbers[0]}–${numbers[1]} (${count})`;
         }
         if (seriesName) return `${seriesName} set (${count})`;
+        if (practiceForm.tags.length > 0) {
+            const firstTag = tagLabel(practiceForm.tags[0]!);
+            return practiceForm.tags.length > 1
+                ? `${firstTag} +${practiceForm.tags.length - 1} set (${count})`
+                : `${firstTag} set (${count})`;
+        }
         return `Timed set (${count})`;
     }
 
@@ -523,6 +608,8 @@
                             seriesIds: drawSettings.seriesIds,
                             seriesScopes: drawSettings.seriesScopes,
                             topic: drawSettings.topic,
+                            tags: drawSettings.tags,
+                            tagMatch: drawSettings.tagMatch,
                         },
                     },
                 );
@@ -543,7 +630,7 @@
                     setPaceMode === "custom" ? setPaceSeconds : null,
                 );
                 if (!name && selectedTest) {
-                    name = selectedTest.year ? `${selectedTest.name} (${selectedTest.year})` : selectedTest.name;
+                    name = formatMockTestName(selectedTest.name, selectedTest.year);
                 }
             }
 
@@ -552,6 +639,53 @@
         } catch (e) {
             dialogError = (e as Error).message || "Failed to start test";
             busy = false;
+        }
+    }
+
+    function curvedTemplateBadge(template: MockGeneratorTemplate): string {
+        if (template.relativeToPlayer) return "Scaled to your level";
+        const first = template.curve[0] ?? 1;
+        const last = template.curve[template.curve.length - 1] ?? 10;
+        return formatDifficultyBadgeRange([first, last]);
+    }
+
+    async function launchCurvedMock(template: MockGeneratorTemplate) {
+        if (busy || !user) return;
+        busy = true;
+        generatingTemplateId = template.id;
+        try {
+            const playerRating = await fetchPlayerRating(supabase, user.id).catch(() => null);
+            const result = await generateCurvedMock(supabase, template, {
+                playerRating: playerRating?.rating ?? null,
+            });
+            if (result.problems.length === 0) {
+                toasts.error("No matching problems found to generate this mock.");
+                busy = false;
+                generatingTemplateId = null;
+                return;
+            }
+            if (result.shortfall > 0) {
+                toasts.info(
+                    `Built ${result.problems.length} of ${template.problemCount} problems from the available pool.`,
+                );
+            }
+            const settings = defaultTimedSetSettings(
+                result.problems.map((p) => p.id),
+                template.timeLimitMinutes * 60,
+                {
+                    allowPause: false,
+                    targetPaceMode: "auto",
+                },
+            );
+            const row = await startSession(supabase, user.id, {
+                name: template.label,
+                settings,
+            });
+            await goto(resolve(`practice?session=${row.id}`), { replaceState: true });
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not generate curved mock.");
+            busy = false;
+            generatingTemplateId = null;
         }
     }
 
@@ -630,7 +764,7 @@
                                             {test.name?.trim() || "Timed test"}
                                         </div>
                                         <p class="type-caption text-muted-foreground tabular-nums">
-                                            In progress · {formatElapsed(test.current_elapsed_ms ?? 0)} elapsed
+                                            {inProgressSubtitle(test)}
                                         </p>
                                     </div>
                                     <span
@@ -716,6 +850,51 @@
                 {/if}
             </Page.Section>
 
+            <!-- Curved Mock Generator -->
+            <Page.Section title="Curved mock generator">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    {#each MOCK_GENERATOR_TEMPLATES as template (template.id)}
+                        {const isGenerating = $derived(generatingTemplateId === template.id)}
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onclick={() => void launchCurvedMock(template)}
+                            class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-container-lowest p-4 text-left shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                        >
+                            <span
+                                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-container text-foreground"
+                            >
+                                <Icon
+                                    name={isGenerating
+                                        ? "progress_activity"
+                                        : template.relativeToPlayer
+                                          ? "trending_up"
+                                          : "auto_awesome"}
+                                    fontsize={20}
+                                    class={isGenerating ? "animate-spin" : ""}
+                                />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="truncate text-sm font-semibold text-foreground">
+                                        {template.label}
+                                    </span>
+                                    <span
+                                        class="shrink-0 rounded-full bg-surface-container px-2 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                                    >
+                                        {curvedTemplateBadge(template)}
+                                    </span>
+                                </div>
+                                <p class="mt-0.5 truncate type-caption text-muted-foreground">
+                                    {template.description}
+                                </p>
+                            </div>
+                            <Icon name="arrow_forward" fontsize={16} class="shrink-0 text-muted-foreground" />
+                        </button>
+                    {/each}
+                </div>
+            </Page.Section>
+
             <!-- Past Results -->
             <Page.Section title="Past results">
                 {#if pastTests.length === 0}
@@ -725,6 +904,7 @@
                         class="divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xs"
                     >
                         {#each pastTests as test (test.id)}
+                            {const pastScore = $derived(computePastSessionScore(test))}
                             <div class="flex items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/35">
                                 <a
                                     href={resolve(`practice?session=${test.id}`)}
@@ -739,12 +919,16 @@
                                             {#if test.total_time_ms > 0}
                                                 · {formatElapsed(test.total_time_ms)} elapsed
                                             {/if}
+                                            {#if pastScore.isOfficialFormula}
+                                                · {test.times_correct} correct
+                                            {/if}
                                         </p>
                                     </div>
                                     <span
                                         class="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs font-medium text-foreground tabular-nums"
+                                        title={pastScore.ruleSummary ?? pastScore.label}
                                     >
-                                        {test.times_correct} / {test.times_seen}
+                                        {pastScore.formatted}
                                         <Icon name="chevron_right" fontsize={16} class="text-muted-foreground" />
                                     </span>
                                 </a>
@@ -778,7 +962,7 @@
     class="flex min-h-0 flex-col"
     overflowVisible={dialogFormat === "test"}
 >
-    <div class="flex h-full w-full flex-col gap-3">
+    <div class="flex w-full flex-col gap-3 pb-2">
         <div class="flex flex-col gap-1.5">
             <span class="text-xs font-medium text-muted-foreground">Name (optional)</span>
             <Input
@@ -787,31 +971,22 @@
             />
         </div>
 
-        <div
-            class="flex items-center gap-1 rounded-lg border border-border/60 bg-surface-container-low p-1"
-            role="radiogroup"
-            aria-label="Test format"
+        <Subtabs
+            variant="pill"
+            size="sm"
+            bind:value={
+                () => (dialogFormat === "test" ? "mock" : "set"),
+                (v) => {
+                    dialogFormat = v === "set" ? "set" : "test";
+                    dialogError = null;
+                }
+            }
         >
-            {#each [{ value: "test", label: "Mock exam" }, { value: "set", label: "Timed set" }] as f (f.value)}
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={dialogFormat === f.value}
-                    onclick={() => {
-                        dialogFormat = f.value as "set" | "test";
-                        dialogError = null;
-                    }}
-                    class={cn(
-                        "flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
-                        dialogFormat === f.value
-                            ? "bg-surface-container-lowest text-foreground shadow-sm"
-                            : "text-muted-foreground hover:text-foreground",
-                    )}
-                >
-                    {f.label}
-                </button>
-            {/each}
-        </div>
+            <Subtabs.List class="grid w-full grid-cols-2" aria-label="Test mode">
+                <Subtabs.Trigger value="mock">Mock exam</Subtabs.Trigger>
+                <Subtabs.Trigger value="set">Timed set</Subtabs.Trigger>
+            </Subtabs.List>
+        </Subtabs>
 
         {#if dialogError}
             <p class="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
@@ -838,33 +1013,44 @@
 
                 <section class="flex flex-col gap-2.5 border-t border-border/30 pt-3">
                     <span class="text-xs font-semibold text-foreground">Scope</span>
-                    <Track bind:value={practiceForm} {seriesOptions} {supabase} />
+                    <Track
+                        bind:value={practiceForm}
+                        bind:tags={practiceForm.tags}
+                        bind:tagMatch={practiceForm.tagMatch}
+                        showTags
+                        {seriesOptions}
+                        {supabase}
+                    />
                 </section>
 
                 <section class="flex flex-col gap-3 border-t border-border/30 pt-3">
                     <div class="flex flex-col gap-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-medium text-muted-foreground">
-                                Problems ({setCount})
-                            </span>
-                            <div class="flex items-center gap-1">
-                                {#each [3, 5, 8, 10] as n (n)}
-                                    <button
-                                        type="button"
-                                        onclick={() => {
-                                            setCount = n;
-                                            setMinutesManual = false;
-                                        }}
-                                        class={cn(
-                                            "rounded px-2 py-0.5 font-mono text-xs transition-colors",
-                                            setCount === n
-                                                ? "bg-primary-soft text-primary-soft-foreground"
-                                                : "bg-surface-container-low text-muted-foreground hover:text-foreground",
-                                        )}
-                                    >
-                                        {n}
-                                    </button>
-                                {/each}
+                            <span class="text-xs font-medium text-muted-foreground">Problems</span>
+                            <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-1">
+                                    {#each [3, 5, 8, 10] as n (n)}
+                                        <button
+                                            type="button"
+                                            onclick={() => {
+                                                setCount = n;
+                                                setMinutesManual = false;
+                                            }}
+                                            class={cn(
+                                                "rounded px-2 py-0.5 font-mono text-xs transition-colors",
+                                                setCount === n
+                                                    ? "bg-primary-soft text-primary-soft-foreground"
+                                                    : "bg-surface-container-low text-muted-foreground hover:text-foreground",
+                                            )}
+                                        >
+                                            {n}
+                                        </button>
+                                    {/each}
+                                </div>
+                                <span class="h-3 w-px bg-border/60" aria-hidden="true"></span>
+                                <span class="min-w-[2ch] text-right font-mono text-xs text-foreground/90 tabular-nums">
+                                    {setCount}
+                                </span>
                             </div>
                         </div>
                         <RangeSlider
@@ -879,6 +1065,7 @@
                             min={1}
                             max={25}
                             step={1}
+                            showBounds={false}
                             label="Number of problems"
                         />
                     </div>
@@ -900,9 +1087,12 @@
 
                     {#if !setUnlimited}
                         <div class="flex flex-col gap-1.5">
-                            <span class="text-xs font-medium text-muted-foreground">
-                                Total time ({formatPaceDuration(setMinutes * 60)})
-                            </span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-medium text-muted-foreground">Total time</span>
+                                <span class="font-mono text-xs text-foreground/90 tabular-nums">
+                                    {formatPaceDuration(setMinutes * 60)}
+                                </span>
+                            </div>
                             <RangeSlider
                                 single
                                 bind:singleValue={
@@ -915,6 +1105,7 @@
                                 min={5}
                                 max={240}
                                 step={5}
+                                showBounds={false}
                                 label="Total set time"
                                 formatValue={(v) => formatPaceDuration(v * 60)}
                             />
@@ -922,7 +1113,12 @@
                     {/if}
 
                     <div class="flex flex-col gap-2">
-                        <span class="text-xs font-medium text-muted-foreground">Slow-solve target</span>
+                        <div class="flex flex-col gap-0.5">
+                            <span class="text-xs font-medium text-muted-foreground">Slow-solve target</span>
+                            <span class="type-caption text-muted-foreground">
+                                Flags problems that take ≥1.5× the target pace for review.
+                            </span>
+                        </div>
                         <Select
                             options={setPaceModeOptions}
                             value={setPaceMode}
@@ -933,21 +1129,30 @@
                             aria-label="Slow-solve target"
                         />
                         {#if setPaceMode === "custom"}
-                            <RangeSlider
-                                single
-                                bind:singleValue={
-                                    () => setPaceSeconds,
-                                    (v) => {
-                                        setPaceSeconds = v;
-                                        setMinutesManual = false;
+                            <div class="flex flex-col gap-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-medium text-muted-foreground">Target per problem</span>
+                                    <span class="font-mono text-xs text-foreground/90 tabular-nums">
+                                        {formatPaceDuration(setPaceSeconds)}
+                                    </span>
+                                </div>
+                                <RangeSlider
+                                    single
+                                    bind:singleValue={
+                                        () => setPaceSeconds,
+                                        (v) => {
+                                            setPaceSeconds = v;
+                                            setMinutesManual = false;
+                                        }
                                     }
-                                }
-                                min={CUSTOM_PACE_MIN_SECONDS}
-                                max={CUSTOM_PACE_MAX_SECONDS}
-                                step={60}
-                                label="Custom target per problem"
-                                formatValue={formatPaceDuration}
-                            />
+                                    min={CUSTOM_PACE_MIN_SECONDS}
+                                    max={CUSTOM_PACE_MAX_SECONDS}
+                                    step={60}
+                                    showBounds={false}
+                                    label="Custom target per problem"
+                                    formatValue={formatPaceDuration}
+                                />
+                            </div>
                         {/if}
                     </div>
 
@@ -979,8 +1184,7 @@
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-medium text-muted-foreground">
-                            Paper{#if selectedSeriesId && seriesTests.length > 0}
-                                ({visibleMockTests.length}){/if}
+                            Paper{#if selectedSeriesId && seriesTests.length > 0}&nbsp;({visibleMockTests.length}){/if}
                         </span>
                         {#if selectedSeriesId && hasCoverageData}
                             <button
@@ -1140,6 +1344,28 @@
                 </div>
             {/if}
 
+            {#if selectedIsProofContest}
+                <div
+                    class="flex items-start gap-2 rounded-lg border border-unsure/45 bg-unsure-container/35 px-3 py-2 text-xs text-foreground"
+                    role="status"
+                >
+                    <Icon name="warning" fontsize={16} class="mt-0.5 shrink-0 text-unsure" />
+                    <div class="min-w-0">
+                        <span class="font-medium">Proof contest — self-graded, not auto-scored.</span>
+                        <span class="text-muted-foreground">
+                            Default timing is 4h 30m per day; review your written solutions after submitting.
+                        </span>
+                    </div>
+                </div>
+            {:else if selectedScoringRule}
+                <p
+                    class="flex items-center gap-1.5 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-xs text-muted-foreground"
+                >
+                    <Icon name="score" fontsize={15} class="shrink-0 text-primary-soft-foreground" />
+                    <span>{selectedScoringRule}</span>
+                </p>
+            {/if}
+
             <div class="flex items-center justify-between gap-3">
                 <span class="text-xs font-medium text-muted-foreground">Unlimited time</span>
                 <Switch
@@ -1157,9 +1383,14 @@
 
             {#if !unlimited && rule}
                 <div class="flex flex-col gap-2">
-                    <span class="text-xs font-medium text-muted-foreground">
-                        {rule.unitLabel} ({sliderFormat(unitValue)})
-                    </span>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            {rule.unitLabel}
+                        </span>
+                        <span class="font-mono text-xs text-foreground/90 tabular-nums">
+                            {sliderFormat(unitValue)}
+                        </span>
+                    </div>
                     <RangeSlider
                         single
                         bind:singleValue={
@@ -1174,6 +1405,7 @@
                         min={rule.unitMin}
                         max={rule.unitMax}
                         step={rule.unitStep}
+                        showBounds={false}
                         label={rule.unitLabel}
                         formatValue={sliderFormat}
                     />

@@ -1,8 +1,10 @@
 <script lang="ts">
+    import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { HiddenText } from "#lib/components/hidden-text/index.js";
     import { StatusTag, type StatusKind } from "#lib/components/status-tag/index.js";
+    import { TagPill } from "#lib/components/tags/index.js";
     import {
         topicLabel,
         ratingIsProvisional,
@@ -11,7 +13,13 @@
         type ProblemRow,
         type ProblemRating,
     } from "#lib/library.js";
+    import { canonicalTag, normalizeProblemTags, tagLabel } from "#lib/tags.js";
     import { statusFor } from "#lib/progress.js";
+    import {
+        difficultyAnchorFromElo,
+        formatDifficultyBadgeFromElo,
+        formatDifficultyFromElo,
+    } from "#lib/difficulty-scale.js";
     import { cn, formatElapsed, isMultipleChoice } from "#lib/utils.js";
     import { inputModeFor, isReferenceAnswerMissing, resolveResponseKind } from "#lib/problem-response.js";
     import type { Snippet } from "svelte";
@@ -52,6 +60,14 @@
         solution?: ProblemSolutionState;
         /** Renders the tag/computational footer. Off by default. */
         showTags?: boolean;
+        /** Currently active filter tags (highlighted when rendered in the footer). */
+        activeTags?: readonly string[];
+        /** Clicking a tag pill in the footer invokes this callback. */
+        onTagClick?: (tag: string) => void;
+        /** Optional actions rendered on the right side of the card footer (e.g. Check answer). */
+        footerActions?: Snippet;
+        /** Whether to show the inline MCQ elimination hint line above choices. */
+        showResponseHint?: boolean;
         /** Visual containment: cards by default, divider-separated rows in collections. */
         appearance?: ProblemAppearance;
         showAnswerState?: boolean;
@@ -94,6 +110,10 @@
         header = "full",
         solution = "hidden",
         showTags = false,
+        activeTags = [],
+        onTagClick,
+        footerActions,
+        showResponseHint = true,
         appearance = "card",
         showAnswerState = false,
         disabled = false,
@@ -118,12 +138,29 @@
     let showNumber = $derived(header === "full" || header === "number" || header === "review");
     let showSource = $derived(header === "full" || header === "review");
     let topicName = $derived(topicLabel(problem.topic));
+    let normalizedTags = $derived(normalizeProblemTags(problem.tags));
+    let activeTagSet = $derived(new Set(activeTags.map((item) => canonicalTag(item))));
+    let showFooter = $derived((showTags && normalizedTags.length > 0) || Boolean(footerActions));
     // The signed-in user's interaction state: "solved" | "attempted" | "unseen".
     let status = $derived(statusFor(problem.progress));
     let officialSolutionCount = $derived(problem.official_solutions?.length ?? 0);
     let mcq = $derived(isMultipleChoice(problem.choices));
     let responseKind = $derived(resolveResponseKind(problem));
     let responseMode = $derived(inputModeFor(responseKind));
+    let hasMetaSubline = $derived(
+        Boolean(
+            topicName ||
+                problem.rating ||
+                attemptStatus ||
+                status === "solved" ||
+                status === "attempted" ||
+                status === "skipped_only" ||
+                flagged ||
+                elapsedMs != null ||
+                responseKind === "proof" ||
+                responseMode === "unsupported",
+        ),
+    );
     let detailsAnswer = $derived.by<string | number | null>(() => {
         const answerIndex = problem.answer_index;
         if (answerIndex == null || answerIndex < 0) return null;
@@ -141,29 +178,17 @@
     }
 </script>
 
-{#snippet badge(text: string)}
-    <span
-        class="inline-flex items-center rounded-full border border-border bg-surface-container-lowest px-2 py-0.5 type-caption text-muted-foreground"
-    >
-        {text}
-    </span>
-{/snippet}
-
-{#snippet ratingBadge(r: ProblemRating)}
+{#snippet ratingMeta(r: ProblemRating)}
     {const provisional = $derived(ratingIsProvisional(r))}
+    {const levelText = $derived(formatDifficultyFromElo(r.rating))}
+    {const anchor = $derived(difficultyAnchorFromElo(r.rating))}
     <span
         title={provisional
-            ? "Provisional rating — few attempts / high uncertainty"
-            : `Skill rating from ${r.attempts} rated attempt${r.attempts === 1 ? "" : "s"}`}
-        class={cn(
-            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 type-caption tabular-nums",
-            provisional
-                ? "border-border/60 bg-surface-container-lowest text-muted-foreground"
-                : "border-primary/20 bg-primary-soft text-primary-soft-foreground",
-        )}
+            ? `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · Elo ${Math.round(r.rating)} · provisional`
+            : `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · Elo ${Math.round(r.rating)} (${r.attempts} rated attempt${r.attempts === 1 ? "" : "s"})`}
+        class="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground"
     >
-        <Icon name="speed" fontsize="0.9rem" />
-        {provisional ? "~" : ""}{Math.round(r.rating)}
+        {formatDifficultyBadgeFromElo(r.rating)}
     </span>
 {/snippet}
 
@@ -182,79 +207,65 @@
     class={cn(
         appearance === "row"
             ? "relative border-b border-border bg-transparent py-5"
-            : "relative rounded-xl border border-border bg-surface-container-lowest shadow-xs",
+            : "relative rounded-xl border border-border/85 bg-surface-container-lowest shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-border",
         className,
     )}
 >
     {#if header !== "none"}
         <header
             class={cn(
-                "flex min-w-0 items-start justify-between gap-3",
+                "flex min-w-0 justify-between gap-3",
                 appearance === "row"
-                    ? "flex-col pb-3 sm:flex-row"
-                    : "rounded-t-xl border-b border-border/60 bg-surface-container-low px-3 py-3 sm:px-4",
+                    ? "flex-col items-start pb-3 sm:flex-row sm:items-center"
+                    : "items-center border-b border-border/50 px-4 py-3 sm:px-5",
             )}
         >
-            <div class="flex min-w-0 flex-1 items-start gap-2.5">
-                <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <!-- Line 1: Number badge + Source/Test name -->
-                    {#if showNumber || showSource}
-                        <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                            {#if showNumber}
-                                {#if appearance === "row"}
-                                    <span
-                                        class="shrink-0 font-mono type-caption font-semibold tabular-nums text-muted-foreground"
-                                    >
-                                        #{problem.n + 1}
-                                    </span>
-                                {:else}
-                                    <span
-                                        class="inline-flex shrink-0 items-center justify-center rounded-md border border-border/70 bg-surface-container-lowest px-2 py-0.5 font-mono type-caption font-semibold tabular-nums text-foreground shadow-xs"
-                                        aria-label={`Problem ${problem.n + 1}`}
-                                    >
-                                        #{problem.n + 1}
-                                    </span>
-                                {/if}
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                {#if showSource || showNumber}
+                    <div class="flex min-w-0 items-center gap-1.5">
+                        {#if showSource && problem.tests?.name}
+                            {#if aopsTestHref}
+                                <a
+                                    href={aopsTestHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="min-w-0 truncate text-sm font-semibold text-foreground transition-colors hover:underline"
+                                    title={`Open ${problem.tests.name} on Art of Problem Solving`}
+                                >
+                                    {problem.tests.name}{#if showNumber}{" "}#{problem.n + 1}{/if}
+                                </a>
+                            {:else}
+                                <span class="min-w-0 truncate text-sm font-semibold text-foreground">
+                                    {problem.tests.name}{#if showNumber}{" "}#{problem.n + 1}{/if}
+                                </span>
                             {/if}
+                        {:else if showNumber}
+                            <span
+                                class="text-sm font-semibold text-foreground tabular-nums"
+                                aria-label={`Problem ${problem.n + 1}`}
+                            >
+                                Problem #{problem.n + 1}
+                            </span>
+                        {:else}
+                            <span class="text-sm font-semibold text-foreground">Problem {problem.n + 1}</span>
+                        {/if}
+                        {#if showSource && problem.verified}
+                            <Icon name="verified" class="shrink-0 text-correct" fontsize="0.9rem" fill />
+                        {/if}
+                    </div>
+                {/if}
 
-                            <!-- The source is rendered under `header="full"` or `header="review"`. -->
-                            {#if showSource}
-                                {#if problem.tests?.name}
-                                    <div class="flex min-w-0 items-center gap-1.5">
-                                        {#if aopsTestHref}
-                                            <Button
-                                                href={aopsTestHref}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                variant="link"
-                                                size="xs"
-                                                class="h-auto min-w-0 justify-start p-0 type-secondary font-semibold text-foreground"
-                                                title={`Open ${problem.tests.name} on Art of Problem Solving`}
-                                            >
-                                                <span class="truncate">{problem.tests.name}</span>
-                                            </Button>
-                                        {:else}
-                                            <span class="min-w-0 truncate type-secondary font-semibold text-foreground"
-                                                >{problem.tests.name}</span
-                                            >
-                                        {/if}
-                                        {#if problem.verified}
-                                            <Icon name="verified" class="shrink-0 text-correct" fontsize="1rem" fill />
-                                        {/if}
-                                    </div>
-                                {:else if !showNumber}
-                                    <span class="type-secondary font-semibold text-foreground"
-                                        >Problem {problem.n + 1}</span
-                                    >
-                                {/if}
+                {#if hasMetaSubline}
+                    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                        {#if topicName}
+                            <span>{topicName}</span>
+                        {/if}
+                        {#if problem.rating}
+                            {#if topicName}
+                                <span class="text-border" aria-hidden="true">·</span>
                             {/if}
-                        </div>
-                    {/if}
-
-                    <!-- Line 2: Topic, rating, status tag, flag, elapsed time -->
-                    <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                        {#if topicName}{@render badge(topicName)}{/if}
-                        {#if problem.rating}{@render ratingBadge(problem.rating)}{/if}
+                            {@render ratingMeta(problem.rating)}
+                        {/if}
                         {#if attemptStatus}
                             <StatusTag status={attemptStatus} size="sm" />
                         {:else if status === "solved"}
@@ -265,11 +276,11 @@
                             <StatusTag status="skipped" label="Skipped only" size="sm" />
                         {/if}
                         {#if flagged}
-                            <Icon name="flag" class="size-[1.1em] text-unsure" fill />
+                            <Icon name="flag" class="size-[1em] text-unsure" fill />
                         {/if}
                         {#if elapsedMs != null}
                             <span
-                                class="inline-flex shrink-0 items-center gap-1 font-mono tabular-nums text-muted-foreground type-caption"
+                                class="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground"
                                 title="Time spent on this problem"
                             >
                                 <Icon name="schedule" class="size-[1em]" />
@@ -277,16 +288,16 @@
                             </span>
                         {/if}
                         {#if responseKind === "proof"}
-                            {@render badge("Proof")}
+                            <span>· Proof</span>
                         {:else if responseMode === "unsupported"}
-                            {@render badge(responseKind === "construction" ? "Construction" : "Interactive")}
+                            <span>· {responseKind === "construction" ? "Construction" : "Interactive"}</span>
                         {/if}
                     </div>
-                </div>
+                {/if}
             </div>
 
             <nav
-                class={cn("flex shrink-0 items-center gap-0.5", appearance === "row" && "w-full justify-end sm:w-auto")}
+                class={cn("flex shrink-0 items-center gap-1", appearance === "row" && "w-full justify-end sm:w-auto")}
                 aria-label="Problem actions"
             >
                 {#if onAsk}
@@ -297,7 +308,7 @@
                         onclick={(event: MouseEvent) => onAsk(event.currentTarget as HTMLElement)}
                         aria-label="Ask about this problem"
                     >
-                        <Icon name="auto_awesome" fontsize={16} />
+                        <Icon name="auto_awesome" fontsize={15} />
                         <span class="hidden lg:inline">Ask</span>
                     </Button>
                 {/if}
@@ -313,7 +324,7 @@
                         aria-label="Open problem discussion on Art of Problem Solving"
                         title="Open problem discussion on Art of Problem Solving"
                     >
-                        <Icon name="forum" fontsize={16} />
+                        <Icon name="forum" fontsize={15} />
                         <span class="hidden lg:inline">Discuss</span>
                     </Button>
                 {/if}
@@ -324,7 +335,7 @@
                         aria-label="Problem details"
                         title="Problem details"
                     >
-                        <Icon name="info" fontsize={17} />
+                        <Icon name="info" fontsize={16} />
                     </summary>
                     <div
                         class="absolute top-10 right-0 z-60 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface-container-lowest p-3.5 type-caption shadow-xl"
@@ -361,7 +372,10 @@
                             {@render detail("quality", problem.quality)}
                             {@render detail("computational", problem.is_computational)}
                             {@render detail("topic", problem.topic)}
-                            {@render detail("tags", problem.tags?.join(", "))}
+                            {@render detail(
+                                "tags",
+                                normalizedTags.length ? normalizedTags.map((slug) => tagLabel(slug)).join(", ") : null,
+                            )}
                             {@render detail("solutions", officialSolutionCount)}
                             {@render detail("built", problem.built_at)}
                             {@render detail("notes", problem.notes)}
@@ -395,14 +409,14 @@
         </header>
     {/if}
 
-    <div class={appearance === "row" ? "py-2" : "px-3 py-4 sm:px-5 sm:py-5"}>
-        <div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
+    <div class={appearance === "row" ? "py-2" : "px-4 py-3.5 sm:px-5 sm:py-4"}>
+        <div class="mx-auto flex w-full max-w-4xl flex-col gap-3">
             <section class="min-w-0" aria-label={`Problem ${problem.n + 1} statement`}>
-                <ProblemStatement {problem} {showRaw} />
+                <ProblemStatement {problem} {showRaw} actionsClass="-mb-2 mt-1" />
             </section>
 
-            <section class="flex flex-col gap-2.5 border-t border-border/60 pt-4" aria-label="Your response">
-                {#if mcq && !disabled}
+            <section class="flex flex-col gap-2 border-t border-border/50 pt-3" aria-label="Your response">
+                {#if showResponseHint && mcq && !disabled && !showAnswerState && gradedResponse == null}
                     <span
                         class="hidden items-center justify-end gap-1 type-caption text-muted-foreground sm:inline-flex"
                     >
@@ -447,12 +461,44 @@
         </div>
     </div>
 
-    {#if showTags && ((problem.tags?.length ?? 0) > 0 || problem.is_computational)}
+    {#if showFooter}
         <footer
-            class="flex flex-wrap items-center gap-1.5 rounded-b-xl border-t border-border/60 bg-surface-container-low px-3 py-2.5 sm:px-5"
+            class={cn(
+                "flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 px-4 py-2.5 sm:px-5",
+                appearance === "card" ? "rounded-b-xl bg-surface-container-low/40" : "pt-3 px-0",
+            )}
         >
-            {#each problem.tags ?? [] as tag (tag)}{@render badge(`#${tag}`)}{/each}
-            {#if problem.is_computational}{@render badge("computational")}{/if}
+            {#if showTags && normalizedTags.length > 0}
+                <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {#each normalizedTags as tag (tag)}
+                        <TagPill
+                            {tag}
+                            size="xs"
+                            active={activeTagSet.has(tag)}
+                            onclick={onTagClick ? () => onTagClick(tag) : undefined}
+                            href={onTagClick
+                                ? undefined
+                                : externalLinks
+                                  ? resolve(`library?tag=${encodeURIComponent(tag)}` as `library?${string}`)
+                                  : undefined}
+                            title={onTagClick
+                                ? activeTagSet.has(tag)
+                                    ? `Remove ${tagLabel(tag)} filter`
+                                    : `Filter by ${tagLabel(tag)}`
+                                : externalLinks
+                                  ? `Explore ${tagLabel(tag)} problems in Library`
+                                  : tagLabel(tag)}
+                        />
+                    {/each}
+                </div>
+            {:else}
+                <div></div>
+            {/if}
+            {#if footerActions}
+                <div class="flex shrink-0 items-center gap-2">
+                    {@render footerActions()}
+                </div>
+            {/if}
         </footer>
     {/if}
 </article>

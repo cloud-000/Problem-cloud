@@ -1,10 +1,21 @@
 <script lang="ts">
     import { onMount, untrack } from "svelte";
+    import { page } from "$app/state";
     import type { PageData } from "./$types";
+    import { Modal } from "#lib/components/modal/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
+    import {
+        hasSharedPresetParams,
+        markGuestQuickSetupDone,
+        shouldAutoOpenGuestQuickSetup,
+    } from "#lib/guest-app-shell.js";
+    import { fetchAllSeries } from "#lib/library.js";
+    import { buildFocusPracticeHandoff, type TourFocusId } from "#lib/onboarding/index.js";
+    import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import type { PracticeSessionRow } from "#lib/sessions.js";
     import type { PracticeSettings } from "#lib/trainer.js";
     import { createOnlineTrainerDataSource } from "#lib/trainer-data-source.js";
+    import TourView from "../TourView.svelte";
     import PracticeView from "./PracticeView.svelte";
     import TestView from "./TestView.svelte";
 
@@ -30,10 +41,29 @@
     );
 
     const needsFormatLookup = untrack(() => sessionParam !== "root" && Boolean(data.user));
+    const needsGuestSetupCheck = untrack(() => sessionParam === "root" && !data.user);
     let resolved = $state(!needsFormatLookup);
+    let guestSetupChecked = $state(!needsGuestSetupCheck);
+    let quickSetupOpen = $state(false);
+    let startingQuickSetup = $state(false);
+    let practiceMountKey = $state(0);
     let testSession = $state<PracticeSessionRow | null>(null);
 
     onMount(async () => {
+        if (needsGuestSetupCheck) {
+            if (hasSharedPresetParams(page.url)) {
+                markGuestQuickSetupDone("dismissed");
+            } else if (
+                shouldAutoOpenGuestQuickSetup({
+                    isAuthenticated: Boolean(data.user),
+                    url: page.url,
+                })
+            ) {
+                quickSetupOpen = true;
+            }
+            guestSetupChecked = true;
+        }
+
         if (!needsFormatLookup) return;
         try {
             const loaded = await source.loadSession();
@@ -48,6 +78,39 @@
             resolved = true;
         }
     });
+
+    function dismissQuickSetup() {
+        markGuestQuickSetupDone("dismissed");
+        quickSetupOpen = false;
+    }
+
+    function finishQuickSetup() {
+        markGuestQuickSetupDone("completed");
+        quickSetupOpen = false;
+    }
+
+    async function startPracticeFromQuickSetup(focusId: TourFocusId | null) {
+        if (startingQuickSetup) return;
+        startingQuickSetup = true;
+        try {
+            markGuestQuickSetupDone("completed");
+            if (focusId) {
+                const rows = await fetchAllSeries(data.supabase).catch(() => []);
+                const handoff = buildFocusPracticeHandoff(
+                    focusId,
+                    rows.map((row) => ({ value: String(row.id), label: row.name })),
+                );
+                if (handoff) {
+                    writePracticeHandoff(handoff);
+                    practiceMountKey += 1;
+                }
+            }
+            quickSetupOpen = false;
+        } finally {
+            startingQuickSetup = false;
+        }
+    }
+
     let requestedSessionId = $derived.by(() => {
         if (!/^[1-9]\d*$/.test(sessionParam)) return null;
         const parsed = Number(sessionParam);
@@ -55,7 +118,7 @@
     });
 </script>
 
-{#if !resolved}
+{#if !resolved || !guestSetupChecked || quickSetupOpen}
     <div
         class="flex h-full w-full flex-col items-center justify-center px-4 sm:px-6"
         role="status"
@@ -71,13 +134,40 @@
 {:else if testSession}
     <TestView {data} {sessionParam} trainerSource={source} initialSession={testSession} backHref="tests" />
 {:else}
-    <PracticeView
-        {data}
-        {sessionParam}
-        {requestedSessionId}
-        {requestedProblem}
-        {requestedRetryProblemId}
-        {startReviewQueue}
-        trainerSource={source}
-    />
+    {#key practiceMountKey}
+        <PracticeView
+            {data}
+            {sessionParam}
+            {requestedSessionId}
+            {requestedProblem}
+            {requestedRetryProblemId}
+            {startReviewQueue}
+            trainerSource={source}
+        />
+    {/key}
 {/if}
+
+<Modal
+    bind:open={quickSetupOpen}
+    variant="bare"
+    class="bg-black/35 backdrop-blur-[2px] p-md"
+    aria-labelledby="tour-step-title"
+    onClose={dismissQuickSetup}
+>
+    {#if quickSetupOpen}
+        <div
+            class="w-full max-w-[48rem] rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xl md:p-6"
+        >
+            <TourView
+                layout="dialog"
+                username={null}
+                aiCoachEnabled={Boolean(data.aiCoachEnabled)}
+                busy={startingQuickSetup}
+                onskip={dismissQuickSetup}
+                onadvance={() => {}}
+                onfinish={finishQuickSetup}
+                onstartpractice={startPracticeFromQuickSetup}
+            />
+        </div>
+    {/if}
+</Modal>

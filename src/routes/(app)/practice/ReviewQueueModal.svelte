@@ -1,6 +1,7 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
     import { Icon } from "#lib/components/icon/index.js";
+    import { Subtabs } from "#lib/components/subtabs/index.js";
     import { cn } from "#lib/utils.js";
     import PracticeSheet from "./PracticeSheet.svelte";
 
@@ -51,37 +52,26 @@
 </script>
 
 {#snippet sheetSubheader()}
-    <div class="grid w-full grid-cols-2 gap-0.5 rounded-lg bg-muted p-1" role="tablist" aria-label="Review queue views">
-        {#each [{ id: "due" as const, label: "Due", count: dueItems.length }, { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length }] as tab (tab.id)}
-            {const selected = $derived(activeTab === tab.id)}
-            <button
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onclick={() => {
-                    activeTab = tab.id;
-                }}
-                class={cn(
-                    "flex min-h-9 md:min-h-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm md:text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                    selected
-                        ? "bg-surface-container-lowest text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                )}
-            >
-                <span>{tab.label}</span>
-                {#if tab.count > 0}
-                    <span
-                        class={cn(
-                            "text-[11px] tabular-nums",
-                            selected ? "text-muted-foreground" : "text-muted-foreground/70",
-                        )}
-                    >
-                        {tab.count}
-                    </span>
-                {/if}
-            </button>
-        {/each}
-    </div>
+    <Subtabs variant="pill" size="sm" bind:value={activeTab}>
+        <Subtabs.List class="grid w-full grid-cols-2" aria-label="Review queue views">
+            {#each [{ id: "due" as const, label: "Due", count: dueItems.length }, { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length }] as tab (tab.id)}
+                {const selected = $derived(activeTab === tab.id)}
+                <Subtabs.Trigger value={tab.id} class="min-w-0 gap-1.5 px-2">
+                    <span class="truncate">{tab.label}</span>
+                    {#if tab.count > 0}
+                        <span
+                            class={cn(
+                                "text-[11px] tabular-nums",
+                                selected ? "text-muted-foreground" : "text-muted-foreground/70",
+                            )}
+                        >
+                            {tab.count}
+                        </span>
+                    {/if}
+                </Subtabs.Trigger>
+            {/each}
+        </Subtabs.List>
+    </Subtabs>
 {/snippet}
 
 {#snippet sheetFooter()}

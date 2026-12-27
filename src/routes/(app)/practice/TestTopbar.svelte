@@ -26,6 +26,8 @@
         autoPaused = false,
         focusModeActive,
         showWhiteboard,
+        flagged = false,
+        onToggleFlag,
         moreOptions,
         onToggleWhiteboard,
         onTogglePause,
@@ -48,6 +50,8 @@
         autoPaused?: boolean;
         focusModeActive: boolean;
         showWhiteboard: boolean;
+        flagged?: boolean;
+        onToggleFlag?: () => void;
         moreOptions: DropdownOption[];
         onToggleWhiteboard: () => void;
         onTogglePause: () => void;
@@ -95,11 +99,14 @@
             <button
                 type="button"
                 onclick={onOpenOverview}
-                class="inline-flex h-8 shrink-0 items-center rounded-md px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                aria-label={`View all problems. Problem ${historyIndex + 1} of ${historyLength}`}
-                title="View all problems"
+                class="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border/80 bg-surface-container-low px-2.5 text-[13px] font-medium text-foreground shadow-2xs transition-colors hover:border-input hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                aria-label={`Open problem list and submit. Problem ${historyIndex + 1} of ${historyLength}`}
+                title="Open problem list & submit"
             >
-                <span class="hidden sm:inline">Problem&nbsp;</span>{historyIndex + 1} of {historyLength}
+                <span class="tabular-nums">
+                    <span class="hidden sm:inline">Problem&nbsp;</span>{historyIndex + 1} of {historyLength}
+                </span>
+                <Icon name="keyboard_arrow_down" fontsize={16} class="shrink-0 text-muted-foreground" />
             </button>
         {/if}
     </div>
@@ -111,12 +118,35 @@
             <TrainerClockButton
                 {clockMs}
                 {clockLabel}
+                mode="test"
                 {clockLow}
                 {canTogglePause}
                 {paused}
                 {autoPaused}
                 {onTogglePause}
             />
+        {/if}
+
+        {#if problemVisible && !testFinished && onToggleFlag}
+            <button
+                type="button"
+                onclick={onToggleFlag}
+                disabled={paused}
+                aria-pressed={flagged}
+                aria-label={flagged ? "Unflag problem" : "Flag problem for review"}
+                title={flagged ? "Flagged for review — click to unflag (F)" : "Flag problem for review (F)"}
+                class={cn(
+                    "inline-flex h-10 md:h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40",
+                    flagged
+                        ? "border border-unsure/45 bg-unsure-container/65 text-on-unsure-container hover:bg-unsure-container"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+            >
+                <Icon name="flag" fontsize={17} fill={flagged} class={cn("shrink-0", flagged && "text-unsure")} />
+                {#if flagged}
+                    <span class="hidden sm:inline">Flagged</span>
+                {/if}
+            </button>
         {/if}
 
         {#if problemVisible && !testFinished}

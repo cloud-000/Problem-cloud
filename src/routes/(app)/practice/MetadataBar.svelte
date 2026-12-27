@@ -1,6 +1,9 @@
 <script lang="ts">
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { TagPill } from "#lib/components/tags/index.js";
+    import { difficultyAnchorFromElo, formatDifficultyFromElo } from "#lib/difficulty-scale.js";
+    import { normalizeProblemTags } from "#lib/tags.js";
     import {
         aopsCommunityUrl,
         aopsProblemUrl,
@@ -39,11 +42,15 @@
 
     let detailsOpen = $state(false);
     let topicName = $derived(topicLabel(problem.topic));
+    let normalizedTags = $derived(normalizeProblemTags(problem.tags));
     let testHref = $derived(revealLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null);
     let problemHref = $derived(revealLinks ? aopsProblemUrl(problem.aops_id) : null);
     let sourceLabel = $derived(
         problem.tests?.name ? `${problem.tests.name} · Problem ${problem.n + 1}` : `Problem ${problem.n + 1}`,
     );
+    let difficultyText = $derived(problemRating ? formatDifficultyFromElo(problemRating.rating) : null);
+    let difficultyAnchor = $derived(problemRating ? difficultyAnchorFromElo(problemRating.rating) : "");
+    let isProvisional = $derived(problemRating ? ratingIsProvisional(problemRating) : false);
 
     function formatReviewDate(iso: string | null) {
         if (!iso) return null;
@@ -88,14 +95,21 @@
             {#if topicName}
                 <p><span class="text-foreground">Topic</span> · {topicName}</p>
             {/if}
-            {#if problemRating}
-                <p class="font-mono tabular-nums">
-                    <span class="font-sans text-foreground">Problem rating</span> ·
-                    {Math.round(problemRating.rating)} ± {Math.round(problemRating.rd)}{ratingIsProvisional(
-                        problemRating,
-                    )
-                        ? " · provisional"
-                        : ""}
+            {#if revealLinks && normalizedTags.length > 0}
+                <div class="flex flex-wrap items-center gap-1.5 sm:col-span-2">
+                    <span class="text-foreground">Tags</span>
+                    {#each normalizedTags as slug (slug)}
+                        <TagPill tag={slug} size="xs" />
+                    {/each}
+                </div>
+            {/if}
+            {#if problemRating && difficultyText}
+                <p class="tabular-nums">
+                    <span class="text-foreground">Difficulty</span> ·
+                    <span class="font-mono">{difficultyText} / 10</span>{#if difficultyAnchor}{" "}· {difficultyAnchor}{/if}{" "}<span
+                        class="font-mono text-muted-foreground/80"
+                        >(Elo {Math.round(problemRating.rating)} ± {Math.round(problemRating.rd)})</span
+                    >{#if isProvisional}{" "}· provisional{/if}
                 </p>
             {/if}
             {#if showLiveFeedback}

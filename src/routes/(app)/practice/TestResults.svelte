@@ -25,6 +25,7 @@
     import { anchorFor } from "#lib/ai/session/anchor.js";
     import { problemContextLayer } from "#lib/ai/context/surfaces.js";
     import { PROBLEM_REVIEW_ACTIONS } from "#lib/ai/quick-actions.js";
+    import { computeContestScore } from "./contest-scoring";
     import type { PracticeHistoryEntry } from "./practice-state";
     import type { TestResultSummary } from "./test-state";
     import { submissionOutcome } from "#lib/problem-response.js";
@@ -39,6 +40,9 @@
         targetPaceSeconds = null,
         supabase = null,
         userId = null,
+        onRetake,
+        onPracticeMissed,
+        retakeBusy = false,
     }: {
         history: PracticeHistoryEntry[];
         summary: TestResultSummary;
@@ -49,7 +53,23 @@
         targetPaceSeconds?: number | null;
         supabase?: SupabaseClient<Database> | null;
         userId?: string | null;
+        onRetake?: () => void;
+        onPracticeMissed?: (problemIds: number[]) => void;
+        retakeBusy?: boolean;
     } = $props();
+
+    let contestScore = $derived(
+        computeContestScore({
+            correct: summary.correct,
+            incorrect: summary.incorrect,
+            skipped: summary.skipped,
+            ungraded: summary.ungraded,
+            total: history.length,
+            seriesName: history[0]?.problem.tests?.series?.name ?? null,
+            testName: history[0]?.problem.tests?.name ?? null,
+            isCustomSet,
+        }),
+    );
 
     let timeSelection = $state<TimeRangeSelection>(null);
     let timeRange = $derived(summarizeTimeRange(history, timeSelection));
@@ -58,8 +78,28 @@
         timeSelection = selectTimeEndpoint(timeSelection, index);
     }
 
-    function clearTimeRange(event: KeyboardEvent) {
-        if (event.key === "Escape" && timeSelection && !reviewOpen) {
+    function handleWindowKeydown(event: KeyboardEvent) {
+        if (reviewOpen) {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                closeReview();
+                return;
+            }
+            const target = event.target as HTMLElement | null;
+            const isInput =
+                target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+            if (!isInput) {
+                if (event.key === "ArrowLeft" && reviewStepper.hasPrev) {
+                    event.preventDefault();
+                    stepReview(-1);
+                } else if (event.key === "ArrowRight" && reviewStepper.hasNext) {
+                    event.preventDefault();
+                    stepReview(1);
+                }
+            }
+            return;
+        }
+        if (event.key === "Escape" && timeSelection) {
             event.preventDefault();
             timeSelection = null;
         }
@@ -222,26 +262,6 @@
         }
     }
 
-    function handleReviewKeydown(event: KeyboardEvent) {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            closeReview();
-            return;
-        }
-        const target = event.target as HTMLElement | null;
-        const isInput =
-            target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
-        if (!isInput) {
-            if (event.key === "ArrowLeft" && reviewStepper.hasPrev) {
-                event.preventDefault();
-                stepReview(-1);
-            } else if (event.key === "ArrowRight" && reviewStepper.hasNext) {
-                event.preventDefault();
-                stepReview(1);
-            }
-        }
-    }
-
     // Graph states
     let graphHoverIndex = $state<number | null>(null);
 
@@ -279,6 +299,11 @@
         processedHistory
             .filter((item) => item.state === "incorrect" || item.state === "skipped" || item.slow)
             .map((item) => item.index),
+    );
+    let missedProblemIds = $derived(
+        processedHistory
+            .filter((item) => item.state === "incorrect" || item.state === "skipped")
+            .map((item) => item.entry.problem.id),
     );
 
     let yMax = $derived(Math.max(...processedHistory.map((h) => h.seconds), 30));
@@ -331,15 +356,15 @@
     }
 </script>
 
-<svelte:window onkeydown={clearTimeRange} />
+<svelte:window onkeydown={handleWindowKeydown} />
 
 {#snippet statChip(value: number, color: string, label: string)}
     <span
-        class="inline-flex h-6 sm:h-7 min-w-6 sm:min-w-7 items-center justify-center rounded-md bg-surface-container-low px-1.5 sm:px-2 font-mono text-xs tabular-nums font-semibold"
-        style:color
+        class="inline-flex h-6 sm:h-7 items-center gap-1.5 rounded-md bg-surface-container-low px-2 font-mono text-xs tabular-nums"
         title={`${value} ${label}`}
     >
-        {value}
+        <span class="font-semibold" style:color>{value}</span>
+        <span class="font-sans text-[11px] font-medium text-muted-foreground">{label}</span>
     </span>
 {/snippet}
 
@@ -382,23 +407,33 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-mono text-muted-foreground">
-                {@render statChip(summary.correct, "var(--color-correct)", "correct")}
-                {@render statChip(summary.incorrect, "var(--color-destructive)", "incorrect")}
-                {@render statChip(summary.ungraded, "var(--color-muted-foreground)", "ungraded")}
-                {@render statChip(summary.skipped, "var(--color-unsure)", "skipped")}
-                {#if slowCount > 0}
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <span
-                        class="inline-flex h-6 sm:h-7 items-center gap-1 rounded-md bg-unsure-container/60 px-2 font-mono text-xs tabular-nums font-semibold text-on-unsure-container"
-                        title="Attempted at ≥1.5× target pace"
+                        class="inline-flex h-6 sm:h-7 items-center gap-1.5 rounded-md border border-primary/25 bg-primary-soft/75 px-2.5 font-mono text-xs font-semibold tabular-nums text-primary-soft-foreground"
+                        title={contestScore.ruleSummary ?? contestScore.label}
                     >
-                        <Icon name="schedule" fontsize={13} />
-                        {slowCount} slow
+                        <span>{contestScore.formatted}</span>
+                        {#if contestScore.kind !== "plain"}
+                            <span class="font-sans text-[11px] font-medium opacity-85">{contestScore.label}</span>
+                        {/if}
                     </span>
-                {/if}
-                <span class="inline sm:hidden ml-1 text-muted-foreground/90 font-medium">
-                    {summary.correct}/{history.length} score
-                </span>
+                    {@render statChip(summary.correct, "var(--color-correct)", "Correct")}
+                    {@render statChip(summary.incorrect, "var(--color-destructive)", "Incorrect")}
+                    {#if summary.ungraded > 0}
+                        {@render statChip(summary.ungraded, "var(--color-muted-foreground)", "Ungraded")}
+                    {/if}
+                    {@render statChip(summary.skipped, "var(--color-unsure)", "Blank")}
+                    {#if slowCount > 0}
+                        <span
+                            class="inline-flex h-6 sm:h-7 items-center gap-1 rounded-md bg-unsure-container/60 px-2 font-mono text-xs tabular-nums font-semibold text-on-unsure-container"
+                            title="Attempted at ≥1.5× target pace"
+                        >
+                            <Icon name="schedule" fontsize={13} />
+                            {slowCount} slow
+                        </span>
+                    {/if}
+                </div>
             </div>
 
             <SegmentBar
@@ -407,18 +442,25 @@
                     { value: summary.correct, color: "var(--color-correct)", label: "Correct" },
                     { value: summary.incorrect, color: "var(--color-destructive)", label: "Incorrect" },
                     { value: summary.ungraded, color: "var(--color-muted-foreground)", label: "Ungraded" },
-                    { value: summary.skipped, color: "var(--color-unsure)", label: "Skipped" },
+                    { value: summary.skipped, color: "var(--color-unsure)", label: "Blank" },
                 ]}
             />
 
-            <ReviewProblemNavigation
-                class="mt-0.5"
-                variant={isExpanded ? "grid" : "strip"}
-                {cells}
-                onSelect={scrollToProblem}
-                selection={timeSelection}
-                onEndpoint={markTimeEndpoint}
-            />
+            <div class="relative mt-0.5">
+                <ReviewProblemNavigation
+                    variant={isExpanded ? "grid" : "strip"}
+                    {cells}
+                    onSelect={scrollToProblem}
+                    selection={timeSelection}
+                    onEndpoint={markTimeEndpoint}
+                />
+                {#if !isExpanded && cells.length > 5}
+                    <div
+                        class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface-container-lowest via-surface-container-lowest/75 to-transparent"
+                        aria-hidden="true"
+                    ></div>
+                {/if}
+            </div>
             <div aria-live="polite" aria-atomic="true">
                 {#if timeRange}
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -455,7 +497,7 @@
                 <div class="flex items-center justify-between gap-2 border-b border-border/40 pb-3">
                     <div class="flex items-center gap-2 shrink-0">
                         <Icon name="bar_chart" class="text-primary-soft-foreground" fontsize={20} />
-                        <h3 class="hidden sm:inline font-semibold text-foreground text-sm">Time per Problem</h3>
+                        <h3 class="font-semibold text-foreground text-sm">Time per Problem</h3>
                     </div>
                     <div class="text-xs font-mono text-muted-foreground min-h-5 flex items-center min-w-0">
                         {#if activeEntry}
@@ -508,7 +550,8 @@
                         yMin={0}
                         {yMax}
                         height={160}
-                        padding={{ t: 10, r: 16, b: 20, l: 44 }}
+                        padding={{ t: 10, r: 20, b: 20, l: 56 }}
+                        xInset={24}
                         bind:hover={graphHoverIndex}
                         formatY={(v) => formatElapsed(v * 1000)}
                         class="cursor-pointer"
@@ -517,13 +560,17 @@
                         }}
                     >
                         {#snippet children(geo)}
+                            {const colWidth = $derived(geo.n <= 1 ? geo.plotW : geo.x(1) - geo.x(0))}
+                            {const barWidth = $derived(Math.min(28, Math.max(4, colWidth * 0.55)))}
+                            {const plotLeft = $derived(geo.plotLeft)}
+                            {const plotRight = $derived(geo.plotRight)}
                             {#each processedHistory as item, i (item.entry.problem.id)}
                                 {const rangeEndpoint = $derived(
                                     timeSelection !== null && (i === timeSelection.start || i === timeSelection.end),
                                 )}
-                                {const colWidth = $derived(geo.n === 1 ? geo.plotW : geo.plotW / (geo.n - 1))}
-                                {const barWidth = $derived(Math.min(28, Math.max(6, colWidth * 0.55)))}
                                 {const cx = $derived(geo.x(i))}
+                                {const colLeft = $derived(Math.max(plotLeft, cx - colWidth / 2))}
+                                {const colRight = $derived(Math.min(plotRight, cx + colWidth / 2))}
                                 {const x = $derived(cx - barWidth / 2)}
                                 {const y = $derived(geo.y(item.seconds))}
                                 {const h = $derived(geo.y(0) - y)}
@@ -539,9 +586,9 @@
 
                                 {#if timeRange && i >= timeRange.from && i <= timeRange.to}
                                     <rect
-                                        x={Math.max(0, cx - colWidth / 2)}
+                                        x={colLeft}
                                         y={geo.y(yMax)}
-                                        width={Math.min(geo.width, cx + colWidth / 2) - Math.max(0, cx - colWidth / 2)}
+                                        width={colRight - colLeft}
                                         height={geo.y(0) - geo.y(yMax)}
                                         fill="var(--color-primary)"
                                         fill-opacity={rangeEndpoint ? 0.22 : 0.12}
@@ -554,9 +601,9 @@
                                 <!-- Highlight column background on hover -->
                                 {#if graphHoverIndex === i}
                                     <rect
-                                        x={cx - colWidth / 2}
+                                        x={colLeft}
                                         y={geo.y(yMax)}
-                                        width={colWidth}
+                                        width={colRight - colLeft}
                                         height={geo.y(0) - geo.y(yMax)}
                                         fill="var(--color-primary)"
                                         opacity="0.06"
@@ -654,7 +701,20 @@
         </div>
         <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
             <Button variant="outline" href={resolve("tests")}>All tests</Button>
-            <Button variant="primary" href={resolve("practice")}>Resume practice</Button>
+            {#if onRetake}
+                <Button variant="outline" disabled={retakeBusy} onclick={onRetake} class="gap-1.5">
+                    <Icon name={retakeBusy ? "progress_activity" : "replay"} fontsize={16} />
+                    Retake test
+                </Button>
+            {/if}
+            {#if onPracticeMissed && missedProblemIds.length > 0}
+                <Button variant="primary" onclick={() => onPracticeMissed(missedProblemIds)} class="gap-1.5">
+                    <Icon name="play_arrow" fontsize={16} />
+                    Practice missed ({missedProblemIds.length})
+                </Button>
+            {:else}
+                <Button variant="primary" href={resolve("practice")}>Resume practice</Button>
+            {/if}
         </div>
     </div>
 </div>
@@ -667,7 +727,6 @@
         aria-modal="true"
         aria-label={`Problem ${focusedEntry.problem.n + 1} review`}
         tabindex="-1"
-        onkeydown={handleReviewKeydown}
     >
         <!-- Header -->
         <header
@@ -734,10 +793,10 @@
                         rel="noopener noreferrer"
                         variant="ghost"
                         size="xs"
-                        class="hidden md:inline-flex gap-1 px-2 text-muted-foreground hover:text-foreground"
+                        class="hidden md:inline-flex items-center gap-1.5 px-2 text-muted-foreground hover:text-foreground"
                         title="Open problem discussion on Art of Problem Solving"
                     >
-                        <Icon name="forum" class="size-3.5" />
+                        <Icon name="forum" fontsize={15} class="shrink-0" />
                         <span class="text-xs">Discuss</span>
                     </Button>
                 {/if}
@@ -819,7 +878,7 @@
                         </span>
                     </button>
                 {:else}
-                    <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 py-6">
+                    <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 pt-6 pb-14">
                         <!-- Problem Statement -->
                         <ProblemStatement
                             problem={focusedEntry.problem}

@@ -1,11 +1,16 @@
 <script lang="ts">
     import { fade, fly, slide } from "svelte/transition";
+    import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
+    import { TagPill } from "#lib/components/tags/index.js";
     import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
+    import type { HintRung } from "#lib/ai/hints.js";
+    import { normalizeProblemTags } from "#lib/tags.js";
+    import { coach } from "#lib/state/coach.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
     import { formatPaceDuration } from "#lib/pacing.js";
@@ -16,14 +21,54 @@
     import PauseOverlay from "./PauseOverlay.svelte";
     import type { PracticeController } from "./practice-controller.svelte";
 
-    let { ctrl }: { ctrl: PracticeController } = $props();
+    let { ctrl = $bindable() }: { ctrl: PracticeController } = $props();
 
     let problem = $derived(ctrl.problem!);
     let displayedProblemId = $derived(problem.id);
+    let problemTags = $derived(normalizeProblemTags(problem.tags));
+    let tagsPeeked = $derived(ctrl.tagsPeekedForId === displayedProblemId);
     let coachCtrl = $derived(ctrl.coachCtrl);
     let answerKey = $derived(
         ctrl.transientOverlay ? ctrl.transientOverlay.scratchKey : (ctrl.currentEntry?.id ?? problem.id),
     );
+    let isFixedLengthSession = $derived(Boolean(ctrl.activeSession?.settings.problemIds?.length));
+
+    // Non-disruptive inline prompt if a student clicks a hint while AI Coach is not connected.
+    let hintConnectNoticeProblemId = $state<number | null>(null);
+    let showHintConnectNotice = $derived(
+        hintConnectNoticeProblemId === displayedProblemId && !ctrl.answerState.submitted,
+    );
+
+    async function handleHintSelect(rung: HintRung) {
+        if (ctrl.paused) return;
+        if (!coach.initialized) {
+            await coach.initialize();
+        }
+        if (!coach.bootstrap || coach.connectionBlocked) {
+            hintConnectNoticeProblemId = displayedProblemId;
+            return;
+        }
+        hintConnectNoticeProblemId = null;
+        await ctrl.coachCtrl.takeHint(rung);
+    }
+
+    // Smoothly scroll the expanded solution card into view when the user toggles "See solution".
+    let solutionCardEl = $state<HTMLDivElement | null>(null);
+    let prevSolutionOpen = false;
+    let prevSolutionProblemId: number | null = null;
+    $effect(() => {
+        const isOpen = ctrl.solutionOpen;
+        const pid = displayedProblemId;
+        const justOpenedSameProblem = isOpen && !prevSolutionOpen && prevSolutionProblemId === pid;
+        prevSolutionOpen = isOpen;
+        prevSolutionProblemId = pid;
+        if (justOpenedSameProblem && solutionCardEl) {
+            const target = solutionCardEl;
+            requestAnimationFrame(() => {
+                target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            });
+        }
+    });
 </script>
 
 <div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
@@ -54,9 +99,15 @@
                             {#if ctrl.displayPosition}
                                 <span
                                     class="shrink-0 font-mono text-xs font-medium text-foreground/85 tabular-nums"
-                                    aria-label={`Problem ${ctrl.displayPosition.index} of ${ctrl.displayPosition.total}`}
+                                    aria-label={isFixedLengthSession
+                                        ? `Problem ${ctrl.displayPosition.index} of ${ctrl.displayPosition.total}`
+                                        : `Problem ${ctrl.displayPosition.index}`}
                                 >
-                                    {ctrl.displayPosition.index} of {ctrl.displayPosition.total}
+                                    {#if isFixedLengthSession}
+                                        {ctrl.displayPosition.index} of {ctrl.displayPosition.total}
+                                    {:else}
+                                        Problem {ctrl.displayPosition.index}
+                                    {/if}
                                 </span>
                                 <span class="text-border" aria-hidden="true">·</span>
                             {/if}
@@ -89,6 +140,30 @@
                         </div>
 
                         <div class="flex shrink-0 items-center gap-1">
+                            {#if !ctrl.answerState.submitted && problemTags.length > 0}
+                                <button
+                                    type="button"
+                                    aria-pressed={tagsPeeked}
+                                    onclick={() => {
+                                        ctrl.tagsPeekedForId = tagsPeeked ? null : displayedProblemId;
+                                    }}
+                                    title={tagsPeeked
+                                        ? "Mask problem tags"
+                                        : "Peek at technique tags (may hint at the solution method)"}
+                                    class={cn(
+                                        "inline-flex h-8 sm:h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                                        tagsPeeked
+                                            ? "bg-primary-soft text-primary-soft-foreground"
+                                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                    )}
+                                >
+                                    <Icon name={tagsPeeked ? "visibility_off" : "tag"} fontsize={14} class="shrink-0" />
+                                    <span class="hidden sm:inline"
+                                        >{tagsPeeked ? "Tags" : `Tags (${problemTags.length})`}</span
+                                    >
+                                </button>
+                            {/if}
+
                             {#if !ctrl.atLatest && !ctrl.transientOverlay}
                                 <button
                                     type="button"
@@ -149,12 +224,23 @@
                             {/if}
                         </div>
                     </div>
+
+                    {#if !ctrl.answerState.submitted && tagsPeeked && problemTags.length > 0}
+                        <div
+                            class="flex flex-wrap items-center gap-1.5 pt-1"
+                            transition:slide={{ duration: 140 }}
+                        >
+                            {#each problemTags as slug (slug)}
+                                <TagPill tag={slug} size="xs" />
+                            {/each}
+                        </div>
+                    {/if}
                 {/if}
             </div>
         </div>
     {/if}
 
-    <div bind:clientHeight={coachCtrl.problemRegionHeight} class="relative flex min-h-0 w-full flex-1 flex-col">
+    <div bind:clientHeight={ctrl.coachCtrl.problemRegionHeight} class="relative flex min-h-0 w-full flex-1 flex-col">
         <div
             style="height: {coachCtrl.statementShelfHeight};"
             class={cn(
@@ -165,8 +251,8 @@
         >
             <div
                 class={cn(
-                    "flex min-h-0 w-full flex-1 flex-col items-center gap-5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6 [scrollbar-gutter:stable_both-edges]",
-                    !coachCtrl.active && "pb-5",
+                    "flex min-h-0 w-full flex-1 flex-col items-center gap-3.5 overflow-y-auto px-4 transition-opacity duration-200 sm:px-6 [scrollbar-gutter:stable_both-edges]",
+                    !coachCtrl.active && (ctrl.isProblemMcq ? "pb-3" : "pb-12"),
                     coachCtrl.expanded && "overscroll-contain pb-6",
                     coachCtrl.expanded &&
                         coachCtrl.statementCollapsed &&
@@ -185,13 +271,13 @@
                 {/if}
 
                 <div
-                    bind:this={coachCtrl.statementContent}
-                    bind:clientHeight={coachCtrl.statementContentHeight}
+                    bind:this={ctrl.coachCtrl.statementContent}
+                    bind:clientHeight={ctrl.coachCtrl.statementContentHeight}
                     style:margin-top={coachCtrl.active && !coachCtrl.expanded && !ctrl.answerState.submitted
                         ? `${coachCtrl.compactStatementMarginTop}px`
                         : undefined}
                     class={cn(
-                        "flex min-h-fit w-full flex-none flex-col items-center justify-center",
+                        "practice-statement-fit flex min-h-fit w-full flex-none flex-col items-center justify-center",
                         !ctrl.answerState.submitted && "my-auto",
                     )}
                 >
@@ -199,7 +285,7 @@
                         {problem}
                         stripChoices={ctrl.isProblemMcq && !coachCtrl.active}
                         showRaw={ctrl.debugMode && ctrl.showRawLatex && !ctrl.focusModeActive}
-                        class="w-full max-w-[48rem] pt-4 pb-1"
+                        class="w-full max-w-[48rem] pt-2 pb-1"
                         statementClass="w-full text-left font-serif"
                         rawClass="w-full border-border bg-surface-container-lowest px-4 py-4 text-left text-sm leading-relaxed"
                     />
@@ -349,7 +435,7 @@
                                                 level={coachCtrl.hintLevel}
                                                 disabled={ctrl.paused}
                                                 flashToken={coachCtrl.hintFlashToken}
-                                                onselect={(rung) => void coachCtrl.takeHint(rung)}
+                                                onselect={(rung) => void handleHintSelect(rung)}
                                             />
                                         {/if}
 
@@ -365,6 +451,39 @@
                                         </button>
                                     </div>
                                 </div>
+
+                                {#if showHintConnectNotice}
+                                    <div
+                                        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-container-low/80 px-3 py-2 text-xs text-muted-foreground"
+                                        role="status"
+                                        transition:slide={{ duration: 140 }}
+                                    >
+                                        <span class="inline-flex min-w-0 items-center gap-1.5">
+                                            <Icon
+                                                name="auto_awesome"
+                                                fontsize={14}
+                                                class="shrink-0 text-primary-soft-foreground"
+                                            />
+                                            <span>
+                                                {coach.blockingMessage ??
+                                                    "Connect an AI provider in Settings to unlock step-by-step hints."}
+                                            </span>
+                                        </span>
+                                        <div class="flex shrink-0 items-center gap-1">
+                                            <Button variant="outline" size="xs" href={resolve("settings#ai")}>
+                                                AI settings
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-xs"
+                                                aria-label="Dismiss hint notice"
+                                                onclick={() => (hintConnectNoticeProblemId = null)}
+                                            >
+                                                <Icon name="close" fontsize={14} />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                {/if}
 
                                 {#key answerKey}
                                     <ProblemAnswer
@@ -444,6 +563,7 @@
                                         : undefined}
                                     steerOptions={ctrl.steerOptions}
                                     onSteer={ctrl.handleSteer}
+                                    tags={problemTags}
                                 />
                             {/if}
                         </div>
@@ -470,6 +590,7 @@
                             {#if ctrl.solutionOpen && ctrl.hasSolutions}
                                 {#key `${answerKey}:sol`}
                                     <div
+                                        bind:this={solutionCardEl}
                                         class="w-full max-w-[48rem] rounded-lg border border-border bg-surface-container-lowest p-4 shadow-xs sm:p-5"
                                         transition:slide={{ duration: 180 }}
                                     >
@@ -525,11 +646,11 @@
                     compact={!coachCtrl.expanded}
                     quickActions={coachCtrl.quickActions}
                     onQuickAction={(action) => coachCtrl.selectQuickAction(action)}
-                    bind:composerRef={coachCtrl.coachComposer}
-                    bind:chromeHeight={coachCtrl.coachChromeHeight}
+                    bind:composerRef={ctrl.coachCtrl.coachComposer}
+                    bind:chromeHeight={ctrl.coachCtrl.coachChromeHeight}
                     statementCollapsed={coachCtrl.statementCollapsed}
-                    onToggleStatement={() => (coachCtrl.statementCollapsed = !coachCtrl.statementCollapsed)}
-                    onSetStatementCollapsed={(collapsed) => (coachCtrl.statementCollapsed = collapsed)}
+                    onToggleStatement={() => (ctrl.coachCtrl.statementCollapsed = !ctrl.coachCtrl.statementCollapsed)}
+                    onSetStatementCollapsed={(collapsed) => (ctrl.coachCtrl.statementCollapsed = collapsed)}
                     closeLabel={ctrl.answerState.submitted ? "Problem" : "Answer"}
                     onClose={() => void coachCtrl.setMode(false)}
                 />
@@ -539,6 +660,7 @@
         {#if ctrl.paused}
             <PauseOverlay
                 timeMs={ctrl.pauseTimeMs}
+                isTest={false}
                 canEndSession={false}
                 endingSession={ctrl.sessionBusy}
                 onResume={ctrl.togglePause}
@@ -557,6 +679,11 @@
 </div>
 
 <style>
+    /* Keep problem diagrams compact so MCQ choices A-E stay above the fold on desktop viewports. */
+    .practice-statement-fit :global(img) {
+        max-height: min(30vh, 260px);
+    }
+
     /* Svelte marks the outgoing panel inert while it fades. */
     .solver-panel:global([inert]) {
         position: absolute;

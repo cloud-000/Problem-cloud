@@ -38,6 +38,10 @@
         countMatches,
         historyAvailable = true,
         adaptiveAvailable = true,
+        showReview = false,
+        reviewDueCount = 0,
+        reviewActive = false,
+        onStartReviewQueue,
         onSelectPreset,
         onSelectSession,
         onSavePreset,
@@ -64,6 +68,10 @@
         countMatches?: (settings: PracticeSettings) => Promise<number>;
         historyAvailable?: boolean;
         adaptiveAvailable?: boolean;
+        showReview?: boolean;
+        reviewDueCount?: number;
+        reviewActive?: boolean;
+        onStartReviewQueue?: () => void;
         onSelectPreset: (presetKey: BuiltInPresetId) => void;
         onSelectSession: (sessionId: string) => void;
         onSavePreset: (input: { presetKey: BuiltInPresetId; settings: PracticeSettings }) => void;
@@ -154,6 +162,11 @@
         customForm = nextForm;
     }
 
+    function handleStartReviewQueue() {
+        open = false;
+        onStartReviewQueue?.();
+    }
+
     function handleChoosePreset(presetKey: BuiltInPresetId) {
         open = false;
         onSelectPreset(presetKey);
@@ -220,13 +233,17 @@
     title={modalTitle}
     {align}
     {anchorEl}
-    widthPx={view === "editor" ? 456 : 376}
+    widthPx={view === "editor" ? 500 : 384}
     footer={view === "list" ? listFooter : undefined}
 >
     {#if view === "list"}
         <SessionListView
             {storeState}
             {seriesOptions}
+            {showReview}
+            {reviewDueCount}
+            {reviewActive}
+            onStartReviewQueue={onStartReviewQueue ? handleStartReviewQueue : undefined}
             onSelectPreset={handleChoosePreset}
             onSelectSession={handleChooseSession}
             onCustomizePreset={openPresetEditor}

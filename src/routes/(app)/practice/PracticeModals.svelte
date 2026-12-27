@@ -17,7 +17,7 @@
     import type { PracticeController } from "./practice-controller.svelte";
 
     let {
-        ctrl,
+        ctrl = $bindable(),
         sessionParam,
     }: {
         ctrl: PracticeController;
@@ -39,6 +39,7 @@
             <SettingsPanel
                 bind:form={ctrl.settingsForm}
                 seriesOptions={ctrl.seriesOptions}
+                supabase={ctrl.supabase}
                 loadSeriesDimensions={ctrl.trainerSource.getSeriesDimensions}
                 loadSeriesNumberLine={ctrl.trainerSource.getSeriesNumberLine}
                 loadSeriesYearSpan={ctrl.trainerSource.getSeriesYearSpan}
@@ -100,6 +101,10 @@
     countMatches={ctrl.trainerSource.countMatches ? (s) => ctrl.handleCountMatches(s) : undefined}
     historyAvailable={ctrl.review.isOnlineAuth}
     adaptiveAvailable={ctrl.capabilities.adaptive}
+    showReview={ctrl.review.isOnlineAuth}
+    reviewDueCount={ctrl.review.reviewDueIds.length}
+    reviewActive={ctrl.transientOverlay?.kind === "retry"}
+    onStartReviewQueue={() => void ctrl.startDueReviewPass()}
     onSelectPreset={(presetKey) => void ctrl.selectPresetSession(presetKey)}
     onSelectSession={(sessionId) => void ctrl.selectExistingSession(sessionId)}
     onSavePreset={(input) => void ctrl.handleSavePresetCustomization(input)}
@@ -112,6 +117,7 @@
     bind:open={ctrl.problemsModalOpen}
     anchorEl={ctrl.problemsAnchorEl}
     initialTab={ctrl.problemsInitialTab}
+    showBookmarks={ctrl.review.isOnlineAuth}
     session={ctrl.activeSession}
     bookmarkedCanonicalIds={ctrl.review.bookmarkedCanonicalIds}
     extraBookmarks={ctrl.review.extraBookmarks}

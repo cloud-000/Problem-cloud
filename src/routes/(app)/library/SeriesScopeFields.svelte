@@ -181,9 +181,9 @@
         return [Math.min(length, Math.max(1, lo)), Math.min(length, Math.max(1, hi))];
     }
 
-    function rangeCaption(length: number): string {
+    function rangeValue(length: number): string {
         const [lo, hi] = problemNumbers ?? seriesRange(length);
-        return lo === hi ? `Problem ${lo}` : `Problems ${lo}–${hi}`;
+        return lo === hi ? `#${lo}` : `#${lo}–${hi}`;
     }
 
     function seriesYears(span: SeriesYearSpan): [number, number] {
@@ -191,9 +191,9 @@
         return [Math.min(span.max, Math.max(span.min, lo)), Math.min(span.max, Math.max(span.min, hi))];
     }
 
-    function yearCaption(span: SeriesYearSpan): string {
+    function yearValue(span: SeriesYearSpan): string {
         const [lo, hi] = yearRange ?? seriesYears(span);
-        return lo === hi ? `Year ${lo}` : `Years ${lo}–${hi}`;
+        return lo === hi ? `${lo}` : `${lo}–${hi}`;
     }
 </script>
 
@@ -229,7 +229,12 @@
         {/if}
         {#if showProblemNumbers && numberLineLength >= 1}
             <div class="flex flex-col gap-1.5">
-                {@render field(rangeCaption(numberLineLength))}
+                <div class="flex items-center justify-between gap-2">
+                    {@render field("Problems")}
+                    <span class="font-mono text-xs tabular-nums text-muted-foreground">
+                        {rangeValue(numberLineLength)}
+                    </span>
+                </div>
                 <RangeSlider
                     bind:value={
                         () => seriesRange(numberLineLength),
@@ -239,6 +244,7 @@
                     max={numberLineLength}
                     step={1}
                     minGap={0}
+                    showBounds={false}
                     label="Problem numbers"
                 />
             </div>
@@ -246,13 +252,19 @@
         {#if showYear && yearSpan}
             {const span = $derived(yearSpan)}
             <div class="flex flex-col gap-1.5">
-                {@render field(yearCaption(span))}
+                <div class="flex items-center justify-between gap-2">
+                    {@render field("Years")}
+                    <span class="font-mono text-xs tabular-nums text-muted-foreground">
+                        {yearValue(span)}
+                    </span>
+                </div>
                 <RangeSlider
                     bind:value={() => seriesYears(span), (next) => (yearRange = clampYearRange(next, span))}
                     min={span.min}
                     max={span.max}
                     step={1}
                     minGap={0}
+                    showBounds={false}
                     label="Years"
                 />
             </div>

@@ -39,16 +39,18 @@
         startReviewQueue?: boolean;
     } = $props();
 
-    const ctrl = new PracticeController({
-        getSupabase: () => data.supabase,
-        getUser: () => data.user,
-        getSessionParam: () => sessionParam,
-        getTrainerSource: () => trainerSource,
-        getRequestedSessionId: () => requestedSessionId,
-        getRequestedProblem: () => requestedProblem,
-        getRequestedRetryProblemId: () => requestedRetryProblemId,
-        getStartReviewQueue: () => startReviewQueue,
-    });
+    let ctrl = $state.raw(
+        new PracticeController({
+            getSupabase: () => data.supabase,
+            getUser: () => data.user,
+            getSessionParam: () => sessionParam,
+            getTrainerSource: () => trainerSource,
+            getRequestedSessionId: () => requestedSessionId,
+            getRequestedProblem: () => requestedProblem,
+            getRequestedRetryProblemId: () => requestedRetryProblemId,
+            getStartReviewQueue: () => startReviewQueue,
+        }),
+    );
 
     // ── Reactive Sync Effects ─────────────────────────────────────────────────
     $effect(() => ctrl.syncWhiteboardKey());
@@ -113,7 +115,7 @@
     });
     $effect(() => ctrl.checkPerProblemLimitExpiry());
 
-    beforeNavigate(ctrl.flushAllPending);
+    beforeNavigate(() => ctrl.flushAllPending());
     onMount(() => shell.suppressCoachLauncher());
     onMount(() => ctrl.clock.attachDocumentListeners());
     onMount(() => {
@@ -293,7 +295,7 @@
                     </div>
                 </div>
             {:else}
-                <PracticeStage {ctrl} />
+                <PracticeStage bind:ctrl />
 
                 <PracticeFooter
                     isLatest={ctrl.isLatest}
@@ -323,6 +325,6 @@
             {/if}
         </main>
 
-        <PracticeModals {ctrl} {sessionParam} />
+        <PracticeModals bind:ctrl {sessionParam} />
     </div>
 </div>

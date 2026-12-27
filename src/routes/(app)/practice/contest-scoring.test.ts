@@ -1,0 +1,204 @@
+import { describe, expect, test } from "bun:test";
+import {
+    AMC_10_12_RULE_SUMMARY,
+    AMC_8_RULE_SUMMARY,
+    AIME_RULE_SUMMARY,
+    computeContestScore,
+    computePastSessionScore,
+    contestScoringRuleForSeries,
+    detectContestScoringKind,
+    formatMockTestName,
+    formatScoreNumber,
+    isProofContest,
+    summarizeInProgressDraft,
+} from "./contest-scoring";
+
+describe("contest-scoring", () => {
+    test("formats integers without decimals and halves with one decimal place", () => {
+        expect(formatScoreNumber(96)).toBe("96");
+        expect(formatScoreNumber(40.5)).toBe("40.5");
+        expect(formatScoreNumber(37.5)).toBe("37.5");
+        expect(formatScoreNumber(150)).toBe("150");
+        expect(formatScoreNumber(0)).toBe("0");
+    });
+
+    test("computes official AMC 10 and AMC 12 scores (6*correct + 1.5*blank out of 150)", () => {
+        const partial = computeContestScore({
+            correct: 1,
+            incorrect: 1,
+            skipped: 23,
+            total: 25,
+            seriesName: "AMC 10",
+            testName: "2024 AMC 10A",
+        });
+        expect(partial.kind).toBe("amc10_12");
+        expect(partial.score).toBe(40.5);
+        expect(partial.maxScore).toBe(150);
+        expect(partial.formatted).toBe("40.5 / 150");
+        expect(partial.isOfficialFormula).toBe(true);
+        expect(partial.ruleSummary).toBe(AMC_10_12_RULE_SUMMARY);
+
+        const integerScore = computeContestScore({
+            correct: 15,
+            incorrect: 6,
+            skipped: 4,
+            total: 25,
+            seriesName: "AMC 12",
+            testName: "2023 AMC 12B",
+        });
+        expect(integerScore.score).toBe(96);
+        expect(integerScore.formatted).toBe("96 / 150");
+
+        const allBlank = computeContestScore({
+            correct: 0,
+            incorrect: 0,
+            skipped: 25,
+            total: 25,
+            testName: "2022 AMC 10B",
+        });
+        expect(allBlank.score).toBe(37.5);
+        expect(allBlank.formatted).toBe("37.5 / 150");
+
+        const perfect = computeContestScore({
+            correct: 25,
+            incorrect: 0,
+            skipped: 0,
+            total: 25,
+            seriesName: "AMC 12",
+        });
+        expect(perfect.score).toBe(150);
+        expect(perfect.formatted).toBe("150 / 150");
+    });
+
+    test("computes AMC 8 (out of 25) and AIME (out of 15) official scores", () => {
+        const amc8 = computeContestScore({
+            correct: 19,
+            incorrect: 4,
+            skipped: 2,
+            total: 25,
+            seriesName: "AMC 8",
+            testName: "2024 AMC 8",
+        });
+        expect(amc8.kind).toBe("amc8");
+        expect(amc8.formatted).toBe("19 / 25");
+        expect(amc8.ruleSummary).toBe(AMC_8_RULE_SUMMARY);
+
+        const aime = computeContestScore({
+            correct: 11,
+            incorrect: 2,
+            skipped: 2,
+            total: 15,
+            seriesName: "AIME",
+            testName: "2024 AIME I",
+        });
+        expect(aime.kind).toBe("aime");
+        expect(aime.formatted).toBe("11 / 15");
+        expect(aime.ruleSummary).toBe(AIME_RULE_SUMMARY);
+    });
+
+    test("uses plain correct/total for custom timed sets and other contests", () => {
+        const timedSet = computeContestScore({
+            correct: 3,
+            incorrect: 1,
+            skipped: 1,
+            total: 5,
+            seriesName: "AMC 10",
+            isCustomSet: true,
+        });
+        expect(timedSet.kind).toBe("plain");
+        expect(timedSet.formatted).toBe("3 / 5");
+        expect(timedSet.isOfficialFormula).toBe(false);
+
+        // Even a 25-problem custom set shouldn't apply AMC mock formula.
+        expect(
+            detectContestScoringKind({
+                seriesName: "AMC 10",
+                problemCount: 25,
+                isCustomSet: true,
+            }),
+        ).toBe("plain");
+
+        const sprint = computeContestScore({
+            correct: 24,
+            incorrect: 3,
+            skipped: 3,
+            total: 30,
+            seriesName: "MATHCOUNTS",
+            testName: "2024 Chapter Sprint",
+        });
+        expect(sprint.kind).toBe("plain");
+        expect(sprint.formatted).toBe("24 / 30");
+    });
+
+    test("returns pre-start scoring rules for AMC 10/12, AMC 8, and AIME", () => {
+        expect(contestScoringRuleForSeries("AMC 10", 25)).toBe(AMC_10_12_RULE_SUMMARY);
+        expect(contestScoringRuleForSeries("AMC 12")).toBe(AMC_10_12_RULE_SUMMARY);
+        expect(contestScoringRuleForSeries("AMC 8", 25)).toBe(AMC_8_RULE_SUMMARY);
+        expect(contestScoringRuleForSeries("AIME", 15)).toBe(AIME_RULE_SUMMARY);
+        expect(contestScoringRuleForSeries("MATHCOUNTS", 30)).toBeNull();
+    });
+
+    test("derives official past-session scores even when submitted early", () => {
+        // Early-submitted AMC 10A mock: 1 correct, 1 wrong, 23 unattempted -> 40.5 / 150
+        const amcPast = computePastSessionScore({
+            name: "2025 AMC 10A",
+            settings: { format: "test", testId: 101 } as never,
+            times_correct: 1,
+            times_reviewed: 2,
+            times_seen: 2,
+        });
+        expect(amcPast.formatted).toBe("40.5 / 150");
+        expect(amcPast.isOfficialFormula).toBe(true);
+
+        // Custom timed set keeps its problemIds total
+        const timedPast = computePastSessionScore({
+            name: "AMC 10 #18–25 Drill",
+            settings: { format: "test", testId: null, problemIds: [1, 2, 3, 4, 5] } as never,
+            times_correct: 3,
+            times_reviewed: 4,
+            times_seen: 5,
+        });
+        expect(timedPast.formatted).toBe("3 / 5");
+        expect(timedPast.isOfficialFormula).toBe(false);
+    });
+
+    test("detects proof-only olympiad contests", () => {
+        expect(isProofContest({ seriesName: "USAMO" })).toBe(true);
+        expect(isProofContest({ seriesName: "USAJMO" })).toBe(true);
+        expect(isProofContest({ seriesName: "USAMTS" })).toBe(true);
+        expect(isProofContest({ seriesName: "MPFG Olympiad" })).toBe(true);
+        expect(isProofContest({ seriesName: "IMO" })).toBe(true);
+        expect(isProofContest({ seriesName: "AMC 10" })).toBe(false);
+        expect(isProofContest({ seriesName: "AIME" })).toBe(false);
+        expect(isProofContest({ seriesName: "MATHCOUNTS", format: "Sprint" })).toBe(false);
+    });
+
+    test("avoids duplicate years in auto-generated mock titles", () => {
+        expect(formatMockTestName("2026 AMC 10A", 2026)).toBe("2026 AMC 10A");
+        expect(formatMockTestName("AMC 10A", 2026)).toBe("AMC 10A (2026)");
+        expect(formatMockTestName("Custom Paper", null)).toBe("Custom Paper");
+    });
+
+    test("summarizes in-progress local test drafts with answered count and remaining time", () => {
+        const summary = summarizeInProgressDraft(
+            {
+                historyIndex: 1,
+                segmentIndex: 0,
+                answers: [
+                    { problemId: 1, selectedChoice: 2, answer: "", elapsedMs: 30_000, flagged: false },
+                    { problemId: 2, selectedChoice: null, answer: "42", elapsedMs: 55_000, flagged: true },
+                    { problemId: 3, selectedChoice: null, answer: "", elapsedMs: 0, flagged: false },
+                ],
+            },
+            900,
+        );
+        expect(summary).toEqual({
+            answered: 2,
+            total: 3,
+            elapsedMs: 85_000,
+            remainingMs: 815_000,
+        });
+
+        expect(summarizeInProgressDraft(null, 900)).toBeNull();
+    });
+});

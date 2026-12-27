@@ -57,7 +57,9 @@
         context.variant === "pill" &&
             (context.orientation === "vertical"
                 ? "justify-start text-left w-full min-h-10 md:min-h-0 px-3.5 md:px-3 py-2 md:py-1.5 text-[15px] md:text-sm font-medium rounded-lg border border-transparent disabled:opacity-40"
-                : "justify-center min-h-9 md:min-h-0 px-3.5 md:px-3 py-2 md:py-1.5 text-[15px] md:text-sm font-medium rounded-md border border-transparent disabled:opacity-40"),
+                : context.size === "sm"
+                  ? "justify-center min-h-8 md:min-h-7 px-3 py-1 text-xs font-medium rounded-md border border-transparent disabled:opacity-40"
+                  : "justify-center min-h-9 md:min-h-0 px-3.5 md:px-3 py-2 md:py-1.5 text-[15px] md:text-sm font-medium rounded-md border border-transparent disabled:opacity-40"),
         context.variant === "pill" &&
             active &&
             "bg-surface-container-lowest text-foreground shadow-xs border-border/20",

@@ -3,7 +3,7 @@ import type { Database } from "#lib/types/database.types.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
 import type { TargetPaceMode } from "#lib/pacing.js";
-import { resolveSessionTargetPace } from "#lib/pacing.js";
+import { clampElapsedMs, resolveSessionTargetPace } from "#lib/pacing.js";
 import {
     DEFAULT_REQUEUE_DAYS,
     canonicalProblemId,
@@ -17,6 +17,7 @@ import { createPracticeHistoryEntry, type PracticeHistoryEntry } from "./practic
 import {
     applyTestOutcome,
     clearTestDraft,
+    isUnattemptedTestEntry,
     loadTestDraft,
     reconcileTestHistory,
     restoreTestDraft,
@@ -143,28 +144,46 @@ export async function executeTestSubmission(input: {
     const scheduleBatch = input.scheduleRetries ?? scheduleMultipleRetries;
     const logError = input.onErrorLog ?? ((label: string, err: unknown) => console.error(label, err));
 
-    const rows = history.map((e) => {
+    const rows: Array<{
+        problemId: number;
+        selectedChoice: number | null;
+        answer: string | null;
+        isCorrect: boolean | null;
+        skipped: boolean;
+        flagged: boolean;
+        elapsedMs: number;
+        triesUsed: number;
+        hintsUsed: number;
+        targetMs: number | null;
+    }> = [];
+
+    for (const e of history) {
         const outcome = applyTestOutcome(e);
+        // Never-viewed problems (0s with no response/draft) stay unattempted:
+        // do not log them as Skipped submissions or flood the Re-solve queue.
+        if (isUnattemptedTestEntry(e)) continue;
         const target = resolveSessionTargetPace(e.problem, targetPaceMode, targetPaceSeconds);
-        return {
+        rows.push({
             problemId: e.problem.id,
             selectedChoice: e.selectedChoice,
             answer: e.answer.trim() ? e.answer : null,
             isCorrect: outcome.correct,
             skipped: outcome.skipped,
             flagged: e.flagged,
-            elapsedMs: Math.max(0, Math.round(e.elapsedMs)),
+            elapsedMs: clampElapsedMs(e.elapsedMs),
             triesUsed: 0,
             hintsUsed: 0,
             targetMs: target ? target.seconds * 1000 : null,
-        };
-    });
+        });
+    }
 
     const gradedProblemIds = history
         .filter((entry) => !entry.skipped && entry.correct !== null)
         .map((entry) => entry.problem.canonical_id ?? entry.problem.id);
 
-    await trainerSource.recordTestSubmissions(rows);
+    if (rows.length > 0) {
+        await trainerSource.recordTestSubmissions(rows);
+    }
     invalidateCachedProblemRatings(
         history.map((entry) => entry.problem),
         gradedProblemIds,

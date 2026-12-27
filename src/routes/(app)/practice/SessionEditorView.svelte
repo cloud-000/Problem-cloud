@@ -20,7 +20,18 @@
         type PracticeStoreState,
     } from "#lib/practice/session-model.js";
     import type { SeriesDimensionRow, SeriesYearSpan } from "#lib/series-review.js";
-    import { MAX_HISTORY_COUNT, RATING_RANGE, type PracticeSettings } from "#lib/trainer.js";
+    import { ADAPTIVE_RANGE_BOUNDS, MAX_HISTORY_COUNT, RATING_RANGE, type PracticeSettings } from "#lib/trainer.js";
+    import {
+        DIFFICULTY_SCALE_MAX,
+        DIFFICULTY_SCALE_MIN,
+        DIFFICULTY_SCALE_STEP,
+        ELO_PER_LEVEL,
+        difficultyAnchorLabel,
+        difficultyRangeToElo,
+        eloRangeToDifficulty,
+        formatDifficultyLevel,
+        formatDifficultyRange,
+    } from "#lib/difficulty-scale.js";
     import { cn } from "#lib/utils.js";
     import Track from "./Track.svelte";
     import { practiceSettingsFromForm, type PracticeSettingsForm } from "./practice-settings";
@@ -234,13 +245,50 @@
     }
 
     let noMatches = $derived(countMatches != null && !countingMatches && matchCount === 0);
+
+    let manualDifficultyRange = $derived(eloRangeToDifficulty(customForm.difficulty));
+
+    function formatAdaptiveSpread(eloSpread: number): string {
+        const levels = eloSpread / ELO_PER_LEVEL;
+        const oneDecimal = Math.round(levels * 10) / 10;
+        if (Math.abs(levels - oneDecimal) < 0.01) return `±${oneDecimal.toFixed(1)}`;
+        return `±${levels.toFixed(2)}`;
+    }
+
+    function difficultyBandAnchor(range: readonly [number, number]): string {
+        if (range[0] <= DIFFICULTY_SCALE_MIN && range[1] >= DIFFICULTY_SCALE_MAX) {
+            return "All levels";
+        }
+        const loLabel = difficultyAnchorLabel(range[0]);
+        const hiLabel = difficultyAnchorLabel(range[1]);
+        if (!loLabel && !hiLabel) return "";
+        if (loLabel === hiLabel) return loLabel;
+        return `${loLabel} → ${hiLabel}`;
+    }
+
+    let manualDifficultyAnchor = $derived(difficultyBandAnchor(manualDifficultyRange));
+
+    let moreFiltersCustomized = $derived(
+        customForm.solutionAvailability === "on" ||
+            customForm.verifiedOnly ||
+            (!customForm.adaptive &&
+                (manualDifficultyRange[0] > DIFFICULTY_SCALE_MIN || manualDifficultyRange[1] < DIFFICULTY_SCALE_MAX)),
+    );
+
+    function updateManualDifficultyFromScale(next: [number, number]) {
+        const [loElo, hiElo] = difficultyRangeToElo(next);
+        customForm.difficulty = [next[0] <= DIFFICULTY_SCALE_MIN ? RATING_RANGE[0] : loElo, hiElo];
+    }
 </script>
 
 <div class="flex flex-col gap-4">
-    <section class="flex flex-col gap-2.5" aria-label="Source and topic">
-        <h3 class="text-xs font-medium text-muted-foreground">Source &amp; topic</h3>
+    <section class="flex flex-col gap-3" aria-label="Source and concepts">
+        <h3 class="text-xs font-semibold text-foreground">Source &amp; concepts</h3>
         <Track
             bind:value={customForm}
+            bind:tags={customForm.tags}
+            bind:tagMatch={customForm.tagMatch}
+            showTags
             {seriesOptions}
             {supabase}
             {loadSeriesDimensions}
@@ -250,8 +298,8 @@
     </section>
 
     {#if historyAvailable}
-        <section class="flex flex-col gap-2 border-t border-border/60 pt-3.5" aria-label="History">
-            <h3 class="text-xs font-medium text-muted-foreground">History</h3>
+        <section class="flex flex-col gap-2 pt-0.5" aria-label="History">
+            <h3 class="text-xs font-semibold text-foreground">History</h3>
             <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="Problem history filter">
                 {#each HISTORY_PRESETS as preset (preset.id)}
                     {const isPresetActive = $derived(currentHistoryPreset === preset.id)}
@@ -277,7 +325,12 @@
         <summary
             class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
         >
-            <span>More filters</span>
+            <span class="inline-flex items-center gap-1.5">
+                <span>Difficulty &amp; requirements</span>
+                {#if moreFiltersCustomized}
+                    <span class="size-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+                {/if}
+            </span>
             <Icon
                 name="keyboard_arrow_down"
                 fontsize={16}
@@ -310,21 +363,45 @@
                 </div>
             {/if}
 
-            {#if !(adaptiveAvailable && customForm.adaptive)}
+            {#if adaptiveAvailable && customForm.adaptive}
                 <div class="flex flex-col gap-2 pt-0.5">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-medium text-foreground">Rating</span>
+                        <span class="text-xs font-medium text-foreground">Adaptive range</span>
                         <span class="font-mono text-xs text-muted-foreground tabular-nums">
-                            {customForm.difficulty[0]}–{customForm.difficulty[1]}
+                            {formatAdaptiveSpread(customForm.adaptiveRange)}
                         </span>
                     </div>
                     <RangeSlider
-                        bind:value={customForm.difficulty}
-                        min={RATING_RANGE[0]}
-                        max={RATING_RANGE[1]}
+                        single
+                        bind:singleValue={customForm.adaptiveRange}
+                        min={ADAPTIVE_RANGE_BOUNDS[0]}
+                        max={ADAPTIVE_RANGE_BOUNDS[1]}
                         step={50}
-                        label="Rating"
+                        showBounds={false}
+                        formatValue={formatAdaptiveSpread}
+                        label="Adaptive difficulty range"
                     />
+                </div>
+            {:else}
+                <div class="flex flex-col gap-2 pt-0.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-medium text-foreground">Difficulty</span>
+                        <span class="font-mono text-xs text-muted-foreground tabular-nums">
+                            {formatDifficultyRange(manualDifficultyRange)}
+                        </span>
+                    </div>
+                    <RangeSlider
+                        bind:value={() => manualDifficultyRange, updateManualDifficultyFromScale}
+                        min={DIFFICULTY_SCALE_MIN}
+                        max={DIFFICULTY_SCALE_MAX}
+                        step={DIFFICULTY_SCALE_STEP}
+                        showBounds={false}
+                        formatValue={(v) => formatDifficultyLevel(v)}
+                        label="Difficulty"
+                    />
+                    {#if manualDifficultyAnchor}
+                        <p class="text-[11px] text-muted-foreground">{manualDifficultyAnchor}</p>
+                    {/if}
                 </div>
             {/if}
         </div>
@@ -343,110 +420,114 @@
         </label>
     {/if}
 
-    <div class="flex flex-col gap-2">
-        <div
-            class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums"
-            role="status"
-        >
-            <span>
-                {#if countMatches}
-                    {#if countingMatches}
-                        Counting matching problems…
-                    {:else if matchCount !== null}
-                        {matchCount === 0
-                            ? "No matching problems"
-                            : matchCount === 1
-                              ? "1 matching problem"
-                              : `${matchCount.toLocaleString()} matching problems`}
+    <div
+        class="sticky -bottom-3 -mx-4 mt-2 flex flex-col gap-2.5 border-t border-border/60 bg-surface-container-lowest/95 px-4 pt-3 pb-3 backdrop-blur-xs"
+    >
+        <div class="flex flex-col gap-2">
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums"
+                role="status"
+            >
+                <span>
+                    {#if countMatches}
+                        {#if countingMatches}
+                            Counting matching problems…
+                        {:else if matchCount !== null}
+                            {matchCount === 0
+                                ? "No matching problems"
+                                : matchCount === 1
+                                  ? "1 matching problem"
+                                  : `${matchCount.toLocaleString()} matching problems`}
+                        {/if}
                     {/if}
+                </span>
+                {#if editSessionId != null || editPresetKey != null}
+                    <span class="text-[11px] text-muted-foreground"> Applies to future draws only </span>
                 {/if}
-            </span>
-            {#if editSessionId != null || editPresetKey != null}
-                <span class="text-[11px] text-muted-foreground"> Applies to future draws only </span>
+            </div>
+
+            {#if duplicateTarget}
+                <p class="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                    These filters match
+                    <strong class="font-semibold text-foreground">
+                        {duplicateTarget.kind === "session" ? duplicateTarget.session.name : duplicateTarget.label}
+                    </strong>. You can open it with your place intact.
+                </p>
+            {:else if nameCollision}
+                <p class="text-xs text-destructive">Choose another session name.</p>
             {/if}
-        </div>
 
-        {#if duplicateTarget}
-            <p class="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                These filters match
-                <strong class="font-semibold text-foreground">
-                    {duplicateTarget.kind === "session" ? duplicateTarget.session.name : duplicateTarget.label}
-                </strong>. You can open it with your place intact.
-            </p>
-        {:else if nameCollision}
-            <p class="text-xs text-destructive">Choose another session name.</p>
-        {/if}
-
-        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-            {#if editPresetKey}
-                {#if presetDiffersFromDefault}
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+                {#if editPresetKey}
+                    {#if presetDiffersFromDefault}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="gap-1.5 text-muted-foreground hover:text-foreground"
+                            onclick={onRestorePresetDefaults}
+                        >
+                            <Icon name="restart_alt" fontsize={16} />
+                            <span>Restore defaults</span>
+                        </Button>
+                    {/if}
+                    <Button variant="primary" size="sm" disabled={noMatches} onclick={() => onSavePreset(draftSettings)}>
+                        Save changes
+                    </Button>
+                {:else if duplicateTarget}
                     <Button
-                        variant="ghost"
+                        variant="primary"
                         size="sm"
-                        class="gap-1.5 text-muted-foreground hover:text-foreground"
-                        onclick={onRestorePresetDefaults}
+                        onclick={() =>
+                            duplicateTarget.kind === "session"
+                                ? onOpenDuplicateSession(duplicateTarget.session.id)
+                                : onOpenDuplicatePreset(duplicateTarget.presetKey)}
                     >
-                        <Icon name="restart_alt" fontsize={16} />
-                        <span>Restore defaults</span>
+                        Open existing session
+                    </Button>
+                {:else}
+                    {#if editSessionId == null || editingSession?.isEphemeral}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={noMatches}
+                            onclick={() => onSaveCustom("temporary", draftSettings)}
+                        >
+                            Practice once
+                        </Button>
+                    {/if}
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={noMatches || nameCollision || !sessionNameDraft.trim()}
+                        onclick={() => onSaveCustom("persist", draftSettings)}
+                    >
+                        {editSessionId && !editingSession?.isEphemeral ? "Save changes" : "Save session"}
                     </Button>
                 {/if}
-                <Button variant="primary" size="sm" disabled={noMatches} onclick={() => onSavePreset(draftSettings)}>
-                    Save changes
-                </Button>
-            {:else if duplicateTarget}
-                <Button
-                    variant="primary"
-                    size="sm"
-                    onclick={() =>
-                        duplicateTarget.kind === "session"
-                            ? onOpenDuplicateSession(duplicateTarget.session.id)
-                            : onOpenDuplicatePreset(duplicateTarget.presetKey)}
-                >
-                    Open existing session
-                </Button>
-            {:else}
-                {#if editSessionId == null || editingSession?.isEphemeral}
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={noMatches}
-                        onclick={() => onSaveCustom("temporary", draftSettings)}
-                    >
-                        Practice once
-                    </Button>
-                {/if}
-                <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={noMatches || nameCollision || !sessionNameDraft.trim()}
-                    onclick={() => onSaveCustom("persist", draftSettings)}
-                >
-                    {editSessionId && !editingSession?.isEphemeral ? "Save changes" : "Save session"}
-                </Button>
-            {/if}
+            </div>
         </div>
-    </div>
 
-    <div class="flex items-center justify-between border-t border-border/60 pt-3">
-        <Button
-            variant="ghost"
-            size="sm"
-            class="gap-1.5 text-muted-foreground hover:text-foreground"
-            onclick={onBackToList}
-        >
-            <Icon name="arrow_back" fontsize={16} />
-            <span>Sessions</span>
-        </Button>
-
-        {#if editSessionId && !editPresetKey}
+        <div class="flex items-center justify-between border-t border-border/50 pt-2.5">
             <Button
                 variant="ghost"
                 size="sm"
-                class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onclick={onRequestRemove}
+                class="gap-1.5 text-muted-foreground hover:text-foreground"
+                onclick={onBackToList}
             >
-                Remove session
+                <Icon name="arrow_back" fontsize={16} />
+                <span>Sessions</span>
             </Button>
-        {/if}
+
+            {#if editSessionId && !editPresetKey}
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onclick={onRequestRemove}
+                >
+                    Remove session
+                </Button>
+            {/if}
+        </div>
     </div>
 </div>

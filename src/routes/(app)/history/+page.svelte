@@ -5,6 +5,7 @@
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { Input } from "#lib/components/input/index.js";
     import { StatusTag } from "#lib/components/status-tag/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import { Combobox } from "#lib/components/combobox/index.js";
@@ -14,18 +15,33 @@
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
+    import { Subtabs } from "#lib/components/subtabs/index.js";
     import { TriStateSwitch, type TriState } from "#lib/components/toggle/index.js";
     import { fetchAllSeries, topicLabel, type ProblemRow } from "#lib/library.js";
     import { reviewEntryFromSubmission } from "#lib/progress.js";
     import { submissionOutcome } from "#lib/problem-response.js";
     import { formatPaceDuration, resolveTargetPace } from "#lib/pacing.js";
-    import { defaultPracticeSettings } from "#lib/trainer.js";
+    import {
+        DIFFICULTY_SCALE_MAX,
+        DIFFICULTY_SCALE_MIN,
+        DIFFICULTY_SCALE_STEP,
+        ELO_SCALE_RANGE,
+        difficultyAnchorFromElo,
+        difficultyRangeToElo,
+        formatDifficultyBadgeFromElo,
+        formatDifficultyFromElo,
+        formatDifficultyLevel,
+        formatDifficultyRange,
+    } from "#lib/difficulty-scale.js";
+    import { matchesProblemTags, normalizeProblemTags, tagLabel } from "#lib/tags.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { cn, problemLabel } from "#lib/utils.js";
     import {
         BOTTLENECK_LABELS,
         BOTTLENECK_OPTIONS,
+        canonicalProblemId,
+        classifyAttempt,
         fetchFullProblemForLog,
         fetchReviewWorkspace,
         groupSubmissionsByProblem,
@@ -39,15 +55,16 @@
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
 
-    const MIN_RATING = 500;
-    const MAX_RATING = 2500;
+    const MAX_ATTEMPT_SUMMARY_MS = 2 * 60 * 60 * 1000;
 
     // View mode: grouped by problem (default) or raw chronological attempts.
     let viewMode = $state<"problems" | "attempts">("problems");
 
     // Shared + problem-log filters
+    let searchQuery = $state("");
     let seriesOptions = $state<{ value: string; label: string }[]>([]);
     let selectedSeriesIds = $state<string[]>([]);
+    let selectedTags = $state<string[]>([]);
     let selectedOutcomes = $state<string[]>([]);
     let selectedFlags = $state<string[]>([]);
     let selectedBottlenecks = $state<string[]>([]);
@@ -55,7 +72,7 @@
     let timeRange = $state("all");
     let startDate = $state("");
     let endDate = $state("");
-    let ratingRange = $state<[number, number]>([MIN_RATING, MAX_RATING]);
+    let difficultyRange = $state<[number, number]>([DIFFICULTY_SCALE_MIN, DIFFICULTY_SCALE_MAX]);
     let hasSolutionsFilter = $state<TriState>("neutral");
     let limit = $state(200);
 
@@ -145,6 +162,34 @@
         else debriefs = [saved, ...debriefs];
     }
 
+    const SOURCE_LABELS: Record<string, string> = {
+        practice: "Practice",
+        test: "Timed test",
+        review: "Review",
+        library: "Library",
+    };
+
+    function formatSource(source: string | null | undefined): string | null {
+        if (!source) return null;
+        return SOURCE_LABELS[source] ?? source.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
+    }
+
+    function parseLocalDateBound(isoDate: string, endOfDay: boolean): Date | null {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+        if (!match) return null;
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        return endOfDay ? new Date(year, month - 1, day, 23, 59, 59, 999) : new Date(year, month - 1, day, 0, 0, 0, 0);
+    }
+
+    let hasTimeRangeFilter = $derived(
+        timeRange === "today" ||
+            timeRange === "week" ||
+            timeRange === "month" ||
+            (timeRange === "custom" && (startDate !== "" || endDate !== "")),
+    );
+
     function matchesTimeRange(iso: string): boolean {
         const created = new Date(iso);
         if (timeRange === "today") {
@@ -164,14 +209,12 @@
         }
         if (timeRange === "custom") {
             if (startDate) {
-                const start = new Date(startDate);
-                start.setHours(0, 0, 0, 0);
-                if (created < start) return false;
+                const start = parseLocalDateBound(startDate, false);
+                if (start && created < start) return false;
             }
             if (endDate) {
-                const end = new Date(endDate);
-                end.setHours(23, 59, 59, 999);
-                if (created > end) return false;
+                const end = parseLocalDateBound(endDate, true);
+                if (end && created > end) return false;
             }
         }
         return true;
@@ -182,10 +225,34 @@
         return seriesId != null && selectedSeriesIds.includes(String(seriesId));
     }
 
-    function matchesRating(rating: number | null | undefined): boolean {
-        if (ratingRange[0] <= MIN_RATING && ratingRange[1] >= MAX_RATING) return true;
+    let hasDifficultyFilter = $derived(
+        difficultyRange[0] > DIFFICULTY_SCALE_MIN || difficultyRange[1] < DIFFICULTY_SCALE_MAX,
+    );
+
+    function matchesDifficulty(rating: number | null | undefined): boolean {
+        if (!hasDifficultyFilter) return true;
         if (rating == null) return false;
-        return rating >= ratingRange[0] && rating <= ratingRange[1];
+        const [eloLo, eloHi] = difficultyRangeToElo(difficultyRange);
+        const minElo = difficultyRange[0] <= DIFFICULTY_SCALE_MIN ? ELO_SCALE_RANGE[0] : eloLo;
+        const maxElo = difficultyRange[1] >= DIFFICULTY_SCALE_MAX ? ELO_SCALE_RANGE[1] : eloHi;
+        return rating >= minElo && rating <= maxElo;
+    }
+
+    function matchesTags(tags: readonly string[] | null | undefined): boolean {
+        if (selectedTags.length === 0) return true;
+        return matchesProblemTags(tags, selectedTags, "all");
+    }
+
+    function formatDifficultyTooltip(rating: { rating: number; rd?: number; attempts?: number }): string {
+        const levelText = formatDifficultyFromElo(rating.rating);
+        const anchor = difficultyAnchorFromElo(rating.rating);
+        const elo = Math.round(rating.rating);
+        const attempts = rating.attempts;
+        const suffix =
+            typeof attempts === "number" && attempts > 0
+                ? ` (${attempts} rated ${attempts === 1 ? "attempt" : "attempts"})`
+                : "";
+        return `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · Elo ${elo}${suffix}`;
     }
 
     function matchesHasSolutions(problem: LogProblemRow | null | undefined): boolean {
@@ -198,19 +265,66 @@
         return hasSolutionsFilter === "on" ? has : !has;
     }
 
+    let normalizedSearch = $derived(searchQuery.trim().toLowerCase());
+    let debriefByCanonical = $derived(new Map(debriefs.map((d) => [d.problem_id, d])));
+
+    function matchesSearch(
+        problem: LogProblemRow | null | undefined,
+        debrief: ProblemDebrief | null | undefined,
+        extraFields: readonly (string | null | undefined)[] = [],
+    ): boolean {
+        if (!normalizedSearch) return true;
+        const haystack: string[] = [];
+        if (problem) {
+            haystack.push(
+                problemLabel(problem),
+                String(problem.id),
+                problem.canonical_id != null ? String(problem.canonical_id) : "",
+                problem.tests?.name ?? "",
+                problem.tests?.series?.name ?? "",
+                (problem.topic ? topicLabel(problem.topic) : "") ?? "",
+            );
+            for (const slug of normalizeProblemTags(problem.tags)) {
+                haystack.push(slug, tagLabel(slug));
+            }
+        }
+        if (debrief?.takeaway) haystack.push(debrief.takeaway);
+        if (debrief?.bottleneck) haystack.push(BOTTLENECK_LABELS[debrief.bottleneck]);
+        for (const extra of extraFields) {
+            if (extra) haystack.push(extra);
+        }
+        return haystack.some((field) => field.toLowerCase().includes(normalizedSearch));
+    }
+
     // Grouped problem log items
     let allProblemItems = $derived(groupSubmissionsByProblem(submissions, debriefs, extraProblems));
 
+    let tagOptions = $derived.by(() => {
+        const counts = new Map<string, number>();
+        for (const item of allProblemItems) {
+            for (const slug of normalizeProblemTags(item.problem.tags)) {
+                counts.set(slug, (counts.get(slug) ?? 0) + 1);
+            }
+        }
+        return [...counts.entries()]
+            .sort((a, b) => b[1] - a[1] || tagLabel(a[0]).localeCompare(tagLabel(b[0])))
+            .map(([slug]) => ({ value: slug, label: tagLabel(slug) }));
+    });
+
     let filteredProblemItems = $derived.by(() =>
         allProblemItems.filter((item) => {
+            if (!matchesSearch(item.problem, item.debrief)) return false;
             if (!matchesSeries(item.problem.tests?.series_id)) return false;
-            if (!matchesRating(item.problem.rating?.rating)) return false;
+            if (!matchesTags(item.problem.tags)) return false;
+            if (!matchesDifficulty(item.problem.rating?.rating)) return false;
             if (!matchesHasSolutions(item.problem)) return false;
-            if (item.latestSubmission && !matchesTimeRange(item.latestSubmission.created_at)) {
-                return false;
+            if (hasTimeRangeFilter) {
+                if (!item.latestSubmission || !matchesTimeRange(item.latestSubmission.created_at)) {
+                    return false;
+                }
             }
-            if (selectedOutcomes.length > 0 && item.latestSubmission) {
-                if (!selectedOutcomes.includes(submissionOutcome(item.latestSubmission))) {
+            if (selectedOutcomes.length > 0) {
+                if (!item.latestSubmission || !selectedOutcomes.includes(submissionOutcome(item.latestSubmission))) {
                     return false;
                 }
             }
@@ -241,12 +355,15 @@
     // Raw attempts view
     let filteredSubmissions = $derived.by(() =>
         submissions.filter((sub) => {
+            const debrief = sub.problems ? debriefByCanonical.get(canonicalProblemId(sub.problems)) : null;
+            if (!matchesSearch(sub.problems, debrief, [sub.answer, formatSource(sub.source)])) return false;
             if (selectedOutcomes.length > 0) {
                 if (!selectedOutcomes.includes(submissionOutcome(sub))) return false;
             }
             if (!matchesTimeRange(sub.created_at)) return false;
             if (!matchesSeries(sub.problems?.tests?.series_id)) return false;
-            if (!matchesRating(sub.problems?.rating?.rating)) return false;
+            if (!matchesTags(sub.problems?.tags)) return false;
+            if (!matchesDifficulty(sub.problems?.rating?.rating)) return false;
             if (!matchesHasSolutions(sub.problems)) return false;
             return true;
         }),
@@ -259,9 +376,43 @@
         const correct = graded.filter((s) => s.is_correct === true).length;
         const accuracy = graded.length === 0 ? "—" : `${Math.round((correct / graded.length) * 100)}%`;
         const distinctCount =
-            viewMode === "problems" ? filteredProblemItems.length : new Set(subs.map((s) => s.problem_id)).size;
-        const slowProblems = filteredProblemItems.filter((i) => i.hasSlowAttempt).length;
-        const totalMs = subs.reduce((acc, s) => acc + (s.elapsed_ms ?? 0), 0);
+            viewMode === "problems"
+                ? filteredProblemItems.length
+                : new Set(subs.map((s) => (s.problems ? canonicalProblemId(s.problems) : s.problem_id))).size;
+        let slowProblems: number;
+        if (viewMode === "problems") {
+            slowProblems = filteredProblemItems.filter((i) => i.hasSlowAttempt).length;
+        } else {
+            const slowIds = new Set<number>();
+            for (const sub of filteredSubmissions) {
+                if (!sub.problems) continue;
+                const classification = classifyAttempt(
+                    {
+                        isCorrect: sub.is_correct,
+                        skipped: sub.skipped,
+                        elapsedMs: sub.elapsed_ms,
+                        hintsUsed: sub.hints_used ?? 0,
+                        triesUsed: sub.tries_used ?? 0,
+                        targetMs: sub.target_ms ?? null,
+                    },
+                    sub.problems,
+                );
+                if (classification.isSlow) slowIds.add(canonicalProblemId(sub.problems));
+            }
+            slowProblems = slowIds.size;
+        }
+        let totalMs = 0;
+        let cappedOutlierCount = 0;
+        for (const s of subs) {
+            const rawMs = s.elapsed_ms ?? 0;
+            if (rawMs <= 0) continue;
+            if (rawMs > MAX_ATTEMPT_SUMMARY_MS) {
+                cappedOutlierCount += 1;
+                totalMs += MAX_ATTEMPT_SUMMARY_MS;
+            } else {
+                totalMs += rawMs;
+            }
+        }
         const totalSec = Math.floor(totalMs / 1000);
         const hrs = Math.floor(totalSec / 3600);
         const mins = Math.floor((totalSec % 3600) / 60);
@@ -273,6 +424,7 @@
             accuracy,
             slowProblems,
             timeSpent,
+            cappedOutlierCount,
         };
     });
 
@@ -301,21 +453,23 @@
     });
 
     let hasActiveFilters = $derived(
-        selectedSeriesIds.length > 0 ||
+        normalizedSearch !== "" ||
+            selectedSeriesIds.length > 0 ||
+            selectedTags.length > 0 ||
             selectedOutcomes.length > 0 ||
-            selectedFlags.length > 0 ||
-            selectedBottlenecks.length > 0 ||
-            takeawayFilter !== "neutral" ||
+            (viewMode === "problems" &&
+                (selectedFlags.length > 0 || selectedBottlenecks.length > 0 || takeawayFilter !== "neutral")) ||
             timeRange !== "all" ||
             startDate !== "" ||
             endDate !== "" ||
-            ratingRange[0] > MIN_RATING ||
-            ratingRange[1] < MAX_RATING ||
+            hasDifficultyFilter ||
             hasSolutionsFilter !== "neutral",
     );
 
     function resetFilters() {
+        searchQuery = "";
         selectedSeriesIds = [];
+        selectedTags = [];
         selectedOutcomes = [];
         selectedFlags = [];
         selectedBottlenecks = [];
@@ -323,15 +477,17 @@
         timeRange = "all";
         startDate = "";
         endDate = "";
-        ratingRange = [MIN_RATING, MAX_RATING];
+        difficultyRange = [DIFFICULTY_SCALE_MIN, DIFFICULTY_SCALE_MAX];
         hasSolutionsFilter = "neutral";
     }
 
     function formatCompactElapsed(ms: number | null) {
-        if (ms == null) return "0s";
+        if (ms == null || !Number.isFinite(ms) || ms <= 0) return "0s";
         const totalSeconds = Math.floor(ms / 1000);
-        const minutes = Math.floor(totalSeconds / 60);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
         const seconds = totalSeconds % 60;
+        if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
         if (minutes >= 10) return `${minutes}m`;
         return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
     }
@@ -360,6 +516,7 @@
             await goto(resolve("practice"));
         } catch (e) {
             toasts.error((e as Error).message || "Failed to start re-solve.");
+        } finally {
             startingResolve = false;
         }
     }
@@ -413,46 +570,25 @@
     {:else}
         <Page.Section>
             <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
-                <div
-                    class="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-surface-container-low p-1"
-                    role="tablist"
-                    aria-label="History view mode"
+                <Subtabs
+                    variant="pill"
+                    size="sm"
+                    inline
+                    value={viewMode}
+                    onchange={(v) => {
+                        viewMode = v as "problems" | "attempts";
+                        expandedIds = new Set();
+                    }}
                 >
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={viewMode === "problems"}
-                        onclick={() => {
-                            viewMode = "problems";
-                            expandedIds = new Set();
-                        }}
-                        class={cn(
-                            "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                            viewMode === "problems"
-                                ? "bg-surface-container-lowest text-foreground shadow-xs"
-                                : "text-muted-foreground hover:text-foreground",
-                        )}
-                    >
-                        By problem ({filteredProblemItems.length})
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={viewMode === "attempts"}
-                        onclick={() => {
-                            viewMode = "attempts";
-                            expandedIds = new Set();
-                        }}
-                        class={cn(
-                            "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                            viewMode === "attempts"
-                                ? "bg-surface-container-lowest text-foreground shadow-xs"
-                                : "text-muted-foreground hover:text-foreground",
-                        )}
-                    >
-                        All attempts ({filteredSubmissions.length})
-                    </button>
-                </div>
+                    <Subtabs.List aria-label="History view mode">
+                        <Subtabs.Trigger value="problems">
+                            By problem ({filteredProblemItems.length})
+                        </Subtabs.Trigger>
+                        <Subtabs.Trigger value="attempts">
+                            All attempts ({filteredSubmissions.length})
+                        </Subtabs.Trigger>
+                    </Subtabs.List>
+                </Subtabs>
 
                 {#if viewMode === "problems" && filteredProblemItems.length > 0}
                     <Button
@@ -483,12 +619,48 @@
                 </div>
                 <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
                     <div class="type-code text-foreground">{stats.timeSpent}</div>
-                    <div class="type-caption text-muted-foreground">time spent</div>
+                    <div
+                        class="type-caption text-muted-foreground"
+                        title={stats.cappedOutlierCount > 0
+                            ? `${stats.cappedOutlierCount} ${stats.cappedOutlierCount === 1 ? "attempt" : "attempts"} over 2h capped at 2h each in summary`
+                            : undefined}
+                    >
+                        {stats.cappedOutlierCount > 0 ? "time spent (2h/try cap)" : "time spent"}
+                    </div>
                 </div>
             </div>
+            {#if submissions.length >= limit}
+                <p class="mt-2 type-caption text-muted-foreground">
+                    Showing most recent {limit} attempts.
+                </p>
+            {/if}
         </Page.Section>
 
         <Page.Toolbar>
+            <div class="relative w-full">
+                <Icon
+                    name="search"
+                    fontsize={18}
+                    class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                    type="text"
+                    bind:value={searchQuery}
+                    placeholder="Search loaded rows by problem, contest, ID, or note…"
+                    aria-label="Search problem log"
+                    class="pl-9 pr-9 md:pl-9 md:pr-9"
+                />
+                {#if searchQuery}
+                    <button
+                        type="button"
+                        onclick={() => (searchQuery = "")}
+                        aria-label="Clear search"
+                        class="absolute top-1/2 right-1.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        <Icon name="close" fontsize={16} />
+                    </button>
+                {/if}
+            </div>
             <div class="grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <label class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Series</span>
@@ -501,7 +673,20 @@
                     />
                 </label>
                 <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">Latest outcome</span>
+                    <span class="type-caption text-muted-foreground">Tags</span>
+                    <Combobox
+                        options={tagOptions}
+                        strict
+                        disabled={tagOptions.length === 0 && selectedTags.length === 0}
+                        bind:value={selectedTags}
+                        placeholder={tagOptions.length === 0 ? "No tags" : "All tags"}
+                        inputPlaceholder="Add tag…"
+                    />
+                </label>
+                <label class="flex min-w-0 flex-col gap-1.5">
+                    <span class="type-caption text-muted-foreground">
+                        {viewMode === "problems" ? "Latest outcome" : "Outcome"}
+                    </span>
                     <Combobox
                         options={outcomeOptions}
                         strict
@@ -536,20 +721,30 @@
                     <span class="type-caption text-muted-foreground">Time range</span>
                     <Select options={selectOptions} bind:value={timeRange} />
                 </label>
-                <label class="flex min-w-0 flex-col gap-1.5">
-                    <span class="type-caption text-muted-foreground">
-                        Rating {ratingRange[0]}–{ratingRange[1]}
-                    </span>
-                    <div class="px-1 pt-2">
+                <div class="flex min-w-0 flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="type-caption text-muted-foreground">Difficulty</span>
+                        <span
+                            class={cn(
+                                "font-mono text-xs tabular-nums",
+                                hasDifficultyFilter ? "font-medium text-foreground" : "text-muted-foreground",
+                            )}
+                        >
+                            {hasDifficultyFilter ? formatDifficultyRange(difficultyRange) : "Any"}
+                        </span>
+                    </div>
+                    <div class="flex min-h-9 items-center">
                         <RangeSlider
-                            bind:value={ratingRange}
-                            min={MIN_RATING}
-                            max={MAX_RATING}
-                            step={50}
-                            label="Rating"
+                            bind:value={difficultyRange}
+                            min={DIFFICULTY_SCALE_MIN}
+                            max={DIFFICULTY_SCALE_MAX}
+                            step={DIFFICULTY_SCALE_STEP}
+                            showBounds={false}
+                            formatValue={(v) => formatDifficultyLevel(v)}
+                            label="Difficulty"
                         />
                     </div>
-                </label>
+                </div>
                 <div class="flex min-w-0 flex-col gap-1.5">
                     <span class="type-caption text-muted-foreground">Has solutions</span>
                     <div class="flex min-h-9 items-center gap-2">
@@ -676,6 +871,15 @@
                                     >
                                         {#if item.problem.topic}
                                             <span class="font-sans">{topicLabel(item.problem.topic)}</span>
+                                            <span>·</span>
+                                        {/if}
+                                        {#if item.problem.rating}
+                                            <span
+                                                class="tabular-nums"
+                                                title={formatDifficultyTooltip(item.problem.rating)}
+                                            >
+                                                {formatDifficultyBadgeFromElo(item.problem.rating.rating)}
+                                            </span>
                                             <span>·</span>
                                         {/if}
                                         <span>
@@ -814,7 +1018,17 @@
                                                 class="mt-0.5 flex flex-wrap gap-x-2 type-caption text-muted-foreground"
                                             >
                                                 <span>{formatTimeOfDay(sub.created_at)}</span>
-                                                <span>{sub.source}</span>
+                                                {#if formatSource(sub.source)}
+                                                    <span>· {formatSource(sub.source)}</span>
+                                                {/if}
+                                                {#if sub.problems?.rating}
+                                                    <span
+                                                        class="font-mono tabular-nums"
+                                                        title={formatDifficultyTooltip(sub.problems.rating)}
+                                                    >
+                                                        · {formatDifficultyBadgeFromElo(sub.problems.rating.rating)}
+                                                    </span>
+                                                {/if}
                                                 {#if (sub.hints_used ?? 0) > 0}
                                                     <span
                                                         >· {sub.hints_used}
@@ -873,7 +1087,8 @@
         {/if}
 
         {#if submissions.length >= limit}
-            <div class="mt-6 flex justify-center">
+            <div class="mt-6 flex flex-col items-center gap-2">
+                <p class="type-caption text-muted-foreground">Showing most recent {limit} attempts</p>
                 <Button variant="outline" onclick={() => (limit += 200)}>Load more history</Button>
             </div>
         {/if}

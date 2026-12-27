@@ -9,9 +9,12 @@
 </script>
 
 <script lang="ts">
+    import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { TagPill } from "#lib/components/tags/index.js";
     import { DEFAULT_REQUEUE_DAYS, REQUEUE_PRESET_DAYS } from "#lib/debrief.js";
+    import { tagLabel } from "#lib/tags.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
     let {
@@ -39,6 +42,7 @@
         onToggleNote,
         steerOptions = [],
         onSteer,
+        tags = [],
     }: {
         correct: boolean | null;
         gaveUp?: boolean;
@@ -64,6 +68,7 @@
         onToggleNote?: () => void;
         steerOptions?: readonly SteerOption[];
         onSteer?: (direction: SteerDirection) => void;
+        tags?: readonly string[];
     } = $props();
 
     let scheduleMenuOpen = $state(false);
@@ -297,25 +302,45 @@
                 {/if}
             </div>
 
-            <div class="flex items-center gap-2">
-                <span class="hidden text-xs font-medium text-muted-foreground sm:inline"> Next: </span>
-                <div
-                    class="inline-flex items-center rounded-md border border-border/70 bg-surface-container-low p-0.5"
-                    role="group"
-                    aria-label="Next problem difficulty"
-                >
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-medium text-muted-foreground">Try next:</span>
+                <div class="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Load next problem">
                     {#each steerOptions as option (option.id)}
+                        {const tooltip = $derived(
+                            option.id === "easier"
+                                ? "Load an easier problem immediately"
+                                : option.id === "harder"
+                                  ? "Load a harder problem immediately"
+                                  : "Load a similar problem immediately",
+                        )}
                         <button
                             type="button"
                             disabled={!option.enabled}
+                            title={tooltip}
                             onclick={() => onSteer?.(option.id)}
-                            class="inline-flex h-8 md:h-7 select-none items-center justify-center rounded-sm px-2.5 text-[13px] md:text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-container-lowest hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40"
+                            class="inline-flex h-8 md:h-7 select-none items-center justify-center gap-1 rounded-full border border-border/80 bg-surface-container-low px-2.5 text-[13px] md:text-xs font-medium text-foreground/85 transition-colors hover:border-primary/40 hover:bg-primary-soft/65 hover:text-primary-soft-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40"
                         >
-                            {option.label}
+                            <span>{option.label}</span>
+                            <Icon name="arrow_forward" fontsize={13} class="shrink-0 opacity-65" aria-hidden="true" />
                         </button>
                     {/each}
                 </div>
             </div>
+        </div>
+    {/if}
+
+    <!-- Row 3: Auto-revealed problem technique tags (hidden until answered/revealed) -->
+    {#if tags.length > 0}
+        <div class="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5">
+            <span class="mr-0.5 text-[11px] font-medium text-muted-foreground">Tags</span>
+            {#each tags as slug (slug)}
+                <TagPill
+                    tag={slug}
+                    size="xs"
+                    href={resolve(`library?tag=${encodeURIComponent(slug)}` as `library?${string}`)}
+                    title={`Explore ${tagLabel(slug)} problems in Library`}
+                />
+            {/each}
         </div>
     {/if}
 </section>
