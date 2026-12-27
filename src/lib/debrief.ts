@@ -596,6 +596,7 @@ type ReviewWorkspaceSummaryProblem = {
     test_id: number | null;
     n: number;
     topic: string | null;
+    tags?: string[] | null;
     answer_status: string | null;
     response_kind: string | null;
     has_solution: boolean;
@@ -650,7 +651,7 @@ function summaryToProblemRow(raw: ReviewWorkspaceSummaryProblem): LogProblemRow 
         is_computational: false,
         quality: null,
         sync_key: null,
-        tags: null,
+        tags: raw.tags ?? null,
         verified: false,
         tests: raw.tests
             ? {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { defaultPracticeSettings } from "#lib/trainer.js";
 import {
+    DEFAULT_PRACTICE_CENTER_ELO,
     PRACTICE_PRESETS,
     RESERVE_MOCK_YEARS,
     aime10PlusFallbackOrder,
@@ -8,12 +9,19 @@ import {
     buildPresetSettings,
     buildReviewSettings,
     chooseAime10PlusSlot,
+    chooseCoreMixSlot,
+    coreMixFallbackOrder,
+    exploreSeriesIds,
+    getPresetInfo,
     identifyPreset,
     initialPracticeSettings,
     isBuiltInPresetId,
     isDefaultUnconfiguredSettings,
+    resolveCoreMixSlotBand,
+    resolvePresetRatingBand,
     selectionKey,
     type Aime10PlusSlot,
+    type CoreMixSlot,
     type SeriesOption,
 } from "#lib/practice/presets.js";
 
@@ -23,13 +31,160 @@ const SERIES: SeriesOption[] = [
     { value: "3", label: "AMC 12" },
 ];
 
+const RICH_SERIES: SeriesOption[] = [
+    { value: "1", label: "AMC 8" },
+    { value: "2", label: "AMC 10" },
+    { value: "3", label: "AMC 12" },
+    { value: "4", label: "AIME" },
+    { value: "5", label: "MATHCOUNTS" },
+    { value: "6", label: "USAMO" },
+    { value: "7", label: "MPFG Olympiad" },
+    { value: "8", label: "HMMT" },
+    { value: "9", label: "HMMT November" },
+    { value: "10", label: "PUMaC" },
+    { value: "11", label: "SMT" },
+    { value: "12", label: "BMT" },
+    { value: "13", label: "CMIMC" },
+    { value: "14", label: "CHMMC" },
+    { value: "15", label: "OMO" },
+    { value: "16", label: "NIMO" },
+    { value: "17", label: "Purple Comet" },
+    { value: "18", label: "Mandelbrot" },
+    { value: "19", label: "MPFG" },
+    { value: "20", label: "FARML" },
+];
+
 describe("practice presets", () => {
-    test("defines the 4 built-in practice presets", () => {
-        expect(PRACTICE_PRESETS.map((p) => p.id)).toEqual(["aime_10_plus", "warm_up", "stretch", "other_contests"]);
+    test("surfaces the 4 level-relative built-in presets while keeping legacy aime_10_plus supported", () => {
+        expect(PRACTICE_PRESETS.map((p) => p.id)).toEqual(["core_mix", "warm_up", "stretch", "other_contests"]);
         expect(RESERVE_MOCK_YEARS).toBe(4);
+        expect(isBuiltInPresetId("core_mix")).toBe(true);
         expect(isBuiltInPresetId("aime_10_plus")).toBe(true);
+        expect(isBuiltInPresetId("warm_up")).toBe(true);
+        expect(isBuiltInPresetId("stretch")).toBe(true);
+        expect(isBuiltInPresetId("other_contests")).toBe(true);
         expect(isBuiltInPresetId("custom")).toBe(false);
         expect(isBuiltInPresetId(null)).toBe(false);
+
+        expect(getPresetInfo("core_mix").label).toBe("For You");
+        expect(getPresetInfo("aime_10_plus").label).toBe("AIME 10+");
+    });
+
+    test("core_mix, warm_up, and stretch are adaptive, computational, and level-relative", () => {
+        const core = buildPresetSettings("core_mix", SERIES)!;
+        expect(core.adaptive).toBe(true);
+        expect(core.adaptiveRange).toBe(200);
+        expect(core.computational).toBe(true);
+        expect(core.timesSeen).toEqual([0, 0]);
+        expect(core.solutionAvailability).toBe("with");
+        expect(core.answerAvailability).toBe("with");
+        expect(core.seriesIds).toEqual([]);
+
+        const warm = buildPresetSettings("warm_up", SERIES)!;
+        expect(warm.adaptive).toBe(true);
+        expect(warm.adaptiveRange).toBe(100);
+        expect(warm.difficulty).toEqual([900, 1250]);
+        expect(warm.computational).toBe(true);
+        expect(warm.timesSeen).toEqual([0, 0]);
+        expect(warm.solutionAvailability).toBe("with");
+
+        const stretch = buildPresetSettings("stretch", SERIES)!;
+        expect(stretch.adaptive).toBe(true);
+        expect(stretch.adaptiveRange).toBe(100);
+        expect(stretch.difficulty).toEqual([1650, 2000]);
+        expect(stretch.computational).toBe(true);
+        expect(stretch.timesSeen).toEqual([0, 0]);
+        expect(stretch.solutionAvailability).toBe("with");
+
+        // All three work even if series list is empty
+        expect(buildPresetSettings("core_mix", [])).not.toBeNull();
+        expect(buildPresetSettings("warm_up", [])).not.toBeNull();
+        expect(buildPresetSettings("stretch", [])).not.toBeNull();
+    });
+
+    test("resolveCoreMixSlotBand and resolvePresetRatingBand compute level-relative Elo bands", () => {
+        // Rated center = 1600
+        expect(resolveCoreMixSlotBand("fluency", 1600)).toEqual([1380, 1540]);
+        expect(resolveCoreMixSlotBand("core", 1600)).toEqual([1530, 1690]);
+        expect(resolveCoreMixSlotBand("stretch", 1600)).toEqual([1680, 1840]);
+
+        // Unrated falls back to DEFAULT_PRACTICE_CENTER_ELO (1400)
+        expect(DEFAULT_PRACTICE_CENTER_ELO).toBe(1400);
+        expect(resolveCoreMixSlotBand("fluency", null)).toEqual([1180, 1340]);
+        expect(resolveCoreMixSlotBand("core", null)).toEqual([1330, 1490]);
+        expect(resolveCoreMixSlotBand("stretch", null)).toEqual([1480, 1640]);
+
+        // Warm up & Stretch around rated user vs unrated fallback bands
+        expect(resolvePresetRatingBand("warm_up", 1600)).toEqual([1320, 1520]);
+        expect(resolvePresetRatingBand("stretch", 1600)).toEqual([1690, 1890]);
+        expect(resolvePresetRatingBand("warm_up", null)).toEqual([900, 1250]);
+        expect(resolvePresetRatingBand("stretch", null)).toEqual([1650, 2000]);
+
+        // Clamps cleanly at Rating Range boundaries without collapsing band width
+        expect(resolvePresetRatingBand("warm_up", 550)).toEqual([500, 700]);
+        expect(resolvePresetRatingBand("stretch", 2450)).toEqual([2300, 2500]);
+    });
+
+    test("exploreSeriesIds picks non-MAA invitational contests and falls back cleanly on minimal catalogs", () => {
+        const ids = exploreSeriesIds(RICH_SERIES);
+        expect(ids).toEqual(["8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]);
+        expect(ids).not.toContain("1"); // AMC 8
+        expect(ids).not.toContain("2"); // AMC 10
+        expect(ids).not.toContain("3"); // AMC 12
+        expect(ids).not.toContain("4"); // AIME
+        expect(ids).not.toContain("5"); // MATHCOUNTS
+        expect(ids).not.toContain("6"); // USAMO
+        expect(ids).not.toContain("7"); // MPFG Olympiad
+
+        const explore = buildPresetSettings("other_contests", RICH_SERIES)!;
+        expect(explore.adaptive).toBe(true);
+        expect(explore.adaptiveRange).toBe(180);
+        expect(explore.computational).toBe(true);
+        expect(explore.seriesIds).toEqual(ids);
+
+        // Minimal catalog without invitationals falls back to non-AIME series
+        expect(exploreSeriesIds(SERIES)).toEqual(["1", "3"]);
+        expect(buildPresetSettings("other_contests", [{ value: "2", label: "AIME" }])).toBeNull();
+        expect(buildPresetSettings("other_contests", [])).toBeNull();
+    });
+
+    test("chooseCoreMixSlot starts gently on draw 0, avoids back-to-back stretch, and matches 25/55/20 weights", () => {
+        const allSlots: CoreMixSlot[] = ["fluency", "core", "stretch"];
+        for (const r of [0, 0.24, 0.25, 0.87, 0.999999]) {
+            expect(
+                chooseCoreMixSlot({
+                    drawIndex: 0,
+                    recentSlots: [],
+                    availableSlots: allSlots,
+                    random: () => r,
+                }),
+            ).not.toBe("stretch");
+        }
+
+        for (const r of [0, 0.5, 0.999999]) {
+            expect(
+                chooseCoreMixSlot({
+                    drawIndex: 3,
+                    recentSlots: ["core", "stretch"],
+                    availableSlots: allSlots,
+                    random: () => r,
+                }),
+            ).not.toBe("stretch");
+        }
+
+        const counts: Record<CoreMixSlot, number> = { fluency: 0, core: 0, stretch: 0 };
+        for (let i = 0; i < 1000; i++) {
+            const picked = chooseCoreMixSlot({
+                drawIndex: 2,
+                recentSlots: ["core"],
+                availableSlots: allSlots,
+                random: () => (i + 0.5) / 1000,
+            })!;
+            counts[picked] += 1;
+        }
+        expect(counts).toEqual({ fluency: 250, core: 550, stretch: 200 });
+        expect(coreMixFallbackOrder("stretch")).toEqual(["stretch", "core", "fluency"]);
+        expect(coreMixFallbackOrder("fluency")).toEqual(["fluency", "core", "stretch"]);
     });
 
     test("chooseAime10PlusSlot starts gently on first draw and avoids back-to-back stretch", () => {
@@ -157,10 +312,10 @@ describe("practice presets", () => {
         expect(aime10PlusFallbackOrder("warm_up")).toEqual(["warm_up", "core", "stretch"]);
     });
 
-    test("buildPresetSettings and identifyPreset round-trip all built-in presets", () => {
-        for (const preset of ["aime_10_plus", "warm_up", "stretch", "other_contests"] as const) {
-            const built = buildPresetSettings(preset, SERIES, { year: 2026 })!;
-            expect(identifyPreset(built, SERIES, 2026)).toBe(preset);
+    test("buildPresetSettings and identifyPreset round-trip all built-in and legacy presets without collisions", () => {
+        for (const preset of ["core_mix", "warm_up", "stretch", "other_contests", "aime_10_plus"] as const) {
+            const built = buildPresetSettings(preset, RICH_SERIES, { year: 2026 })!;
+            expect(identifyPreset(built, RICH_SERIES, 2026)).toBe(preset);
         }
 
         const review = buildReviewSettings([11, 22], { focusMode: true });
@@ -205,13 +360,15 @@ describe("practice presets", () => {
         expect(selectionKey(a)).toBe(selectionKey(b));
     });
 
-    test("initialPracticeSettings upgrades unconfigured defaults and disables auto pace checkpoints", () => {
+    test("initialPracticeSettings upgrades unconfigured defaults to core_mix and disables auto pace checkpoints", () => {
         const defaults = defaultPracticeSettings();
         expect(isDefaultUnconfiguredSettings(defaults)).toBe(true);
 
         const upgraded = initialPracticeSettings(defaults, SERIES, 2026);
-        expect(identifyPreset(upgraded, SERIES, 2026)).toBe("aime_10_plus");
+        expect(identifyPreset(upgraded, SERIES, 2026)).toBe("core_mix");
         expect(upgraded.targetPaceMode).toBe("off");
+        expect(upgraded.adaptive).toBe(true);
+        expect(upgraded.computational).toBe(true);
 
         const customPace = initialPracticeSettings(
             { ...defaults, targetPaceMode: "custom", targetPaceSeconds: 300 },
@@ -221,22 +378,15 @@ describe("practice presets", () => {
         expect(customPace.targetPaceMode).toBe("custom");
         expect(customPace.targetPaceSeconds).toBe(300);
 
-        const nonAimeSeries = [{ value: "1", label: "AMC 10" }];
-        const exploreUpgraded = initialPracticeSettings(defaults, nonAimeSeries, 2026);
-        expect(identifyPreset(exploreUpgraded, nonAimeSeries, 2026)).toBe("other_contests");
-        expect(exploreUpgraded.targetPaceMode).toBe("off");
-
+        // Works cleanly even when series catalog is empty
         const noSeriesUpgraded = initialPracticeSettings(defaults, [], 2026);
-        expect(noSeriesUpgraded.adaptive).toBe(false);
-        expect(noSeriesUpgraded.timesSeen).toEqual([0, 0]);
-        expect(noSeriesUpgraded.solutionAvailability).toBe("with");
-        expect(noSeriesUpgraded.answerAvailability).toBe("with");
+        expect(identifyPreset(noSeriesUpgraded, [], 2026)).toBe("core_mix");
         expect(noSeriesUpgraded.targetPaceMode).toBe("off");
 
         expect(isDefaultUnconfiguredSettings({})).toBe(true);
         expect(isDefaultUnconfiguredSettings(null)).toBe(true);
         const fromEmpty = initialPracticeSettings({}, SERIES, 2026);
-        expect(identifyPreset(fromEmpty, SERIES, 2026)).toBe("aime_10_plus");
+        expect(identifyPreset(fromEmpty, SERIES, 2026)).toBe("core_mix");
 
         const configured = { ...defaults, topic: ["C"] };
         expect(isDefaultUnconfiguredSettings(configured)).toBe(false);

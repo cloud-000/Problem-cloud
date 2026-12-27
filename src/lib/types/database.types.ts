@@ -1124,6 +1124,11 @@ canonicalize_existing_user_data:
               alias_progress_dropped: number,alias_ratings_dropped: number,progress_rebuilt: number,submissions_moved: number
             }[]
                            },
+catalog_tags:
+{ Args: Record<PropertyKey, never>; Returns: {
+              primary_topic: string | null,problem_count: number,tag: string
+            }[]
+                           },
 claim_profile_username:
 { Args: { p_username: string }; Returns: string
                            },

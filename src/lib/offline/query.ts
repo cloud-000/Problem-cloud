@@ -28,6 +28,7 @@ import type {
     PracticeQueryV1,
 } from "./types";
 import { matchesLocalProblemFilters } from "#lib/problem-filter-spec.js";
+import { matchesProblemTags } from "#lib/tags.js";
 
 export type QueryCandidate = {
     canonicalId: number;
@@ -114,6 +115,10 @@ export function candidateMatchesScope(
 /** The problem-attribute half of the trainer's filters. */
 export function matchesAttributes(candidate: QueryCandidate, filters: Filters): boolean {
     const problem = candidate.problem;
+
+    if (filters.tags?.length && !matchesProblemTags(problem.tags, filters.tags, filters.tagMatch ?? "any")) {
+        return false;
+    }
 
     if (filters.verifiedOnly && !problem.verified) return false;
     if (filters.computational !== null && problem.isComputational !== filters.computational) {

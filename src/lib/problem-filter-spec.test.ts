@@ -55,9 +55,11 @@ describe("downloaded catalogue filter parity", () => {
         expect(matchesLocalProblemFilters(candidate(), { mastery: ["learning"] })).toBe(false);
     });
 
-    test("tags use contains semantics and ids include aliases", () => {
+    test("tags use contains semantics by default, support any mode and aliases, and ids include aliases", () => {
         expect(matchesLocalProblemFilters(candidate(), { tags: ["algebra", "intro"] })).toBe(true);
         expect(matchesLocalProblemFilters(candidate(), { tags: ["missing"] })).toBe(false);
+        expect(matchesLocalProblemFilters(candidate(), { tags: ["algebra", "missing"], tagMatch: "all" })).toBe(false);
+        expect(matchesLocalProblemFilters(candidate(), { tags: ["algebra", "missing"], tagMatch: "any" })).toBe(true);
         expect(matchesLocalProblemFilters(candidate(), { search: "12" })).toBe(true);
         expect(matchesLocalProblemFilters(candidate(), { search: "10" })).toBe(true);
     });

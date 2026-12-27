@@ -1,17 +1,26 @@
-import type { PracticeResult, PracticeSession, PracticeSettings } from "#lib/trainer.js";
+import type { ProblemRow } from "#lib/library.js";
+import { RATING_RANGE, type PracticeResult, type PracticeSession, type PracticeSettings } from "#lib/trainer.js";
 import type { TrainerDataSource } from "#lib/trainer-data-source.js";
 import {
+    DEFAULT_PRACTICE_CENTER_ELO,
+    EXPLORE_ADAPTIVE_RANGE,
+    RESERVE_MOCK_YEARS,
     aime10PlusFallbackOrder,
     buildAime10PlusSlotSettings,
     chooseAime10PlusSlot,
+    chooseCoreMixSlot,
+    coreMixFallbackOrder,
+    resolveCoreMixSlotBand,
+    resolvePresetRatingBand,
     selectionKey,
     type Aime10PlusSlot,
     type BuiltInPresetId,
+    type CoreMixSlot,
     type SeriesOption,
 } from "#lib/practice/presets.js";
 
 export type QueuedPracticeDraw = PracticeResult & {
-    slot?: Aime10PlusSlot;
+    slot?: CoreMixSlot | Aime10PlusSlot;
     preset?: BuiltInPresetId | null;
 };
 
@@ -25,8 +34,22 @@ export interface PracticeQueueOptions {
     random?: () => number;
 }
 
+export type CandidateScoringContext = {
+    recentTopics?: readonly string[];
+    avoidReservedMockYears?: boolean;
+    hasExplicitYearRange?: boolean;
+    currentYear?: number;
+    random?: () => number;
+};
+
+export const CANDIDATE_POOL_SIZE = 10;
+
 const MAX_RECENT_SLOTS = 8;
+const MAX_RECENT_TOPICS = 4;
+const ALL_CORE_MIX_SLOTS: readonly CoreMixSlot[] = ["fluency", "core", "stretch"];
 const ALL_AIME_SLOTS: readonly Aime10PlusSlot[] = ["warm_up", "core", "stretch"];
+
+const OFFICIAL_AMC_AIME_RE = /\b(amc\s*(8|10|12)|aime)\b/i;
 
 function cloneSettings(settings: PracticeSettings): PracticeSettings {
     // Plain-JSON clone safely unwraps Svelte 5 `$state` Proxies, which throw
@@ -42,6 +65,107 @@ function selectionSignature(settings: PracticeSettings, preset: BuiltInPresetId 
     return `${preset ?? ""}:${selectionKey(settings)}`;
 }
 
+function hasExplicitYearRange(settings: PracticeSettings): boolean {
+    const scopes = settings.seriesScopes ?? {};
+    return (settings.seriesIds ?? []).some((id) => {
+        const range = scopes[id]?.yearRange;
+        return Array.isArray(range) && range.length === 2;
+    });
+}
+
+function clampBand(lo: number, hi: number): [number, number] {
+    const a = Math.max(RATING_RANGE[0], Math.min(RATING_RANGE[1], Math.round(Math.min(lo, hi))));
+    const b = Math.max(RATING_RANGE[0], Math.min(RATING_RANGE[1], Math.round(Math.max(lo, hi))));
+    return [a, b];
+}
+
+/** Extract the 4-digit competition year from a problem's test metadata or name. */
+export function extractProblemYear(problem: Pick<ProblemRow, "tests">): number | null {
+    const explicit = (problem.tests as { year?: number | null } | null | undefined)?.year;
+    if (typeof explicit === "number" && Number.isInteger(explicit) && explicit >= 1900 && explicit <= 2100) {
+        return explicit;
+    }
+    const name = problem.tests?.name;
+    if (!name) return null;
+    const match = name.match(/\b(19\d{2}|20\d{2})\b/);
+    return match ? Number(match[1]) : null;
+}
+
+/** True when a problem comes from an official AMC 8/10/12 or AIME paper. */
+export function isOfficialAmcOrAimeProblem(problem: Pick<ProblemRow, "tests">): boolean {
+    const seriesName = problem.tests?.series?.name ?? "";
+    const testName = problem.tests?.name ?? "";
+    return OFFICIAL_AMC_AIME_RE.test(seriesName) || OFFICIAL_AMC_AIME_RE.test(testName);
+}
+
+/**
+ * Soft-score a candidate problem for practice variety, quality, era recency,
+ * and preserving recent official AMC/AIME papers for mock exams.
+ */
+export function scorePracticeCandidate(problem: ProblemRow, ctx: CandidateScoringContext = {}): number {
+    let score = 0;
+
+    // 1. Topic rotation: penalize repeats of the last 1–2 served topics.
+    const topic = problem.topic?.trim();
+    const recentTopics = ctx.recentTopics ?? [];
+    if (topic && recentTopics.length > 0) {
+        const last = recentTopics[recentTopics.length - 1];
+        const prev = recentTopics.length >= 2 ? recentTopics[recentTopics.length - 2] : null;
+        if (topic === last) {
+            score -= 2.5;
+        } else if (prev != null && topic === prev) {
+            score -= 1.2;
+        } else {
+            score += 0.4;
+        }
+    }
+
+    // 2. Quality preference (0 = unrated / neutral).
+    const quality = problem.quality ?? 0;
+    if (quality >= 5) score += 1.5;
+    else if (quality >= 4) score += 1.0;
+    else if (quality === 2) score -= 0.6;
+    else if (quality === 1) score -= 1.2;
+
+    // 3. Era recency & reserving recent official AMC/AIME years when no explicit year range is set.
+    const year = extractProblemYear(problem);
+    if (!ctx.hasExplicitYearRange && year != null) {
+        if (year >= 2010) score += 0.6;
+        else if (year < 1995) score -= 0.7;
+
+        if (ctx.avoidReservedMockYears && isOfficialAmcOrAimeProblem(problem)) {
+            const currentYear = ctx.currentYear ?? new Date().getFullYear();
+            if (year > currentYear - RESERVE_MOCK_YEARS) {
+                score -= 5.0;
+            }
+        }
+    }
+
+    // 4. Gentle tie-breaking jitter so equal candidates stay varied.
+    const rand = (ctx.random ?? Math.random)();
+    score += (rand - 0.5) * 0.4;
+
+    return score;
+}
+
+/** Pick the highest-scoring non-null candidate from a candidate pool. */
+export function selectBestCandidate<T extends { problem: ProblemRow | null }>(
+    candidates: readonly T[],
+    ctx: CandidateScoringContext = {},
+): T | null {
+    let best: T | null = null;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const candidate of candidates) {
+        if (!candidate.problem) continue;
+        const score = scorePracticeCandidate(candidate.problem, ctx);
+        if (score > bestScore) {
+            bestScore = score;
+            best = candidate;
+        }
+    }
+    return best;
+}
+
 export function createPracticeQueue(options: PracticeQueueOptions) {
     const targetBufferSize = Math.max(1, Math.round(options.targetBufferSize ?? 3));
 
@@ -51,8 +175,12 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
     let currentSignature: string | null = null;
     let buffer: QueuedPracticeDraw[] = [];
     let exhausted = false;
-    let recentSlots: Aime10PlusSlot[] = [];
-    let exhaustedSlots = new Set<Aime10PlusSlot>();
+    let recentCoreMixSlots: CoreMixSlot[] = [];
+    let exhaustedCoreMixSlots = new Set<CoreMixSlot>();
+    let lastCoreMixCenter: number | null = null;
+    let recentAimeSlots: Aime10PlusSlot[] = [];
+    let exhaustedAimeSlots = new Set<Aime10PlusSlot>();
+    let recentTopics: string[] = [];
     let attemptedFixedIds = new Set<number>();
     let takenIds = new Set<number>();
     let inFlight: { generation: number; promise: Promise<void> } | null = null;
@@ -77,25 +205,60 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         };
     }
 
-    function recordRecentSlot(slot: Aime10PlusSlot): void {
-        recentSlots.push(slot);
-        if (recentSlots.length > MAX_RECENT_SLOTS) {
-            recentSlots.splice(0, recentSlots.length - MAX_RECENT_SLOTS);
+    function recordRecentCoreMixSlot(slot: CoreMixSlot): void {
+        recentCoreMixSlots.push(slot);
+        if (recentCoreMixSlots.length > MAX_RECENT_SLOTS) {
+            recentCoreMixSlots.splice(0, recentCoreMixSlots.length - MAX_RECENT_SLOTS);
         }
     }
 
-    async function drawSingleForSettings(
+    function recordRecentAimeSlot(slot: Aime10PlusSlot): void {
+        recentAimeSlots.push(slot);
+        if (recentAimeSlots.length > MAX_RECENT_SLOTS) {
+            recentAimeSlots.splice(0, recentAimeSlots.length - MAX_RECENT_SLOTS);
+        }
+    }
+
+    function recordRecentTopic(problem: ProblemRow | null | undefined): void {
+        const topic = problem?.topic?.trim();
+        if (!topic) return;
+        recentTopics.push(topic);
+        if (recentTopics.length > MAX_RECENT_TOPICS) {
+            recentTopics.splice(0, recentTopics.length - MAX_RECENT_TOPICS);
+        }
+    }
+
+    function scoringContext(settings: PracticeSettings, preset: BuiltInPresetId | null): CandidateScoringContext {
+        return {
+            recentTopics,
+            avoidReservedMockYears: preset != null,
+            hasExplicitYearRange: hasExplicitYearRange(settings),
+            currentYear: options.year ?? new Date().getFullYear(),
+            random: options.random,
+        };
+    }
+
+    function dedupePool(batch: readonly PracticeResult[], shownIds: ReadonlySet<number>): PracticeResult[] {
+        const seen = new Set<number>(shownIds);
+        const out: PracticeResult[] = [];
+        for (const item of batch) {
+            if (!item.problem) continue;
+            const cid = canonicalIdOf(item.problem);
+            if (seen.has(cid)) continue;
+            seen.add(cid);
+            out.push(item);
+        }
+        return out;
+    }
+
+    async function drawCandidatePool(
         settings: PracticeSettings,
         shadow: PracticeSession,
-    ): Promise<PracticeResult | null> {
+        poolSize: number,
+    ): Promise<PracticeResult[]> {
         if (options.source.drawBatch && !settings.adaptive) {
-            const batch = await options.source.drawBatch(settings, shadow, 1);
-            for (const item of batch) {
-                if (item.problem && !shadow.shownIds.has(canonicalIdOf(item.problem))) {
-                    return item;
-                }
-            }
-            return null;
+            const batch = await options.source.drawBatch(settings, shadow, poolSize);
+            return dedupePool(batch, shadow.shownIds);
         }
         const result = await options.source.queryProblems({
             settings,
@@ -103,9 +266,32 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
             ratingCenter: options.ratingCenter?.() ?? null,
         });
         if (result.problem && !shadow.shownIds.has(canonicalIdOf(result.problem))) {
-            return result;
+            return [result];
         }
-        return null;
+        return [];
+    }
+
+    function selectFromPool(
+        pool: PracticeResult[],
+        needed: number,
+        settings: PracticeSettings,
+        preset: BuiltInPresetId | null,
+        slot?: CoreMixSlot | Aime10PlusSlot,
+    ): number {
+        const remaining = [...pool];
+        let added = 0;
+        while (added < needed && remaining.length > 0) {
+            const best = selectBestCandidate(remaining, scoringContext(settings, preset));
+            if (!best?.problem) break;
+            const bestCid = canonicalIdOf(best.problem);
+            buffer.push(slot ? { ...best, slot, preset } : { ...best, preset });
+            recordRecentTopic(best.problem);
+            added += 1;
+            const idx = remaining.findIndex((item) => item.problem && canonicalIdOf(item.problem) === bestCid);
+            if (idx >= 0) remaining.splice(idx, 1);
+            else break;
+        }
+        return added;
     }
 
     /**
@@ -141,6 +327,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                 source: "review",
                 preset,
             });
+            recordRecentTopic(loaded.problem);
         }
 
         if (gen !== generation) return;
@@ -150,16 +337,166 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         }
     }
 
+    async function refillCoreMix(gen: number, settings: PracticeSettings, desiredBufferSize: number): Promise<void> {
+        const rawCenter = options.ratingCenter?.() ?? null;
+        const effectiveCenter = rawCenter != null && Number.isFinite(rawCenter) ? rawCenter : DEFAULT_PRACTICE_CENTER_ELO;
+        if (lastCoreMixCenter != null && Math.abs(effectiveCenter - lastCoreMixCenter) >= 50) {
+            exhaustedCoreMixSlots.clear();
+        }
+        lastCoreMixCenter = effectiveCenter;
+
+        while (gen === generation && buffer.length < desiredBufferSize) {
+            const availableSlots = ALL_CORE_MIX_SLOTS.filter((slot) => !exhaustedCoreMixSlots.has(slot));
+            const shadow = buildShadowSession();
+
+            if (availableSlots.length === 0) {
+                const fallback = await options.source.queryProblems({
+                    settings,
+                    session: shadow,
+                    ratingCenter: rawCenter,
+                });
+                if (gen !== generation) return;
+                if (fallback.problem && !shadow.shownIds.has(canonicalIdOf(fallback.problem))) {
+                    buffer.push({ ...fallback, preset: "core_mix" });
+                    recordRecentTopic(fallback.problem);
+                    continue;
+                }
+                exhausted = true;
+                return;
+            }
+
+            const primary = chooseCoreMixSlot({
+                drawIndex: options.session.drawIndex + buffer.length,
+                recentSlots: recentCoreMixSlots,
+                availableSlots,
+                random: options.random,
+            });
+            if (!primary) {
+                exhausted = true;
+                return;
+            }
+
+            let stepFilled = false;
+            for (const candidateSlot of coreMixFallbackOrder(primary)) {
+                if (gen !== generation) return;
+                if (!availableSlots.includes(candidateSlot)) continue;
+
+                const band = resolveCoreMixSlotBand(candidateSlot, rawCenter);
+                const slotSettings: PracticeSettings = {
+                    ...settings,
+                    adaptive: false,
+                    difficulty: band,
+                };
+                const pool = await drawCandidatePool(slotSettings, shadow, CANDIDATE_POOL_SIZE);
+                if (gen !== generation) return;
+
+                if (pool.length > 0) {
+                    const added = selectFromPool(pool, 1, settings, "core_mix", candidateSlot);
+                    if (added > 0) {
+                        recordRecentCoreMixSlot(candidateSlot);
+                        stepFilled = true;
+                        break;
+                    }
+                }
+
+                exhaustedCoreMixSlots.add(candidateSlot);
+            }
+
+            if (!stepFilled) {
+                const fallback = await options.source.queryProblems({
+                    settings,
+                    session: shadow,
+                    ratingCenter: rawCenter,
+                });
+                if (gen !== generation) return;
+                if (fallback.problem && !shadow.shownIds.has(canonicalIdOf(fallback.problem))) {
+                    buffer.push({ ...fallback, preset: "core_mix" });
+                    recordRecentTopic(fallback.problem);
+                    continue;
+                }
+                exhausted = true;
+                return;
+            }
+        }
+    }
+
+    async function refillShiftedBandPreset(
+        gen: number,
+        settings: PracticeSettings,
+        preset: "warm_up" | "stretch",
+        desiredBufferSize: number,
+    ): Promise<void> {
+        const rawCenter = options.ratingCenter?.() ?? null;
+        const band = resolvePresetRatingBand(preset, rawCenter);
+        const bandedSettings: PracticeSettings = {
+            ...settings,
+            adaptive: false,
+            difficulty: band,
+        };
+
+        if (options.source.drawBatch) {
+            const shadow = buildShadowSession();
+            const needed = Math.max(1, desiredBufferSize - buffer.length);
+            const poolSize = Math.max(CANDIDATE_POOL_SIZE, needed * 3);
+            const pool = await drawCandidatePool(bandedSettings, shadow, poolSize);
+            if (gen !== generation) return;
+
+            if (pool.length > 0) {
+                const added = selectFromPool(pool, needed, settings, preset);
+                if (added > 0) return;
+            }
+
+            // Fallback when the narrow shifted band has no remaining problems.
+            const fallback = await options.source.queryProblems({
+                settings,
+                session: shadow,
+                ratingCenter: rawCenter,
+            });
+            if (gen !== generation) return;
+            if (fallback.problem && !shadow.shownIds.has(canonicalIdOf(fallback.problem))) {
+                buffer.push({ ...fallback, preset });
+                recordRecentTopic(fallback.problem);
+                return;
+            }
+            exhausted = true;
+            return;
+        }
+
+        while (gen === generation && buffer.length < desiredBufferSize) {
+            const shadow = buildShadowSession();
+            let result = await options.source.queryProblems({
+                settings: bandedSettings,
+                session: shadow,
+                ratingCenter: rawCenter,
+            });
+            if (gen !== generation) return;
+            if (!result.problem || shadow.shownIds.has(canonicalIdOf(result.problem))) {
+                result = await options.source.queryProblems({
+                    settings,
+                    session: shadow,
+                    ratingCenter: rawCenter,
+                });
+                if (gen !== generation) return;
+            }
+            if (!result.problem || shadow.shownIds.has(canonicalIdOf(result.problem))) {
+                exhausted = true;
+                return;
+            }
+            buffer.push({ ...result, preset });
+            recordRecentTopic(result.problem);
+        }
+    }
+
     async function refillAime10Plus(gen: number, settings: PracticeSettings, desiredBufferSize: number): Promise<void> {
         const seriesList = options.series();
         const eligibleSlots = ALL_AIME_SLOTS.filter(
             (slot) =>
-                !exhaustedSlots.has(slot) &&
+                !exhaustedAimeSlots.has(slot) &&
                 buildAime10PlusSlotSettings(slot, seriesList, settings, options.year) != null,
         );
 
         while (gen === generation && buffer.length < desiredBufferSize) {
-            const availableSlots = eligibleSlots.filter((slot) => !exhaustedSlots.has(slot));
+            const availableSlots = eligibleSlots.filter((slot) => !exhaustedAimeSlots.has(slot));
             if (availableSlots.length === 0) {
                 exhausted = true;
                 return;
@@ -167,7 +504,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
 
             const primary = chooseAime10PlusSlot({
                 drawIndex: options.session.drawIndex + buffer.length,
-                recentSlots,
+                recentSlots: recentAimeSlots,
                 availableSlots,
                 random: options.random,
             });
@@ -184,25 +521,23 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                 if (!availableSlots.includes(candidateSlot)) continue;
                 const slotSettings = buildAime10PlusSlotSettings(candidateSlot, seriesList, settings, options.year);
                 if (!slotSettings) {
-                    exhaustedSlots.add(candidateSlot);
+                    exhaustedAimeSlots.add(candidateSlot);
                     continue;
                 }
 
-                const drawn = await drawSingleForSettings(slotSettings, shadow);
+                const pool = await drawCandidatePool(slotSettings, shadow, CANDIDATE_POOL_SIZE);
                 if (gen !== generation) return;
 
-                if (drawn?.problem) {
-                    buffer.push({
-                        ...drawn,
-                        slot: candidateSlot,
-                        preset: "aime_10_plus",
-                    });
-                    recordRecentSlot(candidateSlot);
-                    stepFilled = true;
-                    break;
+                if (pool.length > 0) {
+                    const added = selectFromPool(pool, 1, slotSettings, "aime_10_plus", candidateSlot);
+                    if (added > 0) {
+                        recordRecentAimeSlot(candidateSlot);
+                        stepFilled = true;
+                        break;
+                    }
                 }
 
-                exhaustedSlots.add(candidateSlot);
+                exhaustedAimeSlots.add(candidateSlot);
             }
 
             if (!stepFilled) {
@@ -218,25 +553,57 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         preset: BuiltInPresetId | null,
         desiredBufferSize: number,
     ): Promise<void> {
-        if (options.source.drawBatch && !settings.adaptive) {
-            const shadow = buildShadowSession();
-            const batch = await options.source.drawBatch(settings, shadow, targetBufferSize);
-            if (gen !== generation) return;
+        const rawCenter = options.ratingCenter?.() ?? null;
+        const needed = Math.max(1, desiredBufferSize - buffer.length);
 
-            let added = 0;
-            for (const item of batch) {
-                if (!item.problem) continue;
-                const canonical = canonicalIdOf(item.problem);
-                if (shadow.shownIds.has(canonical)) continue;
-                shadow.shownIds.add(canonical);
-                buffer.push({ ...item, preset });
-                added += 1;
-                if (buffer.length >= targetBufferSize) break;
+        if (options.source.drawBatch) {
+            let batchSettings: PracticeSettings | null = null;
+            if (!settings.adaptive) {
+                batchSettings = settings;
+            } else if (rawCenter != null && Number.isFinite(rawCenter)) {
+                const half = settings.adaptiveRange ?? EXPLORE_ADAPTIVE_RANGE;
+                batchSettings = {
+                    ...settings,
+                    adaptive: false,
+                    difficulty: clampBand(rawCenter - half, rawCenter + half),
+                };
+            } else if (preset === "other_contests") {
+                const half = settings.adaptiveRange ?? EXPLORE_ADAPTIVE_RANGE;
+                batchSettings = {
+                    ...settings,
+                    adaptive: false,
+                    difficulty: clampBand(DEFAULT_PRACTICE_CENTER_ELO - half, DEFAULT_PRACTICE_CENTER_ELO + half),
+                };
             }
-            if (added === 0) {
+
+            if (batchSettings) {
+                const shadow = buildShadowSession();
+                const poolSize = Math.max(CANDIDATE_POOL_SIZE, needed * 3);
+                const pool = await drawCandidatePool(batchSettings, shadow, poolSize);
+                if (gen !== generation) return;
+
+                if (pool.length > 0) {
+                    const added = selectFromPool(pool, needed, settings, preset);
+                    if (added > 0) return;
+                }
+
+                // For adaptive tracks, fall back to nearest-rating / unbanded draw when narrow band is empty.
+                if (settings.adaptive) {
+                    const fallback = await options.source.queryProblems({
+                        settings,
+                        session: shadow,
+                        ratingCenter: rawCenter,
+                    });
+                    if (gen !== generation) return;
+                    if (fallback.problem && !shadow.shownIds.has(canonicalIdOf(fallback.problem))) {
+                        buffer.push({ ...fallback, preset });
+                        recordRecentTopic(fallback.problem);
+                        return;
+                    }
+                }
                 exhausted = true;
+                return;
             }
-            return;
         }
 
         while (gen === generation && buffer.length < desiredBufferSize) {
@@ -244,7 +611,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
             const result = await options.source.queryProblems({
                 settings,
                 session: shadow,
-                ratingCenter: options.ratingCenter?.() ?? null,
+                ratingCenter: rawCenter,
             });
             if (gen !== generation) return;
 
@@ -253,6 +620,7 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
                 return;
             }
             buffer.push({ ...result, preset });
+            recordRecentTopic(result.problem);
         }
     }
 
@@ -263,6 +631,14 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
 
         if (settings.problemIds != null) {
             await refillFixedProblemIds(gen, settings, preset, desiredBufferSize);
+            return;
+        }
+        if (preset === "core_mix") {
+            await refillCoreMix(gen, settings, desiredBufferSize);
+            return;
+        }
+        if (preset === "warm_up" || preset === "stretch") {
+            await refillShiftedBandPreset(gen, settings, preset, desiredBufferSize);
             return;
         }
         if (preset === "aime_10_plus") {
@@ -300,8 +676,12 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         currentSignature = nextSignature;
         buffer = [];
         exhausted = false;
-        recentSlots = [];
-        exhaustedSlots = new Set<Aime10PlusSlot>();
+        recentCoreMixSlots = [];
+        exhaustedCoreMixSlots = new Set<CoreMixSlot>();
+        lastCoreMixCenter = null;
+        recentAimeSlots = [];
+        exhaustedAimeSlots = new Set<Aime10PlusSlot>();
+        recentTopics = [];
         attemptedFixedIds = new Set<number>();
         takenIds = new Set<number>();
         inFlight = null;
@@ -378,7 +758,9 @@ export function createPracticeQueue(options: PracticeQueueOptions) {
         generation += 1;
         buffer = [];
         exhausted = false;
-        exhaustedSlots = new Set<Aime10PlusSlot>();
+        exhaustedCoreMixSlots = new Set<CoreMixSlot>();
+        lastCoreMixCenter = null;
+        exhaustedAimeSlots = new Set<Aime10PlusSlot>();
         attemptedFixedIds = new Set<number>();
         takenIds = new Set<number>();
         inFlight = null;

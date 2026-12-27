@@ -225,12 +225,12 @@ function makeFakeSupabaseBackend() {
 }
 
 describe("Practice v2 acceptance walkthrough", () => {
-    test("1. Draft on AIME 3 of 12, open Warm up first time and existing, return restores 3 and work", async () => {
+    test("1. Draft on For You 3 of 12, open Warm up first time and existing, return restores 3 and work", async () => {
         const storage = createMemoryStorage();
         const store = createLocalPracticeSessionStore({ storage, scopeKey: "guest" });
         const ws = await store.loadWorkspace(SERIES);
 
-        const aime = findSessionForPreset(ws.sessions, "aime_10_plus")!;
+        const aime = findSessionForPreset(ws.sessions, "core_mix")!;
         for (let i = 1; i <= 12; i++) {
             const e = await store.appendEntry(aime.id, {
                 position: i,
@@ -346,7 +346,7 @@ describe("Practice v2 acceptance walkthrough", () => {
     });
 
     test("3. Harder at 12 appends 13, skip 13, return to 3, original filters stay intact, editing filters preserves entries", () => {
-        const baseSettings = buildPresetSettings("aime_10_plus", SERIES, { year: 2026 })!;
+        const baseSettings = buildPresetSettings("core_mix", SERIES, { year: 2026 })!;
         const storage = createMemoryStorage();
         const storePromise = createLocalPracticeSessionStore({ storage, scopeKey: "guest" }).loadWorkspace(SERIES);
         return storePromise.then((ws) => {

@@ -89,6 +89,29 @@ describe("session preset URLs", () => {
         expect(clearSessionDraft(encoded).search).toBe("?source=library");
     });
 
+    test("round-trips canonical tags and tagMatch in practice and timed drafts", () => {
+        const { draft: practiceDraft } = roundTrip(
+            "create=practice&v=1&tag=polynomial&tag=Triangles&tag=polynomials&tagMatch=all",
+        );
+        expect(practiceDraft).toMatchObject({
+            kind: "practice",
+            settings: {
+                tags: ["polynomials", "triangles"],
+                tagMatch: "all",
+            },
+        });
+        const { draft: timedDraft } = roundTrip("create=timed&v=1&tag=modular%20arithmetic&tag=divisibility&count=5");
+        expect(timedDraft).toMatchObject({
+            kind: "timed",
+            scope: {
+                tags: ["modular-arithmetic", "divisibility"],
+                tagMatch: "any",
+            },
+            count: 5,
+        });
+        expect(parseSessionDraft(new URL(`${base}?create=practice&tag=triangles&tagMatch=bogus`)).draft).toBeNull();
+    });
+
     test("timed sets preserve the pool and all three clock choices", () => {
         const query = "create=timed&series=7&numbers.7=11..15&count=8&problemPool=missed&pause=1&targetPace=off";
         expect(roundTrip(query).draft).toMatchObject({

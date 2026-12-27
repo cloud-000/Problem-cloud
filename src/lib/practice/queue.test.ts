@@ -3,23 +3,50 @@ import type { ProblemRow } from "#lib/library.js";
 import { createSession, defaultPracticeSettings, type PracticeResult } from "#lib/trainer.js";
 import type { TrainerDataSource, TrainerProblem } from "#lib/trainer-data-source.js";
 import { buildReviewSettings, buildPresetSettings, type SeriesOption } from "#lib/practice/presets.js";
-import { createPracticeQueue } from "#lib/practice/queue.js";
+import {
+    CANDIDATE_POOL_SIZE,
+    createPracticeQueue,
+    extractProblemYear,
+    isOfficialAmcOrAimeProblem,
+    scorePracticeCandidate,
+    selectBestCandidate,
+} from "#lib/practice/queue.js";
 
 const SERIES: SeriesOption[] = [
     { value: "1", label: "AMC 10" },
     { value: "2", label: "AIME" },
+    { value: "3", label: "HMMT" },
 ];
 
-function makeProblem(id: number, canonicalId: number | null = null, label = "AIME"): ProblemRow {
+function makeProblem(
+    id: number,
+    options: {
+        canonicalId?: number | null;
+        label?: string;
+        testName?: string;
+        topic?: string | null;
+        quality?: number | null;
+        rating?: number | null;
+    } = {},
+): ProblemRow {
+    const label = options.label ?? "AIME";
     return {
         id,
-        canonical_id: canonicalId,
+        canonical_id: options.canonicalId ?? null,
         n: 0,
         statement: `Problem ${id}`,
         choices: ["100"],
         answer_index: 0,
         answer_status: "known",
-        tests: { id: 1, name: `2020 ${label}`, series_id: label === "AIME" ? 2 : 1, series: { name: label } },
+        topic: options.topic ?? null,
+        quality: options.quality ?? 0,
+        rating: options.rating != null ? { rating: options.rating, rd: 60, attempts: 10 } : null,
+        tests: {
+            id: 1,
+            name: options.testName ?? `2020 ${label}`,
+            series_id: label === "AIME" ? 2 : label === "HMMT" ? 3 : 1,
+            series: { name: label },
+        },
     } as unknown as ProblemRow;
 }
 
@@ -53,21 +80,197 @@ function makeSource(overrides: Partial<TrainerDataSource>): TrainerDataSource {
     };
 }
 
+describe("practice candidate scoring", () => {
+    test("extracts competition years and detects official AMC/AIME papers", () => {
+        expect(extractProblemYear(makeProblem(1, { testName: "2024 AMC 10A", label: "AMC 10" }))).toBe(2024);
+        expect(extractProblemYear(makeProblem(2, { testName: "1989 AIME", label: "AIME" }))).toBe(1989);
+        expect(extractProblemYear(makeProblem(3, { testName: "Mock Set", label: "Custom" }))).toBeNull();
+
+        expect(isOfficialAmcOrAimeProblem(makeProblem(1, { testName: "2024 AMC 10A", label: "AMC 10" }))).toBe(true);
+        expect(isOfficialAmcOrAimeProblem(makeProblem(2, { testName: "2025 AIME I", label: "AIME" }))).toBe(true);
+        expect(isOfficialAmcOrAimeProblem(makeProblem(3, { testName: "2024 HMMT Feb", label: "HMMT" }))).toBe(false);
+    });
+
+    test("rotates topics, prefers higher quality & modern era, and avoids reserved official mock years", () => {
+        const recentA = makeProblem(1, { topic: "A", quality: 3, testName: "2018 HMMT", label: "HMMT" });
+        const freshG = makeProblem(2, { topic: "G", quality: 3, testName: "2018 HMMT", label: "HMMT" });
+        const pickedTopic = selectBestCandidate(
+            [
+                { problem: recentA, progress: null, source: "practice" },
+                { problem: freshG, progress: null, source: "practice" },
+            ],
+            { recentTopics: ["C", "A"], random: () => 0.5 },
+        );
+        expect(pickedTopic?.problem?.id).toBe(2);
+
+        // Quality preference: quality 4 beats quality 0 and quality 1
+        const lowQ = makeProblem(10, { topic: "N", quality: 1, testName: "2018 HMMT", label: "HMMT" });
+        const neutralQ = makeProblem(11, { topic: "N", quality: 0, testName: "2018 HMMT", label: "HMMT" });
+        const highQ = makeProblem(12, { topic: "N", quality: 4, testName: "2018 HMMT", label: "HMMT" });
+        expect(scorePracticeCandidate(highQ, { random: () => 0.5 })).toBeGreaterThan(
+            scorePracticeCandidate(neutralQ, { random: () => 0.5 }),
+        );
+        expect(scorePracticeCandidate(neutralQ, { random: () => 0.5 })).toBeGreaterThan(
+            scorePracticeCandidate(lowQ, { random: () => 0.5 }),
+        );
+
+        // Era recency: modern (>= 2010) beats vintage (< 1995) unless explicit year range is set
+        const vintage = makeProblem(20, { topic: "C", quality: 3, testName: "1988 AIME", label: "AIME" });
+        const modern = makeProblem(21, { topic: "C", quality: 3, testName: "2019 AIME I", label: "AIME" });
+        expect(scorePracticeCandidate(modern, { random: () => 0.5 })).toBeGreaterThan(
+            scorePracticeCandidate(vintage, { random: () => 0.5 }),
+        );
+        expect(
+            scorePracticeCandidate(modern, { hasExplicitYearRange: true, random: () => 0.5 }),
+        ).toBe(scorePracticeCandidate(vintage, { hasExplicitYearRange: true, random: () => 0.5 }));
+
+        // Reserved recent official AMC/AIME mock years penalized heavily when alternatives exist
+        const reservedAime = makeProblem(30, { topic: "G", quality: 5, testName: "2025 AIME I", label: "AIME" });
+        const olderAime = makeProblem(31, { topic: "G", quality: 3, testName: "2018 AIME I", label: "AIME" });
+        const pickedMockSafe = selectBestCandidate(
+            [
+                { problem: reservedAime, progress: null, source: "practice" },
+                { problem: olderAime, progress: null, source: "practice" },
+            ],
+            { avoidReservedMockYears: true, currentYear: 2026, random: () => 0.5 },
+        );
+        expect(pickedMockSafe?.problem?.id).toBe(31);
+
+        // Invitational problem from 2025 is NOT penalized as an official AMC/AIME mock paper
+        const recentHmmt = makeProblem(32, { topic: "G", quality: 4, testName: "2025 HMMT", label: "HMMT" });
+        const pickedHmmt = selectBestCandidate(
+            [
+                { problem: reservedAime, progress: null, source: "practice" },
+                { problem: recentHmmt, progress: null, source: "practice" },
+            ],
+            { avoidReservedMockYears: true, currentYear: 2026, random: () => 0.5 },
+        );
+        expect(pickedHmmt?.problem?.id).toBe(32);
+    });
+});
+
 describe("practice prefetch queue", () => {
-    test("uses drawBatch for non-adaptive tracks, does not mutate shownIds, and skips shown items on take", async () => {
+    test("core_mix uses rating-relative 3-slot bands (rated & unrated) and rotates topics via candidate scoring", async () => {
+        const session = createSession();
+        const requestedBands: [number, number][] = [];
+        let nextId = 1;
+        // Each draw consumes 1 roll for slot selection + 4 rolls for the 4 candidates' tie-break jitter.
+        const rolls = [
+            0.9, 0.5, 0.5, 0.5, 0.5, // draw 0 -> core (stretch blocked on draw 0)
+            0.0, 0.5, 0.5, 0.5, 0.5, // draw 1 -> fluency
+            0.95, 0.5, 0.5, 0.5, 0.5, // draw 2 -> stretch
+        ];
+        let rollIdx = 0;
+
+        const source = makeSource({
+            drawBatch: async (settings, shadow, batchSize) => {
+                expect(settings.adaptive).toBe(false);
+                expect(batchSize).toBe(CANDIDATE_POOL_SIZE);
+                requestedBands.push([...settings.difficulty] as [number, number]);
+                const topics = ["A", "C", "G", "N"];
+                return topics
+                    .map((topic) => makeProblem(nextId++, { topic, quality: 4, testName: "2019 HMMT", label: "HMMT" }))
+                    .filter((p) => !shadow.shownIds.has(p.id))
+                    .map((problem): PracticeResult => ({ problem, progress: null, source: "practice" }));
+            },
+        });
+
+        const queue = createPracticeQueue({
+            session,
+            source,
+            series: () => SERIES,
+            ratingCenter: () => 1600,
+            targetBufferSize: 3,
+            year: 2026,
+            random: () => rolls[rollIdx++ % rolls.length]!,
+        });
+
+        const coreMix = buildPresetSettings("core_mix", SERIES, { year: 2026 })!;
+        queue.configure(coreMix, "core_mix");
+        await queue.warm();
+
+        expect(queue.bufferedCount()).toBe(3);
+        const first = await queue.take();
+        const second = await queue.take();
+        const third = await queue.take();
+
+        expect(first.preset).toBe("core_mix");
+        expect(first.slot).toBe("core");
+        expect(second.slot).toBe("fluency");
+        expect(third.slot).toBe("stretch");
+
+        expect(requestedBands.slice(0, 3)).toEqual([
+            [1530, 1690], // core: 1600 + 10 ± 80
+            [1380, 1540], // fluency: 1600 - 140 ± 80
+            [1680, 1840], // stretch: 1600 + 160 ± 80
+        ]);
+
+        // Topics should rotate across the 3 draws instead of repeating "A"
+        expect(first.problem?.topic).not.toBe(second.problem?.topic);
+        expect(second.problem?.topic).not.toBe(third.problem?.topic);
+    });
+
+    test("warm_up and stretch resolve explicit shifted rating bands around ratingCenter and unrated fallbacks", async () => {
+        const session = createSession();
+        const seenBands: [number, number][] = [];
+        let idSeq = 1;
+
+        const source = makeSource({
+            drawBatch: async (settings, shadow) => {
+                expect(settings.adaptive).toBe(false);
+                seenBands.push([...settings.difficulty] as [number, number]);
+                const p = makeProblem(idSeq++, { topic: "A", quality: 4, testName: "2018 HMMT", label: "HMMT" });
+                return shadow.shownIds.has(p.id) ? [] : [{ problem: p, progress: null, source: "practice" }];
+            },
+        });
+
+        let rating: number | null = 1600;
+        const queue = createPracticeQueue({
+            session,
+            source,
+            series: () => SERIES,
+            ratingCenter: () => rating,
+            targetBufferSize: 1,
+            year: 2026,
+            random: () => 0.5,
+        });
+
+        // Rated warm_up -> 1600 - 180 ± 100 = [1320, 1520]
+        queue.configure(buildPresetSettings("warm_up", SERIES)!, "warm_up");
+        await queue.take();
+        expect(seenBands.at(-1)).toEqual([1320, 1520]);
+
+        // Rated stretch -> 1600 + 190 ± 100 = [1690, 1890]
+        queue.configure(buildPresetSettings("stretch", SERIES)!, "stretch");
+        await queue.take();
+        expect(seenBands.at(-1)).toEqual([1690, 1890]);
+
+        // Unrated fallbacks
+        rating = null;
+        queue.clear();
+        queue.configure(buildPresetSettings("warm_up", SERIES)!, "warm_up");
+        await queue.take();
+        expect(seenBands.at(-1)).toEqual([900, 1250]);
+
+        queue.configure(buildPresetSettings("stretch", SERIES)!, "stretch");
+        await queue.take();
+        expect(seenBands.at(-1)).toEqual([1650, 2000]);
+    });
+
+    test("uses drawBatch candidate pool, does not mutate shownIds, and skips shown items on take", async () => {
         const session = createSession();
         let drawCalls = 0;
-        const p1 = makeProblem(1);
-        const p2 = makeProblem(2);
-        const p3 = makeProblem(3);
-        const p4 = makeProblem(4);
+        const p1 = makeProblem(1, { topic: "A", quality: 5, testName: "2018 HMMT", label: "HMMT" });
+        const p2 = makeProblem(2, { topic: "C", quality: 4, testName: "2018 HMMT", label: "HMMT" });
+        const p3 = makeProblem(3, { topic: "G", quality: 4, testName: "2018 HMMT", label: "HMMT" });
+        const p4 = makeProblem(4, { topic: "N", quality: 3, testName: "2018 HMMT", label: "HMMT" });
 
         const source = makeSource({
             drawBatch: async (_settings, shadow, batchSize) => {
                 drawCalls += 1;
-                expect(batchSize).toBe(3);
+                expect(batchSize).toBeGreaterThanOrEqual(CANDIDATE_POOL_SIZE);
                 const pool = [p1, p2, p3, p4].filter((p) => !shadow.shownIds.has(p.id));
-                return pool.slice(0, batchSize ?? 3).map((problem): PracticeResult => ({
+                return pool.map((problem): PracticeResult => ({
                     problem,
                     progress: null,
                     source: "practice",
@@ -80,6 +283,7 @@ describe("practice prefetch queue", () => {
             source,
             series: () => SERIES,
             targetBufferSize: 3,
+            random: () => 0.5,
         });
 
         const warmUp = buildPresetSettings("warm_up", SERIES, { year: 2026 })!;
@@ -93,7 +297,7 @@ describe("practice prefetch queue", () => {
         queue.configure({ ...warmUp, focusMode: true }, "warm_up");
         expect(queue.bufferedCount()).toBe(3);
 
-        // Simulate problem 1 and 2 becoming shown externally before take()
+        // Simulate problems 1 and 2 becoming shown externally before take()
         session.shownIds.add(1);
         session.shownIds.add(2);
         const drawn = await queue.take();
@@ -154,7 +358,7 @@ describe("practice prefetch queue", () => {
                 requestedIds.push(id);
                 if (id === 30) return null; // deleted problem skipped cleanly
                 return {
-                    problem: makeProblem(id, id === 40 ? 10 : null), // 40 is alias of 10 (already in this pass)
+                    problem: makeProblem(id, { canonicalId: id === 40 ? 10 : null }), // 40 is alias of 10
                     progress: null,
                     rating: null,
                 };
@@ -189,17 +393,17 @@ describe("practice prefetch queue", () => {
         expect(end.problem).toBeNull();
     });
 
-    test("aime_10_plus draws only official AIME bands and falls back when a band is exhausted", async () => {
+    test("legacy aime_10_plus draws only official AIME bands and falls back when a band is exhausted", async () => {
         const session = createSession();
         const drawnBands: string[] = [];
         let nextId = 1;
 
-        const randomValues = [0.95, 0.0, 0.95];
+        const randomValues = [0.95, 0.5, 0.0, 0.5, 0.95, 0.5];
         let randIdx = 0;
 
         const source = makeSource({
             drawBatch: async (settings, shadow, batchSize) => {
-                expect(batchSize).toBe(1);
+                expect(batchSize).toBe(CANDIDATE_POOL_SIZE);
                 const aimeNums = settings.seriesScopes?.["2"]?.problemNumbers;
                 expect(aimeNums).toBeDefined();
                 const band = `${aimeNums![0]}-${aimeNums![1]}`;
@@ -218,7 +422,7 @@ describe("practice prefetch queue", () => {
             series: () => SERIES,
             targetBufferSize: 3,
             year: 2026,
-            random: () => randomValues[randIdx++ % randomValues.length],
+            random: () => randomValues[randIdx++ % randomValues.length]!,
         });
 
         const aime10 = buildPresetSettings("aime_10_plus", SERIES, { year: 2026 })!;
@@ -234,7 +438,6 @@ describe("practice prefetch queue", () => {
         expect(second.slot).toBe("warm_up");
         // Third picked stretch (0.95), which was empty, so it fell back to core
         expect(third.slot).toBe("core");
-        expect(drawnBands).not.toContain("other_contests");
         expect(drawnBands).toContain("1-5");
         expect(drawnBands).toContain("6-10");
         expect(drawnBands).toContain("11-13");

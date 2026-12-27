@@ -1,6 +1,7 @@
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import { deriveProblemStatus, type ProblemStatus } from "#lib/problem-status.js";
 import type { OfflinePlacementV1, OfflineProblemRatingV1, OfflineProblemV1 } from "#lib/offline/types.js";
+import { applyRemoteTagFilter, matchesProblemTags, type TagMatchMode } from "#lib/tags.js";
 
 export type ProblemFilterValues = {
     search?: string;
@@ -8,6 +9,8 @@ export type ProblemFilterValues = {
     testId?: number;
     topic?: string[];
     tags?: string[];
+    /** Multi-tag matching semantics. Defaults to `"all"` when omitted. */
+    tagMatch?: TagMatchMode;
     difficulty?: [number, number];
     quality?: [number, number];
     isComputational?: boolean | null;
@@ -146,8 +149,12 @@ export const PROBLEM_FILTERS = {
         local: (candidate, value) => candidate.problem.topic !== null && value.includes(candidate.problem.topic),
     },
     tags: {
-        remote: (query, value) => query.contains("tags", value),
-        local: (candidate, value) => value.every((tag) => candidate.problem.tags?.includes(tag) === true),
+        remote: (query, value, all) => applyRemoteTagFilter(query, value, all.tagMatch ?? "all", "tags"),
+        local: (candidate, value, all) => matchesProblemTags(candidate.problem.tags, value, all.tagMatch ?? "all"),
+    },
+    tagMatch: {
+        remote: (query) => query,
+        local: () => true,
     },
     difficulty: {
         remote: (query, value) => query.gte("rating", value[0]).lte("rating", value[1]),

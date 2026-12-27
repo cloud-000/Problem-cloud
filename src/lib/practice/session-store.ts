@@ -75,7 +75,7 @@ export function cacheActiveSessionName(
 export function readCachedActiveSessionName(
     userId: string | null | undefined,
     storage: Pick<Storage, "getItem"> | null = defaultStorage(),
-    fallback = "AIME 10+",
+    fallback = "For You",
 ): string {
     try {
         const cached = storage?.getItem(activeSessionNameCacheKey(userId));
@@ -233,12 +233,12 @@ function defaultSessionSeed(series: readonly SeriesOption[]): {
     name: string;
     settings: PracticeSettings;
 } {
-    const aime = buildPresetSettings("aime_10_plus", series);
-    if (aime) {
+    const core = buildPresetSettings("core_mix", series);
+    if (core) {
         return {
-            presetKey: "aime_10_plus",
-            name: getPresetInfo("aime_10_plus").label,
-            settings: aime,
+            presetKey: "core_mix",
+            name: getPresetInfo("core_mix").label,
+            settings: core,
         };
     }
     const explore = buildPresetSettings("other_contests", series);

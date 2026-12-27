@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { defaultPracticeSettings } from "#lib/trainer.js";
 import { buildPresetSettings, type SeriesOption } from "#lib/practice/presets.js";
 import {
+    activeUncustomizedPreset,
     appendSessionEntry,
     applyDraftPatch,
     canGoBack,
@@ -170,9 +171,20 @@ describe("practice v2 session model", () => {
 
         expect(isPresetCustomized(session, SERIES, 2026)).toBe(true);
         expect(sessionUsesDefaultAimeMix(session, SERIES, 2026)).toBe(false);
+        expect(activeUncustomizedPreset(session, SERIES, 2026)).toBeNull();
         expect(session.entries.length).toBe(5);
         expect(session.currentPosition).toBe(3);
         expect(getCurrentEntry(session)?.id).toBe("e-3");
+
+        const coreSession = createPracticeSessionModel({
+            id: "11",
+            presetKey: "core_mix",
+            name: "For You",
+            settings: buildPresetSettings("core_mix", SERIES, { year: 2026 })!,
+        });
+        expect(activeUncustomizedPreset(coreSession, SERIES, 2026)).toBe("core_mix");
+        updateSessionFilters(coreSession, { ...coreSession.settings, topic: ["N"] });
+        expect(activeUncustomizedPreset(coreSession, SERIES, 2026)).toBeNull();
     });
 
     test("supports sessions longer than 250 entries without pruning or renumbering", () => {

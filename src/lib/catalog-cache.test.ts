@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import { clearCatalogCache, loadCatalogSeries, type CatalogSeries } from "./catalog-cache";
+import { clearCatalogCache, loadCatalogSeries, loadCatalogTags, type CatalogSeries } from "./catalog-cache";
 
 const originalWindow = (globalThis as { window?: unknown }).window;
 
@@ -145,5 +145,40 @@ describe("catalog-cache", () => {
         clearCatalogCache();
         await loadCatalogSeries(supabase);
         expect(dbCalls).toBe(2);
+    });
+
+    test("loadCatalogTags prefers edge cache in browser and falls back to catalog_tags RPC", async () => {
+        (globalThis as { window?: unknown }).window = {};
+        let rpcCalls = 0;
+        const supabase = {
+            rpc: async (fn: string) => {
+                expect(fn).toBe("catalog_tags");
+                rpcCalls += 1;
+                return {
+                    data: [{ tag: "counting", problem_count: 500, primary_topic: "C" }],
+                    error: null,
+                };
+            },
+        } as unknown as SupabaseClient<Database>;
+
+        const okFetch = (async (input: RequestInfo | URL) => {
+            expect(String(input)).toBe("/api/catalog/meta?include=tags");
+            return new Response(
+                JSON.stringify({
+                    tags: [{ slug: "counting", label: "Counting", topic: "C", count: 500 }],
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+            );
+        }) as typeof fetch;
+
+        const edgeTags = await loadCatalogTags(supabase, { fetcher: okFetch });
+        expect(edgeTags).toEqual([{ slug: "counting", label: "Counting", topic: "C", count: 500 }]);
+        expect(rpcCalls).toBe(0);
+
+        clearCatalogCache();
+        const failFetch = (async () => new Response("err", { status: 503 })) as typeof fetch;
+        const fallbackTags = await loadCatalogTags(supabase, { fetcher: failFetch });
+        expect(fallbackTags).toEqual([{ slug: "counting", label: "Counting", topic: "C", count: 500 }]);
+        expect(rpcCalls).toBe(1);
     });
 });

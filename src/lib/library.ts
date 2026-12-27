@@ -1,11 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
 import type { TriState } from "#lib/components/toggle/index.js";
-import type { Option } from "#lib/components/combobox/index.js";
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
-import { loadCatalogSeries } from "#lib/catalog-cache.js";
+import { loadCatalogSeries, loadCatalogTags } from "#lib/catalog-cache.js";
 import { applyRemoteProblemFilters, parseProblemSearchIds } from "#lib/problem-filter-spec.js";
+import {
+    applyRemoteTagFilter,
+    mergeRawTagCounts,
+    type CatalogTag,
+    type RawCatalogTag,
+} from "#lib/tags.js";
 import {
     createBrowseSeed,
     discoverRatingBand,
@@ -14,6 +19,7 @@ import {
     stratifiedWindowRanges,
     type ProblemSort,
 } from "#lib/library/problem-order.js";
+import { compactContestTokens, escapeIlikePattern, parseProblemSearch } from "#lib/library/search.js";
 import { BROWSE_INTENT, type BrowseQueryV1, type OfflineBrowseProblemV1 } from "#lib/offline/types.js";
 
 type Supabase = SupabaseClient<Database>;
@@ -94,18 +100,22 @@ const AOPS_COMMUNITY = "https://artofproblemsolving.com/community";
 
 /**
  * Link to a problem's AoPS discussion thread (`/h{aops_id}`), or `null` when the
- * problem has no mapped AoPS id.
+ * problem has no valid positive AoPS id.
  */
 export function aopsProblemUrl(aopsId: number | null | undefined): string | null {
-    return aopsId != null ? `${AOPS_COMMUNITY}/h${aopsId}` : null;
+    return aopsId != null && Number.isFinite(aopsId) && aopsId > 0 ? `${AOPS_COMMUNITY}/h${aopsId}` : null;
 }
 
 /**
  * Link to an AoPS community category page (`/c{id}`) — used for both tests
- * (`aops_category_id`) and series (`aops_id`). `null` when the id is missing.
+ * (`aops_category_id`) and series (`aops_id`). `null` when the id is missing
+ * or non-positive (e.g. `-1`, `0`).
  */
 export function aopsCommunityUrl(categoryId: string | number | null | undefined): string | null {
-    return categoryId != null && categoryId !== "" ? `${AOPS_COMMUNITY}/c${categoryId}` : null;
+    if (categoryId == null) return null;
+    const trimmed = String(categoryId).trim();
+    if (!/^[1-9]\d*$/.test(trimmed)) return null;
+    return `${AOPS_COMMUNITY}/c${trimmed}`;
 }
 
 // The current user's progress fields, embedded via the problem_progress FK. RLS
@@ -314,30 +324,8 @@ export {
     effectiveProblemSort,
 } from "#lib/library/problem-order.js";
 
-// Topic options: display label vs. the single-letter code stored in the DB / used
-// in queries. The combobox binds the `value` (code) while showing the `label`.
-export const TOPICS: Option[] = [
-    { value: "A", label: "Algebra" },
-    { value: "C", label: "Combinatorics" },
-    { value: "G", label: "Geometry" },
-    { value: "N", label: "Number Theory" },
-    { value: "K", label: "Calculus" },
-    { value: "O", label: "Other" },
-];
-
-/** Reverse lookup: stored topic code → display label. */
-export const TOPIC_LABELS: Record<string, string> = Object.fromEntries(
-    TOPICS.map((t) => {
-        const o = t as { value: string; label: string };
-        return [o.value, o.label];
-    }),
-);
-
-/** Stored topic code → display label, falling back to the raw code. */
-export function topicLabel(code: string | null | undefined): string | null {
-    if (!code) return null;
-    return TOPIC_LABELS[code] ?? code;
-}
+export { TOPICS, TOPIC_LABELS, topicLabel } from "#lib/library/topics.js";
+export type { CatalogTag } from "#lib/tags.js";
 
 /** Page size for the infinite-scroll result feed. */
 export const PAGE_SIZE = 20;
@@ -478,28 +466,160 @@ async function hydratePublicProblems(supabase: Supabase, ids: number[]): Promise
     ).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
+type ResolvedProblemSearch =
+    | { kind: "none" }
+    | { kind: "ids"; ids: number[] }
+    | { kind: "tests"; testIds: number[]; problemNumber: number | null }
+    | { kind: "problem-number"; problemNumber: number }
+    | { kind: "statement"; tokens: string[] }
+    | { kind: "empty" };
+
+async function findMatchingTestIds(
+    supabase: Supabase,
+    f: Filters,
+    tokens: readonly string[],
+    year: number | null,
+): Promise<number[]> {
+    const runTestsQuery = async (nameTokens: readonly string[], seriesIds?: number[]) => {
+        let q: any = supabase.from("tests").select("id");
+        if (f.testId != null) q = q.eq("id", f.testId);
+        if (f.seriesId != null && f.testId == null) q = q.eq("series_id", f.seriesId);
+        if (seriesIds?.length) q = q.in("series_id", seriesIds);
+        if (year != null) q = q.eq("year", year);
+        for (const tok of nameTokens) {
+            q = q.ilike("name", `%${escapeIlikePattern(tok)}%`);
+        }
+        const { data, error } = await q
+            .order("year", { ascending: false, nullsFirst: false })
+            .order("name")
+            .order("id")
+            .range(0, 199);
+        if (error) throw error;
+        return ((data ?? []) as Array<{ id: number }>).map((row) => row.id);
+    };
+
+    let testIds = await runTestsQuery(tokens);
+    if (testIds.length === 0) {
+        const compacted = compactContestTokens(tokens);
+        if (compacted) testIds = await runTestsQuery(compacted);
+    }
+    if (testIds.length === 0 && f.seriesId == null && f.testId == null && tokens.length > 0) {
+        const { data: seriesRows, error: seriesError } = await supabase
+            .from("series")
+            .select("id, name")
+            .ilike("name", `%${escapeIlikePattern(tokens[0]!)}%`)
+            .range(0, 49);
+        if (!seriesError && seriesRows?.length) {
+            const matchedSeries = (seriesRows as Array<{ id: number; name: string }>).filter((s) => {
+                const lower = s.name.toLowerCase();
+                return tokens.some((t) => lower.includes(t.toLowerCase()));
+            });
+            if (matchedSeries.length > 0) {
+                const remainingTokens = tokens.filter(
+                    (t) => !matchedSeries.every((s) => s.name.toLowerCase().includes(t.toLowerCase())),
+                );
+                testIds = await runTestsQuery(
+                    remainingTokens,
+                    matchedSeries.map((s) => s.id),
+                );
+            }
+        }
+    }
+    return testIds;
+}
+
+async function resolveProblemSearch(supabase: Supabase, f: Filters): Promise<ResolvedProblemSearch> {
+    const raw = f.search?.trim();
+    if (!raw) return { kind: "none" };
+    const parsed = parseProblemSearch(raw);
+    if (!parsed) return { kind: "none" };
+    if (parsed.kind === "ids") return { kind: "ids", ids: parsed.ids };
+
+    if (parsed.year == null && parsed.tokens.length === 0 && parsed.problemNumber != null) {
+        return { kind: "problem-number", problemNumber: parsed.problemNumber };
+    }
+
+    const testIds = await findMatchingTestIds(supabase, f, parsed.tokens, parsed.year);
+    if (testIds.length > 0) {
+        return { kind: "tests", testIds, problemNumber: parsed.problemNumber };
+    }
+
+    // Explicit contest+number query (e.g. "2023 FakeContest #15") with no matching test.
+    if (parsed.problemNumber != null) {
+        return { kind: "empty" };
+    }
+
+    const statementTokens = parsed.year != null ? [String(parsed.year), ...parsed.tokens] : parsed.tokens;
+    if (statementTokens.length === 0) return { kind: "empty" };
+    return { kind: "statement", tokens: statementTokens };
+}
+
+function applyResolvedSearchToIndex(query: any, resolved: ResolvedProblemSearch) {
+    if (resolved.kind === "tests") {
+        query = query.in("test_id", resolved.testIds);
+        if (resolved.problemNumber != null) query = query.eq("n", resolved.problemNumber - 1);
+    } else if (resolved.kind === "problem-number") {
+        query = query.eq("n", resolved.problemNumber - 1);
+    } else if (resolved.kind === "ids") {
+        query = query.or(`problem_id.in.(${resolved.ids.join(",")}),canonical_id.in.(${resolved.ids.join(",")})`);
+    }
+    return query;
+}
+
+async function findStatementProblemIds(
+    supabase: Supabase,
+    f: Filters,
+    tokens: readonly string[],
+    limit = 200,
+): Promise<number[]> {
+    const needsTests = f.seriesId != null && f.testId == null;
+    const selectStr = needsTests ? "id, tests!inner(id)" : "id";
+    let q: any = supabase.from("problems").select(selectStr);
+    q = applyPublicProblemPredicates(q, f, { kind: "none" }, { applyDifficulty: false });
+    if (f.testId == null) q = q.is("canonical_id", null);
+    for (const tok of tokens) {
+        q = q.ilike("statement", `%${escapeIlikePattern(tok)}%`);
+    }
+    const { data, error } = await q.order("n").order("id").range(0, limit - 1);
+    if (error) throw error;
+    return ((data ?? []) as unknown as Array<{ id: number }>)
+        .map((row) => row.id)
+        .filter((id): id is number => id != null);
+}
+
 function applyPublicProblemPredicates(
     query: any,
     f: Filters,
-    ids: number[] | null,
+    resolved: ResolvedProblemSearch,
     opts: { problemPrefix?: string; testPrefix?: string; ratingPrefix?: string; applyDifficulty?: boolean } = {},
 ) {
     const p = opts.problemPrefix ?? "";
     const t = opts.testPrefix ?? "tests.";
     const r = opts.ratingPrefix ?? "problem_ratings.";
-    if (ids?.length) {
-        const expr = `id.in.(${ids.join(",")}),canonical_id.in.(${ids.join(",")})`;
+    if (resolved.kind === "ids" && resolved.ids.length) {
+        const expr = `id.in.(${resolved.ids.join(",")}),canonical_id.in.(${resolved.ids.join(",")})`;
         query = p ? query.or(expr, { referencedTable: p.slice(0, -1) }) : query.or(expr);
+    } else if (resolved.kind === "tests" && resolved.testIds.length) {
+        query = query.in(`${p}test_id`, resolved.testIds);
+        if (resolved.problemNumber != null) query = query.eq(`${p}n`, resolved.problemNumber - 1);
+    } else if (resolved.kind === "problem-number") {
+        query = query.eq(`${p}n`, resolved.problemNumber - 1);
+    } else if (resolved.kind === "statement") {
+        if (f.testId == null) query = query.is(`${p}canonical_id`, null);
+        for (const tok of resolved.tokens) {
+            query = query.ilike(`${p}statement`, `%${escapeIlikePattern(tok)}%`);
+        }
     }
     if (f.testId != null) query = query.eq(`${p}test_id`, f.testId);
     if (f.seriesId != null && f.testId == null) query = query.eq(`${t}series_id`, f.seriesId);
     if (f.seriesId != null && f.testId == null && f.divisions?.length) query = query.in(`${t}division`, f.divisions);
     if (f.seriesId != null && f.testId == null && f.formats?.length) query = query.in(`${t}format`, f.formats);
-    if (f.seriesId != null && f.year) query = query.gte(`${t}year`, f.year[0]).lte(`${t}year`, f.year[1]);
+    if (f.seriesId != null && f.testId == null && f.year)
+        query = query.gte(`${t}year`, f.year[0]).lte(`${t}year`, f.year[1]);
     if ((f.seriesId != null || f.testId != null) && f.problemNumbers)
         query = query.gte(`${p}n`, f.problemNumbers[0] - 1).lte(`${p}n`, f.problemNumbers[1] - 1);
     if (f.topic?.length) query = query.in(`${p}topic`, f.topic);
-    if (f.tags?.length) query = query.contains(`${p}tags`, f.tags);
+    if (f.tags?.length) query = applyRemoteTagFilter(query, f.tags, f.tagMatch ?? "all", `${p}tags`);
     if (f.quality) query = query.gte(`${p}quality`, f.quality[0]).lte(`${p}quality`, f.quality[1]);
     if (f.isComputational != null) query = query.eq(`${p}is_computational`, f.isComputational);
     if (f.verified != null) query = query.eq(`${p}verified`, f.verified);
@@ -536,6 +656,7 @@ async function sampleStratifiedIds(
 async function fetchDiscoverRemoteIds(
     supabase: Supabase,
     f: Filters,
+    resolved: ResolvedProblemSearch,
     seed: number,
     playerRating: number | null | undefined,
 ): Promise<number[]> {
@@ -546,9 +667,17 @@ async function fetchDiscoverRemoteIds(
     const cached = cache.get(cacheKey);
     if (cached) return cached;
 
+    let effectiveResolved = resolved;
+    if (resolved.kind === "statement") {
+        const statementIds = await findStatementProblemIds(supabase, f, resolved.tokens);
+        if (statementIds.length === 0) return [];
+        effectiveResolved = { kind: "ids", ids: statementIds };
+    }
+
     const unscoped = f.seriesId == null && f.testId == null && !search;
     const canPersonalize = unscoped && f.difficulty == null;
     const hasProgressFilter = Boolean(f.reviewStatus?.length || f.mastery?.length || f.engagement?.length);
+    const baseFilters = search ? { ...f, search: undefined } : f;
 
     const buildQuery = (
         selectOpts: { count?: "exact"; head?: boolean } | undefined,
@@ -557,7 +686,8 @@ async function fetchDiscoverRemoteIds(
         let q = selectOpts
             ? supabase.from("user_problem_index").select("problem_id", selectOpts)
             : supabase.from("user_problem_index").select("problem_id");
-        q = applyRemoteProblemFilters(q, f);
+        q = applyRemoteProblemFilters(q, baseFilters);
+        q = applyResolvedSearchToIndex(q, effectiveResolved);
         if (opts.qualityGuards && !f.testId && !search) {
             q = q.is("canonical_id", null).eq("has_statement", true);
             if (f.isComputational !== false) q = q.eq("answer_status", "known");
@@ -618,7 +748,7 @@ async function fetchDiscoverRemoteIds(
 async function fetchDiscoverPublicIds(
     supabase: Supabase,
     f: Filters,
-    idsFilter: number[] | null,
+    resolved: ResolvedProblemSearch,
     seed: number,
 ): Promise<number[]> {
     const search = f.search?.trim();
@@ -643,7 +773,7 @@ async function fetchDiscoverPublicIds(
         let q = selectOpts
             ? supabase.from("problems").select(selectStr, selectOpts)
             : supabase.from("problems").select(selectStr);
-        q = applyPublicProblemPredicates(q, f, idsFilter, { applyDifficulty: Boolean(f.difficulty) });
+        q = applyPublicProblemPredicates(q, f, resolved, { applyDifficulty: Boolean(f.difficulty) });
         if (opts.qualityGuards && !f.testId && !search) {
             q = q.is("canonical_id", null).not("statement", "is", null);
             if (f.isComputational !== false) q = q.eq("answer_status", "known");
@@ -702,7 +832,7 @@ async function fetchDiscoverPublicIds(
 async function fetchPublicNewestIds(
     supabase: Supabase,
     f: Filters,
-    idsFilter: number[] | null,
+    resolved: ResolvedProblemSearch,
     neededCount: number,
 ): Promise<number[]> {
     const cacheKey = JSON.stringify({ f });
@@ -713,26 +843,44 @@ async function fetchPublicNewestIds(
         rememberCacheEntry(cache, cacheKey, entry);
     }
 
+    let effectiveResolved = resolved;
+    if (resolved.kind === "statement") {
+        const statementIds = await findStatementProblemIds(supabase, f, resolved.tokens);
+        if (statementIds.length === 0) {
+            entry.exhausted = true;
+            return entry.ids;
+        }
+        effectiveResolved = { kind: "ids", ids: statementIds };
+    }
+
     while (entry.ids.length < neededCount && !entry.exhausted) {
         const problemSelect = f.difficulty
             ? "problems!inner(id, n, problem_ratings!inner(rating))"
             : "problems!inner(id, n)";
         let q: any = supabase.from("tests").select(`id, year, name, ${problemSelect}`);
         if (f.testId != null) q = q.eq("id", f.testId);
+        if (effectiveResolved.kind === "tests") {
+            q = q.in("id", effectiveResolved.testIds);
+            if (effectiveResolved.problemNumber != null) {
+                q = q.eq("problems.n", effectiveResolved.problemNumber - 1);
+            }
+        } else if (effectiveResolved.kind === "problem-number") {
+            q = q.eq("problems.n", effectiveResolved.problemNumber - 1);
+        } else if (effectiveResolved.kind === "ids" && effectiveResolved.ids.length) {
+            q = q.or(
+                `id.in.(${effectiveResolved.ids.join(",")}),canonical_id.in.(${effectiveResolved.ids.join(",")})`,
+                { referencedTable: "problems" },
+            );
+        }
         if (f.seriesId != null && f.testId == null) q = q.eq("series_id", f.seriesId);
         if (f.seriesId != null && f.testId == null && f.divisions?.length) q = q.in("division", f.divisions);
         if (f.seriesId != null && f.testId == null && f.formats?.length) q = q.in("format", f.formats);
-        if (f.seriesId != null && f.year) q = q.gte("year", f.year[0]).lte("year", f.year[1]);
-        if (idsFilter?.length) {
-            q = q.or(`id.in.(${idsFilter.join(",")}),canonical_id.in.(${idsFilter.join(",")})`, {
-                referencedTable: "problems",
-            });
-        }
+        if (f.seriesId != null && f.testId == null && f.year) q = q.gte("year", f.year[0]).lte("year", f.year[1]);
         if ((f.seriesId != null || f.testId != null) && f.problemNumbers) {
             q = q.gte("problems.n", f.problemNumbers[0] - 1).lte("problems.n", f.problemNumbers[1] - 1);
         }
         if (f.topic?.length) q = q.in("problems.topic", f.topic);
-        if (f.tags?.length) q = q.contains("problems.tags", f.tags);
+        if (f.tags?.length) q = applyRemoteTagFilter(q, f.tags, f.tagMatch ?? "all", "problems.tags");
         if (f.quality) q = q.gte("problems.quality", f.quality[0]).lte("problems.quality", f.quality[1]);
         if (f.isComputational != null) q = q.eq("problems.is_computational", f.isComputational);
         if (f.verified != null) q = q.eq("problems.verified", f.verified);
@@ -793,14 +941,14 @@ export async function fetchPublicProblems(
     if (isBrowser() && catalogReadRuntime.effective === "local") {
         return fetchLocalProblems(f, page, options);
     }
-    const search = f.search?.trim();
-    const ids = search ? parseProblemSearchIds(search) : null;
-    if (search && !ids) return [];
     const sort = effectiveProblemSort(f);
     try {
+        const resolved = await resolveProblemSearch(supabase, f);
+        if (resolved.kind === "empty") return [];
+
         if (sort === "discover") {
             const seed = options.seed ?? createBrowseSeed();
-            const shuffledIds = await fetchDiscoverPublicIds(supabase, f, ids, seed);
+            const shuffledIds = await fetchDiscoverPublicIds(supabase, f, resolved, seed);
             const [from, to] = pageRange(page);
             const pageIds = shuffledIds.slice(from, to + 1);
             const rows = await hydratePublicProblems(supabase, pageIds);
@@ -818,7 +966,7 @@ export async function fetchPublicProblems(
             if (f.difficulty) {
                 query = query.gte("rating", f.difficulty[0]).lte("rating", f.difficulty[1]);
             }
-            query = applyPublicProblemPredicates(query, f, ids, {
+            query = applyPublicProblemPredicates(query, f, resolved, {
                 problemPrefix: "problems.",
                 testPrefix: "problems.tests.",
             });
@@ -837,7 +985,7 @@ export async function fetchPublicProblems(
 
         if (sort === "newest") {
             const [from, to] = pageRange(page);
-            const orderedIds = await fetchPublicNewestIds(supabase, f, ids, to + 1);
+            const orderedIds = await fetchPublicNewestIds(supabase, f, resolved, to + 1);
             const pageIds = orderedIds.slice(from, to + 1);
             const rows = await hydratePublicProblems(supabase, pageIds);
             if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
@@ -846,7 +994,7 @@ export async function fetchPublicProblems(
 
         const ratingSelect = f.difficulty ? "problem_ratings!inner(scope, rating, rd, attempts)" : RATING_SELECT;
         let query = supabase.from("problems").select(`*, ${TESTS_EMBED_INNER}, ${ratingSelect}`);
-        query = applyPublicProblemPredicates(query, f, ids, { applyDifficulty: Boolean(f.difficulty) });
+        query = applyPublicProblemPredicates(query, f, resolved, { applyDifficulty: Boolean(f.difficulty) });
         const { data, error } = await query
             .order("n")
             .order("id")
@@ -875,20 +1023,47 @@ async function fetchRemoteProblems(
     // Page ids through the caller-scoped flat index first. Personal-state filters
     // therefore run before pagination and null means truly unassessed/no plan,
     // including problems with no problem_progress row.
-    const search = f.search?.trim();
-    const searchIds = search ? parseProblemSearchIds(search) : null;
-    if (search && !searchIds) return [];
+    const resolved = await resolveProblemSearch(supabase, f);
+    if (resolved.kind === "empty") return [];
 
     const sort: ProblemSort = effectiveProblemSort(f);
     if (sort === "discover") {
         const seed = options.seed ?? createBrowseSeed();
-        const shuffledIds = await fetchDiscoverRemoteIds(supabase, f, seed, options.playerRating);
+        const shuffledIds = await fetchDiscoverRemoteIds(supabase, f, resolved, seed, options.playerRating);
         const [from, to] = pageRange(page);
         return hydrateRemoteProblems(supabase, shuffledIds.slice(from, to + 1));
     }
 
+    // Fast direct statement search when no personal-state / difficulty index filters apply.
+    const hasIndexOnlyFilters = Boolean(
+        f.reviewStatus?.length || f.mastery?.length || f.engagement?.length || f.difficulty,
+    );
+    if (resolved.kind === "statement" && sort === "number" && !hasIndexOnlyFilters) {
+        let query: any = supabase
+            .from("problems")
+            .select(
+                `*, ${TESTS_EMBED_INNER}, ${PROGRESS_SELECT}, ${RATING_SELECT}, ${CANONICAL_STATE_SELECT}`,
+            );
+        query = applyPublicProblemPredicates(query, f, resolved, { applyDifficulty: false });
+        const { data, error } = await query
+            .order("n")
+            .order("id")
+            .range(...pageRange(page));
+        if (error) throw error;
+        return ((data ?? []) as unknown as Array<ProblemRow & ProblemEmbeds>).map(normalizeEmbeds);
+    }
+
+    let effectiveResolved = resolved;
+    if (resolved.kind === "statement") {
+        const statementIds = await findStatementProblemIds(supabase, f, resolved.tokens);
+        if (statementIds.length === 0) return [];
+        effectiveResolved = { kind: "ids", ids: statementIds };
+    }
+
+    const baseFilters = f.search?.trim() ? { ...f, search: undefined } : f;
     let index = supabase.from("user_problem_index").select("problem_id");
-    index = applyRemoteProblemFilters(index, f);
+    index = applyRemoteProblemFilters(index, baseFilters);
+    index = applyResolvedSearchToIndex(index, effectiveResolved);
 
     if (sort === "newest") {
         index = index.order("year", { ascending: false, nullsFirst: false }).order("n").order("problem_id");
@@ -1012,6 +1187,20 @@ export async function fetchAllSeries(supabase: Supabase): Promise<Pick<SeriesRow
     }
 }
 
+/** Canonical, topic-grouped tag catalog with problem counts (edge-cached online, derived locally offline). */
+export async function fetchAllTags(supabase: Supabase): Promise<CatalogTag[]> {
+    if (isBrowser() && catalogReadRuntime.effective === "local") return fetchLocalTagCatalog();
+    try {
+        const data = await loadCatalogTags(supabase);
+        if (isBrowser()) catalogReadRuntime.noteRemoteSuccess();
+        return data;
+    } catch (error) {
+        if (!isBrowser()) throw error;
+        if (isRemoteConnectivityError(error)) catalogReadRuntime.noteRemoteFailure();
+        return fetchLocalTagCatalog().catch(() => []);
+    }
+}
+
 export class LocalCatalogUnavailable extends Error {
     constructor(public readonly reason: "signed-out" | "not-downloaded" | "storage-unavailable") {
         super(
@@ -1118,4 +1307,40 @@ async function fetchLocalSeriesOptions(): Promise<Pick<SeriesRow, "id" | "name">
         if (result.problems.length < 10_000) break;
     }
     return [...rows].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function fetchLocalTagCatalog(): Promise<CatalogTag[]> {
+    const seenCanonicals = new Set<number>();
+    const counts = new Map<string, { count: number; topicCounts: Map<string, number> }>();
+    for (let page = 0; ; page += 1) {
+        const result = await localBrowse({}, page, 10_000);
+        for (const row of result.problems) {
+            if (seenCanonicals.has(row.canonicalId)) continue;
+            seenCanonicals.add(row.canonicalId);
+            const topic = row.problem.topic;
+            for (const rawTag of row.problem.tags ?? []) {
+                let entry = counts.get(rawTag);
+                if (!entry) {
+                    entry = { count: 0, topicCounts: new Map() };
+                    counts.set(rawTag, entry);
+                }
+                entry.count += 1;
+                if (topic) entry.topicCounts.set(topic, (entry.topicCounts.get(topic) ?? 0) + 1);
+            }
+        }
+        if (result.problems.length < 10_000) break;
+    }
+    const rawRows: RawCatalogTag[] = [];
+    for (const [tag, entry] of counts.entries()) {
+        let primaryTopic: string | null = null;
+        let maxTopicCount = -1;
+        for (const [topic, count] of entry.topicCounts.entries()) {
+            if (count > maxTopicCount) {
+                maxTopicCount = count;
+                primaryTopic = topic;
+            }
+        }
+        rawRows.push({ tag, problem_count: entry.count, primary_topic: primaryTopic });
+    }
+    return mergeRawTagCounts(rawRows);
 }

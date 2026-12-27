@@ -9,6 +9,7 @@ import {
     type ProblemFilters,
 } from "./filters.js";
 import { defaultProblemSort, isProblemSort } from "./problem-order.js";
+import { isTagMatchMode, normalizeTagList } from "#lib/tags.js";
 
 export type LibraryView =
     | { tab: "series"; filters: SeriesFilters }
@@ -39,6 +40,7 @@ const keys: Record<Level, readonly (keyof Filters)[]> = {
         "problemNumbers",
         "topic",
         "tags",
+        "tagMatch",
         "difficulty",
         "quality",
         "isComputational",
@@ -73,6 +75,8 @@ export function normalizeView(input: { tab: string; filters: Filters }): Library
             if (typeof value === "string" && value.trim()) next[key] = value;
         } else if (key === "sort") {
             if (isProblemSort(value)) next[key] = value;
+        } else if (key === "tagMatch") {
+            if (isTagMatchMode(value)) next[key] = value;
         } else if (key === "seriesId" || key === "testId") {
             if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) next[key] = value;
         } else if (key === "isOfficial" || key === "isComputational" || key === "verified") {
@@ -92,17 +96,28 @@ export function normalizeView(input: { tab: string; filters: Filters }): Library
             if (key !== "problemNumbers" && lo === full[0] && hi === full[1]) continue;
             next[key] = [lo, hi];
         } else if (Array.isArray(value)) {
-            const allowed = enums[key];
-            const values = [
-                ...new Set(
-                    value
-                        .filter((v): v is string => typeof v === "string")
-                        .map((v) => v.trim())
-                        .filter((v) => v && (!allowed || allowed.includes(v))),
-                ),
-            ].sort();
-            if (values.length) next[key] = values;
+            if (key === "tags") {
+                const values = normalizeTagList(
+                    value.filter((v): v is string => typeof v === "string"),
+                    { sort: true },
+                );
+                if (values.length) next[key] = values;
+            } else {
+                const allowed = enums[key];
+                const values = [
+                    ...new Set(
+                        value
+                            .filter((v): v is string => typeof v === "string")
+                            .map((v) => v.trim())
+                            .filter((v) => v && (!allowed || allowed.includes(v))),
+                    ),
+                ].sort();
+                if (values.length) next[key] = values;
+            }
         }
+    }
+    if (!next.tags || next.tagMatch === "all") {
+        delete next.tagMatch;
     }
     if (next.seriesId == null) {
         delete next.divisions;
@@ -134,7 +149,10 @@ export function transitionView(view: LibraryView, action: LibraryAction): Librar
         case "clear-filters":
             return normalizeView({
                 tab: view.tab,
-                filters: { search: f.search, seriesId: f.seriesId, testId: f.testId },
+                filters:
+                    f.testId != null
+                        ? { search: f.search, seriesId: f.seriesId, testId: f.testId }
+                        : { search: f.search },
             });
         case "clear-scope":
             return transitionView(view, {

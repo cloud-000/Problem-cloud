@@ -30,14 +30,14 @@ function createMemoryStorage() {
 }
 
 describe("LocalPracticeSessionStore", () => {
-    test("initializes default AIME 10+ session, persists >250 entries across reloads, and retains drafts/dismissals", async () => {
+    test("initializes default For You (core_mix) session, persists >250 entries across reloads, and retains drafts/dismissals", async () => {
         const storage = createMemoryStorage();
         const store1 = createLocalPracticeSessionStore({ storage, scopeKey: "guest" });
         const ws1 = await store1.loadWorkspace(SERIES);
         expect(ws1.sessions.length).toBe(1);
         const session = ws1.sessions[0]!;
-        expect(session.presetKey).toBe("aime_10_plus");
-        expect(readCachedActiveSessionName(null, storage)).toBe("AIME 10+");
+        expect(session.presetKey).toBe("core_mix");
+        expect(readCachedActiveSessionName(null, storage)).toBe("For You");
 
         for (let i = 1; i <= 275; i++) {
             await store1.appendEntry(session.id, {

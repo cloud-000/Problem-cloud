@@ -380,6 +380,8 @@ export const parsePracticeQuery: p.Parser<PracticeQueryV1> = p.objectOf<Practice
     mode: p.literal("new"),
     filters: p.objectOf<PracticeQueryV1["filters"]>({
         topic: p.arrayOf(p.string, { max: SCOPE_MAX_TOPICS }),
+        tags: p.optional(p.arrayOf(p.string)),
+        tagMatch: p.optional(p.enumOf(["any", "all"])),
         seriesIds: p.arrayOf(p.string, { max: SCOPE_MAX_SERIES }),
         seriesScopes: p.recordOf(parseSeriesScope, {
             maxKeys: SCOPE_MAX_SERIES,

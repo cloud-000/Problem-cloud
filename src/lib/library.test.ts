@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import { fetchAllTests, fetchProblems, fetchTests, fetchTestsForSeries } from "#lib/library.js";
+import {
+    aopsCommunityUrl,
+    aopsProblemUrl,
+    fetchAllTests,
+    fetchProblems,
+    fetchPublicProblems,
+    fetchTests,
+    fetchTestsForSeries,
+} from "#lib/library.js";
 
 type OrderCall = { column: string; options?: { ascending?: boolean; nullsFirst?: boolean } };
 type FilterCall = { op: string; args: unknown[] };
@@ -10,6 +18,8 @@ function makeSupabaseStub(config?: {
     indexRows?: Array<{ problem_id: number }>;
     indexCount?: number;
     problemRows?: Array<{ id: number }>;
+    testRows?: Array<{ id: number }>;
+    seriesRows?: Array<{ id: number; name: string }>;
 }) {
     const orders: OrderCall[] = [];
     const filters: FilterCall[] = [];
@@ -67,6 +77,15 @@ function makeSupabaseStub(config?: {
             range(from: number, to: number) {
                 if (table === "user_problem_index" && config?.indexRows) {
                     return Promise.resolve({ data: config.indexRows.slice(from, to + 1), error: null });
+                }
+                if (table === "tests" && config?.testRows) {
+                    return Promise.resolve({ data: config.testRows.slice(from, to + 1), error: null });
+                }
+                if (table === "series" && config?.seriesRows) {
+                    return Promise.resolve({ data: config.seriesRows.slice(from, to + 1), error: null });
+                }
+                if (table === "problems" && config?.problemRows) {
+                    return Promise.resolve({ data: config.problemRows.slice(from, to + 1), error: null });
                 }
                 return Promise.resolve({ data: [], error: null });
             },
@@ -210,5 +229,109 @@ describe("Library problem ordering", () => {
         const combined = [...page0.map((p) => p.id), ...page1.map((p) => p.id)];
         expect(new Set(combined).size).toBe(40);
         expect(combined).not.toEqual(indexRows.map((r) => r.problem_id));
+    });
+});
+
+describe("AoPS link hygiene", () => {
+    test("filters out non-positive category and problem ids", () => {
+        expect(aopsCommunityUrl(-1)).toBeNull();
+        expect(aopsCommunityUrl("-1")).toBeNull();
+        expect(aopsCommunityUrl(0)).toBeNull();
+        expect(aopsCommunityUrl("0")).toBeNull();
+        expect(aopsCommunityUrl("")).toBeNull();
+        expect(aopsCommunityUrl(null)).toBeNull();
+        expect(aopsCommunityUrl(3415)).toBe("https://artofproblemsolving.com/community/c3415");
+        expect(aopsCommunityUrl("3415")).toBe("https://artofproblemsolving.com/community/c3415");
+
+        expect(aopsProblemUrl(-1)).toBeNull();
+        expect(aopsProblemUrl(0)).toBeNull();
+        expect(aopsProblemUrl(null)).toBeNull();
+        expect(aopsProblemUrl(98765)).toBe("https://artofproblemsolving.com/community/h98765");
+    });
+});
+
+describe("Library real problem search", () => {
+    test("resolves contest/year/number queries against tests and filters by 0-based n", async () => {
+        const { supabase, filters } = makeSupabaseStub({
+            testRows: [{ id: 501 }],
+            indexRows: [{ problem_id: 9015 }],
+            problemRows: [{ id: 9015 }],
+        });
+
+        const rows = await fetchProblems(supabase, { search: "2023 AMC 10A #15" });
+        expect(rows.map((r) => r.id)).toEqual([9015]);
+        expect(filters).toContainEqual({ op: "eq", args: ["tests", "year", 2023] });
+        expect(filters).toContainEqual({ op: "ilike", args: ["tests", "name", "%AMC%"] });
+        expect(filters).toContainEqual({ op: "ilike", args: ["tests", "name", "%10A%"] });
+        expect(filters).toContainEqual({ op: "in", args: ["user_problem_index", "test_id", [501]] });
+        expect(filters).toContainEqual({ op: "eq", args: ["user_problem_index", "n", 14] });
+    });
+
+    test("searches problem statements with case-insensitive ilike for keyword queries", async () => {
+        const signedIn = makeSupabaseStub({
+            testRows: [],
+            problemRows: [{ id: 77 }, { id: 88 }],
+        });
+        const signedInRows = await fetchProblems(signedIn.supabase, { search: "triangle" });
+        expect(signedInRows.map((r) => r.id)).toEqual([77, 88]);
+        expect(signedIn.filters).toContainEqual({ op: "ilike", args: ["problems", "statement", "%triangle%"] });
+
+        const anonymous = makeSupabaseStub({
+            testRows: [],
+            problemRows: [{ id: 77 }],
+        });
+        const publicRows = await fetchPublicProblems(anonymous.supabase, { search: "prime" });
+        expect(publicRows.map((r) => r.id)).toEqual([77]);
+        expect(anonymous.filters).toContainEqual({ op: "ilike", args: ["problems", "statement", "%prime%"] });
+    });
+
+    test("does not apply tests.year predicate when testId is set without a tests join", async () => {
+        const signedIn = makeSupabaseStub({
+            testRows: [],
+            indexRows: [{ problem_id: 77 }],
+            problemRows: [{ id: 77 }],
+        });
+        await fetchProblems(signedIn.supabase, {
+            seriesId: 7,
+            testId: 42,
+            year: [2020, 2024],
+            search: "triangle",
+            sort: "newest",
+        });
+        expect(signedIn.filters).not.toContainEqual({ op: "gte", args: ["problems", "tests.year", 2020] });
+        expect(signedIn.filters).not.toContainEqual({ op: "lte", args: ["problems", "tests.year", 2024] });
+
+        const anonymous = makeSupabaseStub({
+            testRows: [],
+            problemRows: [{ id: 77 }],
+        });
+        await fetchPublicProblems(anonymous.supabase, {
+            seriesId: 7,
+            testId: 42,
+            year: [2020, 2024],
+            search: "triangle",
+            sort: "rating-asc",
+        });
+        expect(anonymous.filters).not.toContainEqual({
+            op: "gte",
+            args: ["problem_ratings", "problems.tests.year", 2020],
+        });
+        expect(anonymous.filters).not.toContainEqual({
+            op: "lte",
+            args: ["problem_ratings", "problems.tests.year", 2024],
+        });
+    });
+
+    test("supports exact numeric IDs for both signed-in and public search", async () => {
+        const stub = makeSupabaseStub({
+            indexRows: [{ problem_id: 42 }, { problem_id: 108 }],
+            problemRows: [{ id: 42 }, { id: 108 }],
+        });
+        const rows = await fetchProblems(stub.supabase, { search: "42, 108" });
+        expect(rows.map((r) => r.id)).toEqual([42, 108]);
+        expect(stub.filters).toContainEqual({
+            op: "or",
+            args: ["user_problem_index", "problem_id.in.(42,108),canonical_id.in.(42,108)"],
+        });
     });
 });

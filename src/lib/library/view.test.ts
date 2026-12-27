@@ -21,6 +21,18 @@ describe("library view rules", () => {
             }),
         ).toEqual({ tab: "problems", filters: { topic: ["A", "G"], verified: false, mastery: ["learning"] } });
         expect(normalizeView({ tab: "tests", filters: { year: YEAR_RANGE } }).filters).toEqual({});
+        expect(
+            normalizeView({
+                tab: "problems",
+                filters: { difficulty: [0, 3000], quality: [0, 100] },
+            }).filters,
+        ).toEqual({});
+        expect(
+            normalizeView({
+                tab: "problems",
+                filters: { difficulty: [1100, 1800], quality: [2, 5] },
+            }).filters,
+        ).toEqual({ difficulty: [1100, 1800], quality: [2, 5] });
     });
 
     test("historical series may predate the default global year slider", () => {
@@ -78,25 +90,39 @@ describe("library view rules", () => {
         expect(transitionView(tests, { type: "patch", filters: { seriesId: 8 } }).filters).toEqual({ seriesId: 8 });
     });
 
-    test("clear preserves search and scope; scope removal cascades", () => {
-        const view = normalizeView({
+    test("clear preserves search and locked test scope while clearing series when not locked to a test", () => {
+        const testLocked = normalizeView({
             tab: "problems",
             filters: { search: "42", seriesId: 7, testId: 9, topic: ["A"], problemNumbers: [3, 5] },
         });
-        expect(transitionView(view, { type: "clear-filters" }).filters).toEqual({
+        expect(transitionView(testLocked, { type: "clear-filters" }).filters).toEqual({
             search: "42",
             seriesId: 7,
             testId: 9,
         });
-        expect(transitionView(view, { type: "clear-scope", scope: "test" }).filters).toEqual({
+        expect(transitionView(testLocked, { type: "clear-scope", scope: "test" }).filters).toEqual({
             search: "42",
             seriesId: 7,
             topic: ["A"],
         });
-        expect(transitionView(view, { type: "clear-scope", scope: "series" }).filters).toEqual({
+        expect(transitionView(testLocked, { type: "clear-scope", scope: "series" }).filters).toEqual({
             search: "42",
             topic: ["A"],
         });
+
+        const seriesOnly = normalizeView({
+            tab: "problems",
+            filters: { search: "triangle", seriesId: 7, divisions: ["A"], topic: ["G"] },
+        });
+        expect(transitionView(seriesOnly, { type: "clear-filters" }).filters).toEqual({
+            search: "triangle",
+        });
+
+        const testsTab = normalizeView({
+            tab: "tests",
+            filters: { seriesId: 7, year: [2020, 2024], isComputational: true },
+        });
+        expect(transitionView(testsTab, { type: "clear-filters" }).filters).toEqual({});
     });
 
     test("drilling and tab changes start fresh; reselecting the active tab preserves filters", () => {
@@ -134,5 +160,22 @@ describe("library view rules", () => {
             sort: "rating-desc",
         });
         expect(normalizeView({ tab: "tests", filters: { sort: "newest" } }).filters).toEqual({});
+    });
+
+    test("canonicalizes problem tags and omits default or orphaned tagMatch", () => {
+        expect(
+            normalizeView({
+                tab: "problems",
+                filters: { tags: ["polynomial", "Triangles", "polynomials"], tagMatch: "all" },
+            }).filters,
+        ).toEqual({ tags: ["polynomials", "triangles"] });
+        expect(
+            normalizeView({
+                tab: "problems",
+                filters: { tags: ["counting", "probability"], tagMatch: "any" },
+            }).filters,
+        ).toEqual({ tags: ["counting", "probability"], tagMatch: "any" });
+        expect(normalizeView({ tab: "problems", filters: { tags: [], tagMatch: "any" } }).filters).toEqual({});
+        expect(normalizeView({ tab: "tests", filters: { tags: ["triangles"], tagMatch: "any" } }).filters).toEqual({});
     });
 });

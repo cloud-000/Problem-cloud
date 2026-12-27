@@ -1,3 +1,4 @@
+import { ELO_SCALE_RANGE, difficultyRangeToElo } from "#lib/difficulty-scale.js";
 import type { ProblemFilterValues } from "#lib/problem-filter-spec.js";
 
 export type ProblemSort = "discover" | "newest" | "rating-asc" | "rating-desc" | "number";
@@ -12,10 +13,11 @@ export const PROBLEM_SORT_OPTIONS: { value: ProblemSort; label: string }[] = [
     { value: "number", label: "Problem #" },
 ];
 
-export const DISCOVER_GUEST_RATING_BAND: readonly [number, number] = [900, 1500];
+/** Guest Discover band: d 2.5–5.0 (AMC 8 late through AIME #5) → [1000, 1500] Elo. */
+export const DISCOVER_GUEST_RATING_BAND: readonly [number, number] = difficultyRangeToElo([2.5, 5.0]);
 export const DISCOVER_PERSONAL_HALF_WIDTH = 200;
-export const DISCOVER_MIN_RATING = 400;
-export const DISCOVER_MAX_RATING = 2700;
+export const DISCOVER_MIN_RATING = ELO_SCALE_RANGE[0];
+export const DISCOVER_MAX_RATING = ELO_SCALE_RANGE[1];
 export const DISCOVER_SAMPLE_LIMIT = 1000;
 export const DISCOVER_STRATA_COUNT = 8;
 

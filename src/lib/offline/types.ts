@@ -2,6 +2,7 @@ import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { PlayerRating } from "#lib/library.js";
 import type { ProblemSort } from "#lib/library/problem-order.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
+import type { TagMatchMode } from "#lib/tags.js";
 import type { PracticeSettings } from "#lib/trainer.js";
 
 export type UUID = string;
@@ -240,6 +241,8 @@ export type PracticeQueryV1 = SharedLocalQueryV1 & {
     mode: "new";
     filters: {
         topic: string[];
+        tags?: string[];
+        tagMatch?: TagMatchMode;
         seriesIds: string[];
         seriesScopes: Record<string, OfflineSeriesScope>;
         ratingBand: [number, number] | null;
@@ -271,6 +274,7 @@ export type BrowseQueryV1 = SharedLocalQueryV1 & {
         seriesId?: number;
         topic?: string[];
         tags?: string[];
+        tagMatch?: TagMatchMode;
         difficulty?: [number, number];
         quality?: [number, number];
         isComputational?: boolean | null;

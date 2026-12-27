@@ -209,6 +209,16 @@ export function sessionUsesDefaultAimeMix(
     return session.presetKey === "aime_10_plus" && !isPresetCustomized(session, series, year);
 }
 
+/** Return the built-in preset key when the session still uses that preset's uncustomized filters. */
+export function activeUncustomizedPreset(
+    session: Pick<PracticeSessionModel, "presetKey" | "settings">,
+    series: readonly SeriesOption[],
+    year?: number,
+): BuiltInPresetId | null {
+    if (!session.presetKey) return null;
+    return isPresetCustomized(session, series, year) ? null : session.presetKey;
+}
+
 export function recomputeSessionCounts(session: PracticeSessionModel): void {
     if (!session.entriesLoaded) return;
     session.entryCount = session.entries.length;

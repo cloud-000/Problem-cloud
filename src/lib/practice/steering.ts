@@ -5,7 +5,7 @@ import { RESERVE_MOCK_YEARS, type SeriesOption } from "#lib/practice/presets.js"
 const AIME_FIRST_YEAR = 1983;
 const AIME_MIN_NUMBER = 1;
 const AIME_MAX_NUMBER = 15;
-const RATING_EDGE_MARGIN = 50;
+const RATING_EDGE_MARGIN = 60;
 
 export type SteeringDirection = "easier" | "similar" | "harder";
 
@@ -42,6 +42,14 @@ export function canSteerDirection(input: {
     series: readonly SeriesOption[];
     problemRating?: number | null;
 }): boolean {
+    const rating = resolveRating(input.problem, input.problemRating);
+    if (rating != null) {
+        if (input.direction === "easier") return rating > RATING_RANGE[0] + RATING_EDGE_MARGIN;
+        if (input.direction === "harder") return rating < RATING_RANGE[1] - RATING_EDGE_MARGIN;
+        return true;
+    }
+
+    // Fallback when an AIME problem has no calibrated rating yet.
     if (isAimeProblem(input.problem, input.series)) {
         const n1 = input.problem.n + 1;
         if (input.direction === "easier") return n1 > AIME_MIN_NUMBER;
@@ -49,11 +57,7 @@ export function canSteerDirection(input: {
         return true;
     }
 
-    const rating = resolveRating(input.problem, input.problemRating);
-    if (rating == null) return false;
-    if (input.direction === "easier") return rating > RATING_RANGE[0] + RATING_EDGE_MARGIN;
-    if (input.direction === "harder") return rating < RATING_RANGE[1] - RATING_EDGE_MARGIN;
-    return true;
+    return false;
 }
 
 function aimeProblemRange(n1: number, direction: SteeringDirection): [number, number] {
@@ -66,19 +70,25 @@ function aimeProblemRange(n1: number, direction: SteeringDirection): [number, nu
     return [Math.max(AIME_MIN_NUMBER, n1 - 1), Math.min(AIME_MAX_NUMBER, n1 + 1)];
 }
 
+/**
+ * Calibrated difficulty steering bands (on the 200 Elo = 1.0 difficulty scale):
+ * - easier:  [r - 220, r - 60]  (-1.1 to -0.3 difficulty)
+ * - similar: [r - 80,  r + 80]  (±0.4 difficulty)
+ * - harder:  [r + 60,  r + 220] (+0.3 to +1.1 difficulty)
+ */
 function ratingBandForDirection(rating: number, direction: SteeringDirection): [number, number] {
     const r = Math.round(rating);
     let lo: number;
     let hi: number;
     if (direction === "easier") {
-        lo = Math.max(RATING_RANGE[0], r - 250);
-        hi = Math.max(RATING_RANGE[0], r - 50);
+        lo = r - 220;
+        hi = r - 60;
     } else if (direction === "harder") {
-        lo = Math.min(RATING_RANGE[1], r + 50);
-        hi = Math.min(RATING_RANGE[1], r + 250);
+        lo = r + 60;
+        hi = r + 220;
     } else {
-        lo = Math.max(RATING_RANGE[0], r - 100);
-        hi = Math.min(RATING_RANGE[1], r + 100);
+        lo = r - 80;
+        hi = r + 80;
     }
     lo = Math.min(RATING_RANGE[1], Math.max(RATING_RANGE[0], lo));
     hi = Math.min(RATING_RANGE[1], Math.max(RATING_RANGE[0], hi));
@@ -95,6 +105,19 @@ export function buildSteeredSettings(input: {
 }): PracticeSettings | null {
     if (!canSteerDirection(input)) return null;
 
+    // Unified calibrated steering for every contest (including AIME) whenever rated.
+    const rating = resolveRating(input.problem, input.problemRating);
+    if (rating != null) {
+        const band = ratingBandForDirection(rating, input.direction);
+        return {
+            ...input.baseSettings,
+            problemIds: undefined,
+            adaptive: false,
+            difficulty: band,
+        };
+    }
+
+    // Unrated AIME fallback using problem number neighborhood.
     const aimeSeries = findAimeSeries(input.series);
     if (isAimeProblem(input.problem, input.series) && aimeSeries) {
         const n1 = Math.max(AIME_MIN_NUMBER, Math.min(AIME_MAX_NUMBER, input.problem.n + 1));
@@ -128,14 +151,5 @@ export function buildSteeredSettings(input: {
         };
     }
 
-    const rating = resolveRating(input.problem, input.problemRating);
-    if (rating == null) return null;
-
-    const band = ratingBandForDirection(rating, input.direction);
-    return {
-        ...input.baseSettings,
-        problemIds: undefined,
-        adaptive: false,
-        difficulty: band,
-    };
+    return null;
 }

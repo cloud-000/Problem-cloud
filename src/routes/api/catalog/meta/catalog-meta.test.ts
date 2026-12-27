@@ -145,6 +145,29 @@ describe("GET /api/catalog/meta", () => {
         expect(body.welcomeProblems.map((p) => p.id)).toEqual([42]);
     });
 
+    test("returns merged catalog tags when include=tags is requested", async () => {
+        const mockFetcher = (async (input: RequestInfo | URL) => {
+            const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+            expect(reqUrl.pathname.endsWith("/rpc/catalog_tags")).toBe(true);
+            return jsonResponse([
+                { tag: "floor-and-ceiling", problem_count: 500, primary_topic: "N" },
+                { tag: "floor/ceiling", problem_count: 100, primary_topic: "N" },
+                { tag: "counting", problem_count: 5000, primary_topic: "C" },
+            ]);
+        }) as typeof fetch;
+
+        const response = await GET(
+            createEvent("https://problemcloud.test/api/catalog/meta?include=tags", mockFetcher),
+        );
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+            tags: [
+                { slug: "counting", label: "Counting", topic: "C", count: 5000 },
+                { slug: "floor-and-ceiling", label: "Floor & Ceiling", topic: "N", count: 600 },
+            ],
+        });
+    });
+
     test("returns 503 with no-store and skips edge cache when Supabase fails", async () => {
         const stored = new Map<string, Response>();
         (globalThis as { caches?: unknown }).caches = {

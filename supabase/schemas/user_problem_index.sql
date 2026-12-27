@@ -242,6 +242,17 @@ declare
     select pg_catalog.array_agg(x)
     from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'topic', '[]'::jsonb)) x
   );
+  v_tags              text[] := (
+    select pg_catalog.array_agg(x)
+    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'tags', '[]'::jsonb)) x
+  );
+  v_tag_match         text := case when p_params ->> 'tagMatch' = 'all' then 'all' else 'any' end;
+  v_tag_groups        jsonb := case
+    when jsonb_typeof(p_params -> 'tagGroups') = 'array' and jsonb_array_length(p_params -> 'tagGroups') > 0
+    then p_params -> 'tagGroups'
+    else null
+  end;
+  v_has_tags          boolean := (v_tags is not null and cardinality(v_tags) > 0) or v_tag_groups is not null;
   v_has_series        boolean := exists (
     select 1
     from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'seriesIds', '[]'::jsonb)) sid
@@ -276,6 +287,7 @@ declare
   ), '{}'::bigint[]);
   v_need_heap_filter  boolean := (
     v_topics is not null
+    or v_has_tags
     or v_verified_only
     or v_computational is not null
     or v_answer_avail <> 'with'
@@ -387,11 +399,12 @@ begin
       and v_rating_lo is not null and v_rating_hi is not null
       and pr.scope = 'overall'
       and pr.rating >= v_rating_lo and pr.rating <= v_rating_hi
+      and (not v_has_tags or v_tags is null or p.tags && v_tags)
 
     union all
 
     -- Branch B: Unscoped by series + no rating band + answerAvailability = 'with'
-    -- -> drive from partial index problems_canonical_gradeable_idx
+    -- -> drive from partial index problems_canonical_gradeable_idx (or problems_tags_gin_idx)
     select p.id as problem_id, p.id as canonical_id
     from public.problems p
     where not v_has_series
@@ -399,6 +412,7 @@ begin
       and v_answer_avail = 'with'
       and p.canonical_id is null
       and public.is_gradeable(p.statement, p.answer_status, p.answer_index, p.choices)
+      and (not v_has_tags or v_tags is null or p.tags && v_tags)
 
     union all
 
@@ -410,6 +424,7 @@ begin
       and v_answer_avail <> 'with'
       and p.canonical_id is null
       and p.statement is not null
+      and (not v_has_tags or v_tags is null or p.tags && v_tags)
 
     union all
 
@@ -455,6 +470,28 @@ begin
           select 1 from public.problems p
           where p.id = s.problem_id
             and (v_topics is null or p.topic = any(v_topics))
+            and (
+              not v_has_tags
+              or (
+                case
+                  when v_tag_match = 'all' and v_tag_groups is not null then
+                    not exists (
+                      select 1
+                      from pg_catalog.jsonb_array_elements(v_tag_groups) grp
+                      where not (
+                        coalesce(p.tags, '{}'::text[]) && (
+                          select coalesce(pg_catalog.array_agg(v), '{}'::text[])
+                          from pg_catalog.jsonb_array_elements_text(grp) v
+                        )
+                      )
+                    )
+                  when v_tag_match = 'all' then
+                    coalesce(p.tags, '{}'::text[]) @> v_tags
+                  else
+                    coalesce(p.tags, '{}'::text[]) && v_tags
+                end
+              )
+            )
             and (not v_verified_only or p.verified)
             and (v_computational is null or p.is_computational = v_computational)
             and (
@@ -566,6 +603,7 @@ begin
       select p.id as problem_id, p.id as canonical_id
       from public.problems p
       where not v_has_series and p.canonical_id is null
+        and (not v_has_tags or v_tags is null or p.tags && v_tags)
       union all
       select p.id as problem_id, coalesce(p.canonical_id, p.id) as canonical_id
       from series_clauses cl
@@ -597,6 +635,28 @@ begin
              or (not (s.problem_id = any(v_exclude_ids))
                  and (not v_has_series or not (s.canonical_id = any(v_exclude_ids)))))
         and (v_topics is null or p.topic = any(v_topics))
+        and (
+          not v_has_tags
+          or (
+            case
+              when v_tag_match = 'all' and v_tag_groups is not null then
+                not exists (
+                  select 1
+                  from pg_catalog.jsonb_array_elements(v_tag_groups) grp
+                  where not (
+                    coalesce(p.tags, '{}'::text[]) && (
+                      select coalesce(pg_catalog.array_agg(v), '{}'::text[])
+                      from pg_catalog.jsonb_array_elements_text(grp) v
+                    )
+                  )
+                )
+              when v_tag_match = 'all' then
+                coalesce(p.tags, '{}'::text[]) @> v_tags
+              else
+                coalesce(p.tags, '{}'::text[]) && v_tags
+            end
+          )
+        )
         and (not v_verified_only or p.verified)
         and (v_computational is null or p.is_computational = v_computational)
         and (
@@ -923,6 +983,7 @@ begin
           'test_id', p.test_id,
           'n', p.n,
           'topic', p.topic,
+          'tags', p.tags,
           'answer_status', p.answer_status,
           'response_kind', p.response_kind,
           'has_solution', (coalesce(pg_catalog.cardinality(p.official_solutions), 0) > 0),
@@ -1106,3 +1167,31 @@ $$;
 
 revoke all on function public.practice_bootstrap(bigint) from public;
 grant execute on function public.practice_bootstrap(bigint) to authenticated;
+
+-- Public tag catalog (canonical problems only) for Library & Practice tag pickers.
+create or replace function public.catalog_tags()
+returns table (
+  tag text,
+  problem_count bigint,
+  primary_topic text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    t as tag,
+    pg_catalog.count(*)::bigint as problem_count,
+    pg_catalog.mode() within group (order by p.topic) as primary_topic
+  from public.problems p
+  cross join lateral pg_catalog.unnest(p.tags) as t
+  where p.canonical_id is null
+    and p.tags is not null
+    and pg_catalog.cardinality(p.tags) > 0
+  group by t
+  order by problem_count desc, t asc;
+$$;
+
+revoke all on function public.catalog_tags() from public;
+grant execute on function public.catalog_tags() to anon, authenticated;

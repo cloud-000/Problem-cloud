@@ -13,6 +13,12 @@ import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { Pacing } from "#lib/test-timing.js";
 import type { TargetPaceMode } from "#lib/pacing.js";
 import { hasComparableAnswer } from "#lib/problem-response.js";
+import {
+    applyRemoteTagFilter,
+    expandTagFlat,
+    expandTagGroups,
+    type TagMatchMode,
+} from "#lib/tags.js";
 export type { ProblemProgress } from "#lib/progress.js";
 
 type Supabase = SupabaseClient<Database>;
@@ -124,6 +130,10 @@ export type PracticeSettings = {
     >;
     // Problem-attribute filters — apply to every mode.
     topic: string[];
+    /** Canonical tag slugs to filter by. Optional for backward compatibility with older snapshots. */
+    tags?: string[];
+    /** Multi-tag matching mode for Practice (`"any"` default, or `"all"`). */
+    tagMatch?: TagMatchMode;
     difficulty: Range;
     verifiedOnly: boolean;
     computational: boolean | null;
@@ -285,6 +295,8 @@ export function defaultPracticeSettings(): PracticeSettings {
         seriesIds: [],
         seriesScopes: {},
         topic: [],
+        tags: [],
+        tagMatch: "any",
         difficulty: [...RATING_RANGE],
         verifiedOnly: false,
         computational: null,
@@ -345,7 +357,7 @@ export function defaultTimedSetSettings(
         allowPause?: boolean;
         targetPaceMode?: TargetPaceMode;
         targetPaceSeconds?: number | null;
-        scope?: Pick<PracticeSettings, "seriesIds" | "seriesScopes" | "topic">;
+        scope?: Pick<PracticeSettings, "seriesIds" | "seriesScopes" | "topic" | "tags" | "tagMatch">;
     } = {},
 ): PracticeSettings {
     return {
@@ -645,6 +657,9 @@ function practiceIndexQuery(
         query = query.or(clauses.join(","));
     }
     if (settings.topic.length) query = query.in("topic", settings.topic);
+    if (settings.tags?.length) {
+        query = applyRemoteTagFilter(query, settings.tags, settings.tagMatch ?? "any", "tags");
+    }
     if (settings.verifiedOnly) query = query.eq("verified", true);
     if (settings.computational != null) query = query.eq("is_computational", settings.computational);
     if (settings.answerAvailability === "without")
@@ -756,6 +771,9 @@ export async function nextGuestPracticeProblem(
             if (scoped) query = query.or(`canonical_id.is.null,canonical_id.not.in.${exclude}`);
         }
         if (settings.topic.length) query = query.in("topic", settings.topic);
+        if (settings.tags?.length) {
+            query = applyRemoteTagFilter(query, settings.tags, settings.tagMatch ?? "any", "tags");
+        }
         if (settings.verifiedOnly) query = query.eq("verified", true);
         if (settings.computational != null) query = query.eq("is_computational", settings.computational);
         if (answerAvailability === "with") {
@@ -872,6 +890,9 @@ function buildDrawRpcParams(
         verifiedOnly: Boolean(resolved.verifiedOnly),
         computational: resolved.computational ?? null,
         topic: resolved.topic ?? [],
+        tags: expandTagFlat(resolved.tags ?? []),
+        tagGroups: expandTagGroups(resolved.tags ?? []),
+        tagMatch: resolved.tagMatch ?? "any",
         seriesIds: resolved.seriesIds ?? [],
         seriesScopes: resolved.seriesScopes ?? {},
         timesSeen: resolved.timesSeen ?? null,

@@ -13,9 +13,11 @@ describe("library URL contract", () => {
     test("malformed scalars, ranges and enum members are ignored", () => {
         expect(
             parse(
-                "series=-1&test=1e3&rating=1800..1200&quality=0..101&verified=0&computational=no&topic=unknown&mastery=no&plan=no&sort=bogus",
+                "series=-1&test=1e3&rating=1800..1200&quality=0..6&verified=0&computational=no&topic=unknown&mastery=no&plan=no&sort=bogus",
             ),
         ).toEqual({ tab: "problems", filters: {} });
+        expect(parse("rating=0..3000&quality=0..100").filters).toEqual({});
+        expect(parse("rating=500..2500&quality=0..5").filters).toEqual({});
         expect(parse("test=9007199254740992&rating=NaN..50&problemNumbers=0..2").filters).toEqual({});
         expect(parse("tab=series&official=false").filters).toEqual({ isOfficial: false });
         expect(parse("verified=false&computational=true").filters).toEqual({ isComputational: true, verified: false });
@@ -47,8 +49,9 @@ describe("library URL contract", () => {
                     problemNumbers: [15, 25],
                     topic: ["G", "A"],
                     tags: ["a,b", "x & y", "日本語"],
+                    tagMatch: "any",
                     difficulty: [1200, 1800],
-                    quality: [20, 80],
+                    quality: [2, 4],
                     isComputational: true,
                     verified: false,
                     mastery: ["unassessed", "learning"],

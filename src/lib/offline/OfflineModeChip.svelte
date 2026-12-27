@@ -21,7 +21,7 @@
                 : "border-border/80 bg-surface-container-lowest text-muted-foreground hover:bg-surface-container-low hover:text-foreground shadow-xs",
             floating && "fixed right-3 top-3 z-[65] shadow-md backdrop-blur-md",
         )}
-        title="Use downloaded content for local pages and new Practice launches. A mounted Practice session never changes source."
+        title="Use downloaded content for new Practice sessions. Active sessions keep their current source."
     >
         <Icon
             name={offlineMode.isLocal ? "download" : "cloud"}

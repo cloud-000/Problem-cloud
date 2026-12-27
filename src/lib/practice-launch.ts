@@ -1,5 +1,6 @@
 import { TOPIC_LABELS } from "#lib/library.js";
 import { CUSTOM_PACE_DEFAULT_SECONDS, CUSTOM_PACE_MAX_SECONDS, CUSTOM_PACE_MIN_SECONDS } from "#lib/pacing.js";
+import { canonicalTag, normalizeTagList } from "#lib/tags.js";
 import {
     ADAPTIVE_RANGE_BOUNDS,
     ADAPTIVE_RANGE_DEFAULT,
@@ -73,7 +74,7 @@ export function parsePracticeLaunch(url: URL): ParsedPracticeLaunch {
     };
 }
 
-type DraftScope = Pick<PracticeSettings, "topic" | "seriesIds" | "seriesScopes">;
+type DraftScope = Pick<PracticeSettings, "topic" | "tags" | "tagMatch" | "seriesIds" | "seriesScopes">;
 type DraftPace = Pick<PracticeSettings, "targetPaceMode" | "targetPaceSeconds">;
 type PracticeDraftSettings = Partial<
     Pick<PracticeSettings, keyof typeof practiceFields | "mastery"> & DraftScope & DraftPace
@@ -199,6 +200,8 @@ const draftOnlyKeys = new Set<string>([
     "v",
     "name",
     "topic",
+    "tag",
+    "tagMatch",
     "series",
     "test",
     "count",
@@ -264,7 +267,14 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
             const yearRange = read(`years.${seriesId}`, range(1, 9999));
             seriesScopes[seriesId] = { divisions, formats, problemNumbers, yearRange };
         }
-        return { topic: list("topic", codeForTopic), seriesIds, seriesScopes };
+        const tags = normalizeTagList(list("tag", (value) => (boundedText(value) ? canonicalTag(value) : undefined)));
+        const tagMatch = tags.length > 0 ? (read("tagMatch", choice("any", "all")) ?? "any") : undefined;
+        return {
+            topic: list("topic", codeForTopic),
+            ...(tags.length > 0 ? { tags, tagMatch } : {}),
+            seriesIds,
+            seriesScopes,
+        };
     }
 
     const name = read("name", (value) => value.trim() || undefined);
@@ -366,6 +376,11 @@ export function writeSessionDraft(current: URL, draft: SessionDraft): URL {
             "topic",
             scope.topic.map((code) => TOPIC_LABELS[code]?.toLowerCase().replaceAll(" ", "-") ?? code),
         );
+        const normalizedTags = normalizeTagList(scope.tags);
+        if (normalizedTags.length > 0) {
+            write("tag", normalizedTags);
+            if (scope.tagMatch === "all") write("tagMatch", "all");
+        }
         write("series", scope.seriesIds);
         for (const seriesId of scope.seriesIds ?? []) {
             const item = scope.seriesScopes?.[seriesId];

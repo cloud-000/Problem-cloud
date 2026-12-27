@@ -20,11 +20,12 @@ describe("problem ordering helpers", () => {
     });
 
     test("discoverRatingBand uses guest band when unrated and clamps personalized bands", () => {
-        expect(discoverRatingBand(null)).toEqual([...DISCOVER_GUEST_RATING_BAND]);
-        expect(discoverRatingBand(undefined)).toEqual([...DISCOVER_GUEST_RATING_BAND]);
+        expect(DISCOVER_GUEST_RATING_BAND).toEqual([1000, 1500]);
+        expect(discoverRatingBand(null)).toEqual([1000, 1500]);
+        expect(discoverRatingBand(undefined)).toEqual([1000, 1500]);
         expect(discoverRatingBand(1450)).toEqual([1250, 1650]);
-        expect(discoverRatingBand(450)).toEqual([400, 650]);
-        expect(discoverRatingBand(2650)).toEqual([2450, 2700]);
+        expect(discoverRatingBand(450)).toEqual([500, 650]);
+        expect(discoverRatingBand(2650)).toEqual([2450, 2500]);
     });
 
     test("seededShuffle is deterministic per seed and varies across seeds", () => {

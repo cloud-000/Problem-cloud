@@ -8,6 +8,7 @@ const fields = {
     testId: "test",
     topic: "topic",
     tags: "tag",
+    tagMatch: "tagMatch",
     difficulty: "rating",
     quality: "quality",
     isComputational: "computational",
@@ -40,7 +41,7 @@ export function parseLibraryUrl(params: Pick<URLSearchParams, "get" | "getAll">)
         } else if (range.has(key)) {
             if (/^\d+\.\.\d+$/.test(value)) filters[key] = value.split("..").map(Number);
         } else {
-            filters[key] = key === "search" || key === "sort" ? value : values;
+            filters[key] = key === "search" || key === "sort" || key === "tagMatch" ? value : values;
         }
     }
     return normalizeView({ tab: params.get("tab") ?? "problems", filters: filters as Filters });

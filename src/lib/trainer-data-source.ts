@@ -9,6 +9,7 @@ import {
     type ProblemRating,
     type ProblemRow,
 } from "#lib/library.js";
+import { clampElapsedMs } from "#lib/pacing.js";
 import {
     recordSubmission as recordOnlineSubmission,
     setProblemEngagement,
@@ -316,7 +317,7 @@ export function createOnlineTrainerDataSource(input: {
                     is_correct: entry.isCorrect,
                     skipped: entry.skipped,
                     flagged: entry.flagged,
-                    elapsed_ms: entry.elapsedMs,
+                    elapsed_ms: clampElapsedMs(entry.elapsedMs),
                     tries_used: entry.triesUsed ?? 0,
                     hints_used: entry.hintsUsed ?? 0,
                     target_ms: entry.targetMs ?? null,
@@ -451,7 +452,7 @@ export function createGuestTrainerDataSource(input: { supabase: Supabase; sessio
                 isCorrect: input.isCorrect,
                 skipped: input.skipped,
                 flagged: input.flagged,
-                elapsedMs: input.elapsedMs,
+                elapsedMs: clampElapsedMs(input.elapsedMs),
                 triesUsed: input.triesUsed ?? 0,
                 createdAt: new Date().toISOString(),
             });
@@ -616,6 +617,8 @@ export function createDownloadedTrainerDataSource(input: {
                 mode: "new",
                 filters: {
                     topic: [...settings.topic],
+                    tags: [...(settings.tags ?? [])],
+                    tagMatch: settings.tagMatch ?? "any",
                     seriesIds: [...(settings.seriesIds ?? [])],
                     seriesScopes: Object.fromEntries(
                         Object.entries(settings.seriesScopes ?? {}).map(([id, scope]) => [
@@ -800,7 +803,7 @@ export function createDownloadedTrainerDataSource(input: {
                 isCorrect: submission.isCorrect,
                 skipped: submission.skipped,
                 flagged: submission.flagged,
-                elapsedMs: submission.elapsedMs,
+                elapsedMs: clampElapsedMs(submission.elapsedMs),
                 triesUsed: submission.triesUsed ?? 0,
             });
             return { submissionId: null, operationId: local.operationId };
