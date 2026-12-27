@@ -4,11 +4,10 @@
     import { Theme } from "#lib/utils/Theme.svelte.js";
     import { deviceDetails } from "#lib/mobile.svelte.js";
     if (browser) {
-        Theme.init(deviceDetails.isKindle ? "kindle" : "light");
+        Theme.init(deviceDetails.isKindle ? "kindle" : "system");
     }
 
     let { children } = $props();
-    $inspect(deviceDetails.isMobile);
 </script>
 
 <!--

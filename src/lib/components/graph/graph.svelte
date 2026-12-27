@@ -7,10 +7,14 @@
 
     export interface GraphGeometry {
         n: number;
+        pad: GraphPadding;
+        plotLeft: number;
+        plotRight: number;
         plotW: number;
         plotH: number;
         width: number;
         height: number;
+        xInset: number;
         x: (i: number) => number;
         y: (v: number) => number;
         ticks: number[];
@@ -26,6 +30,7 @@
         baseline = null,
         ticks = null,
         padding = { t: 16, r: 16, b: 28, l: 44 },
+        xInset = 0,
         hover = $bindable(null),
         active = $bindable(0),
         formatY = null,
@@ -47,6 +52,8 @@
         ticks?: number[] | null;
         /** Custom padding. */
         padding?: Partial<GraphPadding>;
+        /** Symmetrical horizontal inset (in px) applied inside the plot area to x-positions and pointer hit-testing. */
+        xInset?: number;
         /** Two-way bindable hover index. */
         hover?: number | null;
         /** Two-way bindable active index (defaults to latest point). */
@@ -78,8 +85,12 @@
 
         const lo = yMin;
         const hi = yMax;
+        const plotLeft = pad.l;
+        const plotRight = pad.l + plotW;
+        const inset = n <= 1 ? 0 : Math.min(Math.max(0, Number.isFinite(xInset) ? xInset : 0), plotW / 2);
+        const innerW = Math.max(0, plotW - inset * 2);
 
-        const x = (i: number) => pad.l + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+        const x = (i: number) => (n === 1 ? plotLeft + plotW / 2 : plotLeft + inset + (i / (n - 1)) * innerW);
         const y = (v: number) => pad.t + plotH - ((v - lo) / (hi - lo)) * plotH;
 
         let computedTicks: number[] = [];
@@ -94,10 +105,14 @@
 
         return {
             n,
+            pad,
+            plotLeft,
+            plotRight,
             plotW,
             plotH,
             width,
             height,
+            xInset: inset,
             x,
             y,
             ticks: computedTicks,
@@ -114,7 +129,12 @@
             hover = 0;
             return;
         }
-        const frac = (px - pad.l) / geo.plotW;
+        const innerW = geo.plotW - geo.xInset * 2;
+        if (innerW <= 0) {
+            hover = px < geo.plotLeft + geo.plotW / 2 ? 0 : geo.n - 1;
+            return;
+        }
+        const frac = (px - (geo.plotLeft + geo.xInset)) / innerW;
         hover = Math.max(0, Math.min(geo.n - 1, Math.round(frac * (geo.n - 1))));
     }
 

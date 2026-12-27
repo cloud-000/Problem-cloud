@@ -61,8 +61,8 @@
     });
 
     async function goNext() {
-        onadvance(step);
         if (step < TOUR_STEPS.length - 1) {
+            onadvance(step);
             step += 1;
             await focusHeading();
             return;
@@ -77,12 +77,10 @@
     }
 
     function finishToHome() {
-        onadvance(step);
         onfinish();
     }
 
     function startPracticing() {
-        onadvance(step);
         if (onstartpractice) {
             onstartpractice(selectedFocus);
         } else {

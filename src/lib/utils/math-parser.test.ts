@@ -246,6 +246,44 @@ describe("formatting preprocessing in math statements", () => {
         expect(html).toContain("<strong>bold</strong>");
     });
 
+    test("converts markdown italics (*italic* and _italic_) in prose without breaking math or multiplication", () => {
+        expect(astToHtml(parseMathStatement("Choose three *distinct* integers."))).toBe(
+            "Choose three <em>distinct</em> integers.",
+        );
+        expect(astToHtml(parseMathStatement("A *looping path* returns to its start."))).toBe(
+            "A <em>looping path</em> returns to its start.",
+        );
+        expect(astToHtml(parseMathStatement("Use _strictly increasing_ values."))).toBe(
+            "Use <em>strictly increasing</em> values.",
+        );
+        expect(astToHtml(parseMathStatement("Evaluate $a * b$ and $x_1 + x_2$."))).toBe(
+            "Evaluate $a * b$ and $x_1 + x_2$.",
+        );
+        expect(astToHtml(parseMathStatement("Compute 2 * 3 and 2 * 3 * 4 and 2*3*4."))).toBe(
+            "Compute 2 * 3 and 2 * 3 * 4 and 2*3*4.",
+        );
+        expect(astToHtml(parseMathStatement("Preserve snake_case_name and foo_bar_baz."))).toBe(
+            "Preserve snake_case_name and foo_bar_baz.",
+        );
+        expect(astToHtml(parseMathStatement("A *path through $x$* ends at $y$."))).toBe(
+            "A <em>path through $x$</em> ends at $y$.",
+        );
+        expect(astToHtml(parseMathStatement("A _path through $x$_ ends at $y$."))).toBe(
+            "A <em>path through $x$</em> ends at $y$.",
+        );
+        expect(astToHtml(parseMathStatement("![fig](hmmt/2024_feb_guts/problem_36_image_1.png)"))).not.toContain(
+            "<em>",
+        );
+    });
+
+    test("handles italic emphasis inside MediaWiki bullet lines", () => {
+        const source = "*If $a$ is *distinct* from $b$.\n*If $a = b$.";
+        const html = astToHtml(parseMathStatement(source));
+        expect(html).toContain("<ul>");
+        expect(html).toContain("<li>If $a$ is <em>distinct</em> from $b$.</li>");
+        expect(html).toContain("<li>If $a = b$.</li>");
+    });
+
     test("preserves prime derivatives in math regions without converting to italics", () => {
         const source = "Let $f''(x) + f(x) = 0$ and $y'' = 1$.";
         const preprocessed = preprocessFormatting(source);

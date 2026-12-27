@@ -5,6 +5,13 @@ export interface ThemeConfig {
     theme: Record<string, string>;
 }
 
+export const SYSTEM_THEME_NAME = "system";
+
+export const SYSTEM_THEME_OPTION = {
+    value: SYSTEM_THEME_NAME,
+    label: "System (Auto)",
+} as const;
+
 export const lightThemeConfig: ThemeConfig = {
     name: "light",
     label: "Light Theme",

@@ -9,4 +9,4 @@
     <title>Downloads · ProblemCloud</title>
 </svelte:head>
 
-<OfflineShell embedded appSupabase={data.supabase} />
+<OfflineShell embedded={true} appSupabase={data.supabase} />

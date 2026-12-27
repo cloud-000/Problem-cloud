@@ -26,10 +26,17 @@
         grade = 0,
         opticalSize = 24,
         style,
+        role,
+        "aria-label": ariaLabel,
+        "aria-labelledby": ariaLabelledby,
+        "aria-hidden": ariaHidden,
         ...restProps
     }: IconProps = $props();
 
     let href = $derived(name ? iconHref(name, { fill, weight, grade, opticalSize }) : "");
+    let isDecorative = $derived(!ariaLabel && !ariaLabelledby);
+    let computedAriaHidden = $derived(ariaHidden !== undefined ? ariaHidden : isDecorative ? true : undefined);
+    let computedRole = $derived(role ?? (!isDecorative ? "img" : undefined));
     let computedStyle = $derived(
         [
             color ? `color: ${color}` : "",
@@ -44,6 +51,10 @@
 <span
     bind:this={ref}
     data-slot="icon"
+    role={computedRole}
+    aria-label={ariaLabel}
+    aria-labelledby={ariaLabelledby}
+    aria-hidden={computedAriaHidden}
     class={cn(
         "relative inline-flex items-center justify-center align-middle leading-none size-[1em] select-none",
         className,
@@ -57,7 +68,5 @@
         <svg style="width: 1em; height: 1em; flex-shrink: 0;" fill="currentColor" aria-hidden="true" focusable="false">
             <use {href} />
         </svg>
-        <!-- Keep the absolutely positioned label inside the icon's scroll area. -->
-        <span class="sr-only">{name}</span>
     {/if}
 </span>

@@ -31,6 +31,8 @@
         placeholder?: string;
         /** Placeholder shown in the text field once pills exist (e.g. "Add more…"). */
         inputPlaceholder?: string;
+        /** Input name attribute (auto-generated when omitted). */
+        name?: string;
         disabled?: boolean;
         /** Cap the number of selections. */
         max?: number;
@@ -70,9 +72,14 @@
         separators = [","],
         placeholder,
         inputPlaceholder,
+        id,
+        name,
         disabled = false,
         max,
         "aria-invalid": ariaInvalid = null,
+        "aria-label": ariaLabel,
+        "aria-labelledby": ariaLabelledby,
+        "aria-describedby": ariaDescribedby,
         "data-slot": dataSlot = "combobox",
         onchange,
         oncreate,
@@ -87,6 +94,8 @@
     const uid = $props.id();
     const listboxId = `${uid}-listbox`;
     const liveId = `${uid}-live`;
+    const inputId = $derived(id ?? `${uid}-input`);
+    const inputName = $derived(name ?? `${uid}-input`);
     const rowId = (i: number) => `${uid}-row-${i}`;
 
     // --- internal state ---
@@ -161,6 +170,9 @@
         }
         return out;
     });
+
+    const hasOptionRows = $derived(rows.some((r) => r.kind !== "message"));
+    const listboxOpen = $derived(open && hasList && hasOptionRows);
 
     const liveMessage = $derived.by(() => {
         if (!open || !hasList) return "";
@@ -469,13 +481,19 @@
         <!-- Inline input — stretches to the full container height -->
         <input
             bind:this={inputEl}
+            id={inputId}
+            name={inputName}
             role="combobox"
             aria-expanded={open && hasList}
-            aria-controls={listboxId}
+            aria-controls={listboxOpen ? listboxId : undefined}
+            aria-owns={listboxOpen ? listboxId : undefined}
             aria-autocomplete="list"
             aria-haspopup="listbox"
-            aria-activedescendant={open && activeIndex >= 0 ? rowId(activeIndex) : undefined}
+            aria-activedescendant={listboxOpen && activeIndex >= 0 ? rowId(activeIndex) : undefined}
             aria-disabled={atMax ? true : undefined}
+            aria-label={ariaLabel ?? (!ariaLabelledby && !id ? (placeholder ?? inputPlaceholder) : undefined)}
+            aria-labelledby={ariaLabelledby}
+            aria-describedby={ariaDescribedby}
             {disabled}
             value={query}
             placeholder={value.length === 0 ? placeholder : inputPlaceholder}
@@ -488,66 +506,81 @@
 
     <!-- Dropdown -->
     {#if open && hasList}
-        <!-- Anchored to the bottom edge; viewport-collision flip is deferred
-             (would require manual rect measurement — no Floating UI available). -->
-        <ul
-            id={listboxId}
-            role="listbox"
-            aria-multiselectable="true"
-            class="absolute top-full right-0 left-0 z-90 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface-container-lowest py-1 shadow-xl touch-manipulation"
-            onpointerdown={beginListPointer}
-        >
-            {#each rows as row, i (row.kind + i + (row.kind !== "message" ? (row.kind === "option" ? row.option.value : row.text) : ""))}
-                <!-- Keyboard handling lives on the combobox input via
-                     aria-activedescendant; options are not separately focusable. -->
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <li
-                    bind:this={rowEls[i]}
-                    id={rowId(i)}
-                    role="option"
-                    aria-selected={false}
-                    aria-disabled={!row.selectable ? true : undefined}
-                    data-active={activeIndex === i ? "" : undefined}
-                    class={cn(
-                        "flex items-center px-2.5 py-2 text-base md:py-1.5 md:text-sm",
-                        row.selectable
-                            ? "cursor-pointer hover:bg-muted/70 data-active:bg-primary-soft data-active:text-primary-soft-foreground"
-                            : "text-muted-foreground",
-                    )}
-                    onpointerdown={(e) => {
-                        // Keep mouse focus on the input. Leave touch/pen
-                        // pointerdown alone so dragging can scroll the list.
-                        if (e.pointerType === "mouse") {
+        {#if hasOptionRows}
+            <!-- Anchored to the bottom edge; viewport-collision flip is deferred
+                 (would require manual rect measurement — no Floating UI available). -->
+            <ul
+                id={listboxId}
+                role="listbox"
+                aria-multiselectable={single ? undefined : "true"}
+                class="absolute top-full right-0 left-0 z-90 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface-container-lowest py-1 shadow-xl touch-manipulation"
+                onpointerdown={beginListPointer}
+            >
+                {#each rows as row, i (row.kind + i + (row.kind !== "message" ? (row.kind === "option" ? row.option.value : row.text) : ""))}
+                    <!-- Keyboard handling lives on the combobox input via
+                         aria-activedescendant; options are not separately focusable. -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
+                    <li
+                        bind:this={rowEls[i]}
+                        id={rowId(i)}
+                        role="option"
+                        aria-selected={false}
+                        aria-disabled={!row.selectable ? true : undefined}
+                        data-active={activeIndex === i ? "" : undefined}
+                        class={cn(
+                            "flex items-center px-2.5 py-2 text-base md:py-1.5 md:text-sm",
+                            row.selectable
+                                ? "cursor-pointer hover:bg-muted/70 data-active:bg-primary-soft data-active:text-primary-soft-foreground"
+                                : "text-muted-foreground",
+                        )}
+                        onpointerdown={(e) => {
+                            // Keep mouse focus on the input. Leave touch/pen
+                            // pointerdown alone so dragging can scroll the list.
+                            if (e.pointerType === "mouse") {
+                                e.preventDefault();
+                            }
+                        }}
+                        onmousedown={(e) => {
+                            // Touch also synthesizes mousedown, possibly after
+                            // listPointer expires. Prevent its focus change so
+                            // blur cannot remove the option before click commits.
                             e.preventDefault();
-                        }
-                    }}
-                    onmousedown={(e) => {
-                        // Touch also synthesizes mousedown, possibly after
-                        // listPointer expires. Prevent its focus change so
-                        // blur cannot remove the option before click commits.
-                        e.preventDefault();
-                    }}
-                    onclick={() => commitRow(row)}
-                >
-                    {#if row.kind === "option"}
-                        {#if optionItem}
-                            {@render optionItem(row.option, activeIndex === i)}
-                        {:else}
-                            <span class={["truncate", { "opacity-50": row.option.disabled }]}>{row.option.label}</span>
+                        }}
+                        onclick={() => commitRow(row)}
+                    >
+                        {#if row.kind === "option"}
+                            {#if optionItem}
+                                {@render optionItem(row.option, activeIndex === i)}
+                            {:else}
+                                <span class={["truncate", { "opacity-50": row.option.disabled }]}
+                                    >{row.option.label}</span
+                                >
+                            {/if}
+                        {:else if row.kind === "create"}
+                            <Icon fontsize={16} class="mr-1.5 text-muted-foreground" name="add" />
+                            <span class="truncate">Create "{row.text}"</span>
                         {/if}
-                    {:else if row.kind === "create"}
-                        <Icon fontsize={16} class="mr-1.5 text-muted-foreground" name="add" />
-                        <span class="truncate">Create "{row.text}"</span>
-                    {:else if row.text === "Nothing left" && exhausted}
+                    </li>
+                {/each}
+            </ul>
+        {:else}
+            <div
+                id={listboxId}
+                role="status"
+                class="absolute top-full right-0 left-0 z-90 mt-1 rounded-lg border border-border bg-surface-container-lowest px-2.5 py-2 text-base text-muted-foreground shadow-xl md:py-1.5 md:text-sm"
+                onpointerdown={beginListPointer}
+            >
+                {#if rows[0]?.kind === "message"}
+                    {#if rows[0].text === "Nothing left" && exhausted}
                         {@render exhausted()}
-                    {:else if row.text === "Nothing found" && empty}
+                    {:else if rows[0].text === "Nothing found" && empty}
                         {@render empty()}
                     {:else}
-                        {row.text}
+                        {rows[0].text}
                     {/if}
-                </li>
-            {/each}
-        </ul>
+                {/if}
+            </div>
+        {/if}
     {/if}
 
     <!-- Screen-reader announcements -->

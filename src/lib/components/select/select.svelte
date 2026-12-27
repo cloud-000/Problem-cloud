@@ -28,6 +28,8 @@
     export type SelectProps = (ButtonSelectProps | InlineSelectProps) & {
         class?: string;
         "data-slot"?: string;
+        /** Optional form field name for inline/search inputs. */
+        name?: string;
         /** Bindable selected value */
         value?: string;
         /** List of options */
@@ -55,11 +57,16 @@
     let {
         ref = $bindable(null),
         class: className,
+        id,
+        name,
         value = $bindable(),
         options = [],
         placeholder = "Select an option...",
         disabled = false,
         "aria-invalid": ariaInvalid = null,
+        "aria-label": ariaLabel,
+        "aria-labelledby": ariaLabelledby,
+        "aria-describedby": ariaDescribedby,
         "data-slot": dataSlot = "select",
         searchable = false,
         searchPlaceholder = "Search...",
@@ -72,6 +79,9 @@
     // --- ARIA unique ids ---
     const uid = $props.id();
     const listboxId = `${uid}-listbox`;
+    const searchInputId = `${uid}-search`;
+    const inlineInputId = $derived(id ?? `${uid}-input`);
+    const inlineInputName = $derived(name ?? `${uid}-input`);
     const itemId = (i: number) => `${uid}-item-${i}`;
 
     // --- state ---
@@ -98,6 +108,7 @@
     // The visible list is what keyboard nav, ids, and activeIndex all address, so a
     // filtered-out option can never be reached by an arrow key or committed by Enter.
     const visibleOptions = $derived(searchable ? filterOptions(allOptions, query ?? "") : allOptions);
+    const hasVisibleOptions = $derived(visibleOptions.length > 0);
     const sections = $derived(groupOptions(visibleOptions));
     // Resolved against every option, not just the visible ones: the trigger must keep
     // showing the current selection while a query filters it out of the list.
@@ -254,13 +265,16 @@
     {#if inlineSearch}
         <input
             bind:this={searchEl}
+            id={inlineInputId}
+            name={inlineInputName}
             type="text"
             role="combobox"
             aria-expanded={open}
-            aria-controls={listboxId}
+            aria-controls={open && hasVisibleOptions ? listboxId : undefined}
+            aria-owns={open && hasVisibleOptions ? listboxId : undefined}
             aria-haspopup="listbox"
             aria-autocomplete="list"
-            aria-activedescendant={open && activeIndex >= 0 ? itemId(activeIndex) : undefined}
+            aria-activedescendant={open && hasVisibleOptions && activeIndex >= 0 ? itemId(activeIndex) : undefined}
             aria-invalid={ariaInvalid}
             {disabled}
             {placeholder}
@@ -281,10 +295,9 @@
                 open = true;
             }}
             onkeydown={handleSearchKeydown}
-            id={restProps.id}
-            aria-label={restProps["aria-label"] ?? placeholder}
-            aria-labelledby={restProps["aria-labelledby"]}
-            aria-describedby={restProps["aria-describedby"]}
+            aria-label={ariaLabel ?? (!ariaLabelledby && !id ? placeholder : undefined)}
+            aria-labelledby={ariaLabelledby}
+            aria-describedby={ariaDescribedby}
         />
         <Icon
             fontsize={20}
@@ -298,13 +311,19 @@
     {:else}
         <button
             bind:this={ref}
+            {id}
+            {name}
             type="button"
             role="combobox"
             aria-expanded={open}
-            aria-controls={listboxId}
+            aria-controls={open && hasVisibleOptions ? listboxId : undefined}
+            aria-owns={open && hasVisibleOptions ? listboxId : undefined}
             aria-haspopup="listbox"
-            aria-activedescendant={open && activeIndex >= 0 ? itemId(activeIndex) : undefined}
+            aria-activedescendant={open && hasVisibleOptions && activeIndex >= 0 ? itemId(activeIndex) : undefined}
             aria-invalid={ariaInvalid}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledby}
+            aria-describedby={ariaDescribedby}
             {disabled}
             data-slot={dataSlot}
             class={cn(fieldClass, "flex cursor-pointer select-none items-center justify-between text-left")}
@@ -333,6 +352,51 @@
         </button>
     {/if}
 
+    {#snippet optionRow(option: NormalizedSelectOption, index: number)}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <li
+            bind:this={optionEls[index]}
+            id={itemId(index)}
+            role="option"
+            aria-selected={value === option.value}
+            aria-disabled={option.disabled ? true : undefined}
+            data-active={activeIndex === index ? "" : undefined}
+            data-selected={value === option.value ? "" : undefined}
+            class={cn(
+                "flex min-h-11 md:min-h-[var(--density-control-sm-h,2.25rem)] items-center justify-between gap-2 rounded-md px-3 md:px-2.5 py-2 md:py-1.5 text-[15px] md:text-[length:var(--density-text-sm,0.875rem)] transition-colors",
+                option.disabled
+                    ? "text-muted-foreground opacity-50 cursor-not-allowed"
+                    : "cursor-pointer hover:bg-surface-container/70 data-active:bg-surface-container-high data-active:text-foreground data-selected:bg-surface-container/50",
+            )}
+            onpointerdown={(e) => {
+                // Keep mouse focus on the trigger/search.
+                // Leave touch/pen pointerdown free to scroll.
+                if (e.pointerType === "mouse") {
+                    e.preventDefault();
+                }
+            }}
+            onmousedown={(e) => {
+                // Touch compatibility mousedown can arrive
+                // after listPointer expires. Keep focus here
+                // so blur cannot unmount the option before click.
+                e.preventDefault();
+            }}
+            onclick={() => !option.disabled && commitOption(option)}
+        >
+            {#if optionItem}
+                {@render optionItem(option, {
+                    active: activeIndex === index,
+                    selected: value === option.value,
+                })}
+            {:else}
+                <span class={["truncate", { "font-medium": value === option.value }]}>{option.label}</span>
+                {#if value === option.value}
+                    <Icon class="h-4 w-4 shrink-0 text-muted-foreground" name="check" />
+                {/if}
+            {/if}
+        </li>
+    {/snippet}
+
     {#if open && (allOptions.length > 0 || searchable)}
         <div
             data-slot="select-popover"
@@ -347,13 +411,16 @@
                         <input
                             bind:this={searchEl}
                             bind:value={query}
+                            id={searchInputId}
+                            name={searchInputId}
                             type="text"
                             role="searchbox"
                             autocomplete="off"
                             spellcheck={false}
                             aria-label={searchPlaceholder}
-                            aria-controls={listboxId}
-                            aria-activedescendant={activeIndex >= 0 ? itemId(activeIndex) : undefined}
+                            aria-controls={hasVisibleOptions ? listboxId : undefined}
+                            aria-owns={hasVisibleOptions ? listboxId : undefined}
+                            aria-activedescendant={hasVisibleOptions && activeIndex >= 0 ? itemId(activeIndex) : undefined}
                             placeholder={searchPlaceholder}
                             class="w-full min-w-0 border-0 bg-transparent p-0 text-base md:text-sm text-foreground outline-none focus:ring-0 placeholder:text-muted-foreground"
                             onkeydown={handleSearchKeydown}
@@ -362,76 +429,44 @@
                 </div>
             {/if}
 
-            <ul
-                id={listboxId}
-                role="listbox"
-                tabindex={-1}
-                class="max-h-64 space-y-0.5 overflow-y-auto px-1.5 py-1.5 outline-none touch-manipulation"
-                onpointerdown={beginListPointer}
-            >
-                {#each sections as section (section.label ?? "")}
-                    {#if section.label}
-                        <li
-                            role="presentation"
-                            class="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                        >
-                            {section.label}
-                        </li>
-                    {/if}
-                    {#each section.options as { option, index } (option.value)}
-                        <!-- svelte-ignore a11y_click_events_have_key_events -->
-                        <li
-                            bind:this={optionEls[index]}
-                            id={itemId(index)}
-                            role="option"
-                            aria-selected={value === option.value}
-                            aria-disabled={option.disabled ? true : undefined}
-                            data-active={activeIndex === index ? "" : undefined}
-                            data-selected={value === option.value ? "" : undefined}
-                            class={cn(
-                                "flex min-h-11 md:min-h-[var(--density-control-sm-h,2.25rem)] items-center justify-between gap-2 rounded-md px-3 md:px-2.5 py-2 md:py-1.5 text-[15px] md:text-[length:var(--density-text-sm,0.875rem)] transition-colors",
-                                option.disabled
-                                    ? "text-muted-foreground opacity-50 cursor-not-allowed"
-                                    : "cursor-pointer hover:bg-surface-container/70 data-active:bg-surface-container-high data-active:text-foreground data-selected:bg-surface-container/50",
-                            )}
-                            onpointerdown={(e) => {
-                                // Keep mouse focus on the trigger/search.
-                                // Leave touch/pen pointerdown free to scroll.
-                                if (e.pointerType === "mouse") {
-                                    e.preventDefault();
-                                }
-                            }}
-                            onmousedown={(e) => {
-                                // Touch compatibility mousedown can arrive
-                                // after listPointer expires. Keep focus here
-                                // so blur cannot unmount the option before click.
-                                e.preventDefault();
-                            }}
-                            onclick={() => !option.disabled && commitOption(option)}
-                        >
-                            {#if optionItem}
-                                {@render optionItem(option, {
-                                    active: activeIndex === index,
-                                    selected: value === option.value,
-                                })}
-                            {:else}
-                                <span class={["truncate", { "font-medium": value === option.value }]}
-                                    >{option.label}</span
+            {#if hasVisibleOptions}
+                <ul
+                    id={listboxId}
+                    role="listbox"
+                    tabindex={-1}
+                    class="max-h-64 space-y-0.5 overflow-y-auto px-1.5 py-1.5 outline-none touch-manipulation"
+                    onpointerdown={beginListPointer}
+                >
+                    {#each sections as section, sectionIdx (section.label ?? "")}
+                        {#if section.label}
+                            <li role="presentation">
+                                <ul
+                                    role="group"
+                                    aria-labelledby={`${uid}-group-${sectionIdx}`}
+                                    class="space-y-0.5"
                                 >
-                                {#if value === option.value}
-                                    <Icon class="h-4 w-4 shrink-0 text-muted-foreground" name="check" />
-                                {/if}
-                            {/if}
-                        </li>
+                                    <li
+                                        id={`${uid}-group-${sectionIdx}`}
+                                        role="presentation"
+                                        class="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                                    >
+                                        {section.label}
+                                    </li>
+                                    {#each section.options as { option, index } (option.value)}
+                                        {@render optionRow(option, index)}
+                                    {/each}
+                                </ul>
+                            </li>
+                        {:else}
+                            {#each section.options as { option, index } (option.value)}
+                                {@render optionRow(option, index)}
+                            {/each}
+                        {/if}
                     {/each}
-                {/each}
-
-                {#if visibleOptions.length === 0}
-                    <li role="presentation" class="px-2.5 py-3 text-center text-sm text-muted-foreground">
-                        No matches
-                    </li>
-                {/if}
-            </ul>
+                </ul>
+            {:else}
+                <div role="status" class="px-2.5 py-3 text-center text-sm text-muted-foreground">No matches</div>
+            {/if}
         </div>
     {/if}
 </div>

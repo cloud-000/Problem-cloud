@@ -12,7 +12,9 @@
         <script>
             (function () {
                 try {
-                    var theme = localStorage.getItem("theme");
+                    var savedTheme = localStorage.getItem("theme");
+                    var theme = savedTheme;
+                    var isSystem = !theme || theme === "system";
                     if (!theme) {
                         var ua = navigator.userAgent || "";
                         if (
@@ -21,13 +23,25 @@
                             )
                         ) {
                             theme = "kindle";
+                            isSystem = false;
                         }
                     }
-                    if (theme) {
-                        document.documentElement.setAttribute("data-theme", theme);
-                        var colorScheme = localStorage.getItem("theme:color-scheme");
+                    var resolvedTheme = theme;
+                    if (isSystem) {
+                        var prefersDark =
+                            typeof window.matchMedia === "function" &&
+                            window.matchMedia("(prefers-color-scheme: dark)").matches;
+                        resolvedTheme = prefersDark ? "dark" : "light";
+                    }
+                    if (resolvedTheme) {
+                        document.documentElement.setAttribute("data-theme", resolvedTheme);
+                        var colorScheme = isSystem
+                            ? resolvedTheme === "dark"
+                                ? "dark"
+                                : "light"
+                            : localStorage.getItem("theme:color-scheme");
                         if (!colorScheme) {
-                            colorScheme = theme === "dark" ? "dark" : "light";
+                            colorScheme = resolvedTheme === "dark" ? "dark" : "light";
                         }
                         document.documentElement.setAttribute("data-color-scheme", colorScheme);
                     }
@@ -36,20 +50,30 @@
                         document.documentElement.setAttribute("data-density", density);
                     }
                     var style = localStorage.getItem("theme:style:v2");
-                    if (style && theme && theme !== "light") {
+                    var styleTheme = localStorage.getItem("theme:style-name");
+                    if (resolvedTheme === "light") {
+                        document.documentElement.style.cssText = "";
+                    } else if (style && (!styleTheme || styleTheme === resolvedTheme)) {
                         document.documentElement.style.cssText = style;
-                    } else if (theme && theme !== "light") {
+                    } else if (resolvedTheme === "dark") {
+                        document.documentElement.style.cssText =
+                            "--background: #0b101b; --foreground: #e6edf7; --surface: #0e1422; --surface-container-lowest: #131b2c; --surface-container-low: #0f1624; --surface-container: #1a2438; --border: #233048; --muted: #182235; --muted-foreground: #93a4bc; --primary: #2f6fed; --primary-foreground: #ffffff; --primary-soft: #172a4f; --primary-soft-foreground: #7db4ff;";
+                        var darkFallback = document.createElement("style");
+                        darkFallback.id = "theme-preload-fallback";
+                        darkFallback.textContent = "*, *::before, *::after { transition: none !important; }";
+                        document.head.appendChild(darkFallback);
+                    } else if (resolvedTheme && resolvedTheme !== "light") {
                         var css = document.createElement("style");
                         css.id = "theme-preload-fallback";
                         css.textContent = "*, *::before, *::after { transition: none !important; }";
                         document.head.appendChild(css);
                     }
                     var meta = document.querySelector('meta[name="theme-color"]');
-                    if (meta && theme) {
-                        var savedColor = localStorage.getItem("theme:color");
+                    if (meta && resolvedTheme) {
+                        var savedColor = isSystem ? null : localStorage.getItem("theme:color");
                         if (savedColor) meta.setAttribute("content", savedColor);
-                        else if (theme === "dark") meta.setAttribute("content", "#0b101b");
-                        else if (theme === "kindle") meta.setAttribute("content", "#ffffff");
+                        else if (resolvedTheme === "dark") meta.setAttribute("content", "#0b101b");
+                        else if (resolvedTheme === "kindle") meta.setAttribute("content", "#ffffff");
                         else meta.setAttribute("content", "#f5f7fa");
                     }
 

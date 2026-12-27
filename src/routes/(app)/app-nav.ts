@@ -9,6 +9,12 @@ export type NavTab = {
     readonly label: string;
 };
 
+export type AccountMenuOption = DropdownOption & {
+    readonly href?: string;
+    readonly active?: boolean;
+    readonly requiresAccount?: boolean;
+};
+
 export const BASE_PRIMARY_TABS: readonly NavTab[] = [
     { href: "", icon: "home", label: "Home" },
     { href: "practice", icon: "sprint", label: "Practice" },
@@ -50,7 +56,17 @@ export function routeMatches(pathname: string, href: string): boolean {
         : pathname === normalizedHref || pathname.startsWith(`${normalizedHref}/`);
 }
 
-export function primaryTabActive(pathname: string, href: string): boolean {
+export function isGuestBlockedHref(href: string): boolean {
+    const normalizedHref = href === "" ? "/" : href.startsWith("/") ? href : `/${href}`;
+    return GUEST_ONLY_ACCOUNT_ROUTES.some((route) => routeMatches(normalizedHref, route));
+}
+
+export function primaryTabActive(pathname: string, href: string, override?: string | null): boolean {
+    if (override) {
+        const normalizedHref = href.replace(/^\//, "");
+        const normalizedOverride = override.replace(/^\//, "");
+        return normalizedHref === normalizedOverride;
+    }
     if (href === "progress" || href === "/progress") {
         return routeMatches(pathname, href) || routeMatches(pathname, "/history");
     }
@@ -70,12 +86,27 @@ export function buildAccountOptions(input: {
     user: User | null;
     hostedAllowance: HostedAllowance | null;
     showBetaFeatures: boolean;
+    pathname: string;
+    isDark: boolean;
+    onToggleTheme: () => void;
     navigate: (href: string) => void;
     onFeedback: () => void;
     onLogout: () => void;
-}): DropdownOption[] {
-    const { profile, session, user, hostedAllowance, showBetaFeatures, navigate, onFeedback, onLogout } = input;
-    const list: DropdownOption[] = [];
+}): AccountMenuOption[] {
+    const {
+        profile,
+        session,
+        user,
+        hostedAllowance,
+        showBetaFeatures,
+        pathname,
+        isDark,
+        onToggleTheme,
+        navigate,
+        onFeedback,
+        onLogout,
+    } = input;
+    const list: AccountMenuOption[] = [];
 
     if (profile) {
         list.push({ label: profile.username || "User", type: "header" });
@@ -88,12 +119,21 @@ export function buildAccountOptions(input: {
     list.push({
         label: "Settings",
         icon: "settings",
+        href: "settings",
+        active: routeMatches(pathname, "/settings"),
         onclick: () => navigate("settings"),
+    });
+    list.push({
+        label: isDark ? "Light mode" : "Dark mode",
+        icon: isDark ? "light_mode" : "dark_mode",
+        onclick: onToggleTheme,
     });
     if (hostedAllowance) {
         list.push({
             label: hostedUsageMenuLabel(hostedAllowance.remainingPct),
             icon: "data_usage",
+            href: "usage",
+            active: routeMatches(pathname, "/usage"),
             color: hostedAllowance.remainingPct === 0 ? "text-destructive" : undefined,
             onclick: () => navigate("usage"),
         });
@@ -101,11 +141,16 @@ export function buildAccountOptions(input: {
     list.push({
         label: "Help",
         icon: "help",
+        href: "help",
+        active: routeMatches(pathname, "/help"),
         onclick: () => navigate("help"),
     });
     list.push({
         label: "Downloaded content",
         icon: "download",
+        href: "offline",
+        active: routeMatches(pathname, "/offline"),
+        requiresAccount: !user && isGuestBlockedHref("offline"),
         onclick: () => navigate("offline"),
     });
     if (user) {
@@ -120,6 +165,8 @@ export function buildAccountOptions(input: {
         list.push({
             label: "Admin tools",
             icon: "admin_panel_settings",
+            href: "admin",
+            active: routeMatches(pathname, "/admin"),
             onclick: () => navigate("admin"),
         });
     }
@@ -127,6 +174,9 @@ export function buildAccountOptions(input: {
         list.push({
             label: "Developer tools",
             icon: "labs",
+            href: "testing-features",
+            active: routeMatches(pathname, "/testing-features"),
+            requiresAccount: !user && isGuestBlockedHref("testing-features"),
             onclick: () => navigate("testing-features"),
         });
     }
@@ -137,6 +187,22 @@ export function buildAccountOptions(input: {
             icon: "logout",
             color: "text-destructive",
             onclick: onLogout,
+        });
+    } else {
+        list.push({ type: "divider" });
+        list.push({
+            label: "Log in",
+            icon: "login",
+            href: "auth/login",
+            active: routeMatches(pathname, "/auth/login"),
+            onclick: () => navigate("auth/login"),
+        });
+        list.push({
+            label: "Create account",
+            icon: "person",
+            href: "auth/signup",
+            active: routeMatches(pathname, "/auth/signup"),
+            onclick: () => navigate("auth/signup"),
         });
     }
     return list;

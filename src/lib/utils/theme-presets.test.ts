@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defaultThemeConfigs, lightThemeConfig } from "./theme-presets.js";
+import { defaultThemeConfigs, lightThemeConfig, SYSTEM_THEME_NAME, SYSTEM_THEME_OPTION } from "./theme-presets.js";
 
 function hexToRgb(hex: string): [number, number, number] {
     const clean = hex.replace("#", "");
@@ -68,6 +68,11 @@ describe("defaultThemeConfigs", () => {
                 expect(bgLum).toBeGreaterThan(0.75);
             }
         }
+    });
+
+    test("exposes system auto theme option without colliding with preset names", () => {
+        expect(SYSTEM_THEME_OPTION).toEqual({ value: "system", label: "System (Auto)" });
+        expect(defaultThemeConfigs.some((cfg) => cfg.name === SYSTEM_THEME_NAME)).toBe(false);
     });
 
     test("maintains readable WCAG AA contrast for core text pairs", () => {

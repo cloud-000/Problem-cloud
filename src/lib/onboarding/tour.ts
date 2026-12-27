@@ -4,7 +4,7 @@
  */
 
 import type { PracticeHandoffInput } from "#lib/practice/handoff.js";
-import { buildPresetSettings, type SeriesOption } from "#lib/practice/presets.js";
+import { buildPresetSettings, getPresetInfo, type SeriesOption } from "#lib/practice/presets.js";
 import { defaultPracticeSettings } from "#lib/trainer.js";
 
 export const TOUR_STEP_COUNT = 2;
@@ -98,7 +98,7 @@ export const TOUR_FOCUS_OPTIONS: readonly TourFocusOption[] = [
         id: "all_contests",
         label: "Explore all contests",
         badge: "Mixed",
-        description: "Mix across the full catalog.",
+        description: "Adaptive mix across the full catalog.",
     },
 ];
 
@@ -145,7 +145,8 @@ function buildSeriesScopedHandoff(name: string, seriesIds: string[]): PracticeHa
         settings: {
             ...defaultPracticeSettings(),
             targetPaceMode: "off",
-            adaptive: false,
+            adaptive: true,
+            computational: true,
             timesSeen: [0, 0],
             solutionAvailability: "with",
             answerAvailability: "with",
@@ -170,8 +171,8 @@ export function buildFocusPracticeHandoff(
         return settings ? { kind: "custom", name: "AIME 10+", settings } : null;
     }
     if (focusId === "all_contests") {
-        const settings = buildPresetSettings("other_contests", series, { year });
-        return settings ? { kind: "custom", name: "Explore", settings } : null;
+        const settings = buildPresetSettings("core_mix", series, { year });
+        return settings ? { kind: "custom", name: getPresetInfo("core_mix").label, settings } : null;
     }
     if (focusId === "college_comps") {
         const ids = series.filter((entry) => COLLEGE_COMP_PATTERN.test(entry.label.trim())).map((entry) => entry.value);

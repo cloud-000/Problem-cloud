@@ -7,12 +7,13 @@
     import { Icon } from "#lib/components/icon/index.js";
     import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import { cn } from "#lib/utils.js";
-    import type { NavTab } from "./app-nav";
+    import { isGuestBlockedHref, type AccountMenuOption, type NavTab } from "./app-nav";
 
     let {
         primaryTabs,
         secondaryTabs,
         accountOptions,
+        hasSession = true,
         username = null,
         email = null,
         isPrimaryActive,
@@ -21,7 +22,8 @@
     }: {
         primaryTabs: readonly NavTab[];
         secondaryTabs: readonly NavTab[];
-        accountOptions: readonly DropdownOption[];
+        accountOptions: readonly AccountMenuOption[];
+        hasSession?: boolean;
         username?: string | null;
         email?: string | null;
         isPrimaryActive: (href: string) => boolean;
@@ -98,43 +100,49 @@
 
 <nav
     aria-label="Primary navigation"
-    class="scrollbar-none flex h-[var(--mobile-nav-height)] w-full shrink-0 items-center justify-around gap-1 border-t border-border bg-surface-container-low px-2 pb-[calc(var(--safe-area-bottom)+var(--mobile-nav-bottom-space))]"
+    class="scrollbar-none flex h-[var(--mobile-nav-height)] w-full shrink-0 items-center justify-around gap-0.5 border-t border-border bg-surface-container-low px-1.5 pb-[calc(var(--safe-area-bottom)+var(--mobile-nav-bottom-space))]"
 >
     {#each primaryTabs as tab (tab.href)}
         {const isActive = $derived(isPrimaryActive(tab.href))}
+        {const requiresAccount = $derived(!hasSession && isGuestBlockedHref(tab.href))}
         <a
             href={resolve(tab.href as "")}
-            aria-label={tab.label}
+            title={requiresAccount ? "Requires an account" : undefined}
             aria-current={isActive ? "page" : undefined}
             class={cn(
-                "flex h-10 flex-1 max-w-14 items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
                     ? "bg-primary-soft text-primary-soft-foreground"
                     : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
+                requiresAccount && !isActive && "opacity-75",
             )}
         >
             <Icon
                 fill={isActive}
+                fontsize={20}
                 class={cn("shrink-0 transition-colors", isActive && "text-primary-soft-foreground")}
                 name={tab.icon}
             />
+            <span class="max-w-full truncate text-[10px] leading-tight font-medium">
+                {tab.label}
+            </span>
         </a>
     {/each}
 
     <button
         type="button"
-        aria-label="More"
         aria-expanded={sheetOpen}
         aria-haspopup="dialog"
         onclick={() => (sheetOpen = true)}
         class={cn(
-            "flex h-10 flex-1 max-w-14 items-center justify-center rounded-md transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
             isMoreActive || sheetOpen
                 ? "bg-primary-soft text-primary-soft-foreground"
                 : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
         )}
     >
-        <Icon fill={isMoreActive || sheetOpen} class="shrink-0 transition-colors" name="more_horiz" />
+        <Icon fill={isMoreActive || sheetOpen} fontsize={20} class="shrink-0 transition-colors" name="more_horiz" />
+        <span class="max-w-full truncate text-[10px] leading-tight font-medium">More</span>
     </button>
 </nav>
 
@@ -190,15 +198,18 @@
                     <div class="grid grid-cols-2 gap-1.5">
                         {#each secondaryTabs as tab (tab.href)}
                             {const active = $derived(isSecondaryActive(tab.href))}
+                            {const requiresAccount = $derived(!hasSession && isGuestBlockedHref(tab.href))}
                             <a
                                 href={resolve(tab.href as "")}
                                 onclick={close}
+                                title={requiresAccount ? "Requires an account" : undefined}
                                 aria-current={active ? "page" : undefined}
                                 class={cn(
                                     "flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     active
                                         ? "bg-primary-soft text-primary-soft-foreground"
                                         : "bg-surface-container-low/70 text-foreground hover:bg-surface-container",
+                                    requiresAccount && !active && "text-muted-foreground",
                                 )}
                             >
                                 <Icon
@@ -211,6 +222,14 @@
                                     )}
                                 />
                                 <span class="truncate">{tab.label}</span>
+                                {#if requiresAccount}
+                                    <span
+                                        aria-hidden="true"
+                                        class="ml-auto shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                    >
+                                        Account
+                                    </span>
+                                {/if}
                             </a>
                         {/each}
                     </div>
@@ -232,20 +251,41 @@
                                 <button
                                     type="button"
                                     disabled={option.disabled}
+                                    title={option.requiresAccount ? "Requires an account" : undefined}
+                                    aria-current={option.active ? "page" : undefined}
                                     onclick={(event) => runAccountOption(option, event)}
                                     class={cn(
-                                        "flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
-                                        option.color ?? "text-foreground",
+                                        "flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+                                        option.active
+                                            ? "bg-primary-soft text-primary-soft-foreground"
+                                            : cn("hover:bg-muted/70", option.color ?? "text-foreground"),
+                                        option.requiresAccount && !option.active && "text-muted-foreground",
                                     )}
                                 >
                                     {#if option.icon}
                                         <Icon
                                             name={option.icon}
+                                            fill={Boolean(option.active)}
                                             fontsize={17}
-                                            class={cn("shrink-0", option.color ? undefined : "text-muted-foreground")}
+                                            class={cn(
+                                                "shrink-0",
+                                                option.active
+                                                    ? "text-primary-soft-foreground"
+                                                    : option.color
+                                                      ? undefined
+                                                      : "text-muted-foreground",
+                                            )}
                                         />
                                     {/if}
                                     <span class="truncate">{option.label}</span>
+                                    {#if option.requiresAccount}
+                                        <span
+                                            aria-hidden="true"
+                                            class="ml-auto shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                        >
+                                            Account
+                                        </span>
+                                    {/if}
                                 </button>
                             {/if}
                         {/each}

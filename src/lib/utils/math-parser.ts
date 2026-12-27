@@ -833,10 +833,11 @@ export function preprocessTabular(text: string): string {
 
 /**
  * Normalizes MediaWiki bold (`'''bold'''`), MediaWiki italic (`''italic''`),
- * markdown bold (`**bold**`), and HTML formatting elements (`<b>`, `<i>`, etc.)
- * to standard BBCode `[b]` and `[i]`.
- * Math regions and verbatim blocks (`[code]`, `[asy]`) are masked so prime
- * derivatives like `$f''(x)$`, symbols, and math comparisons like `$x < y$` are preserved.
+ * markdown bold (`**bold**`), markdown italic (`*italic*` / `_italic_`), and
+ * HTML formatting elements (`<b>`, `<i>`, etc.) to standard BBCode `[b]` and `[i]`.
+ * Math regions, verbatim blocks (`[code]`, `[asy]`, `[img]`), markdown images,
+ * and URLs are masked so prime derivatives like `$f''(x)$`, math multiplication
+ * `$a * b$`, symbols, image paths, and math comparisons like `$x < y$` are preserved.
  */
 export function preprocessFormatting(text: string): string {
     // Unwrap display environments wrapped in single '$' so KaTeX auto-render
@@ -846,20 +847,29 @@ export function preprocessFormatting(text: string): string {
         "$1",
     );
 
-    if (!text.includes("''") && !text.includes("**") && !text.includes("<")) return text;
+    if (!text.includes("''") && !text.includes("*") && !text.includes("_") && !text.includes("<")) return text;
 
+    // Mask tokens intentionally omit `*` and `_` so emphasis regexes cannot
+    // collide with or break across masked math/verbatim/media regions.
     const mathMasked: string[] = [];
     let masked = text.replace(MATH_REGION_REGEX, (m) => {
         const idx = mathMasked.length;
         mathMasked.push(m);
-        return `@@MATH_${idx}@@`;
+        return `@@MATH${idx}@@`;
     });
 
     const verbatimMasked: string[] = [];
-    masked = masked.replace(/\[(code|asy)\b[^\]]*\][\s\S]*?\[\/\1\]/gi, (m) => {
+    masked = masked.replace(/\[(code|asy|img)\b[^\]]*\][\s\S]*?\[\/\1\]/gi, (m) => {
         const idx = verbatimMasked.length;
         verbatimMasked.push(m);
-        return `@@VERBATIM_${idx}@@`;
+        return `@@VERBATIM${idx}@@`;
+    });
+
+    const mediaMasked: string[] = [];
+    masked = masked.replace(/!\[[^\]]*\]\(\s*[^\s)]+\s*\)|\[url=[^\]]+\]|https?:\/\/[^\s<>)\]]+/gi, (m) => {
+        const idx = mediaMasked.length;
+        mediaMasked.push(m);
+        return `@@MEDIA${idx}@@`;
     });
 
     // MediaWiki bold '''text''' -> [b]text[/b]
@@ -868,6 +878,12 @@ export function preprocessFormatting(text: string): string {
     masked = masked.replace(/''([^\n']+?)''/g, "[i]$1[/i]");
     // Markdown bold **text** -> [b]text[/b]
     masked = masked.replace(/\*\*([^\s*](?:[\s\S]*?[^\s*])?)\*\*/g, "[b]$1[/b]");
+    // Markdown italic *text* -> [i]text[/i] (single line, non-whitespace edges,
+    // not adjacent to another `*` or word char so `2 * 3`, `2*3*4`, `***`, and
+    // bare MediaWiki bullets like `*If ...` stay intact)
+    masked = masked.replace(/(?<![*\w])\*(?!\s|\*)([^\n*]*?[^\s*]|[^\s*])\*(?![*\w])/g, "[i]$1[/i]");
+    // Markdown italic _text_ -> [i]text[/i] (word-boundary guarded so snake_case stays intact)
+    masked = masked.replace(/(?<![_\w])_(?!\s|_)([^\n_]*?[^\s_]|[^\s_])_(?![_\w])/g, "[i]$1[/i]");
 
     // HTML inline tags: <b>, <strong>, <i>, <em>, <u>, <s>, <strike>, <del>, <p>
     masked = masked.replace(/<\/?(?:b|strong)\b[^>]*>/gi, (m) => (m.startsWith("</") ? "[/b]" : "[b]"));
@@ -876,8 +892,9 @@ export function preprocessFormatting(text: string): string {
     masked = masked.replace(/<\/?(?:s|strike|del)\b[^>]*>/gi, (m) => (m.startsWith("</") ? "[/s]" : "[s]"));
     masked = masked.replace(/<\/?p\b[^>]*>/gi, "\n\n");
 
-    masked = masked.replace(/@@VERBATIM_(\d+)@@/g, (_, idx) => verbatimMasked[+idx]);
-    masked = masked.replace(/@@MATH_(\d+)@@/g, (_, idx) => mathMasked[+idx]);
+    masked = masked.replace(/@@MEDIA(\d+)@@/g, (_, idx) => mediaMasked[+idx]);
+    masked = masked.replace(/@@VERBATIM(\d+)@@/g, (_, idx) => verbatimMasked[+idx]);
+    masked = masked.replace(/@@MATH(\d+)@@/g, (_, idx) => mathMasked[+idx]);
 
     return masked;
 }

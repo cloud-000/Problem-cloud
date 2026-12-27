@@ -1,18 +1,33 @@
 import { createBrowserClient, createServerClient, isBrowser } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY } from "$app/env/public";
 import type { LayoutLoad } from "./$types";
 import type { Database } from "#lib/types/database.types.js";
 import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
 import { resolve } from "$app/paths";
 
+let browserClient: SupabaseClient<Database> | null = null;
+let activeFetch: typeof fetch | null = null;
+
+function getBrowserSupabaseClient(fetchFn: typeof fetch): SupabaseClient<Database> {
+    activeFetch = fetchFn;
+    if (!browserClient) {
+        browserClient = createBrowserClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+            isSingleton: true,
+            global: {
+                fetch: (input, init) => (activeFetch ?? globalThis.fetch)(input, init),
+            },
+        });
+    }
+    return browserClient;
+}
+
 export const load: LayoutLoad = async ({ data, depends, fetch, url }) => {
     depends("supabase:auth");
     depends("ai:hosted-usage");
 
     const supabase = isBrowser()
-        ? createBrowserClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-              global: { fetch },
-          })
+        ? getBrowserSupabaseClient(fetch)
         : createServerClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
               global: { fetch },
               cookies: { getAll: () => data.cookies },

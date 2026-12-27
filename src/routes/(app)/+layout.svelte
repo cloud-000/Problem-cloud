@@ -22,10 +22,12 @@
     import { deviceDetails } from "#lib/mobile.svelte.js";
     import { topbar } from "#lib/state/topbar.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
+    import { activeNavState } from "#lib/state/active-nav.svelte.js";
     import { settings } from "#lib/state/settings.svelte.js";
     import { coachShell } from "#lib/state/coach-shell.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { modal } from "#lib/state/modal.svelte.js";
+    import { Theme } from "#lib/utils/Theme.svelte.js";
     import { configureOnboardingAck } from "#lib/onboarding/index.js";
     import { clearHomeSnapshot } from "#lib/home-snapshot.js";
     import { loadSidebarExpanded, saveSidebarExpanded } from "#lib/sidebar-persistence.js";
@@ -40,9 +42,11 @@
         GUEST_ONLY_ACCOUNT_ROUTES,
         SECONDARY_TABS,
         buildAccountOptions,
+        isGuestBlockedHref,
         isProfileRoute,
         primaryTabActive,
         routeMatches,
+        type AccountMenuOption,
     } from "./app-nav";
 
     let { data, children } = $props();
@@ -223,17 +227,21 @@
         secondaryTabs.map((tab) => ({
             label: tab.label,
             icon: tab.icon,
+            color: !session && isGuestBlockedHref(tab.href) ? "text-muted-foreground" : undefined,
             onclick: () => navigateTo(tab.href),
         })),
     );
 
-    let profileOptions = $derived.by<DropdownOption[]>(() =>
+    let accountOptions = $derived.by<AccountMenuOption[]>(() =>
         buildAccountOptions({
             profile,
             session,
             user,
             hostedAllowance,
             showBetaFeatures: settings.showBetaFeatures,
+            pathname: page.url.pathname,
+            isDark: Theme.isDark,
+            onToggleTheme: () => Theme.setUserTheme(Theme.isDark ? "light" : "dark"),
             navigate: navigateTo,
             onFeedback: openFeedback,
             onLogout: () => {
@@ -243,26 +251,18 @@
         }),
     );
 
-    let guestOptions = $derived.by<DropdownOption[]>(() => [
-        ...profileOptions,
-        { type: "divider" },
-        {
-            label: "Log in",
-            icon: "login",
-            onclick: () => navigateTo("auth/login"),
-        },
-    ]);
-
-    let accountOptions = $derived(session ? profileOptions : guestOptions);
-
     let isMoreActive = $derived(secondaryTabs.some((tab) => routeMatches(page.url.pathname, tab.href)));
     let isProfileActive = $derived(isProfileRoute(page.url.pathname));
-    let isGuestMenuActive = $derived(isProfileActive || routeMatches(page.url.pathname, "/auth/login"));
+    let isGuestMenuActive = $derived(
+        isProfileActive ||
+            routeMatches(page.url.pathname, "/auth/login") ||
+            routeMatches(page.url.pathname, "/auth/signup"),
+    );
 
     let navSheetPrimaryTabs = $derived(
         primaryTabs.map((tab) => ({
             ...tab,
-            active: primaryTabActive(page.url.pathname, tab.href),
+            active: primaryTabActive(page.url.pathname, tab.href, activeNavState.override),
         })),
     );
     let navSheetSecondaryTabs = $derived(
@@ -310,6 +310,12 @@
 
 <svelte:window onkeydown={handleCoachShortcut} />
 
+<svelte:head>
+    {#if guestRouteBlocked}
+        <title>Sign in required · ProblemCloud</title>
+    {/if}
+</svelte:head>
+
 {#if syncStatus.state === "auth-required" || syncStatus.state === "overlap" || syncStatus.state === "failed"}
     <div
         class="pointer-events-none fixed inset-x-4 bottom-4 z-[70] mx-auto max-w-xl rounded-lg bg-surface-container-high px-4 py-2 text-center text-xs shadow-sm"
@@ -340,9 +346,10 @@
                 {primaryTabs}
                 {secondaryTabs}
                 {accountOptions}
+                hasSession={Boolean(session)}
                 username={profile?.username ?? null}
                 email={session?.user?.email ?? null}
-                isPrimaryActive={(href) => primaryTabActive(page.url.pathname, href)}
+                isPrimaryActive={(href) => primaryTabActive(page.url.pathname, href, activeNavState.override)}
                 isSecondaryActive={(href) => routeMatches(page.url.pathname, href)}
                 isMoreActive={isMoreActive || isProfileActive}
             />
@@ -353,7 +360,7 @@
                 {primaryTabs}
                 {secondaryOptions}
                 {accountOptions}
-                isPrimaryActive={(href) => primaryTabActive(page.url.pathname, href)}
+                isPrimaryActive={(href) => primaryTabActive(page.url.pathname, href, activeNavState.override)}
                 {isMoreActive}
                 isAccountActive={session ? isProfileActive : isGuestMenuActive}
                 hasSession={Boolean(session)}
@@ -415,13 +422,16 @@
                     <div class="rounded-xl border border-border bg-surface-container-lowest p-6">
                         <h1 class="type-section-title">Create an account to use this area</h1>
                         <p class="mt-2 type-secondary text-muted-foreground">
-                            Guest practice is saved only in this browser. An account adds progress, goals, history,
-                            Coach, and sync across devices.
+                            An account adds progress tracking, goals, history, Coach, and sync across devices.
                         </p>
                         <div class="mt-5 flex flex-wrap gap-2">
                             <Button href="/auth/signup">Create account</Button>
-                            <Button href="/practice" variant="outline">Continue practicing</Button>
+                            <Button href="/auth/login" variant="outline">Log in</Button>
+                            <Button href="/practice" variant="ghost">Continue practicing</Button>
                         </div>
+                        <p class="mt-4 type-caption text-muted-foreground">
+                            Guest practice progress stays saved on this browser only.
+                        </p>
                     </div>
                 </main>
             {:else}
@@ -470,6 +480,7 @@
         primaryTabs={navSheetPrimaryTabs}
         secondaryTabs={navSheetSecondaryTabs}
         {accountOptions}
+        hasSession={Boolean(session)}
     />
 </div>
 

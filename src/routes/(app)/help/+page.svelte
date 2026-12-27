@@ -41,28 +41,28 @@
             href: "practice",
             icon: "sprint",
             title: "Practice",
-            description: "Jump straight into problems. Drafts and skipped work save to Unfinished.",
+            description: "Jump straight into problems by contest, topic, or rating. Attempts and timing save automatically.",
         },
         {
             id: "tests",
             href: "tests",
             icon: "timer",
             title: "Tests",
-            description: "Timed mock exams and custom problem sets.",
+            description: "Timed mock exams and custom problem sets with automatic scoring.",
         },
         {
             id: "library",
             href: "library",
             icon: "book_5",
             title: "Library",
-            description: "Search by ID, browse contests, or check series coverage.",
+            description: "Search problems by ID or keyword and browse every contest archive.",
         },
         {
             id: "progress",
             href: "progress",
             icon: "insights",
             title: "Progress",
-            description: "Recent results, due reviews, and full attempt history.",
+            description: "Series coverage grid, rating trends, due reviews, and full attempt history.",
         },
         {
             id: "goals",
@@ -72,6 +72,33 @@
             description: "Optional targets pinned to Home with one-tap practice.",
         },
     ] as const;
+
+    const concepts = [
+        {
+            term: "Rating",
+            detail: "Your overall Glicko skill rating (with ±RD uncertainty) updated as you solve graded problems.",
+        },
+        {
+            term: "Cold accuracy",
+            detail: "Accuracy on your first graded attempt at a problem, before seeing the answer or solution.",
+        },
+        {
+            term: "On target",
+            detail: "Solving a problem within the contest band's target pace time.",
+        },
+        {
+            term: "Blind re-solve",
+            detail: "Retrying a previously missed or due problem from scratch without peeking at notes or solutions first.",
+        },
+    ] as const;
+
+    let shortcuts = $derived([
+        { keys: "Enter", action: "Submit an answer in Practice or advance in Tests" },
+        { keys: "← / →", action: "Move between problems in Tests and review" },
+        { keys: "F / P", action: "Flag a problem or pause the timer in Tests" },
+        ...(aiCoachEnabled ? [{ keys: "⌘J / Ctrl+J", action: "Toggle the Coach panel" }] : []),
+        { keys: "Esc", action: "Close open dialogs and panels" },
+    ]);
 
     let tools = $derived([
         ...(aiCoachEnabled
@@ -94,7 +121,7 @@
             href: "offline",
             icon: "download",
             title: "Downloaded content",
-            description: "Save contests to this device for offline practice.",
+            description: "Download problem packs to this device for offline practice.",
         },
     ]);
 
@@ -270,19 +297,54 @@
             {/each}
         </div>
     </Page.Section>
+    <Page.Section id="concepts" title="Key concepts & shortcuts">
+        <div class="rounded-xl border border-border/70 bg-surface-container-lowest divide-y divide-border/60">
+            <dl class="divide-y divide-border/60">
+                {#each concepts as item (item.term)}
+                    <div class="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-6">
+                        <dt class="w-36 shrink-0 text-sm font-medium text-foreground">{item.term}</dt>
+                        <dd class="type-secondary text-muted-foreground">{item.detail}</dd>
+                    </div>
+                {/each}
+            </dl>
+            <div class="px-4 py-3.5">
+                <h3 class="text-sm font-medium text-foreground">Keyboard shortcuts</h3>
+                <ul class="mt-2.5 flex flex-col gap-2">
+                    {#each shortcuts as shortcut (shortcut.keys)}
+                        <li class="flex flex-wrap items-center justify-between gap-2 type-secondary">
+                            <span class="text-muted-foreground">{shortcut.action}</span>
+                            <kbd
+                                class="rounded-md border border-border bg-surface-container px-2 py-0.5 font-mono text-xs text-foreground"
+                            >
+                                {shortcut.keys}
+                            </kbd>
+                        </li>
+                    {/each}
+                </ul>
+            </div>
+        </div>
+    </Page.Section>
 </Page.Root>
 
 <Modal bind:open={replayOpen} title="Get started" size="lg" onClose={closeReplay}>
     {#if replayOpen}
-        <TourView
-            layout="dialog"
-            username={data.profile?.username ?? null}
-            {aiCoachEnabled}
-            busy={startingTourPractice}
-            onskip={skipReplay}
-            onadvance={advanceReplay}
-            onfinish={finishReplay}
-            onstartpractice={startPracticeFromReplay}
-        />
+        <div class="help-tour-dialog">
+            <TourView
+                layout="dialog"
+                username={data.profile?.username ?? null}
+                {aiCoachEnabled}
+                busy={startingTourPractice}
+                onskip={skipReplay}
+                onadvance={advanceReplay}
+                onfinish={finishReplay}
+                onstartpractice={startPracticeFromReplay}
+            />
+        </div>
     {/if}
 </Modal>
+
+<style>
+    .help-tour-dialog :global(button[aria-label="Skip setup"]) {
+        display: none;
+    }
+</style>

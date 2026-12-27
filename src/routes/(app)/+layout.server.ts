@@ -9,7 +9,7 @@
 import { redirect } from "@sveltejs/kit";
 import { SUPABASE_DEV_SECRET_KEY, SUPABASE_SECRET_KEY } from "$app/env/private";
 import type { LayoutServerLoad } from "./$types";
-import { hasGuestSeenAppShell } from "#lib/guest-app-shell.js";
+import { resolveGuestAppShellAccess } from "#lib/guest-app-shell.js";
 import { withSessionPresetReturn } from "#lib/practice-launch.js";
 import { aiCoachEnabled } from "#lib/server/ai/config.js";
 import {
@@ -27,7 +27,7 @@ export const load: LayoutServerLoad = async ({ locals: { session, user, supabase
     const sharedSession =
         (route.id === "/(app)/practice" || route.id === "/(app)/tests") &&
         (url.searchParams.has("create") || url.searchParams.has("mock_test"));
-    if (!user && !hasGuestSeenAppShell(cookies) && !sharedSession) redirect(303, "/welcome");
+    if (!user && !sharedSession && !resolveGuestAppShellAccess(cookies, url)) redirect(303, "/welcome");
 
     let profile = null;
     if (user) {

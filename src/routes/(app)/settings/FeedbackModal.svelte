@@ -48,24 +48,30 @@
 
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
+        if (submitting) return;
         if (!message.trim()) {
             toasts.error("Please write a message before submitting.");
             return;
         }
         submitting = true;
-        const { error } = await supabase.from("user_submitted_feedback").insert({
-            user_id: user.id,
-            type: category,
-            message: message.trim(),
-            problem_id: null,
-        });
-        submitting = false;
-        if (error) {
+        try {
+            const { error } = await supabase.from("user_submitted_feedback").insert({
+                user_id: user.id,
+                type: category,
+                message: message.trim(),
+                problem_id: null,
+            });
+            if (error) {
+                toasts.error("Couldn't submit — please try again.");
+                return;
+            }
+            toasts.success("Thanks — your feedback has been sent.");
+            modal.close();
+        } catch {
             toasts.error("Couldn't submit — please try again.");
-            return;
+        } finally {
+            submitting = false;
         }
-        toasts.success("Thanks — your feedback has been sent.");
-        modal.close();
     }
 
     let activeCategory = $derived(categories.find((c) => c.value === category) ?? categories[0]);

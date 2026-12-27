@@ -32,6 +32,9 @@
     // Roadmap items state
     let goals = $state<RoadmapGoalWithVotes[]>([]);
     let loading = $state(true);
+    let errorMsg = $state<string | null>(null);
+    let votingIds = $state<Record<number, boolean>>({});
+    let movingIds = $state<Record<number, boolean>>({});
 
     // Modal forms states
     let showAddModal = $state(false);
@@ -49,11 +52,12 @@
     // Load data from Supabase
     async function loadData() {
         loading = true;
+        errorMsg = null;
         try {
             goals = await fetchRoadmap(supabase);
         } catch (error) {
             console.error(error);
-            toasts.error("Failed to load roadmap data.");
+            errorMsg = (error as Error).message || "Failed to load roadmap items.";
         } finally {
             loading = false;
         }
@@ -130,11 +134,9 @@
     });
 
     async function handleVote(goalId: number, currentVote: number | null, voteVal: 1 | -1) {
-        if (!userId) {
-            toasts.error("Please log in to vote on features.");
-            return;
-        }
+        if (!userId || votingIds[goalId]) return;
 
+        votingIds = { ...votingIds, [goalId]: true };
         try {
             if (currentVote === voteVal) {
                 // Clicking the active vote button again: retract the vote
@@ -175,7 +177,11 @@
             console.error(error);
             toasts.error("Failed to register your vote.");
             // Revert changes by refetching
-            loadData();
+            void loadData();
+        } finally {
+            const next = { ...votingIds };
+            delete next[goalId];
+            votingIds = next;
         }
     }
 
@@ -188,15 +194,16 @@
     }
 
     async function handleAddGoal() {
-        if (!formTitle || !formDescription) {
+        if (isSubmitting) return;
+        if (!formTitle.trim() || !formDescription.trim()) {
             toasts.error("Please fill in the title and description.");
             return;
         }
         isSubmitting = true;
         try {
             const newGoal = await createGoal(supabase, {
-                title: formTitle,
-                description: formDescription,
+                title: formTitle.trim(),
+                description: formDescription.trim(),
                 status: formStatus,
                 planned_date: formPlannedDate || null,
             });
@@ -208,10 +215,10 @@
 
             goals = [goalWithVotes, ...goals];
             showAddModal = false;
-            toasts.success("Roadmap goal created successfully.");
+            toasts.success("Roadmap item created.");
         } catch (error) {
             console.error(error);
-            toasts.error("Failed to create goal.");
+            toasts.error("Failed to create item.");
         } finally {
             isSubmitting = false;
         }
@@ -227,16 +234,16 @@
     }
 
     async function handleEditGoal() {
-        if (!selectedGoal) return;
-        if (!formTitle || !formDescription) {
+        if (isSubmitting || !selectedGoal) return;
+        if (!formTitle.trim() || !formDescription.trim()) {
             toasts.error("Title and description are required.");
             return;
         }
         isSubmitting = true;
         try {
             const updated = await updateGoal(supabase, selectedGoal.id, {
-                title: formTitle,
-                description: formDescription,
+                title: formTitle.trim(),
+                description: formDescription.trim(),
                 status: formStatus,
                 planned_date: formPlannedDate || null,
             });
@@ -252,10 +259,10 @@
             });
 
             showEditModal = false;
-            toasts.success("Goal updated successfully.");
+            toasts.success("Item updated.");
         } catch (error) {
             console.error(error);
-            toasts.error("Failed to update goal.");
+            toasts.error("Failed to update item.");
         } finally {
             isSubmitting = false;
         }
@@ -267,16 +274,16 @@
     }
 
     async function handleDeleteGoal() {
-        if (!selectedGoal) return;
+        if (isSubmitting || !selectedGoal) return;
         isSubmitting = true;
         try {
             await deleteGoal(supabase, selectedGoal.id);
             goals = goals.filter((g) => g.id !== selectedGoal!.id);
             showDeleteConfirmModal = false;
-            toasts.success("Goal deleted successfully.");
+            toasts.success("Item deleted.");
         } catch (error) {
             console.error(error);
-            toasts.error("Failed to delete goal.");
+            toasts.error("Failed to delete item.");
         } finally {
             isSubmitting = false;
         }
@@ -285,11 +292,13 @@
     const STAGE_ORDER: RoadmapStatus[] = ["future", "active", "done"];
 
     async function moveStage(goal: RoadmapGoalWithVotes, direction: 1 | -1) {
+        if (movingIds[goal.id]) return;
         const currentIndex = STAGE_ORDER.indexOf(goal.status as RoadmapStatus);
         const nextIndex = currentIndex + direction;
         if (nextIndex < 0 || nextIndex >= STAGE_ORDER.length) return;
 
         const nextStatus = STAGE_ORDER[nextIndex];
+        movingIds = { ...movingIds, [goal.id]: true };
 
         // Optimistic update
         goals = goals.map((g) => {
@@ -310,12 +319,16 @@
                 status: nextStatus,
                 planned_date: goal.planned_date,
             });
-            toasts.success(`Moved feature to "${nextStatus.charAt(0).toUpperCase() + nextStatus.slice(1)}".`);
+            toasts.success(`Moved item to "${nextStatus.charAt(0).toUpperCase() + nextStatus.slice(1)}".`);
         } catch (error) {
             console.error(error);
-            toasts.error("Failed to update goal stage.");
+            toasts.error("Failed to update item stage.");
             // Revert on error
-            loadData();
+            void loadData();
+        } finally {
+            const next = { ...movingIds };
+            delete next[goal.id];
+            movingIds = next;
         }
     }
 
@@ -343,20 +356,41 @@
 <Page.Root width="wide">
     <Page.Header title="Product roadmap" description="Vote for the work that matters most to you.">
         {#snippet actions()}
+            {#if !userId}
+                <Button href="/auth/login" variant="outline" size="sm">Log in to vote</Button>
+            {/if}
             {#if isAdmin}
                 <Button onclick={openAddModal} class="gap-1.5">
                     <Icon name="add" />
-                    Add goal
+                    Add item
                 </Button>
             {/if}
         {/snippet}
     </Page.Header>
 
-    {#if loading}
+    {#if loading && goals.length === 0}
         <div class="flex min-h-64 items-center justify-center" aria-live="polite">
             <p class="type-secondary text-muted-foreground">Loading roadmap…</p>
         </div>
+    {:else if errorMsg && goals.length === 0}
+        <div
+            class="flex flex-col gap-4 rounded-xl border border-destructive/30 bg-destructive/10 p-5 sm:flex-row sm:items-center sm:justify-between"
+            role="alert"
+        >
+            <p class="type-secondary text-destructive">{errorMsg}</p>
+            <Button variant="outline" size="sm" onclick={loadData} class="w-fit shrink-0">Retry</Button>
+        </div>
     {:else}
+        {#if errorMsg}
+            <div
+                class="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+                role="alert"
+            >
+                <p class="type-secondary text-destructive">{errorMsg}</p>
+                <Button variant="outline" size="sm" onclick={loadData} class="w-fit shrink-0">Retry</Button>
+            </div>
+        {/if}
+
         <section aria-label="Roadmap stages" class="grid grid-cols-1 lg:grid-cols-3 lg:divide-x lg:divide-border">
             {#each columns as col (col.id)}
                 <section class="min-w-0 py-8 first:pt-0 lg:px-8 lg:py-0 lg:first:pl-0 lg:last:pr-0">
@@ -364,15 +398,17 @@
                         <h2 class="type-section-title text-foreground">{col.title}</h2>
                         <span class="type-caption shrink-0 text-muted-foreground">
                             {col.items.length}
-                            {col.items.length === 1 ? "goal" : "goals"}
+                            {col.items.length === 1 ? "item" : "items"}
                         </span>
                     </header>
 
                     {#if col.items.length === 0}
-                        <p class="type-secondary py-8 text-muted-foreground">No goals are in this stage yet.</p>
+                        <p class="type-secondary py-8 text-muted-foreground">No items in this stage yet.</p>
                     {:else}
                         <div>
                             {#each col.items as goal (goal.id)}
+                                {const isVoting = $derived(Boolean(votingIds[goal.id]))}
+                                {const isMoving = $derived(Boolean(movingIds[goal.id]))}
                                 <article class="group border-b border-border py-5 last:border-b-0">
                                     <div class="flex items-start justify-between gap-4">
                                         <h3 class="type-body font-semibold text-foreground">
@@ -383,8 +419,10 @@
                                             <div class="flex shrink-0 items-center gap-1">
                                                 {#if goal.status !== "future"}
                                                     <button
+                                                        type="button"
+                                                        disabled={isMoving}
                                                         onclick={() => moveStage(goal, -1)}
-                                                        class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground"
+                                                        class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground disabled:opacity-50"
                                                         aria-label="Move {goal.title} backward"
                                                     >
                                                         <Icon name="arrow_back" fontsize="16px" />
@@ -392,14 +430,17 @@
                                                 {/if}
                                                 {#if goal.status !== "done"}
                                                     <button
+                                                        type="button"
+                                                        disabled={isMoving}
                                                         onclick={() => moveStage(goal, 1)}
-                                                        class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground"
+                                                        class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground disabled:opacity-50"
                                                         aria-label="Move {goal.title} forward"
                                                     >
                                                         <Icon name="arrow_forward" fontsize="16px" />
                                                     </button>
                                                 {/if}
                                                 <button
+                                                    type="button"
                                                     onclick={() => openEditModal(goal)}
                                                     class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-container hover:text-foreground"
                                                     aria-label="Edit {goal.title}"
@@ -407,6 +448,7 @@
                                                     <Icon name="edit" fontsize="16px" />
                                                 </button>
                                                 <button
+                                                    type="button"
                                                     onclick={() => openDeleteConfirm(goal)}
                                                     class="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                                                     aria-label="Delete {goal.title}"
@@ -428,57 +470,87 @@
                                                 : "Timing to be decided"}
                                         </span>
 
-                                        <div
-                                            class="flex min-h-10 shrink-0 items-center"
-                                            aria-label={`Votes for ${goal.title}`}
-                                        >
-                                            <button
-                                                onclick={() => handleVote(goal.id, goal.user_vote, 1)}
-                                                class={cn(
-                                                    "flex size-10 items-center justify-center rounded-md hover:bg-surface-container",
-                                                    goal.user_vote === 1
-                                                        ? "text-primary-soft-foreground"
-                                                        : "text-muted-foreground hover:text-foreground",
-                                                )}
-                                                aria-label={goal.user_vote === 1 ? "Retract upvote" : "Upvote"}
+                                        {#if userId}
+                                            <div
+                                                class="flex min-h-10 shrink-0 items-center"
+                                                aria-label={`Votes for ${goal.title}`}
                                             >
-                                                <Icon
-                                                    name="keyboard_arrow_up"
-                                                    fontsize="18px"
-                                                    fill={goal.user_vote === 1}
-                                                />
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={isVoting}
+                                                    onclick={() => handleVote(goal.id, goal.user_vote, 1)}
+                                                    class={cn(
+                                                        "flex size-10 items-center justify-center rounded-md hover:bg-surface-container disabled:opacity-50",
+                                                        goal.user_vote === 1
+                                                            ? "text-primary-soft-foreground"
+                                                            : "text-muted-foreground hover:text-foreground",
+                                                    )}
+                                                    aria-label={goal.user_vote === 1 ? "Retract upvote" : "Upvote"}
+                                                >
+                                                    <Icon
+                                                        name="keyboard_arrow_up"
+                                                        fontsize="18px"
+                                                        fill={goal.user_vote === 1}
+                                                    />
+                                                </button>
 
-                                            <span
-                                                class={cn(
-                                                    "type-code min-w-8 text-center",
-                                                    goal.net_score > 0
-                                                        ? "text-primary-soft-foreground"
-                                                        : goal.net_score < 0
-                                                          ? "text-destructive"
-                                                          : "text-muted-foreground",
-                                                )}
-                                            >
-                                                {goal.net_score > 0 ? `+${goal.net_score}` : goal.net_score}
-                                            </span>
+                                                <span
+                                                    class={cn(
+                                                        "type-code min-w-8 text-center",
+                                                        goal.net_score > 0
+                                                            ? "text-primary-soft-foreground"
+                                                            : goal.net_score < 0
+                                                              ? "text-destructive"
+                                                              : "text-muted-foreground",
+                                                    )}
+                                                >
+                                                    {goal.net_score > 0 ? `+${goal.net_score}` : goal.net_score}
+                                                </span>
 
-                                            <button
-                                                onclick={() => handleVote(goal.id, goal.user_vote, -1)}
-                                                class={cn(
-                                                    "flex size-10 items-center justify-center rounded-md hover:bg-surface-container",
-                                                    goal.user_vote === -1
-                                                        ? "text-destructive"
-                                                        : "text-muted-foreground hover:text-foreground",
-                                                )}
-                                                aria-label={goal.user_vote === -1 ? "Retract downvote" : "Downvote"}
+                                                <button
+                                                    type="button"
+                                                    disabled={isVoting}
+                                                    onclick={() => handleVote(goal.id, goal.user_vote, -1)}
+                                                    class={cn(
+                                                        "flex size-10 items-center justify-center rounded-md hover:bg-surface-container disabled:opacity-50",
+                                                        goal.user_vote === -1
+                                                            ? "text-destructive"
+                                                            : "text-muted-foreground hover:text-foreground",
+                                                    )}
+                                                    aria-label={goal.user_vote === -1 ? "Retract downvote" : "Downvote"}
+                                                >
+                                                    <Icon
+                                                        name="keyboard_arrow_down"
+                                                        fontsize="18px"
+                                                        fill={goal.user_vote === -1}
+                                                    />
+                                                </button>
+                                            </div>
+                                        {:else}
+                                            <div
+                                                class="flex min-h-10 shrink-0 items-center gap-2.5"
+                                                aria-label={`Votes for ${goal.title}`}
                                             >
-                                                <Icon
-                                                    name="keyboard_arrow_down"
-                                                    fontsize="18px"
-                                                    fill={goal.user_vote === -1}
-                                                />
-                                            </button>
-                                        </div>
+                                                <span
+                                                    class={cn(
+                                                        "type-code",
+                                                        goal.net_score > 0
+                                                            ? "text-primary-soft-foreground"
+                                                            : goal.net_score < 0
+                                                              ? "text-destructive"
+                                                              : "text-muted-foreground",
+                                                    )}
+                                                >
+                                                    {goal.net_score > 0 ? `+${goal.net_score}` : goal.net_score}
+                                                </span>
+                                                <a
+                                                    href="/auth/login"
+                                                    class="type-caption text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
+                                                >
+                                                    Log in to vote
+                                                </a>
+                                            </div>
+                                        {/if}
                                     </div>
                                 </article>
                             {/each}
@@ -490,8 +562,8 @@
     {/if}
 </Page.Root>
 
-<!-- Add Goal Modal -->
-<Modal bind:open={showAddModal} title="Create Roadmap Goal" size="md">
+<!-- Add Item Modal -->
+<Modal bind:open={showAddModal} title="Create roadmap item" size="md">
     <form
         onsubmit={(e) => {
             e.preventDefault();
@@ -521,6 +593,7 @@
             <div class="flex flex-col gap-1.5">
                 <label for="add-status" class="text-xs font-medium text-foreground">Status</label>
                 <Select
+                    id="add-status"
                     value={formStatus}
                     options={[
                         { value: "future", label: "Future" },
@@ -532,8 +605,12 @@
             </div>
 
             <div class="flex flex-col gap-1.5">
-                <label for="add-date" class="text-xs font-medium text-foreground">Planned Date</label>
-                <DatePicker bind:value={formPlannedDate} placeholder="Target date..." />
+                <span id="add-date-label" class="text-xs font-medium text-foreground">Planned Date</span>
+                <DatePicker
+                    aria-labelledby="add-date-label"
+                    bind:value={formPlannedDate}
+                    placeholder="Target date..."
+                />
             </div>
         </div>
     </form>
@@ -541,13 +618,13 @@
     {#snippet footer()}
         <Button variant="outline" onclick={() => (showAddModal = false)} disabled={isSubmitting}>Cancel</Button>
         <Button onclick={handleAddGoal} disabled={isSubmitting}>
-            {#if isSubmitting}Creating...{:else}Create{/if}
+            {#if isSubmitting}Creating…{:else}Create{/if}
         </Button>
     {/snippet}
 </Modal>
 
-<!-- Edit Goal Modal -->
-<Modal bind:open={showEditModal} title="Edit Roadmap Goal" size="md">
+<!-- Edit Item Modal -->
+<Modal bind:open={showEditModal} title="Edit roadmap item" size="md">
     {#if selectedGoal}
         <form
             onsubmit={(e) => {
@@ -578,6 +655,7 @@
                 <div class="flex flex-col gap-1.5">
                     <label for="edit-status" class="text-xs font-medium text-foreground">Status</label>
                     <Select
+                        id="edit-status"
                         value={formStatus}
                         options={[
                             { value: "future", label: "Future" },
@@ -589,8 +667,12 @@
                 </div>
 
                 <div class="flex flex-col gap-1.5">
-                    <label for="edit-date" class="text-xs font-medium text-foreground">Planned Date</label>
-                    <DatePicker bind:value={formPlannedDate} placeholder="Target date..." />
+                    <span id="edit-date-label" class="text-xs font-medium text-foreground">Planned Date</span>
+                    <DatePicker
+                        aria-labelledby="edit-date-label"
+                        bind:value={formPlannedDate}
+                        placeholder="Target date..."
+                    />
                 </div>
             </div>
         </form>
@@ -599,7 +681,7 @@
     {#snippet footer()}
         <Button variant="outline" onclick={() => (showEditModal = false)} disabled={isSubmitting}>Cancel</Button>
         <Button onclick={handleEditGoal} disabled={isSubmitting}>
-            {#if isSubmitting}Saving...{:else}Save Changes{/if}
+            {#if isSubmitting}Saving…{:else}Save Changes{/if}
         </Button>
     {/snippet}
 </Modal>
@@ -607,7 +689,7 @@
 <!-- Delete Confirm Modal -->
 <Modal
     bind:open={showDeleteConfirmModal}
-    title="Delete Roadmap Goal"
+    title="Delete roadmap item"
     description="This action cannot be undone and will delete all associated votes."
     size="sm"
 >
@@ -627,7 +709,7 @@
             >Cancel</Button
         >
         <Button variant="destructive" onclick={handleDeleteGoal} disabled={isSubmitting}>
-            {#if isSubmitting}Deleting...{:else}Delete Goal{/if}
+            {#if isSubmitting}Deleting…{:else}Delete item{/if}
         </Button>
     {/snippet}
 </Modal>

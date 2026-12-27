@@ -1,44 +1,95 @@
 import { browser } from "$app/env";
-import { defaultThemeConfigs } from "./theme-presets.js";
+import { defaultThemeConfigs, SYSTEM_THEME_NAME, SYSTEM_THEME_OPTION } from "./theme-presets.js";
 
-let currentThemeName = $state<string>(
-    browser ? document.documentElement.getAttribute("data-theme") || "light" : "light",
-);
+function readInitialSystemDark(): boolean {
+    if (!browser || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function readInitialThemeName(): string {
+    if (!browser) return SYSTEM_THEME_NAME;
+    try {
+        const saved = localStorage.getItem("theme");
+        if (saved) return saved;
+    } catch (_) {}
+    return SYSTEM_THEME_NAME;
+}
+
+let currentThemeName = $state<string>(readInitialThemeName());
+let systemPrefersDark = $state<boolean>(readInitialSystemDark());
 
 export class Theme {
     static #a = new Map<string, Theme>();
     static #activates: Array<Document> = [];
+    static #mediaQuery: MediaQueryList | null = null;
+    static #mediaListenerBound = false;
 
-    static init(defaultTheme = "light") {
+    static #ensureSystemListener() {
+        if (!browser || this.#mediaListenerBound || typeof window.matchMedia !== "function") return;
+        this.#mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+        systemPrefersDark = this.#mediaQuery.matches;
+        const handleChange = (event: MediaQueryListEvent) => {
+            systemPrefersDark = event.matches;
+            if (currentThemeName === SYSTEM_THEME_NAME) {
+                this.#activateCurrent();
+            }
+        };
+        if (typeof this.#mediaQuery.addEventListener === "function") {
+            this.#mediaQuery.addEventListener("change", handleChange);
+        } else if (typeof this.#mediaQuery.addListener === "function") {
+            this.#mediaQuery.addListener(handleChange);
+        }
+        this.#mediaListenerBound = true;
+    }
+
+    static #resolveName(name: string): string {
+        if (name === SYSTEM_THEME_NAME) {
+            return systemPrefersDark ? "dark" : "light";
+        }
+        return name;
+    }
+
+    static #activateCurrent() {
+        const target = this.#a.get(this.#resolveName(currentThemeName));
+        if (!target) return;
+        this.#activates.forEach((act) => target.activate(act));
+    }
+
+    static init(defaultTheme = SYSTEM_THEME_NAME) {
         if (browser) {
             if (this.#activates.length === 0) {
                 this.#activates.push(document);
             }
+            this.#ensureSystemListener();
 
             // Load saved theme if any, else default
-            let saved = defaultTheme;
+            let saved: string | null = null;
             try {
-                saved = localStorage.getItem("theme") || defaultTheme;
+                saved = localStorage.getItem("theme");
             } catch (_) {}
 
-            this.theme = saved;
+            const candidate = saved || defaultTheme;
+            const valid = candidate === SYSTEM_THEME_NAME || this.#a.has(candidate) ? candidate : defaultTheme;
+            currentThemeName = valid;
+            this.#activateCurrent();
         }
     }
 
     static addDocument(_doc: Document) {
         this.#activates.push(_doc);
-        if (currentThemeName) {
-            this.#a.get(currentThemeName)?.activate(_doc);
-        }
+        this.currentTheme?.activate(_doc);
     }
 
     static set theme(t: string) {
-        if (!this.#a.has(t)) return;
+        if (t !== SYSTEM_THEME_NAME && !this.#a.has(t)) return;
+        if (t === SYSTEM_THEME_NAME) {
+            this.#ensureSystemListener();
+        }
         currentThemeName = t;
         try {
             localStorage.setItem("theme", t);
         } catch (_) {}
-        this.#activates.forEach((act) => this.#a.get(t)?.activate(act));
+        this.#activateCurrent();
     }
 
     static setUserTheme(t: string) {
@@ -52,8 +103,12 @@ export class Theme {
         return currentThemeName;
     }
 
+    static get resolvedTheme() {
+        return this.#resolveName(currentThemeName);
+    }
+
     static get currentTheme() {
-        return currentThemeName == null ? null : this.#a.get(currentThemeName);
+        return currentThemeName == null ? null : (this.#a.get(this.#resolveName(currentThemeName)) ?? null);
     }
 
     static get isDark() {
@@ -65,10 +120,13 @@ export class Theme {
     }
 
     static get themeOptions() {
-        return Array.from(this.#a.values()).map((t) => ({
-            value: t.name,
-            label: t.label ?? t.name.charAt(0).toUpperCase() + t.name.slice(1) + " Theme",
-        }));
+        return [
+            SYSTEM_THEME_OPTION,
+            ...Array.from(this.#a.values()).map((t) => ({
+                value: t.name,
+                label: t.label ?? t.name.charAt(0).toUpperCase() + t.name.slice(1) + " Theme",
+            })),
+        ];
     }
 
     static storeTheme(t: Theme) {
@@ -95,22 +153,25 @@ export class Theme {
 
     activate(_doc: Document = document) {
         const root = _doc.documentElement;
+        const sidebarWidth = root.style.getPropertyValue("--sidebar-initial-width");
         root.setAttribute("data-theme", this.name);
         root.setAttribute("data-color-scheme", this.isDark ? "dark" : "light");
 
         if (this.name === "light") {
-            root.style.cssText = "";
+            root.style.cssText = sidebarWidth ? `--sidebar-initial-width: ${sidebarWidth};` : "";
             if (browser && _doc === document) {
                 try {
                     localStorage.removeItem("theme:style:v2");
+                    localStorage.removeItem("theme:style-name");
                 } catch (_) {}
             }
         } else {
             const cssText = this.getCssText();
-            root.style.cssText = cssText;
+            root.style.cssText = sidebarWidth ? `${cssText} --sidebar-initial-width: ${sidebarWidth};` : cssText;
             if (browser && _doc === document) {
                 try {
                     localStorage.setItem("theme:style:v2", cssText);
+                    localStorage.setItem("theme:style-name", this.name);
                 } catch (_) {}
             }
         }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { invalidate } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
@@ -68,6 +69,11 @@
         if (used / limit >= 0.8) return "bg-unsure";
         return "bg-primary";
     }
+
+    async function retry() {
+        allowanceState = { status: "pending" };
+        await invalidate("ai:hosted-usage");
+    }
 </script>
 
 {#snippet meter(row: { label: string; hint: string; used: number; limit: number })}
@@ -125,9 +131,18 @@
         </Page.Section>
     {:else if allowanceState.status === "unavailable"}
         <Page.Section>
-            <p role="alert" class="type-secondary text-muted-foreground">
-                Refresh the page to try loading your allowance again.
-            </p>
+            <div
+                class="flex flex-col gap-4 border-y border-border/60 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+                role="alert"
+            >
+                <p class="type-secondary text-muted-foreground">
+                    Could not load your free Coach allowance right now.
+                </p>
+                <Button variant="outline" size="sm" onclick={retry} class="w-fit shrink-0">
+                    <Icon name="refresh" fontsize="18px" />
+                    Retry
+                </Button>
+            </div>
         </Page.Section>
     {:else if allowance}
         <Page.Section

@@ -77,7 +77,7 @@ describe("the first-run setup tour", () => {
         const explore = buildFocusPracticeHandoff("all_contests", series, 2026);
         expect(explore?.kind).toBe("custom");
         if (explore?.kind === "custom") {
-            expect(identifyPreset(explore.settings, series, 2026)).toBe("other_contests");
+            expect(identifyPreset(explore.settings, series, 2026)).toBe("core_mix");
         }
 
         const mathcounts = buildFocusPracticeHandoff("mathcounts", series, 2026);
@@ -85,7 +85,8 @@ describe("the first-run setup tour", () => {
             kind: "custom",
             name: "MATHCOUNTS",
             settings: {
-                adaptive: false,
+                adaptive: true,
+                computational: true,
                 seriesIds: ["5"],
                 timesSeen: [0, 0],
                 targetPaceMode: "off",
@@ -97,7 +98,8 @@ describe("the first-run setup tour", () => {
             kind: "custom",
             name: "College Comps",
             settings: {
-                adaptive: false,
+                adaptive: true,
+                computational: true,
                 seriesIds: ["6", "7", "8"],
                 timesSeen: [0, 0],
                 targetPaceMode: "off",
@@ -109,7 +111,8 @@ describe("the first-run setup tour", () => {
             kind: "custom",
             name: "AMC 10",
             settings: {
-                adaptive: false,
+                adaptive: true,
+                computational: true,
                 seriesIds: ["2"],
                 timesSeen: [0, 0],
                 targetPaceMode: "off",

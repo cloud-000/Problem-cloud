@@ -1,7 +1,6 @@
 <script lang="ts">
     import type { PageData } from "./$types";
     import { Button } from "#lib/components/button/index.js";
-    import { Icon } from "#lib/components/icon/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import { fetchLeaderboard, type LeaderboardEntry } from "#lib/leaderboard.js";
@@ -12,18 +11,71 @@
 
     let limit = $state(50);
     let entries = $state<LeaderboardEntry[]>([]);
+    let mySummary = $state<{ rank: number; entry: LeaderboardEntry } | null>(null);
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
+    let loadSeq = 0;
+
+    async function loadMyRank(userId: string, rows: LeaderboardEntry[], seq: number) {
+        if (rows.some((e) => e.user_id === userId)) {
+            if (seq === loadSeq) mySummary = null;
+            return;
+        }
+        try {
+            const { data: myRow, error: rowError } = await supabase
+                .from("player_ratings")
+                .select("user_id, rating, rd, matches, last_match_at, profiles!inner(username)")
+                .eq("scope", "overall")
+                .eq("user_id", userId)
+                .maybeSingle();
+            if (seq !== loadSeq || rowError || !myRow) {
+                if (seq === loadSeq) mySummary = null;
+                return;
+            }
+            const { count: aheadCount, error: countError } = await supabase
+                .from("player_ratings")
+                .select("user_id, profiles!inner(username)", { count: "exact", head: true })
+                .eq("scope", "overall")
+                .or(`rating.gt.${myRow.rating},and(rating.eq.${myRow.rating},matches.gt.${myRow.matches})`);
+            if (seq !== loadSeq) return;
+            if (countError || aheadCount === null) {
+                mySummary = null;
+                return;
+            }
+            mySummary = {
+                rank: aheadCount + 1,
+                entry: {
+                    user_id: myRow.user_id,
+                    username: myRow.profiles?.username ?? null,
+                    rating: myRow.rating,
+                    rd: myRow.rd,
+                    matches: myRow.matches,
+                    last_match_at: myRow.last_match_at,
+                },
+            };
+        } catch {
+            if (seq === loadSeq) mySummary = null;
+        }
+    }
 
     async function loadData() {
+        const seq = ++loadSeq;
         loading = true;
         try {
-            entries = await fetchLeaderboard(supabase, limit);
+            const rows = await fetchLeaderboard(supabase, limit);
+            if (seq !== loadSeq) return;
+            entries = rows;
             errorMsg = null;
+            if (user) {
+                void loadMyRank(user.id, rows, seq);
+            } else {
+                mySummary = null;
+            }
         } catch (e) {
+            if (seq !== loadSeq) return;
             errorMsg = (e as Error).message || "Failed to load leaderboard";
         } finally {
-            loading = false;
+            if (seq === loadSeq) loading = false;
         }
     }
 
@@ -37,7 +89,10 @@
 </svelte:head>
 
 <Page.Root width="standard">
-    <Page.Header title="Leaderboard" />
+    <Page.Header
+        title="Leaderboard"
+        description="Ranked by overall Glicko rating. ±RD shows rating uncertainty (smaller means more confident); players with fewer rated problems or high uncertainty are marked Provisional."
+    />
 
     <section aria-label="Ranked players">
         {#if loading && entries.length === 0}
@@ -82,6 +137,56 @@
                 <Button href="/practice">Go to practice</Button>
             </div>
         {:else}
+            {#if mySummary}
+                {const myProvisional = $derived(playerRatingIsProvisional(mySummary.entry))}
+                <div
+                    aria-label="Your rank"
+                    class="mb-4 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 animate-fade-in"
+                >
+                    <p class="type-caption font-medium text-primary-soft-foreground">Your rank</p>
+                    <div
+                        class="mt-1 grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:gap-x-4"
+                    >
+                        <span class="type-code text-foreground tabular-nums">#{mySummary.rank}</span>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                <span class="type-body truncate font-medium text-foreground">
+                                    {mySummary.entry.username || "You"}
+                                </span>
+                                <span class="type-caption text-primary-soft-foreground">You</span>
+                                {#if myProvisional}
+                                    <span
+                                        class="type-caption text-muted-foreground"
+                                        title="Fewer rated problems or higher rating uncertainty"
+                                    >
+                                        Provisional
+                                    </span>
+                                {/if}
+                            </div>
+                            <p class="mt-0.5 type-secondary text-muted-foreground sm:hidden">
+                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
+                                    ±{Math.round(mySummary.entry.rd)} RD
+                                </span>
+                                · {mySummary.entry.matches}
+                                {mySummary.entry.matches === 1 ? "problem" : "problems"}
+                            </p>
+                        </div>
+                        <div class="text-right">
+                            <p class="type-code text-foreground tabular-nums">
+                                {Math.round(mySummary.entry.rating)}
+                            </p>
+                            <p class="mt-0.5 hidden type-caption text-muted-foreground sm:block">
+                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
+                                    ±{Math.round(mySummary.entry.rd)} RD
+                                </span>
+                                · {mySummary.entry.matches}
+                                {mySummary.entry.matches === 1 ? "problem" : "problems"}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            {/if}
+
             <ol class="border-y border-border/60 divide-y divide-border/60 animate-fade-in">
                 {#each entries as entry, index (entry.user_id)}
                     {const rank = $derived(index + 1)}
@@ -105,12 +210,20 @@
                                     <span class="type-caption text-primary-soft-foreground">You</span>
                                 {/if}
                                 {#if provisional}
-                                    <span class="type-caption text-muted-foreground">Provisional</span>
+                                    <span
+                                        class="type-caption text-muted-foreground"
+                                        title="Fewer rated problems or higher rating uncertainty"
+                                    >
+                                        Provisional
+                                    </span>
                                 {/if}
                             </div>
                             <p class="mt-0.5 type-secondary text-muted-foreground sm:hidden">
-                                ±{Math.round(entry.rd)} uncertainty · {entry.matches}
-                                {entry.matches === 1 ? "match" : "matches"}
+                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
+                                    ±{Math.round(entry.rd)} RD
+                                </span>
+                                · {entry.matches}
+                                {entry.matches === 1 ? "problem" : "problems"}
                             </p>
                         </div>
 
@@ -119,8 +232,11 @@
                                 {Math.round(entry.rating)}
                             </p>
                             <p class="mt-0.5 hidden type-caption text-muted-foreground sm:block">
-                                ±{Math.round(entry.rd)} uncertainty · {entry.matches}
-                                {entry.matches === 1 ? "match" : "matches"}
+                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
+                                    ±{Math.round(entry.rd)} RD
+                                </span>
+                                · {entry.matches}
+                                {entry.matches === 1 ? "problem" : "problems"}
                             </p>
                         </div>
                     </li>
