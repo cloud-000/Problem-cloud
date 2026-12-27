@@ -23,7 +23,7 @@ create table public.practice_sessions (
   is_root            boolean not null default false,
   preset_key         text check (
                        preset_key is null
-                       or preset_key in ('aime_10_plus', 'warm_up', 'stretch', 'other_contests')
+                       or preset_key in ('core_mix', 'aime_10_plus', 'warm_up', 'stretch', 'other_contests')
                      ),
   goal_id            bigint references public.goals(id) on delete set null,
   is_ephemeral       boolean not null default false,

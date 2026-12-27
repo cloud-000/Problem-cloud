@@ -27,6 +27,7 @@
         seriesNames,
         now,
         busy = false,
+        error = null,
         onback,
         onpractice,
         onedit,
@@ -41,6 +42,7 @@
         seriesNames: SeriesNames;
         now: Date;
         busy?: boolean;
+        error?: string | null;
         onback: () => void;
         onpractice: (goal: Goal) => void;
         onedit: (goal: Goal) => void;
@@ -52,6 +54,7 @@
     let statusLine = $derived(consequentialStatus(goal, result, data, now));
     let achieved = $derived(achievementNote(goal, result));
     let lifecycle = $derived(goalStatus(goal));
+    let ctaLabel = $derived(lifecycle === "active" ? practiceActionLabel(goal) : "Practice more");
 </script>
 
 <!-- Same width as the goal list: the detail is a drill-down of that page, and a
@@ -84,10 +87,16 @@
         {#snippet actions()}
             <Button onclick={() => onpractice(goal)} disabled={busy}>
                 <Icon name="sprint" class="size-[1em]" />
-                {practiceActionLabel(goal)}
+                {ctaLabel}
             </Button>
         {/snippet}
     </Page.Header>
+
+    {#if error}
+        <p role="alert" class="rounded-lg bg-destructive/10 p-4 type-secondary text-destructive">
+            {error}
+        </p>
+    {/if}
 
     <Page.Section title="Progress">
         {#if result}

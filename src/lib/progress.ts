@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
+import { clampElapsedMs } from "#lib/pacing.js";
 import {
     CANONICAL_STATE_SELECT,
     PROGRESS_SELECT,
@@ -230,7 +231,7 @@ export async function recordSubmission(
             is_correct: input.isCorrect,
             skipped: input.skipped,
             flagged: input.flagged,
-            elapsed_ms: input.elapsedMs,
+            elapsed_ms: clampElapsedMs(input.elapsedMs),
             source: input.source,
             session_id: input.sessionId,
             tries_used: input.triesUsed ?? 0,

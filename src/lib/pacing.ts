@@ -8,6 +8,8 @@
  * - Milestone 3: Progress Contest Band x Pace breakdowns and score projections.
  */
 
+import { difficultyToElo } from "#lib/difficulty-scale.js";
+
 export type TargetPaceMode = "auto" | "custom" | "off";
 
 export type PaceState = "on_pace" | "approaching" | "over" | "slow";
@@ -44,6 +46,14 @@ export type PaceProblemInput = {
 export const APPROACHING_PACE_RATIO = 0.8;
 export const OVER_PACE_RATIO = 1.0;
 export const SLOW_SOLVE_RATIO = 1.5;
+
+/** Hard cap for single-problem recorded elapsed time (2 hours) to guard against unattended/sleep timers. */
+export const MAX_RECORDED_ELAPSED_MS = 2 * 60 * 60 * 1000;
+
+export function clampElapsedMs(elapsedMs: number): number {
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0;
+    return Math.min(MAX_RECORDED_ELAPSED_MS, Math.round(elapsedMs));
+}
 
 export const CUSTOM_PACE_MIN_SECONDS = 60;
 export const CUSTOM_PACE_MAX_SECONDS = 2700; // 45 min
@@ -100,11 +110,19 @@ export function contestBandsForSeries(
     return null;
 }
 
+/** Elo thresholds aligned with the calibrated `elo = 500 + 200 * d` difficulty ladder. */
+const RATING_PACE_THRESHOLDS = {
+    earlyAmc: difficultyToElo(3.0), // 1100
+    lateAmc: difficultyToElo(4.0), // 1300
+    earlyAime: difficultyToElo(5.25), // 1550
+    midAime: difficultyToElo(6.5), // 1800
+} as const;
+
 function ratingFallbackSeconds(rating: number): number {
-    if (rating < 1150) return 180;
-    if (rating < 1450) return 360;
-    if (rating < 1750) return 600;
-    if (rating < 2050) return 960;
+    if (rating < RATING_PACE_THRESHOLDS.earlyAmc) return 150;
+    if (rating < RATING_PACE_THRESHOLDS.lateAmc) return 300;
+    if (rating < RATING_PACE_THRESHOLDS.earlyAime) return 540;
+    if (rating < RATING_PACE_THRESHOLDS.midAime) return 960;
     return 1500;
 }
 
@@ -180,11 +198,17 @@ export function paceStatus(elapsedMs: number, targetSeconds: number): PaceState 
     return "on_pace";
 }
 
+export function isOnTarget(elapsedMs: number, targetSeconds: number): boolean {
+    if (!Number.isFinite(targetSeconds) || targetSeconds <= 0) return true;
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return true;
+    return elapsedMs <= targetSeconds * 1000 * OVER_PACE_RATIO;
+}
+
 export function isSlowSolve(elapsedMs: number, targetSeconds: number): boolean {
     return paceStatus(elapsedMs, targetSeconds) === "slow";
 }
 
-/** Format seconds into a compact human label (e.g. "45s", "4m 30s", "10m", "1h 15m"). */
+/** Format seconds into a compact human label (e.g. "45s", "4m 30s", "10m", "1h 15m", "9h 04m"). */
 export function formatPaceDuration(seconds: number): string {
     const total = Math.max(0, Math.round(seconds));
     if (total < 60) return `${total}s`;
@@ -192,7 +216,7 @@ export function formatPaceDuration(seconds: number): string {
     const mins = Math.floor((total % 3600) / 60);
     const secs = total % 60;
     if (hours > 0) {
-        return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+        return mins > 0 ? `${hours}h ${String(mins).padStart(2, "0")}m` : `${hours}h`;
     }
     return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
 }

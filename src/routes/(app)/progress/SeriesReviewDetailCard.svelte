@@ -6,6 +6,7 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { cn } from "#lib/utils.js";
+    import { untrack } from "svelte";
     import { fly } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
     import {
@@ -56,9 +57,13 @@
     let activeRequeueDays = $derived.by((): number | null => {
         const iso = debrief?.requeue_after;
         if (!iso) return null;
-        const diffDays = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
-        if (!Number.isFinite(diffDays) || diffDays <= 0) return 0;
-        return REQUEUE_PRESET_DAYS.reduce((best, d) => (Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best));
+        const diffMs = Date.parse(iso) - Date.now();
+        if (!Number.isFinite(diffMs)) return null;
+        if (diffMs <= 0) return 0;
+        const diffDays = Math.ceil(diffMs / 86_400_000);
+        return REQUEUE_PRESET_DAYS.reduce((best, d) =>
+            Math.abs(d - diffDays) < Math.abs(best - diffDays) ? d : best,
+        );
     });
 
     function reviewTimingLabel(iso: string | null | undefined): string {
@@ -114,6 +119,31 @@
         maxY: Infinity,
     };
 
+    function computeLimits() {
+        if (!cardElement) return null;
+        const rect = cardElement.getBoundingClientRect();
+        const winWidth = window.innerWidth;
+        const winHeight = window.innerHeight;
+
+        const layoutLeft = rect.left - position.x;
+        const layoutTop = rect.top - position.y;
+        const minX = 8 - layoutLeft;
+        const maxX = Math.max(minX, winWidth - 8 - layoutLeft - rect.width);
+        const minY = 8 - layoutTop;
+        const maxY = Math.max(minY, winHeight - 8 - layoutTop - rect.height);
+        return { minX, maxX, minY, maxY };
+    }
+
+    function clampPositionToViewport() {
+        const bounds = computeLimits();
+        if (!bounds) return;
+        const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, position.x));
+        const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, position.y));
+        if (clampedX !== position.x || clampedY !== position.y) {
+            position = { x: clampedX, y: clampedY };
+        }
+    }
+
     function startDrag(e: MouseEvent | TouchEvent) {
         const target = e.target as HTMLElement;
         if (
@@ -133,21 +163,8 @@
         dragStart = { x: clientX, y: clientY };
         initialPosition = { x: position.x, y: position.y };
 
-        if (cardElement) {
-            const rect = cardElement.getBoundingClientRect();
-            const winWidth = window.innerWidth;
-            const winHeight = window.innerHeight;
-
-            const layoutLeft = rect.left - position.x;
-            const layoutTop = rect.top - position.y;
-
-            limits = {
-                minX: 8 - layoutLeft,
-                maxX: winWidth - 8 - layoutLeft - rect.width,
-                minY: 8 - layoutTop,
-                maxY: winHeight - 8 - layoutTop - rect.height,
-            };
-        }
+        const bounds = computeLimits();
+        if (bounds) limits = bounds;
 
         if (e.cancelable) {
             e.preventDefault();
@@ -157,6 +174,7 @@
         window.addEventListener("touchmove", handleDrag, { passive: false });
         window.addEventListener("mouseup", endDrag);
         window.addEventListener("touchend", endDrag);
+        window.addEventListener("touchcancel", endDrag);
     }
 
     function handleDrag(e: MouseEvent | TouchEvent) {
@@ -183,13 +201,33 @@
         window.removeEventListener("touchmove", handleDrag);
         window.removeEventListener("mouseup", endDrag);
         window.removeEventListener("touchend", endDrag);
+        window.removeEventListener("touchcancel", endDrag);
     }
+
+    // Re-clamp dragged card on viewport resize and guarantee drag listeners are cleaned up on unmount.
+    $effect(() => {
+        window.addEventListener("resize", clampPositionToViewport);
+        return () => {
+            window.removeEventListener("resize", clampPositionToViewport);
+            endDrag();
+        };
+    });
+
+    $effect(() => {
+        void selected.problem.id;
+        void cardElement;
+        untrack(() => {
+            if (isDragging) return;
+            if (position.x === 0 && position.y === 0) return;
+            clampPositionToViewport();
+        });
+    });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
     bind:this={cardElement}
-    class="fixed bottom-6 right-6 md:right-8 z-40 w-[calc(100%-3rem)] sm:w-[460px] rounded-2xl border border-primary/20 bg-surface-container-lowest/95 backdrop-blur-md p-5 shadow-2xl transition-colors duration-200 select-none touch-none"
+    class="series-detail-card fixed bottom-24 md:bottom-20 right-4 sm:right-6 md:right-8 z-40 w-[calc(100%-2rem)] sm:w-[460px] rounded-2xl border border-primary/20 bg-surface-container-lowest/95 backdrop-blur-md p-5 shadow-2xl transition-colors duration-200 select-none touch-none"
     style="transform: translate({position.x}px, {position.y}px);"
     onmousedown={startDrag}
     ontouchstart={startDrag}
@@ -299,6 +337,14 @@
                 >
                     Off
                 </button>
+                {#if activeRequeueDays === 0}
+                    <span
+                        class="rounded-sm bg-primary-soft px-2 py-1 text-xs font-medium text-primary-soft-foreground"
+                        title="Currently due for re-solve; pick a preset to snooze or Off to clear"
+                    >
+                        Due
+                    </span>
+                {/if}
                 {#each REQUEUE_PRESET_DAYS as days (days)}
                     <button
                         type="button"
@@ -322,18 +368,27 @@
                 </Button>
                 <Button
                     size="sm"
+                    class="gap-1.5"
                     disabled={openingProblemId === selected.problem.id}
                     onclick={() => onOpenProblem(selected.problem.id)}
-                    aria-label="Open problem"
                     title="View problem & solution"
                 >
                     <Icon
                         name={openingProblemId === selected.problem.id ? "progress_activity" : "open_in_new"}
                         class={openingProblemId === selected.problem.id ? "animate-spin" : undefined}
-                        fontsize="1rem"
+                        fontsize="0.95rem"
                     />
+                    <span>Open</span>
                 </Button>
             </div>
         </div>
     {/if}
 </div>
+
+<style>
+    @media (max-width: 767px) {
+        .series-detail-card {
+            bottom: calc(var(--mobile-nav-height) + 4.75rem);
+        }
+    }
+</style>

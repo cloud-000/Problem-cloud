@@ -39,8 +39,14 @@
         type PromotedGoal,
     } from "#lib/goals/promote.js";
     import { goto } from "$app/navigation";
-    import { decideNextUp, homeProgressMetrics, type NextUpAction } from "#lib/home-next.js";
+    import {
+        decideNextUp,
+        homeProgressMetrics,
+        type NextUpAction,
+        type NextUpSessionDraft,
+    } from "#lib/home-next.js";
     import { readHomeSnapshot, writeHomeSnapshot } from "#lib/home-snapshot.js";
+    import { loadTestDraft } from "./practice/test-state";
 
     import {
         buildFocusPracticeHandoff,
@@ -182,22 +188,66 @@
         );
     });
 
+    let activeSessionDraft = $derived.by<NextUpSessionDraft | null>(() => {
+        if (!browser || !activeSession) return null;
+        const draft = loadTestDraft(window.localStorage, activeSession.id);
+        if (!draft) return null;
+        const total = draft.answers.length;
+        let answered = 0;
+        let elapsedMs = 0;
+        let hasFlagged = false;
+        for (const entry of draft.answers) {
+            if (entry.selectedChoice != null || entry.answer.trim().length > 0) {
+                answered += 1;
+            }
+            elapsedMs += entry.elapsedMs;
+            if (entry.flagged) hasFlagged = true;
+        }
+        const hasActivity =
+            answered > 0 || elapsedMs > 0 || hasFlagged || draft.historyIndex > 0 || draft.segmentIndex > 0;
+        const settingsObj =
+            typeof activeSession.settings === "object" &&
+            activeSession.settings !== null &&
+            !Array.isArray(activeSession.settings)
+                ? (activeSession.settings as Record<string, unknown>)
+                : null;
+        const timeLimitSeconds =
+            typeof settingsObj?.timeLimitSeconds === "number" &&
+            Number.isFinite(settingsObj.timeLimitSeconds) &&
+            settingsObj.timeLimitSeconds > 0
+                ? settingsObj.timeLimitSeconds
+                : null;
+        const isSegmented =
+            typeof settingsObj?.pacing === "object" &&
+            settingsObj.pacing !== null &&
+            (settingsObj.pacing as Record<string, unknown>).kind === "segmented";
+        const remainingMs =
+            timeLimitSeconds != null && !isSegmented ? Math.max(0, timeLimitSeconds * 1000 - elapsedMs) : null;
+        return { answered, total, remainingMs, hasActivity };
+    });
+
     let attentionEntry = $derived(attention?.goal.id !== mainGoal?.id ? attention : null);
     let next = $derived(
         decideNextUp({
-            session: activeSession,
+            session: activeSession ? { ...activeSession, draft: activeSessionDraft } : null,
             reviewDue: summary?.review_due ?? 0,
             leadGoal: mainEntry,
             goalsReady: goalsLoaded,
         }),
     );
+    let isEmptyActiveSession = $derived(
+        next.action.kind === "continue_session" &&
+            activeSession != null &&
+            activeSession.times_seen === 0 &&
+            !(activeSessionDraft && (activeSessionDraft.answered > 0 || activeSessionDraft.hasActivity)),
+    );
     let progressMetrics = $derived(
         homeProgressMetrics({
             summary,
             rating,
-            nextUpKind: next.action.kind,
         }),
     );
+    let ratingMetric = $derived(progressMetrics.find((m) => m.key === "rating") ?? null);
     let leadSeriesId = $derived.by<number | null>(() => {
         const raw = mainGoal?.scope.seriesIds?.[0];
         if (!raw) return null;
@@ -205,8 +255,9 @@
         return Number.isFinite(n) ? n : null;
     });
     let trainingPulse = $derived(computeHomeTrainingPulse(paceSubmissions, userDebriefs, leadSeriesId));
+    let showDueResolvePill = $derived(trainingPulse.dueResolveCount > 0 && next.action.kind !== "review_due");
     let showProgressSection = $derived(
-        progressMetrics.length > 0 || paceSubmissions.length > 0 || trainingPulse.dueResolveCount > 0,
+        progressMetrics.length > 0 || paceSubmissions.length > 0 || showDueResolvePill,
     );
     let goalAction = $derived(next.action.kind === "goal_practice" ? next.action : null);
     let presentation = $derived.by(() => {
@@ -221,15 +272,22 @@
             }),
         });
     });
-    let gettingStarted = $derived.by(() =>
-        rankGettingStarted({
+    let gettingStarted = $derived.by(() => {
+        const card = rankGettingStarted({
             attempted: summary?.attempted ?? 0,
             hasGoal: hasAnyGoal,
             hasCoachConversation,
             whiteboardHasContent,
             acknowledgedTips: onboarding.acknowledgedTips,
-        }),
-    );
+        });
+        if (data.aiCoachEnabled) return card;
+        const items = card.items.filter((item) => item.id !== "coach");
+        return {
+            items,
+            completedCount: items.filter((item) => item.done).length,
+            total: items.length,
+        };
+    });
     let gettingStartedVisible = $derived(
         !onboardingFailed &&
             presentation === "home" &&
@@ -565,8 +623,7 @@
 
             <p class="mt-4 type-secondary text-muted-foreground">
                 Already have an account?
-                <a class="underline" href={resolve("auth/login")}>Log in</a>
-                .
+                <a class="underline" href={resolve("auth/login")}>Log in</a>.
             </p>
         </section>
     </Page.Root>
@@ -667,48 +724,85 @@
                         {/if}
                     </div>
 
-                    {#if next.commitment.kind === "goal"}
-                        <HomeGoalRow
-                            entry={next.commitment.entry}
-                            {seriesNames}
-                            now={goalsNow}
-                            busy={startingGoal}
-                            onpractice={practiceGoal}
-                            showAction={false}
-                            hideFallbackCaption
-                            class="border-t border-border/60 pt-5"
-                        />
-                    {:else if next.commitment.kind === "invitation"}
-                        <p class="border-t border-border/60 pt-5 type-secondary text-muted-foreground">
-                            No goal yet —
-                            <a
-                                href={resolve("goals?new=1")}
-                                class="text-foreground underline decoration-border underline-offset-4 hover:text-foreground"
-                            >
-                                Set a direction
-                            </a>.
-                        </p>
-                    {/if}
-
-                    <div>
-                        {#if goalAction}
-                            <Button
-                                class="max-sm:w-full"
-                                onclick={() => {
-                                    if (goalAction) void practiceGoal(goalAction.goal);
-                                }}
-                                disabled={startingGoal}
-                            >
-                                {goalAction.label}
-                                <Icon name="arrow_forward" />
-                            </Button>
-                        {:else}
+                    {#if next.action.kind === "continue_session"}
+                        <div class="flex flex-wrap items-center gap-2">
                             <Button href={nextHref(next.action)} class="max-sm:w-full">
                                 {next.action.label}
                                 <Icon name="arrow_forward" />
                             </Button>
+                            {#if isEmptyActiveSession}
+                                <Button href={resolve("tests")} variant="ghost" class="max-sm:w-full">
+                                    All tests
+                                </Button>
+                            {/if}
+                        </div>
+
+                        {#if next.commitment.kind === "goal"}
+                            <HomeGoalRow
+                                entry={next.commitment.entry}
+                                {seriesNames}
+                                now={goalsNow}
+                                busy={startingGoal}
+                                onpractice={practiceGoal}
+                                showAction={true}
+                                hideFallbackCaption
+                                class="border-t border-border/60 pt-5"
+                            />
+                        {:else if next.commitment.kind === "invitation"}
+                            <p class="border-t border-border/60 pt-5 type-secondary text-muted-foreground">
+                                No goal yet —
+                                <a
+                                    href={resolve("goals?new=1")}
+                                    class="text-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+                                >
+                                    Set a direction
+                                </a>.
+                            </p>
                         {/if}
-                    </div>
+                    {:else}
+                        {#if next.commitment.kind === "goal"}
+                            <HomeGoalRow
+                                entry={next.commitment.entry}
+                                {seriesNames}
+                                now={goalsNow}
+                                busy={startingGoal}
+                                onpractice={practiceGoal}
+                                showAction={false}
+                                hideFallbackCaption
+                                class="border-t border-border/60 pt-5"
+                            />
+                        {:else if next.commitment.kind === "invitation"}
+                            <p class="border-t border-border/60 pt-5 type-secondary text-muted-foreground">
+                                No goal yet —
+                                <a
+                                    href={resolve("goals?new=1")}
+                                    class="text-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+                                >
+                                    Set a direction
+                                </a>.
+                            </p>
+                        {/if}
+
+                        <div>
+                            {#if goalAction}
+                                <Button
+                                    class="max-sm:w-full"
+                                    onclick={() => {
+                                        if (goalAction) void practiceGoal(goalAction.goal);
+                                    }}
+                                    disabled={startingGoal}
+                                >
+                                    {goalAction.label}
+                                    <Icon name="arrow_forward" />
+                                </Button>
+                            {:else}
+                                <Button href={nextHref(next.action)} class="max-sm:w-full">
+                                    {next.action.label}
+                                    <Icon name="arrow_forward" />
+                                </Button>
+                            {/if}
+                        </div>
+                    {/if}
                 </section>
 
                 {#if gettingStartedVisible}
@@ -750,7 +844,7 @@
                             >
                         {/snippet}
 
-                        {#if trainingPulse.dueResolveCount > 0}
+                        {#if showDueResolvePill}
                             <div class="mb-3 flex flex-wrap items-center gap-2">
                                 <a
                                     href={resolve("progress?view=review")}
@@ -808,15 +902,17 @@
                                 </div>
                             {/if}
 
-                            {#if rating && progressMetrics.some((m) => m.key === "rating")}
+                            {#if ratingMetric}
                                 <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">
-                                    <dt class="type-caption text-muted-foreground">Rating</dt>
+                                    <dt class="type-caption text-muted-foreground">{ratingMetric.label}</dt>
                                     <dd class="mt-1 type-display tabular-nums text-foreground">
-                                        {Math.round(rating.rating)}
+                                        {ratingMetric.value}
                                     </dd>
-                                    <p class="mt-1 type-caption text-muted-foreground">
-                                        ±{Math.round(rating.rd)}
-                                    </p>
+                                    {#if ratingMetric.caption}
+                                        <p class="mt-1 type-caption text-muted-foreground">
+                                            {ratingMetric.caption}
+                                        </p>
+                                    {/if}
                                 </div>
                             {:else if trainingPulse.focusBand && trainingPulse.onPaceRate30d != null}
                                 <div class="col-span-2 border-t border-border py-4 sm:col-span-1 sm:border-t-0 sm:pl-5">

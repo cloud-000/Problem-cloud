@@ -47,4 +47,34 @@ describe("goal-form-model", () => {
         expect(original.topic).toEqual(["geometry"]);
         expect(original.seriesScopes["1"]!.divisions).toEqual(["A"]);
     });
+
+    test("round-trips speed target as minutes and seconds and validates bounds", () => {
+        const target = {
+            type: "speed" as const,
+            maxSeconds: 1800,
+            sampleSize: 30,
+            minAccuracy: 75,
+        };
+        const fields = goalFieldsFromTarget(target);
+        expect(fields.speedMinutes).toBe("30");
+        expect(fields.speedSeconds).toBe("0");
+        expect(buildGoalTarget("speed", fields, "UTC")).toEqual(target);
+        expect(activeGoalFieldError("speed", validateGoalFields(fields))).toBeNull();
+
+        fields.speedMinutes = "2";
+        fields.speedSeconds = "30";
+        expect(buildGoalTarget("speed", fields, "UTC")).toEqual({ ...target, maxSeconds: 150 });
+
+        fields.speedMinutes = "0";
+        fields.speedSeconds = "60";
+        expect(validateGoalFields(fields).maxSeconds).toBe("Seconds must be between 0 and 59.");
+
+        fields.speedMinutes = "61";
+        fields.speedSeconds = "0";
+        expect(validateGoalFields(fields).maxSeconds).toBe("Cannot exceed 60 minutes (1 hour).");
+
+        fields.speedMinutes = "";
+        fields.speedSeconds = "";
+        expect(validateGoalFields(fields).maxSeconds).toBe("Please enter the target time.");
+    });
 });

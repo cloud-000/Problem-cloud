@@ -14,8 +14,10 @@
 --   2. Match on a stable, source-agnostic `sync_key` (below), NOT on the
 --      scraper's volatile row ids and NOT on aops ids (7 tests / 178 problems are
 --      PDF-only and have none — and NULLs never dedup, so they'd duplicate).
---   3. Seed-then-lock curator columns: set them on first INSERT, never touch them
---      on UPDATE, so a curator's edits are never clobbered by a resync.
+--   3. Seed-then-lock curator columns: set them on first INSERT, and for
+--      problems.difficulty / problems.quality allow populating a positive value
+--      when the existing value is still unenriched (0/null), while never
+--      overwriting non-zero curated values (or verified/notes) on UPDATE.
 --   4. Resolve per-problem response metadata at the content boundary: explicit
 --      problem declaration, test default, then only source-structural fallbacks.
 --      Ambiguous rows stay `unknown` / `needs_review`; runtime code never writes
@@ -421,9 +423,10 @@ begin
 
   -- problems: match on sync_key. Content columns are scraper-owned. Response
   -- metadata is resolved from a problem declaration, then its test default, then
-  -- unambiguous source structure; difficulty/quality/verified/notes are
-  -- seed-then-lock. test_id and n are
-  -- identity components (in sync_key) and so are set on insert only.
+  -- unambiguous source structure; verified/notes are seed-then-lock, while
+  -- difficulty/quality lock once non-zero (allowing zero/null rows to be seeded
+  -- with enriched positive values without clobbering curated values). test_id
+  -- and n are identity components (in sync_key) and so are set on insert only.
   with classified as (
     select ip.sync_key, t.id as test_id, ip.n, ip.aops_id, ip.statement,
            ip.choices, ip.answer_index, ip.official_solutions, ip.topic, ip.tags,
@@ -469,7 +472,19 @@ begin
           tags               = excluded.tags,
           is_computational   = excluded.is_computational,
           response_kind      = excluded.response_kind,
-          answer_status      = excluded.answer_status
+          answer_status      = excluded.answer_status,
+          difficulty         = case
+                                 when coalesce(problems.difficulty, 0) = 0
+                                  and coalesce(excluded.difficulty, 0) > 0
+                                   then excluded.difficulty
+                                 else problems.difficulty
+                               end,
+          quality            = case
+                                 when coalesce(problems.quality, 0) = 0
+                                  and coalesce(excluded.quality, 0) > 0
+                                   then excluded.quality
+                                 else problems.quality
+                               end
       where problems.aops_id            is distinct from excluded.aops_id
          or problems.statement          is distinct from excluded.statement
          or problems.choices            is distinct from excluded.choices
@@ -480,6 +495,8 @@ begin
          or problems.is_computational   is distinct from excluded.is_computational
          or problems.response_kind      is distinct from excluded.response_kind
          or problems.answer_status      is distinct from excluded.answer_status
+         or (coalesce(problems.difficulty, 0) = 0 and coalesce(excluded.difficulty, 0) > 0)
+         or (coalesce(problems.quality, 0) = 0 and coalesce(excluded.quality, 0) > 0)
     returning (xmax = 0) as inserted
   )
   select

@@ -15,7 +15,8 @@ export type GoalFormFields = {
     rollingDays: string;
     accuracy: string;
     accuracySample: string;
-    maxSeconds: string;
+    speedMinutes: string;
+    speedSeconds: string;
     speedSample: string;
     minAccuracy: string;
     streakDays: string;
@@ -98,7 +99,8 @@ export function defaultGoalFields(): GoalFormFields {
         rollingDays: "7",
         accuracy: "85",
         accuracySample: "30",
-        maxSeconds: "120",
+        speedMinutes: "2",
+        speedSeconds: "0",
         speedSample: "30",
         minAccuracy: "70",
         streakDays: "14",
@@ -133,11 +135,14 @@ export function goalFieldsFromTarget(target: GoalTargetData): GoalFormFields {
             f.accuracy = String(target.percentage);
             f.accuracySample = String(target.sampleSize);
             break;
-        case "speed":
-            f.maxSeconds = String(target.maxSeconds);
+        case "speed": {
+            const totalSeconds = Number.isFinite(target.maxSeconds) ? Math.max(0, Math.round(target.maxSeconds)) : 0;
+            f.speedMinutes = String(Math.floor(totalSeconds / 60));
+            f.speedSeconds = String(totalSeconds % 60);
             f.speedSample = String(target.sampleSize);
             f.minAccuracy = String(target.minAccuracy);
             break;
+        }
         case "streak":
             f.streakDays = String(target.days);
             f.perDay = String(target.perDay);
@@ -230,15 +235,25 @@ export function validateGoalFields(fields: GoalFormFields, eligibleTotal?: numbe
             maxMessage: "Measure over at most 500 problems.",
         });
 
-    const maxSecondsTrimmed = fields.maxSeconds.trim();
+    const minutesTrimmed = fields.speedMinutes.trim();
+    const secondsTrimmed = fields.speedSeconds.trim();
     let maxSeconds: string | null = null;
-    if (!maxSecondsTrimmed) {
+    if (!minutesTrimmed && !secondsTrimmed) {
         maxSeconds = "Please enter the target time.";
     } else {
-        const n = Number(maxSecondsTrimmed);
-        if (Number.isNaN(n)) maxSeconds = "Must be a valid number.";
-        else if (n <= 0) maxSeconds = "Must be greater than zero.";
-        else if (n > 3600) maxSeconds = "Cannot exceed 3,600 seconds (1 hour).";
+        const mins = minutesTrimmed ? Number(minutesTrimmed) : 0;
+        const secs = secondsTrimmed ? Number(secondsTrimmed) : 0;
+        if (Number.isNaN(mins) || Number.isNaN(secs)) {
+            maxSeconds = "Must be a valid number.";
+        } else if (!Number.isInteger(mins) || !Number.isInteger(secs) || mins < 0 || secs < 0) {
+            maxSeconds = "Minutes and seconds must be whole numbers (0 or more).";
+        } else if (secs >= 60) {
+            maxSeconds = "Seconds must be between 0 and 59.";
+        } else {
+            const total = mins * 60 + secs;
+            if (total <= 0) maxSeconds = "Must be greater than zero.";
+            else if (total > 3600) maxSeconds = "Cannot exceed 60 minutes (1 hour).";
+        }
     }
 
     return {
@@ -317,13 +332,24 @@ export function buildGoalTarget(type: GoalTargetType, fields: GoalFormFields, ti
                 percentage: parseRawNumber(fields.accuracy),
                 sampleSize: parseRawNumber(fields.accuracySample),
             };
-        case "speed":
+        case "speed": {
+            const minutesTrimmed = fields.speedMinutes.trim();
+            const secondsTrimmed = fields.speedSeconds.trim();
+            const mins = minutesTrimmed ? Number(minutesTrimmed) : 0;
+            const secs = secondsTrimmed ? Number(secondsTrimmed) : 0;
+            const total =
+                !minutesTrimmed && !secondsTrimmed
+                    ? NaN
+                    : Number.isInteger(mins) && Number.isInteger(secs) && mins >= 0 && secs >= 0 && secs < 60
+                      ? mins * 60 + secs
+                      : NaN;
             return {
                 type,
-                maxSeconds: parseRawNumber(fields.maxSeconds),
+                maxSeconds: total,
                 sampleSize: parseRawNumber(fields.speedSample),
                 minAccuracy: parseRawNumber(fields.minAccuracy),
             };
+        }
         case "streak":
             return {
                 type,

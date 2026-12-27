@@ -2,7 +2,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { GoalProgress } from "#lib/components/goal-progress/index.js";
-    import { targetOf, type Goal, type GoalProgressData, type GoalProgressResult } from "#lib/goals/index.js";
+    import { goalStatus, targetOf, type Goal, type GoalProgressData, type GoalProgressResult } from "#lib/goals/index.js";
     import { cn } from "#lib/utils.js";
     import { practiceActionLabel } from "#lib/goals/practice.js";
     import { consequentialStatus, describeScope, type SeriesNames } from "#lib/goals/presentation.js";
@@ -14,6 +14,7 @@
         seriesNames,
         now,
         busy = false,
+        bordered = true,
         onopen,
         onpractice,
     }: {
@@ -24,6 +25,7 @@
         seriesNames: SeriesNames;
         now: Date;
         busy?: boolean;
+        bordered?: boolean;
         onopen: (goal: Goal) => void;
         onpractice: (goal: Goal) => void;
     } = $props();
@@ -32,9 +34,16 @@
     // A stored target is untrusted: an unknown `type` must render as one
     // unreadable card, never a thrown page.
     let readable = $derived(Boolean(targetOf(goal.target)));
+    let ctaLabel = $derived(goalStatus(goal) === "active" ? practiceActionLabel(goal) : "Practice more");
 </script>
 
-<div class={cn("flex flex-col gap-3 border-b border-border/60 py-4", goal.archivedAt && "opacity-60")}>
+<div
+    class={cn(
+        "flex flex-col gap-3",
+        bordered ? "border-b border-border/60 py-4" : "pt-4 pb-0",
+        goal.archivedAt && "opacity-60",
+    )}
+>
     <div class="flex items-start justify-between gap-3">
         <button
             type="button"
@@ -77,7 +86,7 @@
         <div class="flex items-center gap-1">
             <Button variant="ghost" size="xs" onclick={() => onpractice(goal)} disabled={busy}>
                 <Icon name="sprint" class="size-[1em]" />
-                {practiceActionLabel(goal)}
+                {ctaLabel}
             </Button>
             <Button variant="ghost" size="xs" onclick={() => onopen(goal)}>Details</Button>
         </div>

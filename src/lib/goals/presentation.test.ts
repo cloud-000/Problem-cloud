@@ -192,10 +192,20 @@ describe("family-specific progress", () => {
         );
         expect(view).toMatchObject({
             family: "speed",
-            average: "103-second average",
-            target: "Target ≤120s",
+            average: "1m 43s average",
+            target: "Target ≤ 2m",
             accuracy: "77% accuracy · minimum 70%",
             measured: "30 of 30 problems measured",
+        });
+
+        const longer = goalProgressView(
+            goal({ target: { type: "speed", maxSeconds: 600, sampleSize: 30, minAccuracy: 70 } }),
+            ok({ direction: "at_most", currentValue: 620, targetValue: 600, unit: "seconds" }),
+        );
+        expect(longer).toMatchObject({
+            family: "speed",
+            average: "10m 20s average",
+            target: "Target ≤ 10m",
         });
     });
 

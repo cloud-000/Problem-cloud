@@ -30,6 +30,7 @@ import {
 } from "./types";
 import { calendarPeriodStart, isPeriodFinishable } from "./period";
 import { topicLabel } from "#lib/library.js";
+import { formatPaceDuration } from "#lib/pacing.js";
 
 /** Series id (string, as the Track stores it) → display name. */
 export type SeriesNames = Map<string, string>;
@@ -309,8 +310,8 @@ export function goalProgressView(
                 average:
                     result.status === "insufficient_data"
                         ? "Average time not measured"
-                        : `${rounded(result.currentValue)}-second average`,
-                target: `Target ≤${rounded(target.maxSeconds)}s`,
+                        : `${formatPaceDuration(result.currentValue)} average`,
+                target: `Target ≤ ${formatPaceDuration(target.maxSeconds)}`,
                 accuracy,
                 measured: `${measured} of ${target.sampleSize} problems measured`,
                 next:

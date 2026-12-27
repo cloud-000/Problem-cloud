@@ -9,6 +9,7 @@
     import { Icon } from "#lib/components/icon/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { Select } from "#lib/components/select/index.js";
+    import { Skeleton } from "#lib/components/skeleton/index.js";
     import { fetchAllSeries, fetchByIds, type ProblemRow } from "#lib/library.js";
     import { fetchProgressBreakdown } from "#lib/progress-analytics.js";
     import type { ProblemDebrief } from "#lib/debrief.js";
@@ -160,7 +161,6 @@
         const token = ++loadToken;
         selectedDivisions = [];
         selectedFormats = [];
-        tests = [];
         loadingGrid = true;
         fetchSeriesReview(supabase, id)
             .then((rows) => {
@@ -171,7 +171,7 @@
             .catch((error) => {
                 if (token !== loadToken) return;
                 tests = [];
-                errorMsg = (error as Error).message || "Failed to load series review";
+                errorMsg = (error as Error).message || "Failed to load coverage grid";
             })
             .finally(() => {
                 if (token === loadToken) loadingGrid = false;
@@ -211,7 +211,7 @@
     }
 </script>
 
-<Page.Section title="Series matrix">
+<Page.Section title="Coverage grid">
     <div class="space-y-5">
         <div class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
             <div class="grid gap-4 md:grid-cols-3">
@@ -224,31 +224,42 @@
                         disabled={loadingSeries || seriesOptions.length === 0}
                     />
                 </label>
-                {#if divisionOptions.length > 0}
-                    <div class="flex min-w-0 flex-col gap-1.5">
-                        <span class="type-caption text-muted-foreground">Division</span>
-                        <Combobox
-                            bind:value={selectedDivisions}
-                            options={divisionOptions}
-                            strict
-                            placeholder="All divisions"
-                            inputPlaceholder="Add division…"
-                            disabled={loadingGrid}
-                        />
+                {#if (loadingSeries || loadingGrid) && tests.length === 0}
+                    <div class="hidden min-w-0 flex-col gap-1.5 md:flex" aria-hidden="true">
+                        <Skeleton class="h-3.5 w-16 rounded-sm" />
+                        <Skeleton class="h-9 w-full rounded-md" />
                     </div>
-                {/if}
-                {#if formatOptions.length > 0}
-                    <div class="flex min-w-0 flex-col gap-1.5">
-                        <span class="type-caption text-muted-foreground">Format</span>
-                        <Combobox
-                            bind:value={selectedFormats}
-                            options={formatOptions}
-                            strict
-                            placeholder="All formats"
-                            inputPlaceholder="Add format…"
-                            disabled={loadingGrid}
-                        />
+                    <div class="hidden min-w-0 flex-col gap-1.5 md:flex" aria-hidden="true">
+                        <Skeleton class="h-3.5 w-14 rounded-sm" />
+                        <Skeleton class="h-9 w-full rounded-md" />
                     </div>
+                {:else}
+                    {#if divisionOptions.length > 0}
+                        <div class="flex min-w-0 flex-col gap-1.5">
+                            <span class="type-caption text-muted-foreground">Division</span>
+                            <Combobox
+                                bind:value={selectedDivisions}
+                                options={divisionOptions}
+                                strict
+                                placeholder="All divisions"
+                                inputPlaceholder="Add division…"
+                                disabled={loadingGrid}
+                            />
+                        </div>
+                    {/if}
+                    {#if formatOptions.length > 0}
+                        <div class="flex min-w-0 flex-col gap-1.5">
+                            <span class="type-caption text-muted-foreground">Format</span>
+                            <Combobox
+                                bind:value={selectedFormats}
+                                options={formatOptions}
+                                strict
+                                placeholder="All formats"
+                                inputPlaceholder="Add format…"
+                                disabled={loadingGrid}
+                            />
+                        </div>
+                    {/if}
                 {/if}
             </div>
             {#if hasFilters}
@@ -271,7 +282,7 @@
         {#if loadingSeries || loadingGrid}
             <div class="flex items-center justify-center gap-2 py-12 type-secondary text-muted-foreground">
                 <Icon name="progress_activity" class="animate-spin" />
-                Loading series review…
+                Loading coverage grid…
             </div>
         {:else if !seriesId}
             <div class="py-12 text-center type-secondary text-muted-foreground">No series are available.</div>
@@ -285,9 +296,11 @@
                 <Button variant="outline" size="sm" onclick={clearFilters}>Clear filters</Button>
             </div>
         {/if}
-        <div class="sr-only" aria-live="polite">
-            {filteredTests.length} visible test{filteredTests.length === 1 ? "" : "s"}
-        </div>
+        {#if !loadingSeries && !loadingGrid}
+            <div class="sr-only" aria-live="polite">
+                {filteredTests.length} visible test{filteredTests.length === 1 ? "" : "s"}
+            </div>
+        {/if}
 
         {#if !loadingSeries && !loadingGrid && seriesId && tests.length > 0 && filteredTests.length > 0}
             {#if showMatrixTip}

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "./types/database.types";
+import { MAX_RECORDED_ELAPSED_MS } from "./pacing";
 import {
     reconcileSessionSubmissions,
+    recordSubmission,
     reviewEntryFromSubmission,
     reviewScheduleFor,
     statusFor,
@@ -165,5 +169,49 @@ describe("reconcileSessionSubmissions", () => {
     test("falls back cleanly when testProblems is empty", () => {
         const submissions: RecentSubmissionRow[] = [{ id: 1, problem_id: 10 } as unknown as RecentSubmissionRow];
         expect(reconcileSessionSubmissions([], submissions)).toBe(submissions);
+    });
+});
+
+describe("recordSubmission elapsed_ms clamping", () => {
+    function makeMockSupabase() {
+        const inserted: Record<string, unknown>[] = [];
+        const supabase = {
+            from: () => ({
+                insert: (payload: Record<string, unknown>) => {
+                    inserted.push(payload);
+                    return {
+                        select: () => ({
+                            single: async () => ({ data: { id: 42 }, error: null }),
+                        }),
+                    };
+                },
+            }),
+        } as unknown as SupabaseClient<Database>;
+        return { supabase, inserted };
+    }
+
+    test("clamps runaway elapsedMs to MAX_RECORDED_ELAPSED_MS and negatives to 0", async () => {
+        const { supabase, inserted } = makeMockSupabase();
+
+        const base = {
+            problemId: 101,
+            selectedChoice: 2,
+            isCorrect: true,
+            skipped: false,
+            flagged: false,
+            source: "practice" as const,
+            sessionId: null,
+        };
+
+        const id1 = await recordSubmission(supabase, "u1", { ...base, elapsedMs: 12 * 60 * 60 * 1000 });
+        const id2 = await recordSubmission(supabase, "u1", { ...base, elapsedMs: -500 });
+        const id3 = await recordSubmission(supabase, "u1", { ...base, elapsedMs: 45_000 });
+
+        expect(id1).toBe(42);
+        expect(id2).toBe(42);
+        expect(id3).toBe(42);
+        expect(inserted[0].elapsed_ms).toBe(MAX_RECORDED_ELAPSED_MS);
+        expect(inserted[1].elapsed_ms).toBe(0);
+        expect(inserted[2].elapsed_ms).toBe(45_000);
     });
 });

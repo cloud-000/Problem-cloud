@@ -24,10 +24,10 @@
         computeBandBreakdown,
         computeBottleneckStats,
         computeHomeTrainingPulse,
+        computeOverviewSummary,
         computeTopicPace,
         computeWeeklyTrend,
         fetchPaceSubmissions,
-        median,
         projectAimeScore,
         type PaceSubmissionRow,
     } from "#lib/pace-analytics.js";
@@ -69,6 +69,7 @@
     let rawView = $derived(page.url.searchParams.get("view"));
     let isCoverageView = $derived(rawView === "coverage");
     let activeView = $derived<ProgressView>(rawView === "review" ? "review" : "overview");
+    let activeNav = $derived<ProgressView | null>(isCoverageView ? null : activeView);
 
     // Preserve legacy `/progress?view=matrix` links by forwarding to `/progress?view=coverage`.
     $effect(() => {
@@ -184,29 +185,8 @@
         acknowledgeTip(CONTEXTUAL_TIP.firstReview);
     }
 
-    // Core KPIs over the active slice
-    let summaryStats = $derived.by(() => {
-        const distinct = new Set(scopedSubmissions.map((s) => s.canonical_id)).size;
-        const graded = scopedSubmissions.filter((s) => !s.skipped && s.is_correct !== null);
-        const coldCorrect = graded.filter(
-            (s) => s.is_correct === true && s.tries_used === 0 && s.hints_used === 0,
-        ).length;
-        const times = graded.map((s) => s.elapsed_ms).filter((t): t is number => t != null && t > 0);
-        const onPace = computeTopicPace(scopedSubmissions).reduce(
-            (acc, row) => ({
-                num: acc.num + (row.onPaceRate ?? 0) * row.graded,
-                den: acc.den + row.graded,
-            }),
-            { num: 0, den: 0 },
-        );
-        return {
-            distinct,
-            graded: graded.length,
-            coldAccuracy: graded.length > 0 ? coldCorrect / graded.length : null,
-            medianTimeMs: median(times),
-            onPaceRate: onPace.den > 0 ? onPace.num / onPace.den : null,
-        };
-    });
+    // Core KPIs over the active slice (first-graded cold accuracy, outlier-safe median & <=1.0x on-target pace)
+    let summaryStats = $derived(computeOverviewSummary(scopedSubmissions));
 
     let bandRows = $derived(selectedSeries ? computeBandBreakdown(scopedSubmissions, selectedSeries.name) : []);
 
@@ -281,7 +261,6 @@
             }
             if (drawn.length === 0) {
                 toasts.warning("No matching problems found for this band.");
-                launchingKey = null;
                 return;
             }
             const minutes = estimateSetMinutes({
@@ -301,6 +280,7 @@
             await goto(resolve(`practice?session=${session.id}`));
         } catch (e) {
             toasts.error((e as Error).message || "Failed to start timed set");
+        } finally {
             launchingKey = null;
         }
     }
@@ -321,6 +301,7 @@
             await goto(resolve("practice"));
         } catch (e) {
             toasts.error((e as Error).message || "Failed to start practice");
+        } finally {
             launchingKey = null;
         }
     }
@@ -331,7 +312,7 @@
 <Page.Root width="standard">
     <h1 class="sr-only">Progress</h1>
 
-    <ProgressNav active={activeView} />
+    <ProgressNav active={activeNav} />
 
     {#if !user}
         <div class="flex flex-col items-center gap-4 py-16 text-center">
@@ -427,7 +408,7 @@
                             href={resolve("progress?view=review")}
                             class="inline-flex min-h-10 md:min-h-8 items-center gap-2 md:gap-1.5 rounded-md border border-border bg-surface-container-lowest px-3.5 md:px-3 py-2 md:py-1.5 text-sm md:text-xs font-medium text-foreground shadow-xs transition-colors hover:border-input hover:bg-muted/40"
                         >
-                            <span>Re-solve due</span>
+                            <span>{selectedSeries ? "Re-solve due (all series)" : "Re-solve due"}</span>
                             <span
                                 class="rounded-sm bg-primary-soft px-1.5 py-0.5 font-mono text-xs md:text-[11px] font-semibold text-primary-soft-foreground tabular-nums"
                             >
@@ -438,26 +419,45 @@
                 {/if}
 
                 <!-- Core 4-stat summary -->
-                <dl class="grid grid-cols-2 border-y border-border md:grid-cols-4">
-                    <div class="py-4 pr-4">
-                        <dt class="type-caption text-muted-foreground">Problems</dt>
-                        <dd class="mt-1 type-display tabular-nums text-foreground">{summaryStats.distinct}</dd>
-                    </div>
-                    <div class="border-l border-border py-4 pl-4 md:px-5">
-                        <dt class="type-caption text-muted-foreground">Cold accuracy</dt>
-                        <dd class="mt-1 type-display tabular-nums text-foreground">{pct(summaryStats.coldAccuracy)}</dd>
-                    </div>
-                    <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
-                        <dt class="type-caption text-muted-foreground">Median time</dt>
-                        <dd class="mt-1 type-display tabular-nums text-foreground">
-                            {fmtTime(summaryStats.medianTimeMs)}
-                        </dd>
-                    </div>
-                    <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
-                        <dt class="type-caption text-muted-foreground">On target</dt>
-                        <dd class="mt-1 type-display tabular-nums text-foreground">{pct(summaryStats.onPaceRate)}</dd>
-                    </div>
-                </dl>
+                <div class="space-y-2">
+                    <dl class="grid grid-cols-2 border-y border-border md:grid-cols-4">
+                        <div class="py-4 pr-4">
+                            <dt class="type-caption text-muted-foreground">Problems</dt>
+                            <dd class="mt-1 type-display tabular-nums text-foreground">{summaryStats.distinct}</dd>
+                        </div>
+                        <div class="border-l border-border py-4 pl-4 md:px-5">
+                            <dt
+                                class="type-caption text-muted-foreground cursor-help underline decoration-dotted decoration-border underline-offset-4"
+                                title="First graded attempt per problem, solved correctly on the first try without hints."
+                            >
+                                Cold accuracy
+                            </dt>
+                            <dd class="mt-1 type-display tabular-nums text-foreground">
+                                {pct(summaryStats.coldAccuracy)}
+                            </dd>
+                        </div>
+                        <div class="border-t border-border py-4 pr-4 md:border-l md:border-t-0 md:px-5">
+                            <dt class="type-caption text-muted-foreground">Median time</dt>
+                            <dd class="mt-1 type-display tabular-nums text-foreground">
+                                {fmtTime(summaryStats.medianTimeMs)}
+                            </dd>
+                        </div>
+                        <div class="border-l border-t border-border py-4 pl-4 md:border-t-0 md:pl-5">
+                            <dt
+                                class="type-caption text-muted-foreground cursor-help underline decoration-dotted decoration-border underline-offset-4"
+                                title="Graded attempts solved correctly without hints at or under target pace (≤ 1.0× target)."
+                            >
+                                On target
+                            </dt>
+                            <dd class="mt-1 type-display tabular-nums text-foreground">
+                                {pct(summaryStats.onPaceRate)}
+                            </dd>
+                        </div>
+                    </dl>
+                    {#if allSubmissions.length >= 1000}
+                        <p class="type-caption text-muted-foreground">Based on latest 1,000 submissions.</p>
+                    {/if}
+                </div>
 
                 <!-- Contest Band x Speed Table -->
                 {#if bandRows.length > 0 && selectedSeries}
@@ -467,7 +467,7 @@
                                 href={resolve(`progress?view=coverage&series=${selectedSeries.id}`)}
                                 class="type-caption text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
                             >
-                                View full grid
+                                Coverage grid
                             </a>
                         {/snippet}
 
@@ -476,7 +476,12 @@
                                 class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border bg-surface-container-lowest px-4 py-3 text-xs shadow-xs"
                             >
                                 <div>
-                                    <span class="text-muted-foreground">180m projection</span>
+                                    <span
+                                        class="text-muted-foreground cursor-help underline decoration-dotted decoration-border underline-offset-4"
+                                        title={`Estimated 180-minute AIME score from your observed median times and cold accuracy across ${aimeProjection.coveredBands} of ${bandRows.length} bands; unattempted bands use conservative fallback estimates.`}
+                                    >
+                                        180m projection
+                                    </span>
                                     <span class="ml-2 font-mono text-sm font-semibold text-foreground tabular-nums">
                                         ~{aimeProjection.projectedScore} / 15
                                     </span>
@@ -523,9 +528,19 @@
                                     <tr class="border-b border-border text-muted-foreground">
                                         <th class="py-2.5 pr-4 font-medium">Band</th>
                                         <th class="py-2.5 px-3 font-medium">Seen</th>
-                                        <th class="py-2.5 px-3 font-medium">Cold %</th>
+                                        <th
+                                            class="py-2.5 px-3 font-medium cursor-help"
+                                            title="First graded attempt per problem, solved correctly on the first try without hints."
+                                        >
+                                            Cold %
+                                        </th>
                                         <th class="py-2.5 px-3 font-medium">Median / Target</th>
-                                        <th class="py-2.5 px-3 font-medium">On target</th>
+                                        <th
+                                            class="py-2.5 px-3 font-medium cursor-help"
+                                            title="Graded attempts solved correctly without hints at or under target pace (≤ 1.0× target)."
+                                        >
+                                            On target
+                                        </th>
                                         <th class="py-2.5 pl-3 text-right font-medium"></th>
                                     </tr>
                                 </thead>
@@ -611,7 +626,7 @@
                         </div>
                     </Page.Section>
 
-                    <Page.Section title="Rating">
+                    <Page.Section title={selectedSeries ? "Overall rating" : "Rating"}>
                         {#snippet actions()}
                             <span class="type-code tabular-nums text-foreground">
                                 {latestRating == null ? "—" : Math.round(latestRating)}
@@ -623,6 +638,9 @@
                             </span>
                         {/snippet}
                         <div class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs">
+                            {#if selectedSeries}
+                                <p class="mb-2 type-caption text-muted-foreground">Across all series</p>
+                            {/if}
                             {#if visibleHistory.length > 0}
                                 <RatingChart
                                     points={visibleHistory}
@@ -631,7 +649,14 @@
                                     bandOpacity={0.5}
                                 />
                                 {#if ratingProvisional}
-                                    <p class="mt-2 type-caption text-muted-foreground">Provisional</p>
+                                    <p class="mt-2 type-caption text-muted-foreground">
+                                        <span
+                                            class="cursor-help underline decoration-dotted decoration-border underline-offset-4"
+                                            title="Your rating uncertainty (RD) is still high. Complete more rated problems for a stabilized rating."
+                                        >
+                                            Provisional
+                                        </span>
+                                    </p>
                                 {/if}
                             {:else}
                                 <p class="py-10 text-center type-secondary text-muted-foreground">
@@ -693,7 +718,12 @@
                                     </div>
                                     <div>
                                         <div class="type-code text-foreground">{pct(topic.coldAccuracy)}</div>
-                                        <div class="type-caption text-muted-foreground">cold</div>
+                                        <div
+                                            class="type-caption text-muted-foreground cursor-help"
+                                            title="First graded attempt per problem, solved correctly on the first try without hints."
+                                        >
+                                            cold
+                                        </div>
                                     </div>
                                     <div>
                                         <div class="type-code text-foreground">{fmtTime(topic.medianTimeMs)}</div>
@@ -701,7 +731,12 @@
                                     </div>
                                     <div>
                                         <div class="type-code text-foreground">{pct(topic.onPaceRate)}</div>
-                                        <div class="type-caption text-muted-foreground">on target</div>
+                                        <div
+                                            class="type-caption text-muted-foreground cursor-help"
+                                            title="Graded attempts solved correctly without hints at or under target pace (≤ 1.0× target)."
+                                        >
+                                            on target
+                                        </div>
                                     </div>
                                     <Button
                                         variant="outline"

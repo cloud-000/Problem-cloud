@@ -200,10 +200,12 @@
     });
 
     function openGoal(goal: Goal) {
+        errorMsg = null;
         void goto(resolve(`goals?goal=${goal.id}`));
     }
 
     function closeGoal() {
+        errorMsg = null;
         void goto(resolve("goals"));
     }
 
@@ -236,6 +238,7 @@
     async function practiceGoal(goal: Goal) {
         if (!user || busy) return;
         busy = true;
+        errorMsg = null;
         try {
             writePracticeHandoff({
                 kind: "goal",
@@ -246,6 +249,7 @@
             await goto(resolve("practice"));
         } catch (error) {
             errorMsg = (error as Error).message || "Failed to start practice";
+        } finally {
             busy = false;
         }
     }
@@ -253,6 +257,7 @@
     async function setArchived(goal: Goal, archived: boolean) {
         if (busy) return;
         busy = true;
+        errorMsg = null;
         try {
             await archiveGoal(supabase, goal.id, archived);
             await load();
@@ -266,6 +271,7 @@
     async function makePrimary(goal: Goal) {
         if (busy || goalStatus(goal) !== "active") return;
         busy = true;
+        errorMsg = null;
         try {
             await setPrimaryGoal(supabase, goal.id);
             await load();
@@ -290,6 +296,7 @@
             return;
 
         busy = true;
+        errorMsg = null;
         try {
             await deleteGoal(supabase, goal.id);
             if (selectedId === goal.id) await goto(resolve("goals"));
@@ -322,6 +329,7 @@
         {seriesNames}
         {now}
         {busy}
+        error={errorMsg}
         onback={closeGoal}
         onpractice={practiceGoal}
         onedit={openEdit}
@@ -406,6 +414,7 @@
                             {seriesNames}
                             {now}
                             {busy}
+                            bordered={false}
                             onopen={openGoal}
                             onpractice={practiceGoal}
                         />
@@ -421,6 +430,7 @@
                             {seriesNames}
                             {now}
                             {busy}
+                            bordered={false}
                             onopen={openGoal}
                             onpractice={practiceGoal}
                         />

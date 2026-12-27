@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import { contestBandsForSeries, isSlowSolve, resolveTargetPace, type ContestBand } from "#lib/pacing.js";
+import {
+    MAX_RECORDED_ELAPSED_MS,
+    contestBandsForSeries,
+    isOnTarget,
+    isSlowSolve,
+    resolveTargetPace,
+    type ContestBand,
+} from "#lib/pacing.js";
 import { BOTTLENECK_LABELS, requeueStateFor, type Bottleneck, type ProblemDebrief } from "#lib/debrief.js";
 
 type Supabase = SupabaseClient<Database>;
@@ -97,6 +104,32 @@ export type HomeTrainingPulse = {
     } | null;
 };
 
+/** Upper bound for valid timing samples in analytics (2 hours). Historical rows above this are treated as unattended-timer outliers. */
+export const MAX_ANALYTICS_ELAPSED_MS = MAX_RECORDED_ELAPSED_MS;
+
+export function validAnalyticsElapsedMs(elapsedMs: number | null | undefined): number | null {
+    if (elapsedMs == null || !Number.isFinite(elapsedMs) || elapsedMs <= 0) return null;
+    if (elapsedMs > MAX_ANALYTICS_ELAPSED_MS) return null;
+    return elapsedMs;
+}
+
+function isRunawayElapsed(elapsedMs: number | null | undefined): boolean {
+    return elapsedMs != null && Number.isFinite(elapsedMs) && elapsedMs > MAX_ANALYTICS_ELAPSED_MS;
+}
+
+export type OverviewSummary = {
+    distinct: number;
+    graded: number;
+    coldGraded: number;
+    coldCorrect: number;
+    coldAccuracy: number | null;
+    medianTimeMs: number | null;
+    onPaceCorrect: number;
+    onPaceGraded: number;
+    onPaceRate: number | null;
+    excludedOutlierCount: number;
+};
+
 export function median(values: number[]): number | null {
     if (values.length === 0) return null;
     const sorted = [...values].sort((a, b) => a - b);
@@ -129,7 +162,38 @@ function isOnPaceColdSolve(row: PaceSubmissionRow, targetSeconds: number): boole
     if (!isGraded(row) || row.is_correct !== true) return false;
     if ((row.hints_used ?? 0) > 0) return false;
     if (row.elapsed_ms == null || row.elapsed_ms <= 0) return true;
-    return !isSlowSolve(row.elapsed_ms, targetSeconds);
+    if (isRunawayElapsed(row.elapsed_ms)) return false;
+    return isOnTarget(row.elapsed_ms, targetSeconds);
+}
+
+/**
+ * Core overview KPIs over a submission slice. Cold accuracy uses each canonical
+ * problem's first graded attempt (matching `computeBandBreakdown` and
+ * `computeTopicPace`), and runaway timer outliers (> MAX_ANALYTICS_ELAPSED_MS)
+ * are excluded from median time and on-target pace calculations.
+ */
+export function computeOverviewSummary(rows: PaceSubmissionRow[]): OverviewSummary {
+    const distinct = new Set(rows.map((r) => r.canonical_id)).size;
+    const gradedRows = rows.filter(isGraded);
+    const firstGradedId = firstGradedIds(rows);
+    const firstRows = gradedRows.filter((r) => firstGradedId.has(r.id));
+    const coldCorrect = firstRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
+    const times = gradedRows.map((r) => validAnalyticsElapsedMs(r.elapsed_ms)).filter((t): t is number => t != null);
+    const paceGradedRows = gradedRows.filter((r) => !isRunawayElapsed(r.elapsed_ms));
+    const onPaceCorrect = paceGradedRows.filter((r) => isOnPaceColdSolve(r, effectiveTargetSeconds(r))).length;
+
+    return {
+        distinct,
+        graded: gradedRows.length,
+        coldGraded: firstRows.length,
+        coldCorrect,
+        coldAccuracy: firstRows.length > 0 ? coldCorrect / firstRows.length : null,
+        medianTimeMs: median(times),
+        onPaceCorrect,
+        onPaceGraded: paceGradedRows.length,
+        onPaceRate: paceGradedRows.length > 0 ? onPaceCorrect / paceGradedRows.length : null,
+        excludedOutlierCount: gradedRows.length - paceGradedRows.length,
+    };
 }
 
 /**
@@ -157,12 +221,14 @@ export function computeBandBreakdown(
         const correctRows = gradedRows.filter((r) => r.is_correct === true);
         const firstRows = gradedRows.filter((r) => firstGradedId.has(r.id));
         const coldCorrect = firstRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
-        const times = gradedRows.map((r) => r.elapsed_ms).filter((t): t is number => t != null && t > 0);
+        const times = gradedRows.map((r) => validAnalyticsElapsedMs(r.elapsed_ms)).filter((t): t is number => t != null);
         const med = median(times);
-        const onPaceCorrect = gradedRows.filter((r) => isOnPaceColdSolve(r, band.targetSeconds)).length;
-        const slowCount = gradedRows.filter(
-            (r) => r.elapsed_ms != null && r.elapsed_ms > 0 && isSlowSolve(r.elapsed_ms, band.targetSeconds),
-        ).length;
+        const paceGradedRows = gradedRows.filter((r) => !isRunawayElapsed(r.elapsed_ms));
+        const onPaceCorrect = paceGradedRows.filter((r) => isOnPaceColdSolve(r, band.targetSeconds)).length;
+        const slowCount = gradedRows.filter((r) => {
+            const t = validAnalyticsElapsedMs(r.elapsed_ms);
+            return t != null && isSlowSolve(t, band.targetSeconds);
+        }).length;
 
         return {
             band,
@@ -173,7 +239,7 @@ export function computeBandBreakdown(
             coldCorrect,
             coldAccuracy: firstRows.length > 0 ? coldCorrect / firstRows.length : null,
             onPaceCorrect,
-            onPaceRate: gradedRows.length > 0 ? onPaceCorrect / gradedRows.length : null,
+            onPaceRate: paceGradedRows.length > 0 ? onPaceCorrect / paceGradedRows.length : null,
             slowCount,
             medianTimeMs: med,
             paceRatio: med != null ? med / (band.targetSeconds * 1000) : null,
@@ -274,8 +340,10 @@ export function computeWeeklyTrend(rows: PaceSubmissionRow[], weekCount = 6, now
         const gradedRows = list.filter(isGraded);
         const correct = gradedRows.filter((r) => r.is_correct === true).length;
         const coldCorrect = gradedRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
-        const onPaceCorrect = gradedRows.filter((r) => isOnPaceColdSolve(r, effectiveTargetSeconds(r))).length;
-        const times = gradedRows.map((r) => r.elapsed_ms).filter((t): t is number => t != null && t > 0);
+        const onPaceCorrect = gradedRows.filter(
+            (r) => !isRunawayElapsed(r.elapsed_ms) && isOnPaceColdSolve(r, effectiveTargetSeconds(r)),
+        ).length;
+        const times = gradedRows.map((r) => validAnalyticsElapsedMs(r.elapsed_ms)).filter((t): t is number => t != null);
         const label = new Date(ms).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
@@ -311,18 +379,20 @@ export function computeTopicPace(rows: PaceSubmissionRow[]): TopicPaceRow[] {
         const distinct = new Set(list.map((r) => r.canonical_id));
         const firstRows = gradedRows.filter((r) => firstGradedId.has(r.id));
         const coldCorrect = firstRows.filter((r) => r.is_correct === true && isColdAttempt(r)).length;
-        const times = gradedRows.map((r) => r.elapsed_ms).filter((t): t is number => t != null && t > 0);
-        const onPaceCorrect = gradedRows.filter((r) => isOnPaceColdSolve(r, effectiveTargetSeconds(r))).length;
-        const slowCount = gradedRows.filter(
-            (r) => r.elapsed_ms != null && r.elapsed_ms > 0 && isSlowSolve(r.elapsed_ms, effectiveTargetSeconds(r)),
-        ).length;
+        const times = gradedRows.map((r) => validAnalyticsElapsedMs(r.elapsed_ms)).filter((t): t is number => t != null);
+        const paceGradedRows = gradedRows.filter((r) => !isRunawayElapsed(r.elapsed_ms));
+        const onPaceCorrect = paceGradedRows.filter((r) => isOnPaceColdSolve(r, effectiveTargetSeconds(r))).length;
+        const slowCount = gradedRows.filter((r) => {
+            const t = validAnalyticsElapsedMs(r.elapsed_ms);
+            return t != null && isSlowSolve(t, effectiveTargetSeconds(r));
+        }).length;
 
         out.push({
             topic,
             distinctProblems: distinct.size,
             graded: gradedRows.length,
             coldAccuracy: firstRows.length > 0 ? coldCorrect / firstRows.length : null,
-            onPaceRate: onPaceCorrect / gradedRows.length,
+            onPaceRate: paceGradedRows.length > 0 ? onPaceCorrect / paceGradedRows.length : null,
             medianTimeMs: median(times),
             slowCount,
         });
@@ -375,7 +445,7 @@ export function computeHomeTrainingPulse(
         if (!isGraded(r)) continue;
         if (ts >= day7 && r.is_correct === true) weekSolvedSet.add(r.canonical_id);
         else if (ts >= day14 && ts < day7 && r.is_correct === true) prevWeekSolvedSet.add(r.canonical_id);
-        if (ts >= day30) {
+        if (ts >= day30 && !isRunawayElapsed(r.elapsed_ms)) {
             graded30 += 1;
             if (isOnPaceColdSolve(r, effectiveTargetSeconds(r))) onPace30 += 1;
         }
@@ -415,8 +485,8 @@ export function computeHomeTrainingPulse(
             const recentMed = median(
                 bandRows
                     .filter((r) => new Date(r.created_at).getTime() >= day7)
-                    .map((r) => r.elapsed_ms)
-                    .filter((t): t is number => t != null && t > 0),
+                    .map((r) => validAnalyticsElapsedMs(r.elapsed_ms))
+                    .filter((t): t is number => t != null),
             );
             const prevMed = median(
                 bandRows
@@ -424,8 +494,8 @@ export function computeHomeTrainingPulse(
                         const ts = new Date(r.created_at).getTime();
                         return ts >= day14 && ts < day7;
                     })
-                    .map((r) => r.elapsed_ms)
-                    .filter((t): t is number => t != null && t > 0),
+                    .map((r) => validAnalyticsElapsedMs(r.elapsed_ms))
+                    .filter((t): t is number => t != null),
             );
             focusBand = {
                 seriesId: targetSeriesId,

@@ -78,12 +78,21 @@
     } = $props();
 
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const WIZARD_STEPS = [
+        { number: 1, label: "Intent" },
+        { number: 2, label: "Material" },
+        { number: 3, label: "Finish line" },
+        { number: 4, label: "Date" },
+        { number: 5, label: "Review" },
+    ] as const;
 
     let title = $state("");
     let type = $state<GoalTargetType>("solved_count");
     let intent = $state<GoalIntent>("solve");
     let materialChoice = $state<MaterialChoice>("all");
     let step = $state(1);
+    let maxStepVisited = $state(1);
+    let step2Touched = $state(false);
     let titleEdited = $state(false);
     let fields = $state<GoalFormFields>(defaultGoalFields());
     let deadline = $state("");
@@ -95,6 +104,7 @@
         solved: number;
         eligibleTotal: number;
     } | null>(null);
+    let totalsScopeKey = $state<string | null>(null);
     let totalsError = $state(false);
     let totalsLoading = $state(false);
     let draftProgress = $state<GoalProgressResult | null>(null);
@@ -110,6 +120,7 @@
 
     function chooseMaterial(next: MaterialChoice) {
         materialChoice = next;
+        step2Touched = false;
         if (next === "all") track = createTrackValue();
         else if (next === "series" || next === "topic") {
             track = { topic: [], seriesIds: [], seriesScopes: {} };
@@ -134,6 +145,8 @@
             intent = intentForTarget(type);
             materialChoice = "custom";
             step = 1;
+            maxStepVisited = 1;
+            step2Touched = false;
             titleEdited = true;
             fields = known ? goalFieldsFromTarget(known) : defaultGoalFields();
             deadline = source.deadline ?? "";
@@ -144,11 +157,16 @@
             intent = "solve";
             materialChoice = "all";
             step = 1;
+            maxStepVisited = 1;
+            step2Touched = false;
             titleEdited = false;
             fields = defaultGoalFields();
             deadline = "";
             track = createTrackValue();
         }
+        totals = null;
+        totalsScopeKey = null;
+        totalsError = false;
     });
 
     let scope = $derived<GoalScope>({
@@ -156,26 +174,40 @@
         seriesIds: track.seriesIds,
         seriesScopes: track.seriesScopes,
     });
+    let currentScopeKey = $derived(scopeKey(scope));
     let target = $derived(buildGoalTarget(type, fields, timeZone));
     let isSetFamily = $derived(isSetFamilyTarget(type));
     let isCountTarget = $derived(isCountTargetType(type));
+    let materialSelectionError = $derived.by<string | null>(() => {
+        if (goal) return null;
+        if (materialChoice === "series" && track.seriesIds.length === 0) {
+            return "Choose a competition series, or switch to Everything eligible.";
+        }
+        if (materialChoice === "topic" && track.topic.length === 0) {
+            return "Choose a topic, or switch to Everything eligible.";
+        }
+        return null;
+    });
 
     $effect(() => {
         if (!open) return;
-        void scopeKey(scope);
+        const requestKey = currentScopeKey;
         const request = cloneGoalScope(scope);
         let cancelled = false;
         totalsLoading = true;
+        totalsError = false;
         const timer = setTimeout(() => {
             fetchScopeTotals(supabase, request)
                 .then((result) => {
                     if (cancelled) return;
                     totals = result;
+                    totalsScopeKey = requestKey;
                     totalsError = false;
                 })
                 .catch(() => {
                     if (cancelled) return;
                     totals = null;
+                    totalsScopeKey = requestKey;
                     totalsError = true;
                 })
                 .finally(() => {
@@ -188,11 +220,13 @@
         };
     });
 
-    let fieldErrors = $derived(validateGoalFields(fields, isCountTarget ? totals?.eligibleTotal : undefined));
+    let freshTotals = $derived(totalsScopeKey === currentScopeKey ? totals : null);
+    let totalsPending = $derived(totalsLoading || (!totalsError && totalsScopeKey !== currentScopeKey));
+    let fieldErrors = $derived(validateGoalFields(fields, isCountTarget ? freshTotals?.eligibleTotal : undefined));
     let currentFieldError = $derived(activeGoalFieldError(type, fieldErrors));
     let targetInvalid = $derived(
         validateTarget(target, {
-            eligibleTotal: isCountTarget ? totals?.eligibleTotal : undefined,
+            eligibleTotal: isCountTarget ? freshTotals?.eligibleTotal : undefined,
         }),
     );
     let invalid = $derived(currentFieldError || targetInvalid);
@@ -205,13 +239,13 @@
             !draftProgressLoading &&
             draftProgress !== null &&
             !immediatelyAchieved &&
-            (totalsLoading || totals?.eligibleTotal !== 0),
+            (totalsPending || freshTotals?.eligibleTotal !== 0),
     );
     let alreadyCounts = $derived.by(() => {
-        if (!isSetFamily || !totals) return null;
-        const done = type === "attempted_count" || type === "attempted_percent" ? totals.attempted : totals.solved;
+        if (!isSetFamily || !freshTotals) return null;
+        const done = type === "attempted_count" || type === "attempted_percent" ? freshTotals.attempted : freshTotals.solved;
         const verb = type === "attempted_count" || type === "attempted_percent" ? "attempted" : "solved";
-        return `You have already ${verb} ${done} of ${totals.eligibleTotal}.`;
+        return `You have already ${verb} ${done} of ${freshTotals.eligibleTotal}.`;
     });
     let material = $derived(goal ? isMaterialEdit(goal, { scope, target }) : false);
 
@@ -266,13 +300,60 @@
         };
     });
 
+    function setStep(nextStep: number) {
+        if (nextStep === 5) {
+            if (!titleEdited) title = reviewedCommitment.slice(0, 120);
+        }
+        step = nextStep;
+        if (nextStep > maxStepVisited) maxStepVisited = nextStep;
+    }
+
     function openReview() {
-        if (!titleEdited) title = reviewedCommitment.slice(0, 120);
-        step = 5;
+        setStep(5);
+    }
+
+    function skipPlanningDate() {
+        deadline = "";
+        openReview();
+    }
+
+    function advanceStep() {
+        if (step === 2) {
+            if (materialSelectionError) {
+                step2Touched = true;
+                return;
+            }
+            if (totalsPending) return;
+            setStep(3);
+            return;
+        }
+        if (step === 3) {
+            if (invalid || (isCountTarget && totalsPending)) return;
+            setStep(4);
+            return;
+        }
+        if (step === 4) {
+            openReview();
+            return;
+        }
+        setStep(step + 1);
+    }
+
+    function canJumpToStep(targetStep: number): boolean {
+        if (busy || targetStep > maxStepVisited) return false;
+        if (targetStep === step) return true;
+        if (targetStep > 2 && (materialSelectionError || totalsPending)) return false;
+        if (targetStep > 3 && (invalid || (isCountTarget && totalsPending))) return false;
+        return true;
+    }
+
+    function jumpToStep(targetStep: number) {
+        if (!canJumpToStep(targetStep) || targetStep === step) return;
+        setStep(targetStep);
     }
 
     async function save(startPracticing = false) {
-        if (busy || invalid) return;
+        if (busy || invalid || materialSelectionError || (isCountTarget && totalsPending)) return;
         const name = title.trim() || describeTarget(target).slice(0, 120);
         busy = true;
         saveError = null;
@@ -314,7 +395,7 @@
                         target,
                         deadline: deadline || null,
                     },
-                    { eligibleTotal: isCountTarget ? totals?.eligibleTotal : undefined },
+                    { eligibleTotal: isCountTarget ? freshTotals?.eligibleTotal : undefined },
                 );
                 acknowledgeSetGoal();
                 open = false;
@@ -350,7 +431,7 @@
                 {type}
                 bind:fields
                 errors={fieldErrors}
-                eligibleTotal={totals?.eligibleTotal ?? null}
+                eligibleTotal={freshTotals?.eligibleTotal ?? null}
                 {timeZone}
                 mode="edit"
             />
@@ -372,15 +453,15 @@
                 <p class="type-secondary text-foreground">
                     {describeTarget(target)} in {scopeText}.
                 </p>
-                {#if totalsLoading}
+                {#if totalsPending}
                     <p class="text-xxs text-muted-foreground">Counting the scope…</p>
                 {:else if totalsError}
                     <p class="text-xxs text-muted-foreground">Could not count this scope right now.</p>
                 {:else if alreadyCounts}
                     <p class="text-xxs text-muted-foreground">{alreadyCounts}</p>
-                {:else if totals}
+                {:else if freshTotals}
                     <p class="text-xxs text-muted-foreground">
-                        {totals.eligibleTotal} problems in this scope can be graded.
+                        {freshTotals.eligibleTotal} problems in this scope can be graded.
                     </p>
                 {/if}
                 {#if invalid && !currentFieldError}
@@ -399,7 +480,32 @@
         </div>
     {:else}
         <div class="flex w-full flex-col gap-5">
-            <p class="text-xs text-muted-foreground">Step {step} of 5</p>
+            <div class="flex flex-col gap-2">
+                <p class="text-xs text-muted-foreground">Step {step} of 5</p>
+                <nav aria-label="Goal creation steps" class="flex flex-wrap items-center gap-1.5">
+                    {#each WIZARD_STEPS as item (item.number)}
+                        {const active = $derived(step === item.number)}
+                        {const visited = $derived(item.number <= maxStepVisited)}
+                        {const clickable = $derived(visited && canJumpToStep(item.number))}
+                        <button
+                            type="button"
+                            disabled={!clickable}
+                            aria-current={active ? "step" : undefined}
+                            onclick={() => jumpToStep(item.number)}
+                            class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xxs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                                active
+                                    ? "bg-primary-soft text-primary-soft-foreground"
+                                    : clickable
+                                      ? "bg-surface-container text-foreground hover:bg-surface-container-high cursor-pointer"
+                                      : "bg-surface-container-low text-muted-foreground/60 cursor-default"
+                            }`}
+                        >
+                            <span class="tabular-nums">{item.number}</span>
+                            <span>{item.label}</span>
+                        </button>
+                    {/each}
+                </nav>
+            </div>
 
             {#if step === 1}
                 <div class="flex flex-col gap-2">
@@ -460,33 +566,43 @@
                         <Select
                             options={[...SERIES_MATERIAL_OPTIONS, ...seriesOptions]}
                             value={track.seriesIds[0] ?? ""}
-                            onchange={(value: string) =>
-                                (track = {
+                            aria-invalid={Boolean(step2Touched && materialSelectionError)}
+                            onchange={(value: string) => {
+                                step2Touched = false;
+                                track = {
                                     topic: [],
                                     seriesIds: value ? [value] : [],
                                     seriesScopes: {},
-                                })}
+                                };
+                            }}
                         />
                     {:else if materialChoice === "topic"}
                         <Select
                             options={TOPIC_MATERIAL_OPTIONS}
                             value={track.topic[0] ?? ""}
-                            onchange={(value: string) =>
-                                (track = {
+                            aria-invalid={Boolean(step2Touched && materialSelectionError)}
+                            onchange={(value: string) => {
+                                step2Touched = false;
+                                track = {
                                     topic: value ? [value] : [],
                                     seriesIds: [],
                                     seriesScopes: {},
-                                })}
+                                };
+                            }}
                         />
                     {:else if materialChoice === "custom"}
                         <Track bind:value={track} {seriesOptions} {supabase} />
                     {/if}
-                    {#if totalsLoading}
-                        <p class="text-xs text-muted-foreground">Counting the material…</p>
-                    {:else if totals}
-                        <p class="text-xs text-muted-foreground">
-                            {scopeText} · {totals.eligibleTotal} gradeable problems
-                        </p>
+                    {#if step2Touched && materialSelectionError}
+                        <p role="alert" class="text-xs text-destructive">{materialSelectionError}</p>
+                    {:else if !materialSelectionError}
+                        {#if totalsPending}
+                            <p class="text-xs text-muted-foreground">Counting the material…</p>
+                        {:else if freshTotals}
+                            <p class="text-xs text-muted-foreground">
+                                {scopeText} · {freshTotals.eligibleTotal} gradeable problems
+                            </p>
+                        {/if}
                     {/if}
                 </div>
             {:else if step === 3}
@@ -501,7 +617,7 @@
                         {type}
                         bind:fields
                         errors={fieldErrors}
-                        eligibleTotal={totals?.eligibleTotal ?? null}
+                        eligibleTotal={freshTotals?.eligibleTotal ?? null}
                         {timeZone}
                         mode="create"
                     />
@@ -529,7 +645,7 @@
                     </div>
                     <div class="rounded-lg border border-border/60 bg-surface-container-low/50 p-3">
                         <p class="type-secondary text-foreground">{reviewedCommitment}</p>
-                        {#if draftProgressLoading || totalsLoading}
+                        {#if draftProgressLoading || totalsPending}
                             <p class="mt-1 text-xs text-muted-foreground">Counting current work…</p>
                         {:else if alreadyCounts}
                             <p class="mt-1 text-xs text-muted-foreground">{alreadyCounts}</p>
@@ -537,9 +653,9 @@
                             <p class="mt-1 text-xs text-muted-foreground">
                                 So far: {progressSummary(draftProgress)}.
                             </p>
-                        {:else if totals}
+                        {:else if freshTotals}
                             <p class="mt-1 text-xs text-muted-foreground">
-                                {totals.eligibleTotal} gradeable problems are in this material.
+                                {freshTotals.eligibleTotal} gradeable problems are in this material.
                             </p>
                         {/if}
                         {#if immediatelyAchieved}
@@ -562,16 +678,27 @@
     {#snippet footer()}
         <Button variant="ghost" size="sm" onclick={() => (open = false)}>Cancel</Button>
         {#if goal}
-            <Button size="sm" variant="primary" onclick={() => save()} disabled={busy || Boolean(invalid)}>Save</Button>
+            <Button
+                size="sm"
+                variant="primary"
+                onclick={() => save()}
+                disabled={busy || Boolean(invalid) || (isCountTarget && totalsPending)}
+            >
+                Save
+            </Button>
         {:else if step < 5}
             {#if step > 1}
                 <Button size="sm" variant="outline" onclick={() => (step -= 1)}>Back</Button>
             {/if}
+            {#if step === 4}
+                <Button size="sm" variant="outline" onclick={skipPlanningDate}>Skip</Button>
+            {/if}
             <Button
                 size="sm"
                 variant="primary"
-                onclick={() => (step === 4 ? openReview() : (step += 1))}
-                disabled={step === 3 && Boolean(invalid)}
+                onclick={advanceStep}
+                disabled={(step === 2 && !materialSelectionError && totalsPending) ||
+                    (step === 3 && (Boolean(invalid) || (isCountTarget && totalsPending)))}
             >
                 Continue
             </Button>
@@ -582,7 +709,12 @@
                     Create and start practicing
                 </Button>
             {/if}
-            <Button size="sm" variant="primary" onclick={() => save()} disabled={busy || Boolean(invalid)}>
+            <Button
+                size="sm"
+                variant="primary"
+                onclick={() => save()}
+                disabled={busy || Boolean(invalid) || (isCountTarget && totalsPending)}
+            >
                 Create goal
             </Button>
         {/if}

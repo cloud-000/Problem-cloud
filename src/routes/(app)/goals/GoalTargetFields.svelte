@@ -85,21 +85,17 @@
             error: errors.volumeCount,
         })}
         <div class="flex flex-col gap-1.5">
-            {#if mode === "edit"}
-                <span class="text-xs font-medium text-muted-foreground">Period</span>
-            {/if}
+            <span class="text-xs font-medium text-muted-foreground">Period</span>
             <Select
                 options={GOAL_PERIOD_OPTIONS}
                 value={fields.period}
                 onchange={(value: string) => (fields.period = value as PeriodChoice)}
             />
-            {#if mode === "edit"}
-                <p class="text-xxs text-muted-foreground">
-                    {fields.period === "rolling" || fields.period === "since_creation"
-                        ? "Finishable once: reach it and it stays reached."
-                        : `A recurring quota — it starts over each ${fields.period}.`}
-                </p>
-            {/if}
+            <p class="text-xxs text-muted-foreground">
+                {fields.period === "rolling" || fields.period === "since_creation"
+                    ? "Finishable once: reach it and it stays reached."
+                    : `A recurring quota — it starts over each ${fields.period}.`}
+            </p>
         </div>
         {#if fields.period === "rolling"}
             {@render numberField({
@@ -125,17 +121,36 @@
             error: errors.accuracySample,
             suffix: "fresh problems",
         })}
-        {#if mode === "create"}
-            <p class="text-xs text-muted-foreground">Fresh problems are ones you have not already graded.</p>
-        {/if}
+        <p class="text-xxs text-muted-foreground">Fresh problems are ones you have not already graded.</p>
     {:else if type === "speed"}
-        {@render numberField({
-            label: "Average time",
-            value: fields.maxSeconds,
-            onchange: (v) => (fields.maxSeconds = v),
-            error: errors.maxSeconds,
-            suffix: "seconds or less",
-        })}
+        <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-medium text-muted-foreground">Average time (at most)</span>
+            <div class="grid grid-cols-2 gap-2">
+                <div class="flex items-center gap-2">
+                    <Input
+                        type="text"
+                        inputmode="numeric"
+                        aria-label="Average time minutes"
+                        bind:value={() => fields.speedMinutes, (raw) => (fields.speedMinutes = raw ?? "")}
+                        aria-invalid={Boolean(errors.maxSeconds)}
+                    />
+                    <span class="shrink-0 text-xs text-muted-foreground">min</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <Input
+                        type="text"
+                        inputmode="numeric"
+                        aria-label="Average time seconds"
+                        bind:value={() => fields.speedSeconds, (raw) => (fields.speedSeconds = raw ?? "")}
+                        aria-invalid={Boolean(errors.maxSeconds)}
+                    />
+                    <span class="shrink-0 text-xs text-muted-foreground">sec</span>
+                </div>
+            </div>
+            {#if errors.maxSeconds}
+                <p class="text-xxs text-destructive">{errors.maxSeconds}</p>
+            {/if}
+        </div>
         {@render numberField({
             label: "Measured over",
             value: fields.speedSample,
@@ -150,11 +165,9 @@
             error: errors.minAccuracy,
             suffix: "% accurate",
         })}
-        {#if mode === "edit"}
-            <p class="text-xxs text-muted-foreground">
-                The accuracy floor is what stops "faster" from being solved by guessing.
-            </p>
-        {/if}
+        <p class="text-xxs text-muted-foreground">
+            The accuracy floor is what stops "faster" from being solved by guessing.
+        </p>
     {:else if type === "streak"}
         {@render numberField({
             label: "Days in a row",
@@ -170,10 +183,8 @@
             error: errors.perDay,
             suffix: "problems",
         })}
-        {#if mode === "edit"}
-            <p class="text-xxs text-muted-foreground">
-                Days are counted in {timeZone}, wherever you open the app.
-            </p>
-        {/if}
+        <p class="text-xxs text-muted-foreground">
+            Days are counted in {timeZone}, wherever you open the app.
+        </p>
     {/if}
 </div>

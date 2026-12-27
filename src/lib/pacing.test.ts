@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+    MAX_RECORDED_ELAPSED_MS,
+    clampElapsedMs,
     contestBandsForSeries,
     estimateSetMinutes,
     formatPaceDuration,
+    isOnTarget,
     isSlowSolve,
     paceStatus,
     resolveSessionTargetPace,
@@ -46,8 +49,30 @@ describe("contest-band target pacing", () => {
             label: "Custom (12m)",
         });
 
-        expect(resolveTargetPace({ n: 0, rating: { rating: 1900 } })).toMatchObject({
+        // Calibrated Elo ladder: d < 3.0 (1100) -> 150s, d < 4.0 (1300) -> 300s,
+        // d < 5.25 (1550) -> 540s, d < 6.5 (1800) -> 960s, else 1500s.
+        expect(resolveTargetPace({ n: 0, rating: { rating: 1099 } })).toMatchObject({
+            seconds: 150,
+            origin: "rating",
+        });
+        expect(resolveTargetPace({ n: 0, rating: { rating: 1100 } })).toMatchObject({
+            seconds: 300,
+            origin: "rating",
+        });
+        expect(resolveTargetPace({ n: 0, rating: { rating: 1300 } })).toMatchObject({
+            seconds: 540,
+            origin: "rating",
+        });
+        expect(resolveTargetPace({ n: 0, rating: { rating: 1550 } })).toMatchObject({
             seconds: 960,
+            origin: "rating",
+        });
+        expect(resolveTargetPace({ n: 0, rating: { rating: 1800 } })).toMatchObject({
+            seconds: 1500,
+            origin: "rating",
+        });
+        expect(resolveTargetPace({ n: 0, rating: { rating: 1900 } })).toMatchObject({
+            seconds: 1500,
             origin: "rating",
         });
         expect(resolveTargetPace({ n: 0 })).toMatchObject({
@@ -64,14 +89,27 @@ describe("contest-band target pacing", () => {
         expect(resolveSessionTargetPace(aime4, "custom", 480)?.seconds).toBe(480);
     });
 
-    test("classifies pace states and slow solves at 80% / 100% / 150%", () => {
+    test("classifies pace states, on-target (<= 1.0x), and slow solves (>= 1.5x)", () => {
         expect(paceStatus(479_000, 600)).toBe("on_pace");
         expect(paceStatus(480_000, 600)).toBe("approaching");
         expect(paceStatus(600_000, 600)).toBe("over");
         expect(paceStatus(899_000, 600)).toBe("over");
         expect(paceStatus(900_000, 600)).toBe("slow");
+        expect(isOnTarget(480_000, 600)).toBe(true);
+        expect(isOnTarget(600_000, 600)).toBe(true);
+        expect(isOnTarget(600_001, 600)).toBe(false);
+        expect(isOnTarget(750_000, 600)).toBe(false);
         expect(isSlowSolve(900_000, 600)).toBe(true);
         expect(isSlowSolve(899_000, 600)).toBe(false);
+    });
+
+    test("clamps recorded elapsed times to [0, MAX_RECORDED_ELAPSED_MS]", () => {
+        expect(MAX_RECORDED_ELAPSED_MS).toBe(2 * 60 * 60 * 1000);
+        expect(clampElapsedMs(-5000)).toBe(0);
+        expect(clampElapsedMs(Number.NaN)).toBe(0);
+        expect(clampElapsedMs(12_345.6)).toBe(12_346);
+        expect(clampElapsedMs(MAX_RECORDED_ELAPSED_MS)).toBe(MAX_RECORDED_ELAPSED_MS);
+        expect(clampElapsedMs(12 * 60 * 60 * 1000)).toBe(MAX_RECORDED_ELAPSED_MS);
     });
 
     test("estimates sensible pooled set durations from contest bands", () => {
@@ -93,6 +131,8 @@ describe("contest-band target pacing", () => {
         expect(formatPaceDuration(270)).toBe("4m 30s");
         expect(formatPaceDuration(600)).toBe("10m");
         expect(formatPaceDuration(4500)).toBe("1h 15m");
+        expect(formatPaceDuration(544 * 60 + 26)).toBe("9h 04m");
+        expect(formatPaceDuration(7200)).toBe("2h");
     });
 
     test("returns null bands for unrecognized series", () => {

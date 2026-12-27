@@ -4,7 +4,7 @@
 
     export type ProgressView = "overview" | "review" | "history";
 
-    let { active }: { active: ProgressView } = $props();
+    let { active }: { active: ProgressView | null | undefined } = $props();
 
     const tabClass =
         "inline-flex min-h-10 md:min-h-0 shrink-0 items-center justify-center border-b-2 -mb-px px-1.5 md:px-1 py-2.5 md:py-2 text-[15px] md:text-sm font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50";

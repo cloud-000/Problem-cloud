@@ -5,8 +5,9 @@
 -- submission is a match: correct = the player beat the problem, incorrect =
 -- the problem beat the player. This is Glicko-1 run with one-match periods
 -- (the way live chess servers run it): both sides update immediately off each
--- other's current state, and RD staleness is continuous — it inflates with
--- real idle time instead of per-period buckets.
+-- other's current state, and player RD staleness is continuous — player RD
+-- inflates with real idle time instead of per-period buckets, while problem RD
+-- does not inflate while idle.
 --
 -- Ratings update LIVE from an AFTER INSERT trigger on `submissions`
 -- (`handle_submission_rating`). The batch `recompute_ratings()` remains as the
@@ -45,8 +46,10 @@
 --   * Guess guard  — implausibly fast MCQ answers (< guess_floor_ms) are
 --                    low-information: their weight is scaled down, wins and
 --                    losses alike.
---   * Staleness    — RD ← min(seed_rd, sqrt(RD² + c²·Δt)) with Δt = idle
+--   * Staleness    — player RD ← min(seed_rd, sqrt(RD² + c²·Δt)) with Δt = idle
 --                    seconds / period_seconds, applied lazily before a match.
+--                    Problems do not forget math while idle, so problem RD is
+--                    never inflated for idle wall-clock time.
 --
 -- Access model mirrors `problems`/`profiles`: ratings are world-readable (they
 -- back leaderboards, the library difficulty column, and matchmaking). Clients
@@ -253,8 +256,9 @@ as $$
   select 1.0 / (1.0 + power(10.0, -public.glicko_g(rd_j) * (r - r_j) / 400.0));
 $$;
 
--- Continuous staleness: inflate RD for idle wall-clock time, in units of
--- period_seconds, capped at the seed RD.
+-- Continuous staleness: inflate player RD for idle wall-clock time, in units of
+-- period_seconds, capped at the seed RD. Applied only to players — problems do
+-- not forget math while idle.
 create or replace function public.glicko_inflate(
   rd double precision, idle_seconds double precision, par public.rating_params)
 returns double precision
@@ -316,7 +320,7 @@ $$;
 -- One side of a single weighted Glicko-1 match: new (rating, rd) for a
 -- competitor at (r, rd) against an opponent at (opp_r, opp_rd), given score s
 -- and weight w. RD is clamped to [rd_floor, seed_rd]. Callers apply idle
--- inflation (glicko_inflate) to both RDs first.
+-- inflation (glicko_inflate) to player RD first; problem RD stays un-inflated.
 create or replace function public.glicko_rate(
   r double precision, rd double precision,
   opp_r double precision, opp_rd double precision,
@@ -409,9 +413,10 @@ create or replace trigger on_submission_annotate
   execute function public.set_submission_encounter();
 
 -- AFTER INSERT: rate the match live. Locks the two rating rows (player first,
--- then problem — consistent order, no deadlocks), inflates both RDs for idle
--- time, grades the submission, applies the Glicko update to both sides,
--- appends history, and advances the problem's solve-time stats on a solve.
+-- then problem — consistent order, no deadlocks), inflates the player's RD for
+-- idle time (problems do not forget math while idle), grades the submission,
+-- applies the Glicko update to both sides, appends history, and advances the
+-- problem's solve-time stats on a solve.
 -- Any error is downgraded to a warning: a rating bug must never block the
 -- submission log (recompute_ratings() can always repair).
 create or replace function public.handle_submission_rating()
@@ -488,8 +493,8 @@ begin
 
   p_rd := public.glicko_inflate(pr.rd,
             extract(epoch from new.created_at - coalesce(pr.last_match_at, new.created_at))::double precision, par);
-  q_rd := public.glicko_inflate(qr.rd,
-            extract(epoch from new.created_at - coalesce(qr.last_match_at, new.created_at))::double precision, par);
+  -- Problems do not forget math while idle: keep their current RD un-inflated.
+  q_rd := qr.rd::double precision;
 
   select * into gr from public.rating_grade(
     coalesce(new.is_correct, false), new.encounter_ms, new.encounter, new.attempt,
@@ -580,17 +585,19 @@ begin
   par := public.rating_params();
 
   -- 1. Re-derive the encounter annotations from the log (window-function
-  --    equivalent of the incremental BEFORE INSERT rule).
+  --    equivalent of the incremental BEFORE INSERT rule), resolving any newly
+  --    aliased submissions through their canonical problem.
   with graded as (
-    select id, user_id as uid, problem_id as pid, created_at,
-           coalesce(elapsed_ms, 0) as ems,
-           case when lag(created_at) over w is null
-                  or created_at - lag(created_at) over w
+    select s.id, s.user_id as uid, coalesce(p.canonical_id, s.problem_id) as pid, s.created_at,
+           coalesce(s.elapsed_ms, 0) as ems,
+           case when lag(s.created_at) over w is null
+                  or s.created_at - lag(s.created_at) over w
                      > make_interval(secs => par.encounter_gap)
                 then 1 else 0 end as new_enc
-      from public.submissions
-     where skipped = false
-    window w as (partition by user_id, problem_id order by created_at, id)
+      from public.submissions s
+      join public.problems p on p.id = s.problem_id
+     where s.skipped = false
+    window w as (partition by s.user_id, coalesce(p.canonical_id, s.problem_id) order by s.created_at, s.id)
   ),
   enc as (
     select g.*,
@@ -664,13 +671,14 @@ begin
   create unique index on ps(uid);
 
   create temp table qs on commit drop as
-    select distinct s.problem_id as pid,
+    select distinct coalesce(p.canonical_id, p.id) as pid,
            r.rating, r.rd,
            0 as attempts, null::timestamptz as last_at,
-           (p.choices is not null) as is_mcq
+           (cp.choices is not null) as is_mcq
       from public.submissions s
       join public.problems p on p.id = s.problem_id
-      join public.problem_ratings r on r.problem_id = s.problem_id and r.scope = 'overall'
+      join public.problems cp on cp.id = coalesce(p.canonical_id, p.id)
+      join public.problem_ratings r on r.problem_id = cp.id and r.scope = 'overall'
      where s.skipped = false and s.is_correct is not null;
   create unique index on qs(pid);
 
@@ -685,18 +693,19 @@ begin
   --    quantization to handle_submission_rating. Ungraded attempts
   --    (is_correct null) are annotated but, like skips, never rated.
   for rec in
-    select s.id, s.user_id as uid, s.problem_id as pid, s.created_at,
+    select s.id, s.user_id as uid, coalesce(p.canonical_id, s.problem_id) as pid, s.created_at,
            s.is_correct as correct,
            s.elapsed_ms, s.encounter as k, s.attempt as a, s.encounter_ms,
            row_number() over (
-             partition by s.user_id, s.problem_id order by s.created_at, s.id
+             partition by s.user_id, coalesce(p.canonical_id, s.problem_id) order by s.created_at, s.id
            ) = 1 as first_result,
            coalesce(bool_or(s.is_correct) over (
-             partition by s.user_id, s.problem_id, s.encounter
+             partition by s.user_id, coalesce(p.canonical_id, s.problem_id), s.encounter
              order by s.created_at, s.id
              rows between unbounded preceding and 1 preceding
            ), false) as already_solved
       from public.submissions s
+      join public.problems p on p.id = s.problem_id
      where s.skipped = false and s.is_correct is not null
      order by s.created_at, s.id
   loop
@@ -708,8 +717,8 @@ begin
 
     p_rd := public.glicko_inflate(psr.rd,
               extract(epoch from rec.created_at - coalesce(psr.last_at, rec.created_at))::double precision, par);
-    q_rd := public.glicko_inflate(qsr.rd,
-              extract(epoch from rec.created_at - coalesce(qsr.last_at, rec.created_at))::double precision, par);
+    -- Problems do not forget math while idle: keep their current RD un-inflated.
+    q_rd := qsr.rd::double precision;
 
     select * into gr from public.rating_grade(
       rec.correct, rec.encounter_ms, rec.k, rec.a,

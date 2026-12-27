@@ -221,7 +221,7 @@
     }
 </script>
 
-<div class={cn("space-y-5 transition-all duration-200", selected && "pb-36 sm:pb-28")}>
+<div class={cn("space-y-5 transition-all duration-200", selected && "pb-52 sm:pb-36")}>
     <section
         class="rounded-xl border border-border bg-surface-container-lowest p-4 shadow-xs"
         aria-labelledby="problem-filter-heading"
@@ -275,7 +275,7 @@
         <div class="border-b border-border/70 px-4 py-3.5 sm:px-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h3 id="matrix-heading" class="type-section-title text-foreground">Problem matrix</h3>
+                    <h3 id="matrix-heading" class="type-section-title text-foreground">Coverage grid</h3>
                     <p class="mt-0.5 type-caption text-muted-foreground">
                         {visibleTests.length} test{visibleTests.length === 1 ? "" : "s"} · {summary.total} problem{summary.total ===
                         1
@@ -285,7 +285,7 @@
                 </div>
                 <div
                     class="flex flex-wrap gap-x-4 gap-y-2 type-caption text-muted-foreground"
-                    aria-label="Matrix legend"
+                    aria-label="Coverage grid legend"
                 >
                     {#each Object.entries(statusMeta) as [key, meta] (key)}
                         <span class="inline-flex items-center gap-1.5"
@@ -306,7 +306,7 @@
                 <Icon name="filter_alt_off" fontsize="1.5rem" class="text-muted-foreground" />
                 <div>
                     <p class="type-body text-foreground">No problems match these filters</p>
-                    <p class="mt-1 type-caption text-muted-foreground">Clear the filters to restore the full matrix.</p>
+                    <p class="mt-1 type-caption text-muted-foreground">Clear the filters to restore the full grid.</p>
                 </div>
                 <Button variant="outline" size="sm" onclick={clearStateFilters}>Clear filters</Button>
             </div>
@@ -314,7 +314,7 @@
             <div class="overflow-x-auto px-3 py-4 sm:px-5">
                 <table
                     class="w-max min-w-full border-separate border-spacing-1"
-                    aria-label="Series problem coverage matrix"
+                    aria-label="Series coverage grid"
                     aria-rowcount={visibleTests.length + 1}
                     aria-colcount={matrixColumnCount}
                 >

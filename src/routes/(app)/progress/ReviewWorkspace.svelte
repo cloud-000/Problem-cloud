@@ -12,7 +12,7 @@
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { defaultTimedSetSettings } from "#lib/trainer.js";
-    import { formatElapsed, problemLabel } from "#lib/utils.js";
+    import { problemLabel } from "#lib/utils.js";
     import {
         BOTTLENECK_LABELS,
         REQUEUE_REASON_LABELS,
@@ -40,6 +40,7 @@
     let extraProblems = $state<Map<number, ProblemLogItem["problem"]>>(new Map());
     let startingSession = $state(false);
     let busyProblemId = $state<number | null>(null);
+    let confirmingRemoveId = $state<number | null>(null);
 
     let items = $derived(groupSubmissionsByProblem(submissions, debriefs, extraProblems));
     let queues = $derived(deriveReviewQueues(items));
@@ -82,6 +83,7 @@
         try {
             const saved = await schedulePracticeRetry(supabase, userId, item.canonicalId, null);
             mergeSavedDebrief(saved);
+            confirmingRemoveId = null;
         } catch (e) {
             toasts.error((e as Error).message || "Could not update queue.");
         } finally {
@@ -122,19 +124,21 @@
             await goto(resolve(`practice?session=${session.id}`));
         } catch (e) {
             toasts.error((e as Error).message || "Failed to start re-solve.");
+        } finally {
             startingSession = false;
         }
     }
 
     function relativeDueLabel(iso: string | null | undefined): string {
         if (!iso) return "";
-        const diffMs = new Date(iso).getTime() - Date.now();
-        const days = Math.round(diffMs / 86_400_000);
+        const diffMs = Date.parse(iso) - Date.now();
+        if (!Number.isFinite(diffMs)) return "";
         if (diffMs <= 0) {
-            const overdue = Math.abs(days);
+            const overdue = Math.floor(-diffMs / 86_400_000);
             return overdue <= 0 ? "Due today" : `Due ${overdue}d ago`;
         }
-        return days <= 1 ? "In 1 day" : `In ${days} days`;
+        const days = Math.max(1, Math.ceil(diffMs / 86_400_000));
+        return days === 1 ? "In 1 day" : `In ${days} days`;
     }
 </script>
 
@@ -254,35 +258,59 @@
                                         {/if}
                                         {#if latest?.elapsed_ms != null}
                                             <span class="font-mono">
-                                                Last: {formatElapsed(latest.elapsed_ms)} / {formatPaceDuration(
+                                                Last: {formatPaceDuration(latest.elapsed_ms / 1000)} / {formatPaceDuration(
                                                     targetSec,
                                                 )}
                                             </span>
                                         {/if}
                                     </div>
+                                    {#if item.debrief?.takeaway?.trim()}
+                                        <p class="line-clamp-2 text-xs text-foreground/80">
+                                            {item.debrief.takeaway.trim()}
+                                        </p>
+                                    {/if}
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={startingSession}
-                                        onclick={() =>
-                                            void startBlindResolve(
-                                                [item],
-                                                "practice",
-                                                `Re-solve: ${problemLabel(item.problem)}`,
-                                            )}
-                                    >
-                                        Re-solve
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={busyProblemId === item.canonicalId}
-                                        onclick={() => void removeFromQueue(item)}
-                                    >
-                                        Remove
-                                    </Button>
+                                    {#if confirmingRemoveId === item.canonicalId}
+                                        <Button
+                                            variant="destructive"
+                                            size="sm"
+                                            disabled={busyProblemId === item.canonicalId}
+                                            onclick={() => void removeFromQueue(item)}
+                                        >
+                                            {busyProblemId === item.canonicalId ? "Removing…" : "Confirm"}
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={busyProblemId === item.canonicalId}
+                                            onclick={() => (confirmingRemoveId = null)}
+                                        >
+                                            Cancel
+                                        </Button>
+                                    {:else}
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={startingSession}
+                                            onclick={() =>
+                                                void startBlindResolve(
+                                                    [item],
+                                                    "practice",
+                                                    `Re-solve: ${problemLabel(item.problem)}`,
+                                                )}
+                                        >
+                                            Re-solve
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={busyProblemId === item.canonicalId}
+                                            onclick={() => (confirmingRemoveId = item.canonicalId)}
+                                        >
+                                            Remove
+                                        </Button>
+                                    {/if}
                                 </div>
                             </div>
                         {/each}
@@ -314,7 +342,7 @@
                         {#each queues.upcomingResolve as item (item.canonicalId)}
                             {const reason = $derived(item.debrief?.requeue_reason)}
                             <div class="grid gap-3 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
-                                <div class="min-w-0">
+                                <div class="min-w-0 space-y-1">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <span class="type-body text-foreground">
                                             {problemLabel(item.problem)}
@@ -337,29 +365,53 @@
                                             {relativeDueLabel(item.debrief?.requeue_after)}
                                         </span>
                                     </div>
+                                    {#if item.debrief?.takeaway?.trim()}
+                                        <p class="line-clamp-2 text-xs text-foreground/80">
+                                            {item.debrief.takeaway.trim()}
+                                        </p>
+                                    {/if}
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={startingSession}
-                                        onclick={() =>
-                                            void startBlindResolve(
-                                                [item],
-                                                "practice",
-                                                `Re-solve: ${problemLabel(item.problem)}`,
-                                            )}
-                                    >
-                                        Re-solve early
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={busyProblemId === item.canonicalId}
-                                        onclick={() => void removeFromQueue(item)}
-                                    >
-                                        Remove
-                                    </Button>
+                                    {#if confirmingRemoveId === item.canonicalId}
+                                        <Button
+                                            variant="destructive"
+                                            size="sm"
+                                            disabled={busyProblemId === item.canonicalId}
+                                            onclick={() => void removeFromQueue(item)}
+                                        >
+                                            {busyProblemId === item.canonicalId ? "Removing…" : "Confirm"}
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={busyProblemId === item.canonicalId}
+                                            onclick={() => (confirmingRemoveId = null)}
+                                        >
+                                            Cancel
+                                        </Button>
+                                    {:else}
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={startingSession}
+                                            onclick={() =>
+                                                void startBlindResolve(
+                                                    [item],
+                                                    "practice",
+                                                    `Re-solve: ${problemLabel(item.problem)}`,
+                                                )}
+                                        >
+                                            Re-solve early
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={busyProblemId === item.canonicalId}
+                                            onclick={() => (confirmingRemoveId = item.canonicalId)}
+                                        >
+                                            Remove
+                                        </Button>
+                                    {/if}
                                 </div>
                             </div>
                         {/each}

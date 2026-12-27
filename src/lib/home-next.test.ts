@@ -149,14 +149,77 @@ describe("Next up without a goal", () => {
         expect(decision.work.title).toBe("Continue practice");
         expect(decision.work.detail).toBe("No problems attempted yet");
     });
+
+    test("an in-progress timed session uses local draft progress instead of claiming no attempts", () => {
+        const decision = decideNextUp({
+            session: session({
+                name: "AMC 12 #11–15 (3)",
+                times_seen: 0,
+                times_correct: 0,
+                draft: {
+                    answered: 3,
+                    total: 25,
+                    remainingMs: 12 * 60_000,
+                    hasActivity: true,
+                },
+            }),
+            reviewDue: 0,
+            leadGoal: null,
+            goalsReady: true,
+        });
+        expect(decision.work.title).toBe("Continue AMC 12 #11–15 (3)");
+        expect(decision.work.detail).toBe("3 of 25 answered · 12m left");
+        expect(decision.action).toEqual({
+            kind: "continue_session",
+            label: "Resume",
+            sessionId: 11,
+        });
+    });
+
+    test("an in-progress timed session with elapsed time but zero answers says In progress", () => {
+        const decision = decideNextUp({
+            session: session({
+                name: "AIME Mock",
+                times_seen: 0,
+                times_correct: 0,
+                draft: {
+                    answered: 0,
+                    total: 15,
+                    remainingMs: 95 * 60_000,
+                    hasActivity: true,
+                },
+            }),
+            reviewDue: 0,
+            leadGoal: null,
+            goalsReady: true,
+        });
+        expect(decision.work.detail).toBe("In progress · 1h 35m left");
+    });
 });
 
 describe("Next up with a lead goal", () => {
-    test("the goal owns the action even when a session is in progress", () => {
+    test("an active session keeps heading and CTA aligned while preserving the lead goal commitment", () => {
         const entry = lead();
         const decision = decideNextUp({
-            session: session(),
+            session: session({ name: "AMC 12 #11–15 (3)" }),
             reviewDue: 4,
+            leadGoal: entry,
+            goalsReady: true,
+        });
+        expect(decision.work.title).toBe("Continue AMC 12 #11–15 (3)");
+        expect(decision.action).toEqual({
+            kind: "continue_session",
+            label: "Resume",
+            sessionId: 11,
+        });
+        expect(decision.commitment).toEqual({ kind: "goal", entry });
+    });
+
+    test("due review does not steal the action from a lead goal and heading matches the goal", () => {
+        const entry = lead();
+        const decision = decideNextUp({
+            session: null,
+            reviewDue: 6,
             leadGoal: entry,
             goalsReady: true,
         });
@@ -165,19 +228,30 @@ describe("Next up with a lead goal", () => {
             label: "Practice unsolved problems",
             goal: entry.goal,
         });
-        expect(decision.work.title).toBe("Continue Mixed practice");
+        expect(decision.work.title).toBe("Continue toward your goal");
         expect(decision.commitment).toEqual({ kind: "goal", entry });
     });
 
-    test("due review does not steal the action from a lead goal", () => {
+    test("a fresh lead goal with zero progress uses the start-oriented goal heading", () => {
+        const fresh = lead({
+            result: {
+                status: "ok",
+                direction: "at_least",
+                currentValue: 0,
+                targetValue: 20,
+                unit: "problems",
+                percentToTarget: 0,
+                isTargetMet: false,
+            },
+        });
         const decision = decideNextUp({
             session: null,
-            reviewDue: 6,
-            leadGoal: lead(),
+            reviewDue: 0,
+            leadGoal: fresh,
             goalsReady: true,
         });
+        expect(decision.work.title).toBe("Work toward your goal");
         expect(decision.action.kind).toBe("goal_practice");
-        expect(decision.work.title).toBe("Start practicing");
     });
 
     test("the action label follows the goal family, not a generic Continue", () => {
@@ -200,43 +274,33 @@ describe("Progress on Home", () => {
         expect(
             homeProgressMetrics({
                 summary: summary({ attempted: 0, seen: 2, review_due: 1 }),
-                rating: rating({ matches: 0, rd: 350 }),
-                nextUpKind: "start_practice",
+                rating: rating({ matches: 12, rd: 62 }),
             }),
         ).toEqual([]);
     });
 
-    test("omits a provisional rating and a zero review count", () => {
+    test("omits a provisional rating", () => {
         expect(
             homeProgressMetrics({
                 summary: summary({ review_due: 0 }),
                 rating: rating({ matches: 0, rd: 350 }),
-                nextUpKind: "start_practice",
             }),
-        ).toEqual([{ key: "problems_seen", label: "Problems seen", value: "5", caption: null }]);
+        ).toEqual([]);
     });
 
-    test("does not repeat review due when Next up already owns it", () => {
-        const metrics = homeProgressMetrics({
-            summary: summary({ review_due: 4 }),
-            rating: rating(),
-            nextUpKind: "review_due",
-        });
-        expect(metrics.map((metric) => metric.key)).toEqual(["rating", "problems_seen"]);
-    });
-
-    test("keeps review due when the primary action is something else", () => {
-        const metrics = homeProgressMetrics({
-            summary: summary({ review_due: 4 }),
-            rating: rating(),
-            nextUpKind: "goal_practice",
-        });
-        expect(metrics.map((metric) => metric.key)).toEqual(["rating", "review_due", "problems_seen"]);
-        expect(metrics[0]).toEqual({
-            key: "rating",
-            label: "Skill rating",
-            value: "1420",
-            caption: "±62 uncertainty",
-        });
+    test("returns the formatted rating metric when established", () => {
+        expect(
+            homeProgressMetrics({
+                summary: summary({ review_due: 4 }),
+                rating: rating(),
+            }),
+        ).toEqual([
+            {
+                key: "rating",
+                label: "Rating",
+                value: "1420",
+                caption: "±62",
+            },
+        ]);
     });
 });

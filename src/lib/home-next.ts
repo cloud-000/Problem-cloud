@@ -7,10 +7,10 @@
  * than in markup for the same reason `promote.ts` does: editorial policy
  * that sits inside a component rots the first time someone adds a card.
  *
- * Without a goal the action is continue-session, then due review, then
- * ordinary practice. With a lead goal the action is always that goal's
- * practice handoff; Home does not resume a prior session, because sessions
- * do not yet record goal provenance.
+ * An active timed session takes priority so the student can pick up right
+ * where they left off (with both heading and Resume CTA targeting that
+ * session). Otherwise, a lead goal owns both the heading and CTA; without a
+ * goal, due review wins over ordinary practice.
  */
 
 import { playerRatingIsProvisional, type PlayerRating } from "#lib/library.js";
@@ -19,12 +19,20 @@ import type { Goal } from "#lib/goals/index.js";
 import type { PromotedGoal } from "#lib/goals/promote.js";
 import type { ProblemStateSummary } from "#lib/progress.js";
 
+export type NextUpSessionDraft = {
+    answered: number;
+    total: number;
+    remainingMs: number | null;
+    hasActivity: boolean;
+};
+
 export type NextUpSession = {
     id: number;
     name: string | null;
     times_seen: number;
     times_correct: number;
     last_submission_at: string | null;
+    draft?: NextUpSessionDraft | null;
 };
 
 export type NextUpAction =
@@ -63,9 +71,30 @@ function sessionTitle(session: NextUpSession): string {
     return name ? `Continue ${name}` : "Continue practice";
 }
 
+function formatDraftRemaining(remainingMs: number): string {
+    if (remainingMs <= 0) return "Time up";
+    if (remainingMs < 60_000) return "<1m left";
+    const totalMinutes = Math.ceil(remainingMs / 60_000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours > 0) {
+        return minutes > 0 ? `${hours}h ${minutes}m left` : `${hours}h left`;
+    }
+    return `${totalMinutes}m left`;
+}
+
 function sessionDetail(session: NextUpSession): string {
-    if (session.times_seen === 0) return "No problems attempted yet";
-    return `${session.times_seen} ${plural(session.times_seen, "problem")} attempted · ${session.times_correct} correct`;
+    if (session.times_seen > 0) {
+        return `${session.times_seen} ${plural(session.times_seen, "problem")} attempted · ${session.times_correct} correct`;
+    }
+    const draft = session.draft;
+    if (draft && (draft.answered > 0 || draft.hasActivity)) {
+        const remaining = draft.remainingMs != null ? formatDraftRemaining(draft.remainingMs) : null;
+        const progress =
+            draft.answered > 0 && draft.total > 0 ? `${draft.answered} of ${draft.total} answered` : "In progress";
+        return remaining ? `${progress} · ${remaining}` : progress;
+    }
+    return "No problems attempted yet";
 }
 
 function workFromSession(session: NextUpSession | null): NextUpWork {
@@ -79,6 +108,15 @@ function workFromSession(session: NextUpSession | null): NextUpWork {
     return { title: "Start practicing", detail: null, lastActiveAt: null };
 }
 
+function workFromGoal(entry: PromotedGoal): NextUpWork {
+    const hasProgress = (entry.result?.currentValue ?? 0) > 0;
+    return {
+        title: hasProgress ? "Continue toward your goal" : "Work toward your goal",
+        detail: null,
+        lastActiveAt: null,
+    };
+}
+
 function reviewWork(reviewDue: number): NextUpWork {
     return {
         title: `Review due (${reviewDue})`,
@@ -87,23 +125,19 @@ function reviewWork(reviewDue: number): NextUpWork {
     };
 }
 
-function reviewAction(reviewDue: number): NextUpAction {
+function reviewAction(): NextUpAction {
     return {
         kind: "review_due",
         label: "Open Review",
     };
 }
 
-function generalAction(session: NextUpSession | null, reviewDue: number): NextUpAction {
-    if (session) {
-        return { kind: "continue_session", label: "Resume", sessionId: session.id };
-    }
-    if (reviewDue > 0) return reviewAction(reviewDue);
+function generalAction(reviewDue: number): NextUpAction {
+    if (reviewDue > 0) return reviewAction();
     return { kind: "start_practice", label: "Start practice" };
 }
 
-function generalWork(session: NextUpSession | null, reviewDue: number): NextUpWork {
-    if (session) return workFromSession(session);
+function generalWork(reviewDue: number): NextUpWork {
     if (reviewDue > 0) return reviewWork(reviewDue);
     return workFromSession(null);
 }
@@ -114,11 +148,24 @@ function generalWork(session: NextUpSession | null, reviewDue: number): NextUpWo
  */
 export function decideNextUp(input: NextUpInput): NextUpDecision {
     const { session, reviewDue, leadGoal, goalsReady } = input;
+    const commitment: NextUpCommitment = !goalsReady
+        ? { kind: "pending" }
+        : leadGoal
+          ? { kind: "goal", entry: leadGoal }
+          : { kind: "invitation" };
+
+    if (session) {
+        return {
+            work: workFromSession(session),
+            commitment,
+            action: { kind: "continue_session", label: "Resume", sessionId: session.id },
+        };
+    }
 
     if (goalsReady && leadGoal) {
         return {
-            work: workFromSession(session),
-            commitment: { kind: "goal", entry: leadGoal },
+            work: workFromGoal(leadGoal),
+            commitment,
             action: {
                 kind: "goal_practice",
                 label: practiceActionLabel(leadGoal.goal),
@@ -128,14 +175,14 @@ export function decideNextUp(input: NextUpInput): NextUpDecision {
     }
 
     return {
-        work: generalWork(session, reviewDue),
-        commitment: goalsReady ? { kind: "invitation" } : { kind: "pending" },
-        action: generalAction(session, reviewDue),
+        work: generalWork(reviewDue),
+        commitment,
+        action: generalAction(reviewDue),
     };
 }
 
 export type HomeProgressMetric = {
-    key: "rating" | "review_due" | "problems_seen";
+    key: "rating";
     label: string;
     value: string;
     caption: string | null;
@@ -144,49 +191,26 @@ export type HomeProgressMetric = {
 export type HomeProgressInput = {
     summary: ProblemStateSummary | null;
     rating: PlayerRating | null;
-    /** When Next up already owns review, Progress must not repeat it. */
-    nextUpKind: NextUpAction["kind"];
 };
 
 /**
- * Compact Progress facts that add something the primary card does not already
- * say. Empty until the first graded submission; provisional ratings and zero
- * review counts are omitted rather than rendered as placeholders.
+ * Compact Progress facts rendered alongside the Home training pulse.
+ * Empty until the first graded submission; provisional ratings are omitted
+ * rather than rendered as placeholders.
  */
 export function homeProgressMetrics(input: HomeProgressInput): HomeProgressMetric[] {
     const attempted = input.summary?.attempted ?? 0;
     if (attempted <= 0) return [];
 
-    const metrics: HomeProgressMetric[] = [];
     const rating = input.rating;
-    if (rating && !playerRatingIsProvisional(rating)) {
-        metrics.push({
+    if (!rating || playerRatingIsProvisional(rating)) return [];
+
+    return [
+        {
             key: "rating",
-            label: "Skill rating",
+            label: "Rating",
             value: String(Math.round(rating.rating)),
-            caption: `±${Math.round(rating.rd)} uncertainty`,
-        });
-    }
-
-    const reviewDue = input.summary?.review_due ?? 0;
-    if (reviewDue > 0 && input.nextUpKind !== "review_due") {
-        metrics.push({
-            key: "review_due",
-            label: "Review due",
-            value: String(reviewDue),
-            caption: null,
-        });
-    }
-
-    const seen = input.summary?.seen ?? 0;
-    if (seen > 0) {
-        metrics.push({
-            key: "problems_seen",
-            label: "Problems seen",
-            value: String(seen),
-            caption: null,
-        });
-    }
-
-    return metrics;
+            caption: `±${Math.round(rating.rd)}`,
+        },
+    ];
 }

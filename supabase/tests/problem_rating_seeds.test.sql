@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(15);
+select extensions.plan(19);
 
 insert into public.problems (id, n, sync_key)
 values (-910101, 0, 'rating-test:played'), (-910102, 1, 'rating-test:cold');
@@ -137,6 +137,81 @@ select extensions.ok(
 select extensions.is(
   (select rd from public.problem_ratings where problem_id = -910102),
   240::real, 'an untouched seed deviation survives both rebuilds'
+);
+
+-- Idle wall-clock time: players' skill drifts while idle (RD inflates), while
+-- problems do not forget math (problem RD stays un-inflated).
+insert into public.problems (id, n, sync_key)
+values (-910104, 3, 'rating-test:idle');
+
+select public.apply_problem_rating_seeds(
+  '[{"sync_key":"rating-test:idle","rating":1500,"rd":120}]', 'contest-v2'
+);
+
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, created_at)
+values ('00000000-0000-0000-0000-000000091101', -910104, true, 12000, '2026-08-05 12:00:00+00');
+
+create temp table idle_rd_before as
+select p.rd as player_rd, r.rd as problem_rd
+from public.player_ratings p
+cross join public.problem_ratings r
+where p.user_id = '00000000-0000-0000-0000-000000091101'
+  and p.scope = 'overall'
+  and r.problem_id = -910104
+  and r.scope = 'overall';
+
+-- One full year later: user 1 repeats the same problem (problem_match_weight = 0).
+-- Player RD must inflate significantly; problem RD must remain unchanged.
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, created_at)
+values ('00000000-0000-0000-0000-000000091101', -910104, true, 12000, '2027-08-05 12:00:00+00');
+
+select extensions.ok(
+  (select p.rd > b.player_rd
+     from public.player_ratings p cross join idle_rd_before b
+    where p.user_id = '00000000-0000-0000-0000-000000091101' and p.scope = 'overall'),
+  'idle wall-clock time inflates player RD'
+);
+
+select extensions.is(
+  (select rd from public.problem_ratings where problem_id = -910104 and scope = 'overall'),
+  (select problem_rd from idle_rd_before),
+  'idle wall-clock time does not inflate problem RD on a repeat match'
+);
+
+-- Another year later: a fresh solver submits on the idle problem.
+-- Without idle inflation, problem RD tightens strictly below its pre-idle value.
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, created_at)
+values ('00000000-0000-0000-0000-000000091102', -910104, true, 15000, '2028-08-05 12:00:00+00');
+
+select extensions.ok(
+  (select r.rd < b.problem_rd
+     from public.problem_ratings r cross join idle_rd_before b
+    where r.problem_id = -910104 and r.scope = 'overall'),
+  'a fresh solver after idle time tightens problem RD without idle drift'
+);
+
+create temp view rating_idle_state as
+select jsonb_build_object(
+  'problems', (select jsonb_agg(to_jsonb(r) - 'updated_at' order by problem_id)
+    from public.problem_ratings r where problem_id between -910104 and -910101),
+  'players', (select jsonb_agg(to_jsonb(r) - 'updated_at' order by user_id)
+    from public.player_ratings r where user_id in (
+      '00000000-0000-0000-0000-000000091101', '00000000-0000-0000-0000-000000091102')),
+  'history', (select jsonb_agg(to_jsonb(h) - 'id' - 'created_at' order by problem_id, submission_id)
+    from public.problem_rating_history h where problem_id in (-910101, -910104)),
+  'player_history', (select jsonb_agg(to_jsonb(h) - 'id' - 'created_at' order by user_id, submission_id)
+    from public.player_rating_history h where user_id in (
+      '00000000-0000-0000-0000-000000091101', '00000000-0000-0000-0000-000000091102')),
+  'timing', (select jsonb_agg(to_jsonb(s) - 'updated_at' order by problem_id)
+    from public.problem_rating_stats s where problem_id in (-910101, -910104))
+) as snapshot;
+create temp table rating_idle_live_state as select snapshot from rating_idle_state;
+
+select public.recompute_ratings();
+select extensions.is(
+  (select snapshot from rating_idle_state),
+  (select snapshot from rating_idle_live_state),
+  'recompute_ratings matches live state identically across idle gaps'
 );
 
 select * from extensions.finish();
