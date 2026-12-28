@@ -76,6 +76,7 @@ create unlogged table public._import_tests (
   coupling_mode    text not null default 'independent' check (coupling_mode in
                        ('independent', 'partial_bundles', 'bundled', 'progressive')),
   context_blocks   jsonb check (context_blocks is null or pg_catalog.jsonb_typeof(context_blocks) = 'array'),
+  source_links     jsonb check (source_links is null or pg_catalog.jsonb_typeof(source_links) = 'array'),
   difficulty       integer default 0,   -- seed-only
   quality          integer default 0    -- seed-only
 );
@@ -109,7 +110,8 @@ create unlogged table public._import_problems (
   difficulty         integer default 0,   -- seed-only
   quality            integer default 0,   -- seed-only
   verified           boolean not null default false,  -- seed-only
-  notes              text                              -- seed-only
+  notes              text,                             -- seed-only
+  source_links       jsonb check (source_links is null or pg_catalog.jsonb_typeof(source_links) = 'array')
 );
 
 alter table public._import_series   enable row level security;
@@ -367,11 +369,11 @@ begin
   end if;
 
   -- tests: match on sync_key. name/year/type/division/format/is_computational,
-  -- coverage declarations, coupling_mode, context_blocks, and display orders
-  -- are scraper-owned; difficulty/quality (and time_limit_seconds) are
-  -- seed-then-lock. section and aops_category_id are identity components (baked
-  -- into sync_key) so they only ever change by minting a new key -> a new row;
-  -- not updated here.
+  -- coverage declarations, coupling_mode, context_blocks, source_links, and
+  -- display orders are scraper-owned; difficulty/quality (and time_limit_seconds)
+  -- are seed-then-lock. section and aops_category_id are identity components
+  -- (baked into sync_key) so they only ever change by minting a new key -> a new
+  -- row; not updated here.
   with src as (
     select it.sync_key, s.id as series_id, it.name, it.year, it.aops_category_id,
            it.section, it.type, it.division, it.division_order,
@@ -382,6 +384,11 @@ begin
                then null
              else it.context_blocks
            end as context_blocks,
+           case
+             when it.source_links is null or pg_catalog.jsonb_array_length(it.source_links) = 0
+               then null
+             else it.source_links
+           end as source_links,
            it.difficulty, it.quality
     from public._import_tests it
     join public.series s on s.name = it.series_name
@@ -391,11 +398,11 @@ begin
       (sync_key, series_id, name, year, aops_category_id, section,
        type, division, division_order, format, format_order,
        is_computational, response_kind, answer_status, coupling_mode,
-       context_blocks, difficulty, quality)
+       context_blocks, source_links, difficulty, quality)
     select sync_key, series_id, name, year, aops_category_id, section,
            type, division, division_order, format, format_order,
            is_computational, response_kind, answer_status, coupling_mode,
-           context_blocks, difficulty, quality
+           context_blocks, source_links, difficulty, quality
     from src
     on conflict (sync_key) do update
       set series_id        = excluded.series_id,
@@ -410,7 +417,8 @@ begin
           response_kind    = excluded.response_kind,
           answer_status    = excluded.answer_status,
           coupling_mode    = excluded.coupling_mode,
-          context_blocks   = excluded.context_blocks
+          context_blocks   = excluded.context_blocks,
+          source_links     = excluded.source_links
       where tests.series_id        is distinct from excluded.series_id
          or tests.name             is distinct from excluded.name
          or tests.year             is distinct from excluded.year
@@ -424,6 +432,7 @@ begin
          or tests.answer_status    is distinct from excluded.answer_status
          or tests.coupling_mode    is distinct from excluded.coupling_mode
          or tests.context_blocks   is distinct from excluded.context_blocks
+         or tests.source_links     is distinct from excluded.source_links
     returning (xmax = 0) as inserted
   )
   select
@@ -461,7 +470,12 @@ begin
            ip.standalone,
            case when ip.standalone then null else ip.coupling_kind end as coupling_kind,
            case when ip.standalone then null else nullif(pg_catalog.btrim(ip.bundle_key), '') end as bundle_key,
-           ip.difficulty, ip.quality, ip.verified, ip.notes
+           ip.difficulty, ip.quality, ip.verified, ip.notes,
+           case
+             when ip.source_links is null or pg_catalog.jsonb_array_length(ip.source_links) = 0
+               then null
+             else ip.source_links
+           end as source_links
     from public._import_problems ip
     join public.tests t on t.sync_key = ip.test_sync_key
   ),
@@ -481,11 +495,11 @@ begin
       (sync_key, test_id, n, aops_id, statement, choices, answer_index,
        official_solutions, topic, tags, is_computational, response_kind, answer_status,
        standalone, coupling_kind, bundle_key,
-       difficulty, quality, verified, notes)
+       difficulty, quality, verified, notes, source_links)
     select sync_key, test_id, n, aops_id, statement, choices, answer_index,
            official_solutions, topic, tags, is_computational, response_kind, answer_status,
            standalone, coupling_kind, bundle_key,
-           difficulty, quality, verified, notes
+           difficulty, quality, verified, notes, source_links
     from src
     on conflict (sync_key) do update
       set aops_id            = excluded.aops_id,
@@ -501,6 +515,7 @@ begin
           standalone         = excluded.standalone,
           coupling_kind      = excluded.coupling_kind,
           bundle_key         = excluded.bundle_key,
+          source_links       = excluded.source_links,
           difficulty         = case
                                  when coalesce(problems.difficulty, 0) = 0
                                   and coalesce(excluded.difficulty, 0) > 0
@@ -526,6 +541,7 @@ begin
          or problems.standalone         is distinct from excluded.standalone
          or problems.coupling_kind      is distinct from excluded.coupling_kind
          or problems.bundle_key         is distinct from excluded.bundle_key
+         or problems.source_links       is distinct from excluded.source_links
          or (coalesce(problems.difficulty, 0) = 0 and coalesce(excluded.difficulty, 0) > 0)
          or (coalesce(problems.quality, 0) = 0 and coalesce(excluded.quality, 0) > 0)
     returning (xmax = 0) as inserted

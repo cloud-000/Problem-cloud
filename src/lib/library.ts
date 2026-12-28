@@ -22,6 +22,17 @@ import {
 import { compactContestTokens, escapeIlikePattern, parseProblemSearch } from "#lib/library/search.js";
 import { BROWSE_INTENT, type BrowseQueryV1, type OfflineBrowseProblemV1 } from "#lib/offline/types.js";
 import { parseTestContextBlocks, type TestContextBlock } from "#lib/test-bundles.js";
+export {
+    mergeProblemAndTestSourceLinks,
+    parseSourceLinks,
+    primaryTestSourceLink,
+    resolveProblemSourceLinks,
+    resolveTestSourceLinks,
+    sourceLinkIcon,
+    sourceLinkShortLabel,
+    type SourceLink,
+    type SourceLinkKind,
+} from "#lib/source-links.js";
 
 type Supabase = SupabaseClient<Database>;
 const isBrowser = () => typeof window !== "undefined";
@@ -34,8 +45,9 @@ export function isRemoteConnectivityError(error: unknown): boolean {
 
 // Row shapes. Tests/problems carry their joined parent names for display.
 export type SeriesRow = Tables<"series">;
-export type TestRow = Omit<Tables<"tests">, "context_blocks"> & {
+export type TestRow = Omit<Tables<"tests">, "context_blocks" | "source_links"> & {
     context_blocks?: Tables<"tests">["context_blocks"];
+    source_links?: Tables<"tests">["source_links"];
     series?: { name: string } | null;
 };
 
@@ -43,7 +55,7 @@ export type TestRow = Omit<Tables<"tests">, "context_blocks"> & {
 // `context_blocks` so `/library?tab=tests` never transfers multi-KB Power Round
 // JSONB preambles. Context blocks are loaded on demand via `fetchTestContextBlocks`.
 const TEST_LIST_SELECT =
-    "id, series_id, name, year, aops_category_id, section, type, division, division_order, format, format_order, is_computational, response_kind, answer_status, coupling_mode, difficulty, quality, time_limit_seconds, has_all_answers, missing_answers_count, problem_count, sync_key, series(name)";
+    "id, series_id, name, year, aops_category_id, source_links, section, type, division, division_order, format, format_order, is_computational, response_kind, answer_status, coupling_mode, difficulty, quality, time_limit_seconds, has_all_answers, missing_answers_count, problem_count, sync_key, series(name)";
 /** A problem's Glicko rating for one scope (its skill/difficulty signal). */
 export interface ProblemRating {
     rating: number;
@@ -51,13 +63,16 @@ export interface ProblemRating {
     attempts: number;
 }
 
-export type ProblemRow = Tables<"problems"> & {
+export type ProblemRow = Omit<Tables<"problems">, "source_links"> & {
+    source_links?: Tables<"problems">["source_links"];
     tests?: {
         name: string;
         series_id: number | null;
         series?: { name: string } | null;
         /** AoPS community category id, for linking to the test's thread (`/c{id}`). */
         aops_category_id: string | null;
+        /** Structured external source links (PDFs, answer keys, AoPS Wiki/Forum). */
+        source_links?: Tables<"tests">["source_links"];
         /** Competition stage (School / Regionals / State / …); null = unclassified. */
         division: string | null;
         /** Paper type (Sprint / Target / Team / …); null = unclassified. */
@@ -105,9 +120,10 @@ export type ProblemReviewEntry = {
  * select that embeds a test (trainer draws, review queue, session history) so
  * the projection can't drift out of sync with the `ProblemRow.tests` type above.
  */
-export const TESTS_EMBED = "tests(name, series_id, series(name), aops_category_id, division, format, coupling_mode)";
+export const TESTS_EMBED =
+    "tests(name, series_id, series(name), aops_category_id, source_links, division, format, coupling_mode)";
 export const TESTS_EMBED_INNER =
-    "tests!inner(name, series_id, series(name), aops_category_id, division, format, coupling_mode)";
+    "tests!inner(name, series_id, series(name), aops_category_id, source_links, division, format, coupling_mode)";
 
 const AOPS_COMMUNITY = "https://artofproblemsolving.com/community";
 
@@ -1301,6 +1317,7 @@ function localProblemRow(row: OfflineBrowseProblemV1): ProblemRow {
         difficulty: p.difficulty,
         quality: p.quality,
         notes: p.notes,
+        source_links: null,
         standalone: p.standalone ?? true,
         coupling_kind: p.couplingKind ?? null,
         bundle_key: p.bundleKey ?? null,

@@ -776,6 +776,7 @@ begin
             'series_id', t.series_id,
             'series', case when se.id is null then null else jsonb_build_object('name', se.name) end,
             'aops_category_id', t.aops_category_id,
+            'source_links', t.source_links,
             'division', t.division,
             'format', t.format,
             'coupling_mode', t.coupling_mode
@@ -1147,6 +1148,7 @@ begin
             'series_id', t.series_id,
             'series', case when se.id is null then null else jsonb_build_object('name', se.name) end,
             'aops_category_id', t.aops_category_id,
+            'source_links', t.source_links,
             'division', t.division,
             'format', t.format,
             'coupling_mode', t.coupling_mode

@@ -38,6 +38,7 @@ create table public.tests (
   coupling_mode    text not null default 'independent' check (coupling_mode in
                        ('independent', 'partial_bundles', 'bundled', 'progressive')),
   context_blocks   jsonb check (context_blocks is null or pg_catalog.jsonb_typeof(context_blocks) = 'array'),
+  source_links     jsonb check (source_links is null or pg_catalog.jsonb_typeof(source_links) = 'array'),
   difficulty       integer default 0,
   quality          integer default 0,
   -- Default time allotment for taking this test, in seconds. null = untimed /
@@ -108,6 +109,7 @@ create table public.problems (
   quality            integer default 0,
   verified           boolean not null default false,
   notes              text,
+  source_links       jsonb check (source_links is null or pg_catalog.jsonb_typeof(source_links) = 'array'),
 
   built_at           timestamp with time zone not null default now(),
 

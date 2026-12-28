@@ -648,6 +648,7 @@ function summaryToProblemRow(raw: ReviewWorkspaceSummaryProblem): LogProblemRow 
         choices: null,
         official_solutions: null,
         notes: null,
+        source_links: null,
         answer_index: null,
         aops_id: null,
         built_at: "",

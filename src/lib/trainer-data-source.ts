@@ -515,6 +515,7 @@ export function offlineProblemRow(entry: OfflinePracticeProblemV1): ProblemRow {
         difficulty: source.difficulty,
         quality: source.quality,
         notes: source.notes,
+        source_links: null,
         standalone: source.standalone ?? true,
         coupling_kind: source.couplingKind ?? null,
         bundle_key: source.bundleKey ?? null,
