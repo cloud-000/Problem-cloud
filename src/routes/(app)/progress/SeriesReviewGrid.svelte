@@ -172,7 +172,12 @@
         }
     });
 
-    let virtualYearGroups = $derived($yearGroupVirtualizer.getVirtualItems());
+    let virtualYearGroups = $derived(
+        $yearGroupVirtualizer.getVirtualItems().filter((entry) => {
+            const group = yearGroups[entry.index];
+            return group !== undefined && entry.key === (group[0] ?? "other");
+        }),
+    );
     let topSpacerHeight = $derived(Math.max(0, (virtualYearGroups[0]?.start ?? tableScrollMargin) - tableScrollMargin));
     let bottomSpacerHeight = $derived.by(() => {
         const last = virtualYearGroups.at(-1);
@@ -352,72 +357,75 @@
                         </tbody>
                     {/if}
                     {#each virtualYearGroups as virtualGroup (virtualGroup.key)}
-                        {const [year, yearTests] = $derived(yearGroups[virtualGroup.index])}
-                        <tbody data-index={virtualGroup.index} {@attach measureYearGroup}>
-                            {#each yearTests as test, rowIndex (test.id)}
-                                {const byNumber = $derived(
-                                    new Map(test.problems.map((problem) => [problem.n, problem])),
-                                )}
-                                <tr aria-rowindex={yearGroupRowStarts[virtualGroup.index] + rowIndex}>
-                                    {#if rowIndex === 0}<th
-                                            scope="rowgroup"
-                                            rowspan={yearTests.length}
-                                            class="sticky left-0 z-20 w-16 bg-surface-container-lowest px-2 text-left align-top type-caption text-foreground"
-                                            >{year ?? "Other"}</th
-                                        >{/if}
-                                    {#if showTestColumn}<th
-                                            scope="row"
-                                            class={cn(
-                                                "sticky left-16 z-10 bg-surface-container-lowest px-2 type-caption text-foreground",
-                                                testColumnClass.cell,
-                                            )}
-                                            title={test.name}
-                                            ><span class={cn("block truncate", testColumnClass.inner)}
-                                                >{reviewRowLabel(test)}</span
-                                            ></th
-                                        >{/if}
-                                    {#each columns as column (column)}
-                                        {const problem = $derived(byNumber.get(column))}
-                                        <td class="size-8 min-w-8 p-0 text-center align-middle">
-                                            {#if problem}
-                                                {const status = $derived(seriesProblemStatus(problem))}
-                                                {const meta = $derived(statusMeta[status])}
-                                                {const icon = $derived(cellIcon(problem, status))}
-                                                <button
-                                                    type="button"
-                                                    class={cn(
-                                                        "relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                                                        meta.class,
-                                                        reviewIsDue(problem.debrief) &&
-                                                            "ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest",
-                                                        selected?.problem.id === problem.id &&
-                                                            "z-10 border-foreground/70 ring-2 ring-foreground/60 ring-offset-1 ring-offset-surface-container-lowest",
-                                                    )}
-                                                    aria-label={cellLabel(test, problem)}
-                                                    aria-pressed={selected?.problem.id === problem.id}
-                                                    onclick={() =>
-                                                        (selected =
-                                                            selected?.problem.id === problem.id
-                                                                ? null
-                                                                : { test, problem })}
-                                                >
-                                                    {#if icon}<Icon name={icon} fontsize="0.95rem" />{:else}<span
-                                                            class="size-1 rounded-full bg-current opacity-45"
-                                                        ></span>{/if}
-                                                    {#if problem.debrief?.bookmarked}<Icon
-                                                            name="bookmark"
-                                                            fill
-                                                            fontsize="0.6rem"
-                                                            class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest text-primary-soft-foreground"
-                                                        />{/if}
-                                                </button>
-                                            {/if}
-                                        </td>
-                                    {/each}
-                                    <td class="p-0 border-none"></td>
-                                </tr>
-                            {/each}
-                        </tbody>
+                        {const group = $derived(yearGroups[virtualGroup.index])}
+                        {#if group !== undefined}
+                            {const [year, yearTests] = $derived(group)}
+                            <tbody data-index={virtualGroup.index} {@attach measureYearGroup}>
+                                {#each yearTests as test, rowIndex (test.id)}
+                                    {const byNumber = $derived(
+                                        new Map(test.problems.map((problem) => [problem.n, problem])),
+                                    )}
+                                    <tr aria-rowindex={yearGroupRowStarts[virtualGroup.index] + rowIndex}>
+                                        {#if rowIndex === 0}<th
+                                                scope="rowgroup"
+                                                rowspan={yearTests.length}
+                                                class="sticky left-0 z-20 w-16 bg-surface-container-lowest px-2 text-left align-top type-caption text-foreground"
+                                                >{year ?? "Other"}</th
+                                            >{/if}
+                                        {#if showTestColumn}<th
+                                                scope="row"
+                                                class={cn(
+                                                    "sticky left-16 z-10 bg-surface-container-lowest px-2 type-caption text-foreground",
+                                                    testColumnClass.cell,
+                                                )}
+                                                title={test.name}
+                                                ><span class={cn("block truncate", testColumnClass.inner)}
+                                                    >{reviewRowLabel(test)}</span
+                                                ></th
+                                            >{/if}
+                                        {#each columns as column (column)}
+                                            {const problem = $derived(byNumber.get(column))}
+                                            <td class="size-8 min-w-8 p-0 text-center align-middle">
+                                                {#if problem}
+                                                    {const status = $derived(seriesProblemStatus(problem))}
+                                                    {const meta = $derived(statusMeta[status])}
+                                                    {const icon = $derived(cellIcon(problem, status))}
+                                                    <button
+                                                        type="button"
+                                                        class={cn(
+                                                            "relative mx-auto flex size-8 items-center justify-center rounded-sm border transition-[border-color,box-shadow,background-color] duration-150 hover:border-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                                                            meta.class,
+                                                            reviewIsDue(problem.debrief) &&
+                                                                "ring-2 ring-primary-soft-foreground ring-offset-1 ring-offset-surface-container-lowest",
+                                                            selected?.problem.id === problem.id &&
+                                                                "z-10 border-foreground/70 ring-2 ring-foreground/60 ring-offset-1 ring-offset-surface-container-lowest",
+                                                        )}
+                                                        aria-label={cellLabel(test, problem)}
+                                                        aria-pressed={selected?.problem.id === problem.id}
+                                                        onclick={() =>
+                                                            (selected =
+                                                                selected?.problem.id === problem.id
+                                                                    ? null
+                                                                    : { test, problem })}
+                                                    >
+                                                        {#if icon}<Icon name={icon} fontsize="0.95rem" />{:else}<span
+                                                                class="size-1 rounded-full bg-current opacity-45"
+                                                            ></span>{/if}
+                                                        {#if problem.debrief?.bookmarked}<Icon
+                                                                name="bookmark"
+                                                                fill
+                                                                fontsize="0.6rem"
+                                                                class="absolute -right-0.5 -top-0.5 rounded-full bg-surface-container-lowest text-primary-soft-foreground"
+                                                            />{/if}
+                                                    </button>
+                                                {/if}
+                                            </td>
+                                        {/each}
+                                        <td class="p-0 border-none"></td>
+                                    </tr>
+                                {/each}
+                            </tbody>
+                        {/if}
                     {/each}
                     {#if bottomSpacerHeight > 0}
                         <tbody aria-hidden="true">

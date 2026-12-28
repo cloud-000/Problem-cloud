@@ -50,7 +50,7 @@
     // Read once at mount: a caller (e.g. the home page's focused-series links)
     // can request an initial series via `?series=<id>`. Once mounted, the sync
     // below takes over and keeps the param following the Select instead.
-    const requestedSeriesId = page.url.searchParams.get("series");
+    const requestedSeriesId = (page.shallow?.url ?? page.url).searchParams.get("series");
 
     let seriesOptions = $state<{ value: string; label: string }[]>([]);
     let seriesId = $state("");
@@ -88,7 +88,7 @@
 
     $effect(() => {
         let cancelled = false;
-        Promise.all([fetchAllSeries(supabase), fetchProgressBreakdown(supabase, "series")])
+        Promise.all([fetchAllSeries(supabase), fetchProgressBreakdown(supabase, "series").catch(() => [])])
             .then(([series, activity]) => {
                 if (cancelled) return;
 
@@ -138,9 +138,10 @@
     // way selecting through several series in a row would with pushState.
     $effect(() => {
         if (!seriesId) return;
-        const current = page.url.searchParams.get("series");
+        const currentUrl = page.shallow?.url ?? page.url;
+        const current = currentUrl.searchParams.get("series");
         if (seriesId === current) return;
-        const url = new URL(page.url.href);
+        const url = new URL(currentUrl.href);
         url.searchParams.set("series", seriesId);
         if (routeBase === "library") {
             url.searchParams.set("tab", "coverage");

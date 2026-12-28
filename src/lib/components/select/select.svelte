@@ -381,7 +381,10 @@
                 // so blur cannot unmount the option before click.
                 e.preventDefault();
             }}
-            onclick={() => !option.disabled && commitOption(option)}
+            onclick={(e) => {
+                e.preventDefault();
+                if (!option.disabled) commitOption(option);
+            }}
         >
             {#if optionItem}
                 {@render optionItem(option, {
@@ -398,9 +401,17 @@
     {/snippet}
 
     {#if open && (allOptions.length > 0 || searchable)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
             data-slot="select-popover"
             class="absolute top-full right-0 left-0 z-90 mt-1.5 overflow-hidden rounded-xl border border-border bg-surface-container-lowest shadow-xl"
+            onclick={(e) => {
+                // Prevent an enclosing <label> from synthesizing a click on the trigger
+                // button (which would immediately re-open the popover after selection).
+                if (!(e.target instanceof HTMLInputElement)) {
+                    e.preventDefault();
+                }
+            }}
         >
             {#if searchable === true}
                 <div class="px-3 pt-2.5 pb-1">
@@ -420,7 +431,9 @@
                             aria-label={searchPlaceholder}
                             aria-controls={hasVisibleOptions ? listboxId : undefined}
                             aria-owns={hasVisibleOptions ? listboxId : undefined}
-                            aria-activedescendant={hasVisibleOptions && activeIndex >= 0 ? itemId(activeIndex) : undefined}
+                            aria-activedescendant={hasVisibleOptions && activeIndex >= 0
+                                ? itemId(activeIndex)
+                                : undefined}
                             placeholder={searchPlaceholder}
                             class="w-full min-w-0 border-0 bg-transparent p-0 text-base md:text-sm text-foreground outline-none focus:ring-0 placeholder:text-muted-foreground"
                             onkeydown={handleSearchKeydown}
@@ -440,11 +453,7 @@
                     {#each sections as section, sectionIdx (section.label ?? "")}
                         {#if section.label}
                             <li role="presentation">
-                                <ul
-                                    role="group"
-                                    aria-labelledby={`${uid}-group-${sectionIdx}`}
-                                    class="space-y-0.5"
-                                >
+                                <ul role="group" aria-labelledby={`${uid}-group-${sectionIdx}`} class="space-y-0.5">
                                     <li
                                         id={`${uid}-group-${sectionIdx}`}
                                         role="presentation"
