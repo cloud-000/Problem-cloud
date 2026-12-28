@@ -26,7 +26,7 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
     import { TagPicker } from "#lib/components/tags/index.js";
-    import { fetchAllTags, TOPICS } from "#lib/library.js";
+    import { fetchAllTags, peekAllTags, TOPICS } from "#lib/library.js";
     import type { TagMatchMode } from "#lib/tags.js";
     import {
         dimensionOptions,
@@ -148,7 +148,7 @@
     const dimensionCache = $derived(getScopedMap(dimensionCaches, loadSeriesDimensions ?? supabase));
     const numberLineCache = $derived(getScopedMap(numberLineCaches, loadSeriesNumberLine ?? supabase));
     const yearSpanCache = $derived(getScopedMap(yearSpanCaches, loadSeriesYearSpan ?? supabase));
-    const cachedTagCatalog = $derived(supabase ? tagCatalogCache.get(supabase) : undefined);
+    const cachedTagCatalog = $derived((supabase ? tagCatalogCache.get(supabase) : undefined) ?? peekAllTags());
 
     let fetchedTags = $state<CatalogTag[]>([]);
     let tagsLoading = $state(false);
@@ -173,8 +173,14 @@
             tagsLoading = false;
             return;
         }
+        const peeked = peekAllTags();
+        if (peeked?.length) {
+            fetchedTags = peeked;
+            tagsLoading = false;
+        } else {
+            tagsLoading = true;
+        }
         let cancelled = false;
-        tagsLoading = true;
         fetchAllTags(client)
             .then((rows) => {
                 tagCatalogCache.set(client, rows);

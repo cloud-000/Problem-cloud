@@ -7,10 +7,18 @@ export type { CatalogTag } from "#lib/tags.js";
 
 export const CATALOG_SERIES_TTL_MS = 5 * 60 * 1000;
 export const CATALOG_TAGS_TTL_MS = 10 * 60 * 1000;
+export const CATALOG_TAGS_MAX_STALE_MS = 24 * 60 * 60 * 1000;
+const CATALOG_TAGS_STORAGE_KEY = "problem-cloud:catalog-tags:v1";
 
 interface CacheEntry<T> {
     value: T;
     expiresAt: number;
+}
+
+interface PersistedTagsPayload {
+    value: CatalogTag[];
+    expiresAt: number;
+    storedAt: number;
 }
 
 let seriesCache: CacheEntry<CatalogSeries[]> | null = null;
@@ -19,11 +27,92 @@ let seriesInFlight: Promise<CatalogSeries[]> | null = null;
 let tagsCache: CacheEntry<CatalogTag[]> | null = null;
 let tagsInFlight: Promise<CatalogTag[]> | null = null;
 
+function cloneCatalogTags(rows: readonly CatalogTag[]): CatalogTag[] {
+    return rows.map((tag) => ({ ...tag }));
+}
+
+function getTagStorage(): Storage | null {
+    if (typeof window === "undefined") return null;
+    try {
+        return typeof window.localStorage !== "undefined" ? window.localStorage : null;
+    } catch {
+        return null;
+    }
+}
+
+function readPersistedTags(nowMs: number): PersistedTagsPayload | null {
+    const storage = getTagStorage();
+    if (!storage) return null;
+    try {
+        const raw = storage.getItem(CATALOG_TAGS_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<PersistedTagsPayload> | null;
+        if (
+            !parsed ||
+            !isCatalogTagArray(parsed.value) ||
+            typeof parsed.expiresAt !== "number" ||
+            typeof parsed.storedAt !== "number"
+        ) {
+            return null;
+        }
+        if (nowMs - parsed.storedAt > CATALOG_TAGS_MAX_STALE_MS) return null;
+        return {
+            value: parsed.value,
+            expiresAt: parsed.expiresAt,
+            storedAt: parsed.storedAt,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function writePersistedTags(value: readonly CatalogTag[], expiresAt: number, nowMs: number): void {
+    const storage = getTagStorage();
+    if (!storage) return;
+    try {
+        const payload: PersistedTagsPayload = {
+            value: cloneCatalogTags(value),
+            expiresAt,
+            storedAt: nowMs,
+        };
+        storage.setItem(CATALOG_TAGS_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+        // Ignore storage quota or private-mode errors.
+    }
+}
+
+function clearPersistedTags(): void {
+    const storage = getTagStorage();
+    if (!storage) return;
+    try {
+        storage.removeItem(CATALOG_TAGS_STORAGE_KEY);
+    } catch {
+        // Ignore storage errors.
+    }
+}
+
 export function clearCatalogCache(): void {
     seriesCache = null;
     seriesInFlight = null;
     tagsCache = null;
     tagsInFlight = null;
+    clearPersistedTags();
+}
+
+/**
+ * Synchronously returns cached catalog tags from memory or `localStorage`
+ * (including stale entries within the 24h SWR window) so pickers can render
+ * on frame 0 without flashing a loading placeholder while revalidating.
+ */
+export function peekCatalogTags(options: { now?: () => number } = {}): CatalogTag[] | null {
+    if (tagsCache) {
+        return cloneCatalogTags(tagsCache.value);
+    }
+    const now = options.now ?? Date.now;
+    const persisted = readPersistedTags(now());
+    if (!persisted) return null;
+    tagsCache = { value: cloneCatalogTags(persisted.value), expiresAt: persisted.expiresAt };
+    return cloneCatalogTags(persisted.value);
 }
 
 function isCatalogSeriesArray(value: unknown): value is CatalogSeries[] {
@@ -155,13 +244,22 @@ export async function loadCatalogTags(
 ): Promise<CatalogTag[]> {
     const now = options.now ?? Date.now;
     const ttlMs = options.ttlMs ?? CATALOG_TAGS_TTL_MS;
+    const nowMs = now();
 
-    if (tagsCache && tagsCache.expiresAt > now()) {
-        return tagsCache.value.map((tag) => ({ ...tag }));
+    if (tagsCache && tagsCache.expiresAt > nowMs) {
+        return cloneCatalogTags(tagsCache.value);
+    }
+
+    if (!tagsCache) {
+        const persisted = readPersistedTags(nowMs);
+        if (persisted && persisted.expiresAt > nowMs) {
+            tagsCache = { value: cloneCatalogTags(persisted.value), expiresAt: persisted.expiresAt };
+            return cloneCatalogTags(persisted.value);
+        }
     }
 
     if (tagsInFlight) {
-        return tagsInFlight.then((rows) => rows.map((tag) => ({ ...tag })));
+        return tagsInFlight.then(cloneCatalogTags);
     }
 
     const promise = (async (): Promise<CatalogTag[]> => {
@@ -171,13 +269,19 @@ export async function loadCatalogTags(
         if (isBrowser && typeof fetcher === "function") {
             const fromEdge = await fetchTagsFromEdge(fetcher);
             if (fromEdge) {
-                tagsCache = { value: fromEdge.map((tag) => ({ ...tag })), expiresAt: now() + ttlMs };
+                const fetchedAt = now();
+                const expiresAt = fetchedAt + ttlMs;
+                tagsCache = { value: cloneCatalogTags(fromEdge), expiresAt };
+                writePersistedTags(fromEdge, expiresAt, fetchedAt);
                 return fromEdge;
             }
         }
 
         const fromDb = await fetchTagsFromSupabase(supabase);
-        tagsCache = { value: fromDb.map((tag) => ({ ...tag })), expiresAt: now() + ttlMs };
+        const fetchedAt = now();
+        const expiresAt = fetchedAt + ttlMs;
+        tagsCache = { value: cloneCatalogTags(fromDb), expiresAt };
+        writePersistedTags(fromDb, expiresAt, fetchedAt);
         return fromDb;
     })().finally(() => {
         if (tagsInFlight === promise) {
@@ -186,5 +290,5 @@ export async function loadCatalogTags(
     });
 
     tagsInFlight = promise;
-    return promise.then((rows) => rows.map((tag) => ({ ...tag })));
+    return promise.then(cloneCatalogTags);
 }

@@ -1216,6 +1216,7 @@ revoke all on function public.practice_bootstrap(bigint) from public, anon;
 grant execute on function public.practice_bootstrap(bigint) to authenticated;
 
 -- Public tag catalog (canonical problems only) for Library & Practice tag pickers.
+-- Reads from the precomputed `catalog_tag_stats` table refreshed on content sync.
 create or replace function public.catalog_tags()
 returns table (
   tag text,
@@ -1228,16 +1229,11 @@ security invoker
 set search_path = ''
 as $$
   select
-    t as tag,
-    pg_catalog.count(*)::bigint as problem_count,
-    pg_catalog.mode() within group (order by p.topic) as primary_topic
-  from public.problems p
-  cross join lateral pg_catalog.unnest(p.tags) as t
-  where p.canonical_id is null
-    and p.tags is not null
-    and pg_catalog.cardinality(p.tags) > 0
-  group by t
-  order by problem_count desc, t asc;
+    s.tag,
+    s.problem_count,
+    s.primary_topic
+  from public.catalog_tag_stats s
+  order by s.problem_count desc, s.tag asc;
 $$;
 
 revoke all on function public.catalog_tags() from public;

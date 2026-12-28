@@ -63,6 +63,7 @@ export type FixtureProblem = {
     officialSolutions?: string[] | null;
     verified?: boolean;
     isComputational?: boolean;
+    tags?: string[] | null;
     standalone?: boolean;
     couplingKind?: OfflineProblemV1["couplingKind"];
     bundleKey?: string | null;
@@ -117,7 +118,7 @@ function toProblem(fixture: FixtureProblem, contentRevision: string, assets: Off
         isComputational: fixture.isComputational ?? true,
         responseKind: (fixture.choices?.length ?? 0) > 1 ? "mcq" : "short_answer",
         aopsId: null,
-        tags: null,
+        tags: fixture.tags ?? null,
         difficulty: null,
         quality: null,
         notes: null,

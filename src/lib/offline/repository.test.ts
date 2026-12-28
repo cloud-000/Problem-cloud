@@ -692,3 +692,59 @@ describe("package deletion", () => {
         expect(await repository.listPackages(USER)).toEqual([]);
     });
 });
+
+describe("tag counts", () => {
+    test("tallies canonical tags directly across overlapping active packages without double counting", async () => {
+        const geomProblems = geometryFixtureProblems().map((entry, idx) => ({
+            ...entry,
+            topic: "G",
+            tags: idx === 0 ? ["circles", "triangles"] : ["triangles"],
+        }));
+        const overlapProblems = overlappingFixtureProblems().map((entry) => ({
+            ...entry,
+            topic: entry.canonicalId === 101 ? "G" : "A",
+            tags: entry.canonicalId === 101 ? ["circles", "triangles"] : ["polynomials", "triangles"],
+        }));
+
+        const geomFixture = await buildFixturePackage({
+            userId: USER,
+            packageId: fixtureUuid("pkg-geom"),
+            checkoutId: fixtureUuid("co-geom"),
+            requestId: fixtureUuid("req-geom"),
+            packageRevision: fixtureUuid("rev-geom"),
+            scope: GEOMETRY_SCOPE,
+            problems: geomProblems,
+            pageSize: 2,
+        });
+        const overlapFixture = await buildFixturePackage({
+            userId: USER,
+            packageId: fixtureUuid("pkg-overlap"),
+            checkoutId: fixtureUuid("co-overlap"),
+            requestId: fixtureUuid("req-overlap"),
+            packageRevision: fixtureUuid("rev-overlap"),
+            scope: OVERLAP_SCOPE,
+            problems: overlapProblems,
+            pageSize: 2,
+        });
+
+        await installFixturePackage(repository, geomFixture, USER);
+        await installFixturePackage(repository, overlapFixture, USER);
+
+        const raw = await repository.getTagCounts(USER);
+        const byTag = new Map(raw.map((row) => [row.tag, row]));
+        const uniqueCanonicals = new Set([
+            ...geomProblems.map((p) => p.canonicalId),
+            ...overlapProblems.map((p) => p.canonicalId),
+        ]);
+        const non101OverlapCount = overlapProblems.filter((p) => p.canonicalId !== 101).length;
+        // Canonical 101 appears in both packages and must be counted once.
+        expect(byTag.get("circles")).toEqual({ tag: "circles", problem_count: 1, primary_topic: "G" });
+        expect(byTag.get("polynomials")).toEqual({
+            tag: "polynomials",
+            problem_count: non101OverlapCount,
+            primary_topic: "A",
+        });
+        expect(byTag.get("triangles")?.problem_count).toBe(uniqueCanonicals.size);
+        expect(byTag.get("triangles")?.primary_topic).toBe("G");
+    });
+});

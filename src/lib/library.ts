@@ -3,7 +3,7 @@ import type { Database, Tables } from "#lib/types/database.types.js";
 import type { TriState } from "#lib/components/toggle/index.js";
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
-import { loadCatalogSeries, loadCatalogTags } from "#lib/catalog-cache.js";
+import { loadCatalogSeries, loadCatalogTags, peekCatalogTags } from "#lib/catalog-cache.js";
 import { applyRemoteProblemFilters, parseProblemSearchIds } from "#lib/problem-filter-spec.js";
 import {
     applyRemoteTagFilter,
@@ -1238,6 +1238,16 @@ export async function fetchAllSeries(supabase: Supabase): Promise<Pick<SeriesRow
     }
 }
 
+/**
+ * Synchronously peeks cached online catalog tags (memory or localStorage SWR)
+ * so tag pickers render immediately without a loading flash. Returns `null`
+ * while in offline/local mode.
+ */
+export function peekAllTags(): CatalogTag[] | null {
+    if (isBrowser() && catalogReadRuntime.effective === "local") return null;
+    return peekCatalogTags();
+}
+
 /** Canonical, topic-grouped tag catalog with problem counts (edge-cached online, derived locally offline). */
 export async function fetchAllTags(supabase: Supabase): Promise<CatalogTag[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") return fetchLocalTagCatalog();
@@ -1366,37 +1376,11 @@ async function fetchLocalSeriesOptions(): Promise<Pick<SeriesRow, "id" | "name">
 }
 
 async function fetchLocalTagCatalog(): Promise<CatalogTag[]> {
-    const seenCanonicals = new Set<number>();
-    const counts = new Map<string, { count: number; topicCounts: Map<string, number> }>();
-    for (let page = 0; ; page += 1) {
-        const result = await localBrowse({}, page, 10_000);
-        for (const row of result.problems) {
-            if (seenCanonicals.has(row.canonicalId)) continue;
-            seenCanonicals.add(row.canonicalId);
-            const topic = row.problem.topic;
-            for (const rawTag of row.problem.tags ?? []) {
-                let entry = counts.get(rawTag);
-                if (!entry) {
-                    entry = { count: 0, topicCounts: new Map() };
-                    counts.set(rawTag, entry);
-                }
-                entry.count += 1;
-                if (topic) entry.topicCounts.set(topic, (entry.topicCounts.get(topic) ?? 0) + 1);
-            }
-        }
-        if (result.problems.length < 10_000) break;
-    }
-    const rawRows: RawCatalogTag[] = [];
-    for (const [tag, entry] of counts.entries()) {
-        let primaryTopic: string | null = null;
-        let maxTopicCount = -1;
-        for (const [topic, count] of entry.topicCounts.entries()) {
-            if (count > maxTopicCount) {
-                maxTopicCount = count;
-                primaryTopic = topic;
-            }
-        }
-        rawRows.push({ tag, problem_count: entry.count, primary_topic: primaryTopic });
-    }
+    const { offlineRepository } = await import("#lib/offline/browser.js");
+    const repository = await offlineRepository();
+    const marker = await repository.getAccountMarker();
+    if (!marker) throw new LocalCatalogUnavailable("signed-out");
+    const rawRows: RawCatalogTag[] = await repository.getTagCounts(marker.userId);
+    catalogReadRuntime.noteLocalRead();
     return mergeRawTagCounts(rawRows);
 }

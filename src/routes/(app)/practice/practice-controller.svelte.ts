@@ -7,7 +7,7 @@ import type { Database } from "#lib/types/database.types.js";
 import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
 import type { ProblemAnswer } from "#lib/components/problem/index.js";
 import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
-import { mergeProblemAndTestSourceLinks, type ProblemRow, type SourceLink } from "#lib/library.js";
+import { fetchAllTags, mergeProblemAndTestSourceLinks, type ProblemRow, type SourceLink } from "#lib/library.js";
 import {
     createSession,
     FORMAT_BEHAVIOR,
@@ -1471,6 +1471,9 @@ export class PracticeController {
             console.error("Failed to fetch series options:", e);
             return [] as SeriesOption[];
         });
+        // Warm the tag catalog in the background so opening Session Editor or
+        // Filters renders tags immediately without a loading delay.
+        void fetchAllTags(this.supabase).catch(() => {});
 
         const useOnlineBootstrap = Boolean(this.hasSessionUI && this.user && this.trainerSource.kind === "online");
         const bootstrapPromise = useOnlineBootstrap

@@ -302,6 +302,68 @@ create policy "Catalog revision is viewable by everyone."
 grant select on public.catalog_revision to anon, authenticated;
 grant all on public.catalog_revision to service_role;
 
+-- Precomputed tag counts and primary topic over canonical problems.
+-- Refreshed at the end of `sync_scraped_content(false)` (and via
+-- `refresh_catalog_tag_stats()`) so `public.catalog_tags()` reads ~100 rows
+-- instead of sequentially scanning and sorting the entire `problems` heap.
+create table public.catalog_tag_stats (
+  tag           text primary key,
+  problem_count bigint not null,
+  primary_topic text
+);
+
+alter table public.catalog_tag_stats enable row level security;
+create policy "Catalog tag stats are viewable by everyone."
+  on public.catalog_tag_stats for select to anon, authenticated using (true);
+grant select on public.catalog_tag_stats to anon, authenticated;
+grant all on public.catalog_tag_stats to service_role;
+
+create or replace function public.refresh_catalog_tag_stats()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.catalog_tag_stats;
+
+  insert into public.catalog_tag_stats (tag, problem_count, primary_topic)
+  with per_topic as (
+    select
+      t as tag,
+      p.topic,
+      pg_catalog.count(*)::bigint as topic_count
+    from public.problems p
+    cross join lateral pg_catalog.unnest(p.tags) as t
+    where p.canonical_id is null
+      and p.tags is not null
+      and pg_catalog.cardinality(p.tags) > 0
+    group by t, p.topic
+  ),
+  totals as (
+    select
+      tag,
+      pg_catalog.sum(topic_count)::bigint as problem_count
+    from per_topic
+    group by tag
+  ),
+  primary_topics as (
+    select distinct on (tag)
+      tag,
+      topic as primary_topic
+    from per_topic
+    where topic is not null
+    order by tag, topic_count desc, topic asc
+  )
+  select
+    tot.tag,
+    tot.problem_count,
+    pt.primary_topic
+  from totals tot
+  left join primary_topics pt on pt.tag = tot.tag;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- The merge. Runs series -> tests -> problems in one transaction. Returns a
 -- one-row summary (inserted/updated per table + unmatched count). With
@@ -616,6 +678,8 @@ begin
     raise exception using errcode = 'P0001', message = 'SYNC_DRY_RUN';
   end if;
 
+  perform public.refresh_catalog_tag_stats();
+
   update public.catalog_revision
      set revision = gen_random_uuid(), updated_at = now()
    where singleton;
@@ -671,8 +735,10 @@ $$;
 
 -- Admin surface only — never exposed to anon/authenticated.
 revoke all on function public.backfill_content_sync_keys() from public, anon, authenticated;
+revoke all on function public.refresh_catalog_tag_stats() from public, anon, authenticated;
 revoke all on function public.sync_scraped_content(boolean) from public, anon, authenticated;
 revoke all on function public.sync_unmatched_problems() from public, anon, authenticated;
 grant execute on function public.backfill_content_sync_keys  to service_role;
+grant execute on function public.refresh_catalog_tag_stats   to service_role;
 grant execute on function public.sync_scraped_content        to service_role;
 grant execute on function public.sync_unmatched_problems     to service_role;

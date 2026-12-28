@@ -27,6 +27,7 @@
 import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
 import type { PlayerRating } from "#lib/library.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
+import type { RawCatalogTag } from "#lib/tags.js";
 import { defaultPracticeSettings, type PracticeSettings } from "#lib/trainer.js";
 import { canonicalByteLength, pageChecksum } from "./checksum";
 import { newUUID, OfflineClock, offlineClock } from "./clock";
@@ -914,6 +915,85 @@ export class OfflineRepository implements OfflinePracticeRepositoryV1 {
         }
         const { problems, availableCount } = runBrowseQuery(loaded.candidates, query);
         return { status: "ok", problems, availableCount };
+    }
+
+    /**
+     * Lightweight tag tally over active packages' canonical problems. Reads only
+     * package membership + problem rows — skipping placements, ratings, progress
+     * overlays, assets, and browse sorting.
+     */
+    async getTagCounts(userId: UUID, packageIds: UUID[] = []): Promise<RawCatalogTag[]> {
+        return this.#storage.transaction(
+            [STORE.meta, STORE.packages, STORE.packageMembership, STORE.problems],
+            "readonly",
+            async (tx) => {
+                await this.#requireActiveUser(tx, userId);
+                const all = await tx.getAll<PackageRecord>(STORE.packages, {
+                    index: "byUser",
+                    only: [userId],
+                });
+                const byId = new Map(all.map((record) => [record.packageId, record]));
+                const wanted = packageIds.length
+                    ? packageIds
+                    : all.filter((record) => record.active).map((record) => record.packageId);
+
+                const seenCanonicals = new Set<number>();
+                const counts = new Map<string, { count: number; topicCounts: Map<string, number> }>();
+                const contentCache = new Map<string, Map<number, ProblemRecord>>();
+
+                for (const id of wanted) {
+                    const record = byId.get(id);
+                    if (!record?.active || record.state === "incompatible") continue;
+                    const active = record.active;
+                    let content = contentCache.get(active.contentRevision);
+                    if (!content) {
+                        const rows = await tx.getAll<ProblemRecord>(STORE.problems, {
+                            index: "byUserContent",
+                            only: [userId, active.contentRevision],
+                        });
+                        content = new Map(rows.map((row) => [row.canonicalId, row]));
+                        contentCache.set(active.contentRevision, content);
+                    }
+                    const memberships = await tx.getAll<MembershipRecord>(STORE.packageMembership, {
+                        index: "byRevision",
+                        only: [userId, active.packageRevision],
+                    });
+                    for (const membership of memberships) {
+                        if (seenCanonicals.has(membership.canonicalId)) continue;
+                        const row = content.get(membership.canonicalId);
+                        if (!row) continue;
+                        seenCanonicals.add(membership.canonicalId);
+                        const tags = row.problem.tags;
+                        if (!tags?.length) continue;
+                        const topic = row.problem.topic;
+                        for (const rawTag of tags) {
+                            let entry = counts.get(rawTag);
+                            if (!entry) {
+                                entry = { count: 0, topicCounts: new Map() };
+                                counts.set(rawTag, entry);
+                            }
+                            entry.count += 1;
+                            if (topic) entry.topicCounts.set(topic, (entry.topicCounts.get(topic) ?? 0) + 1);
+                        }
+                    }
+                }
+
+                const rawRows: RawCatalogTag[] = [];
+                for (const [tag, entry] of counts.entries()) {
+                    let primaryTopic: string | null = null;
+                    let maxTopicCount = -1;
+                    for (const [topic, count] of entry.topicCounts.entries()) {
+                        if (count > maxTopicCount || (count === maxTopicCount && primaryTopic && topic < primaryTopic)) {
+                            maxTopicCount = count;
+                            primaryTopic = topic;
+                        }
+                    }
+                    rawRows.push({ tag, problem_count: entry.count, primary_topic: primaryTopic });
+                }
+                rawRows.sort((a, b) => b.problem_count - a.problem_count || a.tag.localeCompare(b.tag));
+                return rawRows;
+            },
+        );
     }
 
     async getProblem(input: {

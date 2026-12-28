@@ -189,6 +189,20 @@ isOneToOne: true
                   Relationships: [
                     
                   ]
+                },catalog_tag_stats: {
+                  Row: {
+                    primary_topic: string | null,problem_count: number,tag: string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    primary_topic?: string | null,problem_count: number,tag: string
+                  }
+                  Update: {
+                    primary_topic?: string | null,problem_count?: number,tag?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },goals: {
                   Row: {
                     achieved_at: string | null,archived_at: string | null,created_at: string,deadline: string | null,id: number,is_primary: boolean,scope: NonNullable<Json>,target: NonNullable<Json>,title: string,updated_at: string,user_id: string
@@ -1267,6 +1281,9 @@ recompute_problem_progress:
                            },
 recompute_ratings:
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+refresh_catalog_tag_stats:
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 reserve_ai_hosted_turn:
 { Args: { p_credit_limit: number,p_period_start: string,p_turn_limit: number,p_user_id: string }; Returns: {

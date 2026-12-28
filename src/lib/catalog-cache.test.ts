@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import { clearCatalogCache, loadCatalogSeries, loadCatalogTags, type CatalogSeries } from "./catalog-cache";
+import {
+    clearCatalogCache,
+    loadCatalogSeries,
+    loadCatalogTags,
+    peekCatalogTags,
+    type CatalogSeries,
+} from "./catalog-cache";
 
 const originalWindow = (globalThis as { window?: unknown }).window;
 
@@ -180,5 +186,65 @@ describe("catalog-cache", () => {
         const fallbackTags = await loadCatalogTags(supabase, { fetcher: failFetch });
         expect(fallbackTags).toEqual([{ slug: "counting", label: "Counting", topic: "C", count: 500 }]);
         expect(rpcCalls).toBe(1);
+    });
+
+    test("persists tags in localStorage for instant peek and avoids refetch while fresh", async () => {
+        const store = new Map<string, string>();
+        const mockStorage = {
+            getItem: (key: string) => store.get(key) ?? null,
+            setItem: (key: string, value: string) => {
+                store.set(key, value);
+            },
+            removeItem: (key: string) => {
+                store.delete(key);
+            },
+        };
+        (globalThis as { window?: unknown }).window = { localStorage: mockStorage };
+
+        let now = 10_000;
+        let fetchCalls = 0;
+        const supabase = {
+            rpc: async () => ({ data: [], error: null }),
+        } as unknown as SupabaseClient<Database>;
+
+        const fetcher = (async () => {
+            fetchCalls += 1;
+            return new Response(
+                JSON.stringify({
+                    tags: [{ slug: "counting", label: "Counting", topic: "C", count: 500 + fetchCalls }],
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+            );
+        }) as typeof fetch;
+
+        // First fetch populates memory + localStorage.
+        const initial = await loadCatalogTags(supabase, { fetcher, now: () => now, ttlMs: 1_000 });
+        expect(initial).toEqual([{ slug: "counting", label: "Counting", topic: "C", count: 501 }]);
+        expect(fetchCalls).toBe(1);
+        expect(store.size).toBe(1);
+
+        // Simulate a fresh page reload (clear in-memory cache while preserving localStorage).
+        const snapshot = new Map(store);
+        clearCatalogCache();
+        for (const [k, v] of snapshot.entries()) store.set(k, v);
+
+        // Synchronous peek hydrates immediately from localStorage.
+        expect(peekCatalogTags({ now: () => now + 500 })).toEqual([
+            { slug: "counting", label: "Counting", topic: "C", count: 501 },
+        ]);
+
+        // Fresh persisted cache satisfies loadCatalogTags without a network call.
+        const fromPersisted = await loadCatalogTags(supabase, { fetcher, now: () => now + 500, ttlMs: 1_000 });
+        expect(fromPersisted).toEqual([{ slug: "counting", label: "Counting", topic: "C", count: 501 }]);
+        expect(fetchCalls).toBe(1);
+
+        // Once TTL expires (still within 24h SWR window), peek still returns stale data while load refetches.
+        now += 2_000;
+        expect(peekCatalogTags({ now: () => now })).toEqual([
+            { slug: "counting", label: "Counting", topic: "C", count: 501 },
+        ]);
+        const refreshed = await loadCatalogTags(supabase, { fetcher, now: () => now, ttlMs: 1_000 });
+        expect(refreshed).toEqual([{ slug: "counting", label: "Counting", topic: "C", count: 502 }]);
+        expect(fetchCalls).toBe(2);
     });
 });

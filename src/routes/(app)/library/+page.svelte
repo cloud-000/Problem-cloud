@@ -31,6 +31,7 @@
         isRemoteConnectivityError,
         fetchAllSeries,
         fetchAllTags,
+        peekAllTags,
         fetchByIds,
         fetchTestContextBlocks,
         resolveTestSourceLinks,
@@ -236,8 +237,9 @@
 
     // Labels & tag catalog metadata. Missing rows never remove an ID from the view.
     let seriesOptions = $state<Option[]>([]);
-    let tagCatalog = $state<CatalogTag[]>([]);
-    let tagsLoading = $state(true);
+    const initialTags = peekAllTags();
+    let tagCatalog = $state<CatalogTag[]>(initialTags ?? []);
+    let tagsLoading = $state(!initialTags?.length);
     let testMetadata = $state<TestRow | undefined>();
     const scopedTest = $derived.by(() => {
         if (testMetadata?.id === scopedTestId) return testMetadata;
@@ -277,9 +279,16 @@
 
     $effect(() => {
         const mode = offlineMode.effective;
-        void mode;
         let cancelled = false;
-        tagsLoading = true;
+        if (mode === "local") {
+            tagsLoading = tagCatalog.length === 0;
+        } else {
+            const cached = peekAllTags();
+            if (cached?.length && tagCatalog.length === 0) {
+                tagCatalog = cached;
+            }
+            tagsLoading = !(cached?.length || tagCatalog.length > 0);
+        }
         fetchAllTags(supabase)
             .then((rows) => {
                 if (!cancelled) tagCatalog = rows;
