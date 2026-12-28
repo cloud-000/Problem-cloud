@@ -725,7 +725,7 @@
                 {/key}
 
                 {#if loadingMore}
-                    <div class="mt-3" role="status" aria-label="Loading more results">
+                    <div class="relative mt-3" role="status" aria-label="Loading more results">
                         {#if resultsLevel === "problems" && density === "full"}
                             <ProblemSkeleton appearance="card" />
                         {:else}
