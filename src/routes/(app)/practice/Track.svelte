@@ -568,8 +568,6 @@
             <TagPicker
                 tags={effectiveTagCatalog}
                 loading={tagsLoading}
-                variant="compact"
-                showReset={false}
                 preferredTopics={value.topic}
                 bind:value={tags}
                 bind:matchMode={tagMatch}

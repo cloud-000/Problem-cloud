@@ -275,11 +275,21 @@
 
         <!-- Tags -->
         <section class="flex flex-col gap-2 border-t border-border/60 pt-4" aria-label="Tags">
-            {@render sectionLabel("Tags")}
+            <div class="flex items-center justify-between gap-2">
+                {@render sectionLabel("Tags")}
+                {#if (f.tags?.length ?? 0) > 0}
+                    <button
+                        type="button"
+                        onclick={() => onTagsChange([])}
+                        class="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        Reset
+                    </button>
+                {/if}
+            </div>
             <TagPicker
                 tags={tagCatalog}
                 loading={tagsLoading}
-                variant="sidebar"
                 preferredTopics={f.topic ?? []}
                 value={f.tags ?? []}
                 matchMode={f.tagMatch ?? "all"}
