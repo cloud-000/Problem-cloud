@@ -33,6 +33,7 @@
         fetchAllTags,
         fetchByIds,
         fetchTestContextBlocks,
+        resolveTestSourceLinks,
         LocalCatalogUnavailable,
         PAGE_SIZE,
         effectiveProblemSort,
@@ -244,8 +245,17 @@
             resultsLevel === "problems"
                 ? (results as ProblemRow[]).find((row) => row.test_id === scopedTestId)
                 : undefined;
-        return row?.tests ? { id: row.test_id, name: row.tests.name, series_id: row.tests.series_id } : undefined;
+        return row?.tests
+            ? {
+                  id: row.test_id,
+                  name: row.tests.name,
+                  series_id: row.tests.series_id,
+                  aops_category_id: row.tests.aops_category_id,
+                  source_links: row.tests.source_links,
+              }
+            : undefined;
     });
+    const scopedTestSourceLinks = $derived(resolveTestSourceLinks(scopedTest));
     const seriesName = $derived.by(() => {
         const id = filters.seriesId;
         const option = seriesOptions.find((option) => typeof option !== "string" && Number(option.value) === id);
@@ -629,6 +639,7 @@
         canPractice={practiceLaunch != null && (loading || results.length > 0)}
         {seriesName}
         {testName}
+        testSourceLinks={scopedTestSourceLinks}
         mockSeriesId={scopedTest?.series_id ?? filters.seriesId ?? null}
         onSelectTab={selectTab}
         onToggleFilters={toggleFilters}

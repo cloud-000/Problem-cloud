@@ -4,7 +4,13 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { Input } from "#lib/components/input/index.js";
     import { Subtabs } from "#lib/components/subtabs/index.js";
-    import type { Filters as FilterValues, Level } from "#lib/library.js";
+    import {
+        sourceLinkIcon,
+        sourceLinkShortLabel,
+        type Filters as FilterValues,
+        type Level,
+        type SourceLink,
+    } from "#lib/library.js";
     import { practiceLaunchHref } from "#lib/practice-launch.js";
     import { cn } from "#lib/utils.js";
 
@@ -26,6 +32,7 @@
         canPractice,
         seriesName,
         testName,
+        testSourceLinks = [],
         mockSeriesId,
         onSelectTab,
         onToggleFilters,
@@ -45,6 +52,7 @@
         canPractice: boolean;
         seriesName: string;
         testName: string;
+        testSourceLinks?: readonly SourceLink[];
         mockSeriesId: number | null;
         onSelectTab: (next: Level) => void;
         onToggleFilters: () => void;
@@ -160,7 +168,24 @@
                 {/if}
                 <span class="truncate font-semibold text-foreground">{testName}</span>
             </div>
-            <div class="flex shrink-0 items-center gap-1.5">
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                {#if !isLocalOffline && testSourceLinks.length > 0}
+                    {#each testSourceLinks as link (link.url)}
+                        <Button
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            variant="ghost"
+                            size="xs"
+                            class="h-7 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            aria-label={`Open ${testName} — ${link.label}`}
+                            title={link.label}
+                        >
+                            <Icon name={sourceLinkIcon(link.kind)} fontsize={14} />
+                            <span class="hidden md:inline">{sourceLinkShortLabel(link)}</span>
+                        </Button>
+                    {/each}
+                {/if}
                 {#if !isLocalOffline && mockSeriesId != null}
                     <Button
                         href={practiceLaunchHref(

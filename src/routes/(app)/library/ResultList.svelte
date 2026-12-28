@@ -3,6 +3,8 @@
     import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import { Icon } from "#lib/components/icon/index.js";
     import { Button } from "#lib/components/button/index.js";
+    import { DropdownMenu, type DropdownOption } from "#lib/components/dropdown-menu/index.js";
+    import { Tooltip } from "#lib/components/tooltip/index.js";
     import { page } from "$app/state";
     import { resolve } from "$app/paths";
     import { Problem } from "#lib/components/problem/index.js";
@@ -12,6 +14,8 @@
     import {
         aopsCommunityUrl,
         ratingIsProvisional,
+        resolveTestSourceLinks,
+        sourceLinkIcon,
         topicLabel,
         type Level,
         type ProblemRow,
@@ -484,30 +488,32 @@
 
             <div class="flex shrink-0 items-center gap-1">
                 {#if !contained && page.data.user && offlineMode.effective !== "local"}
-                    <Button
-                        href={resolve(`progress?view=coverage&series=${series.id}`)}
-                        variant="ghost"
-                        size="icon-sm"
-                        class="size-8 text-muted-foreground/70 hover:text-foreground"
-                        aria-label={`View ${series.name} coverage grid`}
-                        title="View coverage grid"
-                    >
-                        <Icon name="apps" fontsize={16} />
-                    </Button>
+                    <Tooltip text="Coverage grid">
+                        <Button
+                            href={resolve(`progress?view=coverage&series=${series.id}`)}
+                            variant="ghost"
+                            size="icon-sm"
+                            class="size-8 text-muted-foreground/70 hover:text-foreground"
+                            aria-label={`View ${series.name} coverage grid`}
+                        >
+                            <Icon name="apps" fontsize={16} />
+                        </Button>
+                    </Tooltip>
                 {/if}
                 {#if !contained && seriesHref}
-                    <Button
-                        href={seriesHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        variant="ghost"
-                        size="icon-sm"
-                        class="size-8 text-muted-foreground/70 hover:text-foreground"
-                        aria-label={`Open ${series.name} on Art of Problem Solving`}
-                        title="Open on Art of Problem Solving"
-                    >
-                        <Icon name="open_in_new" fontsize={16} />
-                    </Button>
+                    <Tooltip text="Open on AoPS">
+                        <Button
+                            href={seriesHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            variant="ghost"
+                            size="icon-sm"
+                            class="size-8 text-muted-foreground/70 hover:text-foreground"
+                            aria-label={`Open ${series.name} on Art of Problem Solving`}
+                        >
+                            <Icon name="open_in_new" fontsize={16} />
+                        </Button>
+                    </Tooltip>
                 {/if}
                 <button
                     type="button"
@@ -521,7 +527,7 @@
         </div>
     {:else if level === "tests"}
         {const test = $derived(row as TestRow)}
-        {const testHref = $derived(aopsCommunityUrl(test.aops_category_id))}
+        {const testLinks = $derived(resolveTestSourceLinks(test))}
         {const answerKeyLabel = $derived(
             test.missing_answers_count <= 0
                 ? null
@@ -532,7 +538,7 @@
         {const metaParts = $derived(formatTestSubtitleParts(test, answerKeyLabel))}
         {const testCouplingLabel = $derived(testCouplingBadgeLabel(test.coupling_mode))}
         <div
-            class="group/row flex flex-col gap-2.5 rounded-xl border border-border/80 bg-surface-container-lowest px-4 py-3.5 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-input hover:shadow-sm sm:flex-row sm:items-center sm:gap-3"
+            class="group/row flex items-center gap-3 rounded-xl border border-border/80 bg-surface-container-lowest px-4 py-3.5 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-input hover:shadow-sm"
         >
             <button
                 type="button"
@@ -550,46 +556,72 @@
                     {/if}
                 </span>
                 {#if metaParts.length > 0}
-                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 type-caption text-muted-foreground">
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-caption text-muted-foreground">
                         {#each metaParts as part, idx (idx)}
-                            {#if idx > 0}
-                                <span class="text-border" aria-hidden="true">·</span>
-                            {/if}
-                            <span>{part}</span>
+                            <span class="inline-flex items-center gap-2">
+                                {#if idx > 0}
+                                    <span class="text-border" aria-hidden="true">·</span>
+                                {/if}
+                                <span>{part}</span>
+                            </span>
                         {/each}
                     </span>
                 {/if}
             </button>
 
-            <div class="flex shrink-0 items-center justify-end gap-1.5">
-                {#if !contained && testHref}
-                    <Button
-                        href={testHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        variant="ghost"
-                        size="icon-sm"
-                        class="size-8 text-muted-foreground/70 hover:text-foreground"
-                        aria-label={`Open ${test.name} on Art of Problem Solving`}
-                        title="Open on Art of Problem Solving"
-                    >
-                        <Icon name="open_in_new" fontsize={16} />
-                    </Button>
+            <div class="flex shrink-0 items-center gap-1">
+                {#if !contained && testLinks.length === 1}
+                    {const singleLink = $derived(testLinks[0])}
+                    <Tooltip text={singleLink.label}>
+                        <Button
+                            href={singleLink.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            variant="ghost"
+                            size="icon-sm"
+                            class="size-8 text-muted-foreground/70 hover:text-foreground"
+                            aria-label={`Open ${test.name} — ${singleLink.label}`}
+                        >
+                            <Icon name={sourceLinkIcon(singleLink.kind)} fontsize={16} />
+                        </Button>
+                    </Tooltip>
+                {:else if !contained && testLinks.length > 1}
+                    {const sourceOptions = $derived<DropdownOption[]>(
+                        testLinks.map((link) => ({
+                            label: link.label,
+                            icon: sourceLinkIcon(link.kind),
+                            href: link.url,
+                            external: true,
+                        })),
+                    )}
+                    <DropdownMenu options={sourceOptions}>
+                        <Tooltip text={`Sources (${testLinks.length})`}>
+                            <button
+                                type="button"
+                                class="inline-flex h-8 items-center justify-center gap-0.5 rounded-md px-1.5 text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                                aria-label={`External links for ${test.name}`}
+                            >
+                                <Icon name="open_in_new" fontsize={16} />
+                                <Icon name="expand_more" fontsize={14} class="opacity-75" />
+                            </button>
+                        </Tooltip>
+                    </DropdownMenu>
                 {/if}
                 {#if !contained && test.series_id != null}
-                    <Button
-                        href={practiceLaunchHref(
-                            { kind: "mock-test", testId: test.id, seriesId: test.series_id },
-                            resolve("tests"),
-                        )}
-                        variant="outline"
-                        size="sm"
-                        class="h-8 gap-1.5 px-2.5 text-xs"
-                        aria-label={`Take ${test.name} as a mock test`}
-                    >
-                        <Icon name="play_arrow" fontsize={16} />
-                        Mock test
-                    </Button>
+                    <Tooltip text="Take as mock test">
+                        <Button
+                            href={practiceLaunchHref(
+                                { kind: "mock-test", testId: test.id, seriesId: test.series_id },
+                                resolve("tests"),
+                            )}
+                            variant="ghost"
+                            size="icon-sm"
+                            class="size-8 text-muted-foreground/70 hover:text-foreground"
+                            aria-label={`Take ${test.name} as a mock test`}
+                        >
+                            <Icon name="play_arrow" fontsize={18} />
+                        </Button>
+                    </Tooltip>
                 {/if}
                 <button
                     type="button"
