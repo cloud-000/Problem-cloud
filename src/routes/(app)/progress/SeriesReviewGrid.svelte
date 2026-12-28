@@ -126,33 +126,55 @@
     const scrollViewport = getAppScrollViewport();
     let tableHead = $state<HTMLTableSectionElement | null>(null);
     let tableScrollMargin = $state(0);
+    // Every row is fixed-height (`size-8` = 2rem cell + `border-spacing-1` = 0.25rem gap).
+    // Reading root font-size keeps estimates exact across browser font settings without
+    // per-tbody ResizeObserver measurements (which differ by `border-spacing` between
+    // Blink and WebKit and cause scroll-anchor drift / top-spacer gaps on fast scroll up).
+    let rowGap = $state(4);
+    let rowPitch = $state(36);
+    let avgYearGroupHeight = $derived(
+        yearGroups.length > 0 ? Math.max(rowPitch, (visibleTests.length / yearGroups.length) * rowPitch) : rowPitch,
+    );
+    let virtualOverscan = $derived(Math.max(4, Math.min(20, Math.ceil(900 / avgYearGroupHeight))));
 
     const yearGroupVirtualizer = createVirtualizer<HTMLElement, HTMLElement>({
         count: 0,
         getScrollElement: scrollViewport.getElement,
         estimateSize: () => 36,
-        overscan: 2,
-        useAnimationFrameWithResizeObserver: true,
+        overscan: 6,
     });
+
+    let lastMeasuredGroups: typeof yearGroups | null = null;
+    let lastMeasuredPitch = 0;
 
     $effect(() => {
         const groups = yearGroups;
+        const pitch = rowPitch;
+        const overscan = virtualOverscan;
         const instance = get(yearGroupVirtualizer);
         instance.setOptions({
             count: groups.length,
-            estimateSize: (index) => (groups[index]?.[1].length ?? 1) * 36,
+            estimateSize: (index) => (groups[index]?.[1].length ?? 1) * pitch,
             getItemKey: (index) => groups[index]?.[0] ?? "other",
-            overscan: 2,
+            overscan,
             scrollMargin: tableScrollMargin,
-            useAnimationFrameWithResizeObserver: true,
         });
-        instance.measure();
+        if (groups !== lastMeasuredGroups || pitch !== lastMeasuredPitch) {
+            lastMeasuredGroups = groups;
+            lastMeasuredPitch = pitch;
+            instance.measure();
+        }
     });
 
     $effect(() => {
         const head = tableHead;
         const viewport = scrollViewport.getElement();
         if (!head || !viewport) return;
+        const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        if (Number.isFinite(rootFontSize) && rootFontSize > 0) {
+            rowGap = rootFontSize * 0.25;
+            rowPitch = rootFontSize * 2.25;
+        }
         return observeScrollOffset(
             head,
             viewport,
@@ -178,21 +200,18 @@
             return group !== undefined && entry.key === (group[0] ?? "other");
         }),
     );
-    let topSpacerHeight = $derived(Math.max(0, (virtualYearGroups[0]?.start ?? tableScrollMargin) - tableScrollMargin));
+    let topSpacerHeight = $derived.by(() => {
+        const first = virtualYearGroups[0];
+        if (!first || first.index === 0) return 0;
+        return Math.max(0, first.start - tableScrollMargin - rowGap);
+    });
     let bottomSpacerHeight = $derived.by(() => {
         const last = virtualYearGroups.at(-1);
-        if (!last) return 0;
+        if (!last || last.index >= yearGroups.length - 1) return 0;
         const renderedEnd = last.end - tableScrollMargin;
-        return Math.max(0, $yearGroupVirtualizer.getTotalSize() - renderedEnd);
+        return Math.max(0, $yearGroupVirtualizer.getTotalSize() - renderedEnd - rowGap);
     });
     let matrixColumnCount = $derived(columns.length + (showTestColumn ? 3 : 2));
-
-    function measureYearGroup(node: HTMLElement) {
-        get(yearGroupVirtualizer).measureElement(node);
-        return () => {
-            get(yearGroupVirtualizer).measureElement(null);
-        };
-    }
 
     function cellIcon(problem: SeriesReviewProblem, status: ProblemStatus): string {
         if (status === "mastered" || status === "in_review") return "check";
@@ -316,9 +335,9 @@
                 <Button variant="outline" size="sm" onclick={clearStateFilters}>Clear filters</Button>
             </div>
         {:else}
-            <div class="overflow-x-auto px-3 py-4 sm:px-5">
+            <div class="overflow-x-auto overflow-y-hidden px-3 py-4 sm:px-5">
                 <table
-                    class="w-max min-w-full border-separate border-spacing-1"
+                    class="w-max min-w-full border-separate border-spacing-1 [overflow-anchor:none]"
                     aria-label="Series coverage grid"
                     aria-rowcount={visibleTests.length + 1}
                     aria-colcount={matrixColumnCount}
@@ -360,7 +379,7 @@
                         {const group = $derived(yearGroups[virtualGroup.index])}
                         {#if group !== undefined}
                             {const [year, yearTests] = $derived(group)}
-                            <tbody data-index={virtualGroup.index} {@attach measureYearGroup}>
+                            <tbody data-index={virtualGroup.index}>
                                 {#each yearTests as test, rowIndex (test.id)}
                                     {const byNumber = $derived(
                                         new Map(test.problems.map((problem) => [problem.n, problem])),

@@ -12,6 +12,21 @@ export function elementScrollOffset(
     viewport: HTMLElement,
     edge: "top" | "bottom" = "top",
 ): number {
+    // Prefer layout offsetTop walk when `viewport` is an ancestor offsetParent:
+    // unlike getBoundingClientRect() + scrollTop, layout offsets are immune to
+    // scroll position, compositor lag, and macOS rubber-band elastic overscroll.
+    let offset = 0;
+    let current: HTMLElement | null = element;
+    while (current && current !== viewport) {
+        offset += current.offsetTop;
+        const next = current.offsetParent as HTMLElement | null;
+        if (next && next !== viewport) offset += next.clientTop;
+        current = next;
+    }
+    if (current === viewport) {
+        return offset + (edge === "bottom" ? element.offsetHeight : 0);
+    }
+
     const elementRect = element.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
     const edgeOffset = edge === "bottom" ? elementRect.height : 0;
@@ -27,22 +42,26 @@ export function observeScrollOffset(
 ): () => void {
     let frame = 0;
     let previousOffset = Number.NaN;
+    const measure = () => {
+        const offset = elementScrollOffset(element, viewport, edge);
+        if (Math.abs(offset - previousOffset) < 0.5) return;
+        previousOffset = offset;
+        onchange(offset);
+    };
     const update = () => {
         cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
-            const offset = elementScrollOffset(element, viewport, edge);
-            if (Math.abs(offset - previousOffset) < 0.5) return;
-            previousOffset = offset;
-            onchange(offset);
-        });
+        frame = requestAnimationFrame(measure);
     };
 
     const observer = new ResizeObserver(update);
     observer.observe(element);
     observer.observe(viewport);
     if (element.parentElement) observer.observe(element.parentElement);
+    if (viewport.firstElementChild && viewport.firstElementChild !== element) {
+        observer.observe(viewport.firstElementChild);
+    }
     window.addEventListener("resize", update);
-    update();
+    measure();
 
     return () => {
         cancelAnimationFrame(frame);
