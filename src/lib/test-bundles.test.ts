@@ -4,6 +4,7 @@ import {
     detectCascadeImpactedIds,
     findRelayCascadeInfo,
     formatBundleKeyLabel,
+    formatContextBlockRange,
     formatInlineMathAnswer,
     groupTestBundles,
     hasInlineMathDelimiters,
@@ -98,6 +99,12 @@ describe("parseTestContextBlocks", () => {
                 bundle_key: "shared-5-9",
             },
         ]);
+    });
+
+    test("formatContextBlockRange formats open, single, and bounded ranges", () => {
+        expect(formatContextBlockRange({ applies_from_n: 0, applies_to_n: null })).toBe("From #1");
+        expect(formatContextBlockRange({ applies_from_n: 4, applies_to_n: 4 })).toBe("#5");
+        expect(formatContextBlockRange({ applies_from_n: 4, applies_to_n: 8 })).toBe("#5–#9");
     });
 });
 

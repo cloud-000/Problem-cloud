@@ -2,7 +2,11 @@
     import { slide } from "svelte/transition";
     import { Icon } from "#lib/components/icon/index.js";
     import { MathStatement } from "#lib/components/math-statement/index.js";
-    import { activeContextBlocksForProblem, type TestContextBlock } from "#lib/test-bundles.js";
+    import {
+        activeContextBlocksForProblem,
+        formatContextBlockRange,
+        type TestContextBlock,
+    } from "#lib/test-bundles.js";
     import { cn } from "#lib/utils.js";
 
     type Props = {
@@ -38,14 +42,7 @@
         earlierExpanded = false;
     });
 
-    function formatRange(block: TestContextBlock): string {
-        if (block.applies_to_n != null) {
-            return block.applies_to_n === block.applies_from_n
-                ? `#${block.applies_from_n + 1}`
-                : `#${block.applies_from_n + 1}–#${block.applies_to_n + 1}`;
-        }
-        return `From #${block.applies_from_n + 1}`;
-    }
+    const formatRange = formatContextBlockRange;
 
     let primaryTitle = $derived.by(() => {
         if (hasNew) {

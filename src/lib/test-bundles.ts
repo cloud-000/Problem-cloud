@@ -273,6 +273,19 @@ export function parseTestContextBlocks(raw: unknown): TestContextBlock[] {
 }
 
 /**
+ * Human-readable problem range label for a {@link TestContextBlock}
+ * (1-based display numbers, e.g. `"#5"`, `"#5–#9"`, or `"From #1"`).
+ */
+export function formatContextBlockRange(block: Pick<TestContextBlock, "applies_from_n" | "applies_to_n">): string {
+    if (block.applies_to_n != null) {
+        return block.applies_to_n === block.applies_from_n
+            ? `#${block.applies_from_n + 1}`
+            : `#${block.applies_from_n + 1}–#${block.applies_to_n + 1}`;
+    }
+    return `From #${block.applies_from_n + 1}`;
+}
+
+/**
  * Partition `blocks` into those active at 0-based `problemN`, separating
  * sections newly introduced at `problemN` from earlier cumulative sections.
  * When a block carries a non-null `bundle_key`, it only matches problems with

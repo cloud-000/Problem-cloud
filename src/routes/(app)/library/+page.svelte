@@ -32,6 +32,7 @@
         fetchAllSeries,
         fetchAllTags,
         fetchByIds,
+        fetchTestContextBlocks,
         LocalCatalogUnavailable,
         PAGE_SIZE,
         effectiveProblemSort,
@@ -47,10 +48,13 @@
     import { createLibraryNavigation } from "#lib/library/navigation.js";
     import { libraryViewKey, toQueryFilters, type LibraryAction, type LibraryView } from "#lib/library/view.js";
     import { buildLibraryPracticeLaunch } from "#lib/library/practice-handoff.js";
+    import { canInlineTestContext } from "#lib/library/test-context-layout.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { canonicalTag } from "#lib/tags.js";
+    import type { TestContextBlock } from "#lib/test-bundles.js";
     import { cn } from "#lib/utils.js";
     import Filters from "./Filters.svelte";
+    import LibraryContextCard from "./LibraryContextCard.svelte";
     import LibraryStreamHeader from "./LibraryStreamHeader.svelte";
     import LibraryToolbar from "./LibraryToolbar.svelte";
     import ResultList, { type LibraryDensity } from "./ResultList.svelte";
@@ -295,6 +299,41 @@
             cancelled = true;
         };
     });
+
+    const testContextCache = new Map<number, TestContextBlock[]>();
+    let testContextBlocks = $state<TestContextBlock[]>([]);
+
+    $effect(() => {
+        const id = scopedTestId;
+        const local = offlineMode.effective === "local";
+        if (id == null || local) {
+            testContextBlocks = [];
+            return;
+        }
+        const cached = testContextCache.get(id);
+        if (cached) {
+            testContextBlocks = cached;
+            return;
+        }
+        let cancelled = false;
+        testContextBlocks = [];
+        fetchTestContextBlocks(supabase, id)
+            .then((blocks) => {
+                testContextCache.set(id, blocks);
+                if (!cancelled) testContextBlocks = blocks;
+            })
+            .catch(() => {
+                if (!cancelled) testContextBlocks = [];
+            });
+        return () => {
+            cancelled = true;
+        };
+    });
+
+    const inlineTestContext = $derived(view.tab === "problems" && canInlineTestContext(filters));
+    const showSummaryTestContext = $derived(
+        view.tab === "problems" && scopedTestId != null && testContextBlocks.length > 0 && !inlineTestContext,
+    );
 
     let results = $state<(SeriesRow | TestRow | ProblemRow)[]>([]);
     let resultsLevel = $state<Level | null>(null);
@@ -659,6 +698,10 @@
                 onResetAll={resetAllFilters}
             />
 
+            {#if showSummaryTestContext}
+                <LibraryContextCard mode="summary" blocks={testContextBlocks} />
+            {/if}
+
             <!-- Results Stream -->
             <div class="min-w-0">
                 {#key queryKey}
@@ -672,6 +715,8 @@
                         {density}
                         {showProblemTags}
                         onToggleTag={toggleTagFilter}
+                        {testContextBlocks}
+                        {inlineTestContext}
                         isInstantFeedback
                         onEndReached={!loading && hasMore ? loadMore : undefined}
                         resetKey={queryKey}

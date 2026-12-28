@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onDestroy } from "svelte";
-    import { SvelteSet } from "svelte/reactivity";
+    import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import { Icon } from "#lib/components/icon/index.js";
     import { Button } from "#lib/components/button/index.js";
     import { page } from "$app/state";
@@ -20,8 +20,15 @@
     } from "#lib/library.js";
     import { formatTestSubtitleParts } from "#lib/library/search.js";
     import { statementPreviewText } from "#lib/library/statement-preview.js";
+    import {
+        interleaveTestContextBlocks,
+        isLibraryContextBlockRow,
+        type LibraryContextBlockRow,
+    } from "#lib/library/test-context-layout.js";
     import type { LibraryView, LibraryAction } from "#lib/library/view.js";
     import type { Filters } from "#lib/library/filters.js";
+    import type { TestContextBlock } from "#lib/test-bundles.js";
+    import LibraryContextCard from "./LibraryContextCard.svelte";
     import {
         difficultyAnchorFromElo,
         formatDifficultyBadgeFromElo,
@@ -40,6 +47,7 @@
     import { cn } from "#lib/utils.js";
 
     type ResultRow = SeriesRow | TestRow | ProblemRow;
+    type DisplayRow = ResultRow | LibraryContextBlockRow;
     export type LibraryDensity = "full" | "compact";
 
     class ProblemDraft {
@@ -59,6 +67,8 @@
         density = "full",
         showProblemTags = true,
         onToggleTag,
+        testContextBlocks = [],
+        inlineTestContext = false,
         isInstantFeedback = false,
         contained = false,
         onEndReached,
@@ -74,6 +84,8 @@
         density?: LibraryDensity;
         showProblemTags?: boolean;
         onToggleTag?: (tag: string) => void;
+        testContextBlocks?: readonly TestContextBlock[];
+        inlineTestContext?: boolean;
         isInstantFeedback?: boolean;
         contained?: boolean;
         onEndReached?: () => void;
@@ -85,10 +97,33 @@
     const filters: Filters = $derived(view.filters);
     const problemHeader = $derived(filters.testId ? "number" : "full");
     const displayedResults = $derived(resultsLevel === level ? results : []);
+    const displayItems = $derived<DisplayRow[]>(
+        level === "problems" && inlineTestContext && testContextBlocks.length > 0
+            ? interleaveTestContextBlocks(displayedResults as ProblemRow[], testContextBlocks)
+            : displayedResults,
+    );
     const activeTagSet = $derived(new Set((filters.tags ?? []).map((item) => canonicalTag(item))));
 
     // Expanded problem IDs when browsing in compact scannable mode.
     const expandedIds = new SvelteSet<number>();
+
+    // Per-block user expand/collapse overrides for inline test context cards.
+    // Defaults to expanded in full density and collapsed in compact density.
+    const contextOverrides = new SvelteMap<string, boolean>();
+
+    $effect(() => {
+        void filters.testId;
+        void density;
+        contextOverrides.clear();
+    });
+
+    function isContextExpanded(key: string): boolean {
+        return contextOverrides.get(key) ?? density === "full";
+    }
+
+    function toggleContextExpanded(key: string) {
+        contextOverrides.set(key, !isContextExpanded(key));
+    }
 
     // Non-reactive cache of per-problem inline drafts (prevents state_unsafe_mutation during template render).
     const problemDrafts = new Map<number, ProblemDraft>();
@@ -142,7 +177,10 @@
         return draft;
     }
 
-    function estimateRowSize(row: ResultRow) {
+    function estimateRowSize(row: DisplayRow) {
+        if (isLibraryContextBlockRow(row)) {
+            return isContextExpanded(row.block.key) ? 260 : 48;
+        }
         if (level === "series") return 64;
         if (level === "tests") return 84;
         if (density === "compact") {
@@ -413,8 +451,15 @@
     {/if}
 {/snippet}
 
-{#snippet resultRow(row: ResultRow)}
-    {#if level === "series"}
+{#snippet resultRow(row: DisplayRow)}
+    {#if isLibraryContextBlockRow(row)}
+        <LibraryContextCard
+            mode="inline"
+            block={row.block}
+            expanded={isContextExpanded(row.block.key)}
+            onToggle={() => toggleContextExpanded(row.block.key)}
+        />
+    {:else if level === "series"}
         {const series = $derived(row as SeriesRow)}
         {const seriesHref = $derived(aopsCommunityUrl(series.aops_id))}
         <div
@@ -650,12 +695,15 @@
     {/if}
 {/if}
 
-{#if displayedResults.length > 0}
+{#if displayItems.length > 0}
     <div data-library-results>
         {#key density}
             <VirtualList
-                items={displayedResults}
-                getKey={(row) => `${level}:${row.id}`}
+                items={displayItems}
+                getKey={(row) =>
+                    isLibraryContextBlockRow(row)
+                        ? `ctx:${filters.testId ?? "none"}:${row.block.key}`
+                        : `${level}:${row.id}`}
                 estimateSize={estimateRowSize}
                 overscan={overscanForLevel()}
                 gap={virtualGap}
