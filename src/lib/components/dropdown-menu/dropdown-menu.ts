@@ -20,6 +20,12 @@ export type DropdownOption = {
     /** Callback click handler */
     onclick?: (event: MouseEvent | KeyboardEvent) => void;
 
+    /** Optional link URL; renders the option as an anchor instead of a button */
+    href?: string;
+
+    /** When true with `href`, opens in a new tab with `noopener noreferrer` */
+    external?: boolean;
+
     /** Optional nested options for multi-level menus */
     submenu?: DropdownOption[];
 

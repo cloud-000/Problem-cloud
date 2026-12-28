@@ -156,49 +156,91 @@
                 onmouseenter={() => handleMouseEnter(i)}
                 onmouseleave={() => handleMouseLeave(i)}
             >
-                <button
-                    type="button"
-                    role="menuitem"
-                    aria-haspopup={option.submenu?.length ? "true" : undefined}
-                    aria-expanded={isSubmenuOpen(i) ? "true" : undefined}
-                    disabled={option.disabled}
-                    data-active={isItemActive(i) ? "true" : undefined}
-                    class={cn(
-                        "w-full min-h-11 md:min-h-0 flex items-center gap-2.5 md:gap-2 px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-sm rounded-md text-left transition-colors cursor-pointer outline-none select-none disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none group",
-                        getTextColorClass(option.color),
-                        // Add generic styling for items with custom style colors to ensure correct hover backgrounds
-                        option.color &&
-                            !getTextColorClass(option.color) &&
-                            "hover:bg-muted/80 data-[active=true]:bg-muted/80",
-                    )}
-                    style={getCustomStyle(option.color)}
-                    onclick={(e) => {
-                        e.stopPropagation();
-                        if (option.submenu?.length) {
-                            // Toggle or open submenu on click
-                            onHover([...pathPrefix, i]);
-                        } else {
+                {#if option.href && !option.submenu?.length && !option.disabled}
+                    <a
+                        href={option.href}
+                        target={option.external ? "_blank" : undefined}
+                        rel={option.external ? "noopener noreferrer" : undefined}
+                        role="menuitem"
+                        data-active={isItemActive(i) ? "true" : undefined}
+                        class={cn(
+                            "w-full min-h-11 md:min-h-0 flex items-center gap-2.5 md:gap-2 px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-sm rounded-md text-left transition-colors cursor-pointer outline-none select-none group",
+                            getTextColorClass(option.color),
+                            option.color &&
+                                !getTextColorClass(option.color) &&
+                                "hover:bg-muted/80 data-[active=true]:bg-muted/80",
+                        )}
+                        style={getCustomStyle(option.color)}
+                        onclick={(e) => {
+                            e.stopPropagation();
                             onSelect(option, e);
-                        }
-                    }}
-                >
-                    {#if option.icon}
-                        <Icon
-                            name={option.icon}
-                            fill={option.iconFill}
-                            fontsize={18}
-                            class={cn(
-                                "text-muted-foreground shrink-0 transition-colors",
-                                isItemActive(i) ? "text-current" : "group-hover:text-foreground",
-                            )}
-                        />
-                    {/if}
-                    <span class="flex-1 truncate">{option.label}</span>
+                        }}
+                    >
+                        {#if option.icon}
+                            <Icon
+                                name={option.icon}
+                                fill={option.iconFill}
+                                fontsize={18}
+                                class={cn(
+                                    "text-muted-foreground shrink-0 transition-colors",
+                                    isItemActive(i) ? "text-current" : "group-hover:text-foreground",
+                                )}
+                            />
+                        {/if}
+                        <span class="flex-1 truncate">{option.label}</span>
+                        {#if option.external}
+                            <Icon
+                                name="open_in_new"
+                                fontsize={14}
+                                class="text-muted-foreground/60 shrink-0 ml-auto"
+                            />
+                        {/if}
+                    </a>
+                {:else}
+                    <button
+                        type="button"
+                        role="menuitem"
+                        aria-haspopup={option.submenu?.length ? "true" : undefined}
+                        aria-expanded={isSubmenuOpen(i) ? "true" : undefined}
+                        disabled={option.disabled}
+                        data-active={isItemActive(i) ? "true" : undefined}
+                        class={cn(
+                            "w-full min-h-11 md:min-h-0 flex items-center gap-2.5 md:gap-2 px-3 md:px-2.5 py-2.5 md:py-1.5 text-[15px] md:text-sm rounded-md text-left transition-colors cursor-pointer outline-none select-none disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none group",
+                            getTextColorClass(option.color),
+                            // Add generic styling for items with custom style colors to ensure correct hover backgrounds
+                            option.color &&
+                                !getTextColorClass(option.color) &&
+                                "hover:bg-muted/80 data-[active=true]:bg-muted/80",
+                        )}
+                        style={getCustomStyle(option.color)}
+                        onclick={(e) => {
+                            e.stopPropagation();
+                            if (option.submenu?.length) {
+                                // Toggle or open submenu on click
+                                onHover([...pathPrefix, i]);
+                            } else {
+                                onSelect(option, e);
+                            }
+                        }}
+                    >
+                        {#if option.icon}
+                            <Icon
+                                name={option.icon}
+                                fill={option.iconFill}
+                                fontsize={18}
+                                class={cn(
+                                    "text-muted-foreground shrink-0 transition-colors",
+                                    isItemActive(i) ? "text-current" : "group-hover:text-foreground",
+                                )}
+                            />
+                        {/if}
+                        <span class="flex-1 truncate">{option.label}</span>
 
-                    {#if option.submenu?.length}
-                        <Icon name="chevron_right" fontsize={16} class="text-muted-foreground/60 shrink-0 ml-auto" />
-                    {/if}
-                </button>
+                        {#if option.submenu?.length}
+                            <Icon name="chevron_right" fontsize={16} class="text-muted-foreground/60 shrink-0 ml-auto" />
+                        {/if}
+                    </button>
+                {/if}
 
                 {#if isSubmenuOpen(i) && option.submenu}
                     <DropdownMenuList

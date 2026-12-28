@@ -103,6 +103,13 @@
 
     function handleSelect(option: DropdownOption, event: MouseEvent | KeyboardEvent) {
         if (option.disabled || option.type === "divider" || option.type === "header") return;
+        if (option.href && typeof KeyboardEvent !== "undefined" && event instanceof KeyboardEvent) {
+            if (option.external) {
+                window.open(option.href, "_blank", "noopener,noreferrer");
+            } else {
+                window.location.assign(option.href);
+            }
+        }
         option.onclick?.(option as any); // Pass option to click handler
         open = false;
 
