@@ -132,6 +132,27 @@ describe("practice settings form", () => {
         expect(snapshot.targetPaceMode).toBe("custom");
         expect(snapshot.targetPaceSeconds).toBe(720);
     });
+
+    test("round trips focused bundleKey and allowUpstreamReveal while tolerating older snapshots", () => {
+        const legacy = createPracticeSettingsForm({ format: "test", testId: 77 });
+        expect(legacy.bundleKey).toBeNull();
+        expect(legacy.allowUpstreamReveal).toBe(false);
+        const legacyOut = practiceSettingsFromForm(legacy);
+        expect(legacyOut.bundleKey).toBeUndefined();
+        expect(legacyOut.allowUpstreamReveal).toBeUndefined();
+
+        const bundled = createPracticeSettingsForm({
+            format: "test",
+            testId: 77,
+            bundleKey: "  relay-6-16  ",
+            allowUpstreamReveal: true,
+        });
+        expect(bundled.bundleKey).toBe("relay-6-16");
+        expect(bundled.allowUpstreamReveal).toBe(true);
+        const bundledOut = practiceSettingsFromForm(bundled);
+        expect(bundledOut.bundleKey).toBe("relay-6-16");
+        expect(bundledOut.allowUpstreamReveal).toBe(true);
+    });
 });
 
 describe("configsForSelectedSeries", () => {

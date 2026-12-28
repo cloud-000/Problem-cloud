@@ -19,6 +19,8 @@
         remainingMs,
         totalElapsedMs,
         segmentRemainingMs = null,
+        segmentLabel = null,
+        segmentClockLabel = null,
         problemVisible,
         loading,
         allowPause,
@@ -43,6 +45,8 @@
         remainingMs: number | null;
         totalElapsedMs: number;
         segmentRemainingMs?: number | null;
+        segmentLabel?: string | null;
+        segmentClockLabel?: string | null;
         problemVisible: boolean;
         loading: boolean;
         allowPause: boolean;
@@ -69,7 +73,7 @@
             ? timeLimitSeconds == null
                 ? "Test elapsed time"
                 : "Test time remaining"
-            : "Segment time remaining",
+            : (segmentClockLabel ?? "Segment time remaining"),
     );
     let clockLow = $derived(clockIsRemaining && clockMs != null && clockMs <= 60_000);
     let showClock = $derived(!testFinished && (loading || problemVisible) && historyLength > 0);
@@ -108,6 +112,14 @@
                 </span>
                 <Icon name="keyboard_arrow_down" fontsize={16} class="shrink-0 text-muted-foreground" />
             </button>
+        {/if}
+
+        {#if !testFinished && segmentLabel}
+            <span
+                class="inline-flex h-7 shrink-0 items-center rounded-md border border-border/70 bg-surface-container-low px-1.5 sm:px-2 text-xs font-medium text-muted-foreground tabular-nums"
+            >
+                {segmentLabel}
+            </span>
         {/if}
     </div>
 {/snippet}

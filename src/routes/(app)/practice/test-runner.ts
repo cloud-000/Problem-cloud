@@ -13,6 +13,7 @@ import {
     type RequeueReason,
 } from "#lib/debrief.js";
 import { segmentCount, segmentRange } from "#lib/segment-timing.js";
+import { orderBundleProblems, type TestContextBlock } from "#lib/test-bundles.js";
 import { createPracticeHistoryEntry, type PracticeHistoryEntry } from "./practice-state";
 import {
     applyTestOutcome,
@@ -31,42 +32,58 @@ export type TestInitResult =
           kind: "finished";
           history: PracticeHistoryEntry[];
           historyIndex: number;
+          contextBlocks: TestContextBlock[];
       }
     | {
           kind: "active";
           history: PracticeHistoryEntry[];
           initialSegment: number;
           initialIndex: number;
+          contextBlocks: TestContextBlock[];
       };
 
 /**
- * Loads a test session's problems and prior submissions in parallel, reconciling
- * completed tests or restoring in-progress local drafts.
+ * Loads a test session's problems, context blocks, and prior submissions in
+ * parallel, reconciling completed tests or restoring in-progress local drafts.
+ * When `bundleKey` is set on a test session, filters to that linked bundle in
+ * solve order (anchor-first for relays).
  */
 export async function initializeTestSession(input: {
     session: Pick<PracticeSessionRow, "id" | "status">;
     testId: number | null;
+    bundleKey?: string | null;
     problemIds: number[] | null;
     isSegmented: boolean;
     segmentSize: number;
     trainerSource: Pick<
         TrainerDataSource,
         "kind" | "getSessionHistory" | "getTestProblems" | "getProblemsByIds" | "finishSession"
-    >;
+    > &
+        Partial<Pick<TrainerDataSource, "getTestContextBlocks">>;
     storage: DraftStorage | null;
     onErrorLog?: (label: string, err: unknown) => void;
 }): Promise<TestInitResult> {
-    const { session, testId, problemIds, isSegmented, segmentSize, trainerSource, storage } = input;
+    const { session, testId, bundleKey, problemIds, isSegmented, segmentSize, trainerSource, storage } = input;
     const logError = input.onErrorLog ?? ((label: string, err: unknown) => console.error(label, err));
 
     if (testId == null && !problemIds?.length) {
         return { kind: "empty" };
     }
 
-    const [graded, problems] = await Promise.all([
+    const [graded, rawProblems, contextBlocks] = await Promise.all([
         trainerSource.getSessionHistory(),
         testId != null ? trainerSource.getTestProblems(testId) : trainerSource.getProblemsByIds(problemIds ?? []),
+        testId != null && trainerSource.getTestContextBlocks
+            ? trainerSource.getTestContextBlocks(testId).catch((e) => {
+                  logError("Failed to load test context blocks:", e);
+                  return [] as TestContextBlock[];
+              })
+            : Promise.resolve([] as TestContextBlock[]),
     ]);
+
+    const normalizedBundleKey = bundleKey?.trim() || null;
+    const problems =
+        testId != null && normalizedBundleKey ? orderBundleProblems(rawProblems, normalizedBundleKey) : rawProblems;
 
     if (session.status === "ended" || graded.length > 0) {
         const history = reconcileTestHistory(problems, graded);
@@ -84,6 +101,7 @@ export async function initializeTestSession(input: {
             kind: "finished",
             history,
             historyIndex: history.length - 1,
+            contextBlocks,
         };
     }
 
@@ -97,7 +115,7 @@ export async function initializeTestSession(input: {
 
     const draft = loadTestDraft(storage, session.id);
     if (history.length === 0) {
-        return { kind: "active", history, initialSegment: 0, initialIndex: -1 };
+        return { kind: "active", history, initialSegment: 0, initialIndex: -1, contextBlocks };
     }
 
     const place = restoreTestDraft(history, draft);
@@ -107,7 +125,7 @@ export async function initializeTestSession(input: {
         const [segStart, segEnd] = segmentRange(initialSegment, segmentSize, history.length);
         const initialIndex =
             place.historyIndex >= segStart && place.historyIndex < segEnd ? place.historyIndex : segStart;
-        return { kind: "active", history, initialSegment, initialIndex };
+        return { kind: "active", history, initialSegment, initialIndex, contextBlocks };
     }
 
     return {
@@ -115,6 +133,7 @@ export async function initializeTestSession(input: {
         history,
         initialSegment: 0,
         initialIndex: place.historyIndex,
+        contextBlocks,
     };
 }
 

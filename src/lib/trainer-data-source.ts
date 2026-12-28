@@ -4,11 +4,13 @@ import {
     fetchByIds,
     fetchAllSeries,
     fetchPlayerRating,
+    fetchTestContextBlocks,
     TESTS_EMBED,
     type PlayerRating,
     type ProblemRating,
     type ProblemRow,
 } from "#lib/library.js";
+import type { TestContextBlock } from "#lib/test-bundles.js";
 import { clampElapsedMs } from "#lib/pacing.js";
 import {
     recordSubmission as recordOnlineSubmission,
@@ -199,6 +201,7 @@ export interface TrainerDataSource {
     getOlderSubmission(beforeId: number | null): Promise<OlderSubmission | null>;
     getSessionHistory(): Promise<SessionHistoryEntry[]>;
     getTestProblems(testId: number): Promise<ProblemRow[]>;
+    getTestContextBlocks?(testId: number): Promise<TestContextBlock[]>;
     getProblemsByIds(problemIds: number[]): Promise<ProblemRow[]>;
     recordTestSubmissions(inputs: TrainerTestSubmissionInput[]): Promise<void>;
     updateSettings(settings: PracticeSettings): Promise<void>;
@@ -304,6 +307,7 @@ export function createOnlineTrainerDataSource(input: {
             return fetchSessionHistory(supabase, (await requireSession()).id);
         },
         getTestProblems: (testId) => fetchTestProblems(supabase, testId),
+        getTestContextBlocks: (testId) => fetchTestContextBlocks(supabase, testId),
         getProblemsByIds: (problemIds) => fetchProblemsByIds(supabase, problemIds),
         async recordTestSubmissions(inputs) {
             if (!userId || inputs.length === 0) return;

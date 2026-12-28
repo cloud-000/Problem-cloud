@@ -31,8 +31,10 @@ export const PROOF_CONTEST_MAX_MINUTES = 360;
 const AMC_10_12_RE = /\bamc\s*(10|12)(?:\b|[ab]\b)/i;
 const AMC_8_RE = /\bamc\s*8\b/i;
 const AIME_RE = /\baime\b/i;
+const OLYMPIAD_PROOF_CONTEST_RE =
+    /\b(usamo|usajmo|usamts|mpfg\s+olympiad|hmic|imo|elmo|tstst|tst|rmm|egmo|apmo|putnam|olympiad)\b/i;
 const PROOF_CONTEST_RE =
-    /\b(usamo|usajmo|usamts|mpfg\s+olympiad|imo|elmo|tstst|tst|rmm|egmo|apmo|putnam|olympiad|proof)\b/i;
+    /\b(usamo|usajmo|usamts|mpfg\s+olympiad|hmic|imo|elmo|tstst|tst|rmm|egmo|apmo|putnam|olympiad|proof)\b/i;
 
 export function formatScoreNumber(value: number): string {
     if (!Number.isFinite(value)) return "0";
@@ -215,6 +217,21 @@ export function isProofContest(input: {
 }): boolean {
     const combined = `${input.seriesName ?? ""} ${input.testName ?? ""} ${input.format ?? ""}`.trim();
     return combined.length > 0 && PROOF_CONTEST_RE.test(combined);
+}
+
+/**
+ * True for full-day Olympiad proof contests (USAMO, USAJMO, IMO, Putnam, MPFG
+ * Olympiad, HMIC, USAMTS, etc.) that default to 4h 30m (270 min). Excludes
+ * shorter tournament Proof/Oral rounds (e.g. HMMT Proof, CHMMC Proof) which
+ * carry their own 60-minute contest defaults.
+ */
+export function isOlympiadProofContest(input: {
+    seriesName?: string | null;
+    testName?: string | null;
+    format?: string | null;
+}): boolean {
+    const combined = `${input.seriesName ?? ""} ${input.testName ?? ""} ${input.format ?? ""}`.trim();
+    return combined.length > 0 && OLYMPIAD_PROOF_CONTEST_RE.test(combined);
 }
 
 /** Format a mock exam's default title without duplicating a year already embedded in the paper name. */

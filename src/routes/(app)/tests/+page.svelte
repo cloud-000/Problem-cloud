@@ -69,6 +69,7 @@
         computePastSessionScore,
         contestScoringRuleForSeries,
         formatMockTestName,
+        isOlympiadProofContest,
         isProofContest,
         summarizeInProgressDraft,
     } from "../practice/contest-scoring";
@@ -232,6 +233,13 @@
             format: selectedTest?.format,
         }),
     );
+    let selectedIsOlympiadProofContest = $derived(
+        isOlympiadProofContest({
+            seriesName: selectedSeriesName,
+            testName: selectedTest?.name,
+            format: selectedTest?.format,
+        }),
+    );
     let selectedScoringRule = $derived(
         selectedIsProofContest ? null : contestScoringRuleForSeries(selectedSeriesName, selectedTest?.problemCount),
     );
@@ -239,13 +247,14 @@
         const base = resolveTimingRule({
             seriesName: selectedSeriesName,
             format: test.format,
+            division: test.division,
             problemCount: test.problemCount,
             dbTimeLimitSeconds: test.time_limit_seconds,
         });
         if (
             base.mode === "total-minutes" &&
             test.time_limit_seconds == null &&
-            isProofContest({
+            isOlympiadProofContest({
                 seriesName: selectedSeriesName,
                 testName: test.name,
                 format: test.format,
@@ -265,7 +274,11 @@
         if (rule?.mode === "total-minutes") return formatPaceDuration(v * 60);
         return `${v}m`;
     }
-    let isSegmentedRule = $derived(rule?.mode === "per-pair-minutes" || rule?.mode === "per-problem-seconds");
+    let isSegmentedRule = $derived(
+        rule?.mode === "per-pair-minutes" ||
+            rule?.mode === "per-problem-seconds" ||
+            rule?.mode === "per-set-minutes",
+    );
     let isCountdownRule = $derived(rule?.mode === "per-problem-seconds");
 
     let missingScope = $derived(
@@ -397,6 +410,8 @@
         if (!test) return;
         dialogError = null;
         unlimited = false;
+        strictTiming = true;
+        revealPerSegment = false;
         mockTimeManual = false;
         invalidMockTime = null;
         unitValue = resolveMockTimingRule(test).unitDefault;
@@ -1364,7 +1379,11 @@
                     <div class="min-w-0">
                         <span class="font-medium">Proof contest — self-graded, not auto-scored.</span>
                         <span class="text-muted-foreground">
-                            Default timing is 4h 30m per day; review your written solutions after submitting.
+                            {#if selectedIsOlympiadProofContest}
+                                Default timing is 4h 30m per day; review your written solutions after submitting.
+                            {:else}
+                                Review your written solutions after submitting.
+                            {/if}
                         </span>
                     </div>
                 </div>
@@ -1374,6 +1393,43 @@
                 >
                     <Icon name="score" fontsize={15} class="shrink-0 text-primary-soft-foreground" />
                     <span>{selectedScoringRule}</span>
+                </p>
+            {/if}
+
+            {#if selectedTest?.coupling_mode === "progressive"}
+                <p
+                    class="flex items-start gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-xs text-muted-foreground"
+                >
+                    <Icon name="book_5" fontsize={15} class="mt-0.5 shrink-0 text-primary-soft-foreground" />
+                    <span>
+                        Progressive round — shared definitions and section context are included and appear automatically
+                        as you progress through the paper.
+                    </span>
+                </p>
+            {:else if selectedTest?.coupling_mode === "bundled"}
+                <p
+                    class="flex items-start gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-xs text-muted-foreground"
+                >
+                    <Icon name="route" fontsize={15} class="mt-0.5 shrink-0 text-primary-soft-foreground" />
+                    <span>
+                        {#if rule?.mode === "per-set-minutes" && !unlimited}
+                            Timed relay sets ({timingSummary(rule, unitValue)}) — linked problems stay grouped with your
+                            upstream answers shown in context.
+                        {:else}
+                            Bundled round — linked relays and sets stay grouped in solve order with your upstream
+                            answers shown in context.
+                        {/if}
+                    </span>
+                </p>
+            {:else if selectedTest?.coupling_mode === "partial_bundles"}
+                <p
+                    class="flex items-start gap-2 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-2 text-xs text-muted-foreground"
+                >
+                    <Icon name="link" fontsize={15} class="mt-0.5 shrink-0 text-primary-soft-foreground" />
+                    <span>
+                        Contains linked problem sets — coupled relays and cycles stay connected with in-context
+                        navigation.
+                    </span>
                 </p>
             {/if}
 

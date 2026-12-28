@@ -20,7 +20,7 @@
  * code change while the rule still defines the slider's *shape*.
  */
 
-export type TimingSliderMode = "per-problem-seconds" | "per-pair-minutes" | "total-minutes";
+export type TimingSliderMode = "per-problem-seconds" | "per-pair-minutes" | "per-set-minutes" | "total-minutes";
 
 export type TimingRule = {
     mode: TimingSliderMode;
@@ -31,16 +31,24 @@ export type TimingRule = {
     unitStep: number;
     /**
      * Number of units the slider value is multiplied across: problems
-     * (per-problem), pairs (per-pair), or 1 (whole-test total).
+     * (per-problem), pairs (per-pair), sets/relays (per-set), or 1 (whole-test total).
      */
     unitCount: number;
-    /** Slider heading, e.g. "Minutes per pair" / "Seconds per problem". */
+    /** Slider heading, e.g. "Minutes per pair" / "Minutes per relay" / "Seconds per problem". */
     unitLabel: string;
+    /** Problems per timed segment for segmented modes (1 = problem, 2 = pair, 3 = relay, etc.). */
+    segmentSize?: number;
+    /** Singular unit label for segmented summaries (e.g. "relay", "pair", "problem"). */
+    segmentUnitSingular?: string;
+    /** Plural unit label for segmented summaries (e.g. "relays", "pairs", "problems"). */
+    segmentUnitPlural?: string;
 };
 
 const TOTAL_MIN_BOUNDS = { unitMin: 5, unitMax: 240, unitStep: 5 };
 const PAIR_MIN_BOUNDS = { unitMin: 1, unitMax: 15, unitStep: 1 };
+const SET_MIN_BOUNDS = { unitMin: 1, unitMax: 15, unitStep: 1 };
 const PROBLEM_SEC_BOUNDS = { unitMin: 15, unitMax: 120, unitStep: 5 };
+const POWER_FORMAT_RE = /^power$/i;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -49,6 +57,7 @@ const norm = (value: string | null | undefined): string => (value ?? "").trim().
 export type ResolveTimingInput = {
     seriesName: string | null;
     format: string | null;
+    division?: string | null;
     problemCount: number;
     /** Non-null `tests.time_limit_seconds` overrides the rule default. */
     dbTimeLimitSeconds?: number | null;
@@ -56,13 +65,15 @@ export type ResolveTimingInput = {
 
 /**
  * Resolve the timing rule for a test. Matchers are keyed on series name + format
- * (first match wins); anything unrecognized falls back to a 75-minute total.
+ * (+ optional division; first match wins); anything unrecognized falls back to a
+ * 75-minute total.
  */
 export function resolveTimingRule(input: ResolveTimingInput): TimingRule {
-    const { seriesName, format, dbTimeLimitSeconds } = input;
+    const { seriesName, format, division, dbTimeLimitSeconds } = input;
     const problemCount = Math.max(1, Math.floor(input.problemCount || 0) || 1);
     const series = norm(seriesName);
     const fmt = norm(format);
+    const div = norm(division);
 
     let rule: TimingRule;
 
@@ -73,6 +84,9 @@ export function resolveTimingRule(input: ResolveTimingInput): TimingRule {
             ...PAIR_MIN_BOUNDS,
             unitCount: Math.ceil(problemCount / 2),
             unitLabel: "Minutes per pair",
+            segmentSize: 2,
+            segmentUnitSingular: "pair",
+            segmentUnitPlural: "pairs",
         };
     } else if (series === "mathcounts" && fmt === "countdown") {
         rule = {
@@ -81,11 +95,26 @@ export function resolveTimingRule(input: ResolveTimingInput): TimingRule {
             ...PROBLEM_SEC_BOUNDS,
             unitCount: problemCount,
             unitLabel: "Seconds per problem",
+            segmentSize: 1,
+            segmentUnitSingular: "problem",
+            segmentUnitPlural: "problems",
+        };
+    } else if (series === "farml" && fmt === "relay" && problemCount >= 3 && problemCount % 3 === 0) {
+        const segmentSize = 3;
+        rule = {
+            mode: "per-set-minutes",
+            unitDefault: 6,
+            ...SET_MIN_BOUNDS,
+            unitCount: problemCount / segmentSize,
+            unitLabel: "Minutes per relay",
+            segmentSize,
+            segmentUnitSingular: "relay",
+            segmentUnitPlural: "relays",
         };
     } else {
         rule = {
             mode: "total-minutes",
-            unitDefault: totalMinutesDefault(series, fmt),
+            unitDefault: totalMinutesDefault(series, fmt, div, problemCount),
             ...TOTAL_MIN_BOUNDS,
             unitCount: 1,
             unitLabel: "Time limit",
@@ -100,12 +129,38 @@ export function resolveTimingRule(input: ResolveTimingInput): TimingRule {
     return rule;
 }
 
-/** Whole-test defaults (minutes) for known series/formats; 75 otherwise. */
-function totalMinutesDefault(series: string, fmt: string): number {
+/** Whole-test defaults (minutes) for known series/formats/divisions; 75 otherwise. */
+function totalMinutesDefault(series: string, fmt: string, division = "", problemCount = 1): number {
     if (series === "mathcounts" && fmt === "sprint") return 40;
     if (series === "mathcounts" && fmt === "team") return 20;
     if (series === "amc 8") return 40;
     if (series === "aime") return 180;
+    if (series === "bmt" && fmt === "relay") return 25;
+    // Uneven/non-3-multiple FARML Relay papers fall back to pooled timing so
+    // an anchor of Relay 2 is never locked inside Relay 1's segment.
+    if (series === "farml" && fmt === "relay") return Math.max(10, Math.ceil(problemCount / 3) * 6);
+    if ((series === "hmmt" || series === "hmmt november") && fmt === "guts") return 80;
+    if ((series === "hmmt" || series === "hmmt november" || series === "chmmc") && (fmt === "proof" || fmt === "oral")) {
+        return 60;
+    }
+    if ((series === "bmt" || series === "smt") && fmt === "guts") return 75;
+    if (series === "chmmc" && fmt === "mixer") return 45;
+    if (POWER_FORMAT_RE.test(fmt)) {
+        if (series === "smt") return 80;
+        if (
+            series === "bmt" ||
+            series === "pumac" ||
+            series === "chmmc" ||
+            series === "cmimc" ||
+            series === "farml" ||
+            series === "hmmt"
+        ) {
+            return 60;
+        }
+    }
+    if ((series === "mandelbrot" || series === "mandelbrot competition") && (division === "team play" || fmt === "team play")) {
+        return 60;
+    }
     return 75;
 }
 
@@ -130,9 +185,11 @@ export function timingPacing(rule: TimingRule, unitValue: number): Pacing {
     const value = Math.round(clamp(unitValue, rule.unitMin, rule.unitMax));
     switch (rule.mode) {
         case "per-pair-minutes":
-            return { kind: "segmented", segmentSize: 2, secondsPerSegment: value * 60 };
+            return { kind: "segmented", segmentSize: rule.segmentSize ?? 2, secondsPerSegment: value * 60 };
+        case "per-set-minutes":
+            return { kind: "segmented", segmentSize: rule.segmentSize ?? 3, secondsPerSegment: value * 60 };
         case "per-problem-seconds":
-            return { kind: "segmented", segmentSize: 1, secondsPerSegment: value };
+            return { kind: "segmented", segmentSize: rule.segmentSize ?? 1, secondsPerSegment: value };
         case "total-minutes":
             return { kind: "pooled", totalSeconds: value * 60 };
     }
@@ -145,6 +202,7 @@ export function timingTotalSeconds(rule: TimingRule, unitValue: number): number 
         case "per-problem-seconds":
             return Math.round(value) * rule.unitCount;
         case "per-pair-minutes":
+        case "per-set-minutes":
             return Math.round(value) * 60 * rule.unitCount;
         case "total-minutes":
             return Math.round(value) * 60;
@@ -157,6 +215,7 @@ function totalSecondsToUnit(rule: TimingRule, totalSeconds: number): number {
         case "per-problem-seconds":
             return Math.round(totalSeconds / rule.unitCount);
         case "per-pair-minutes":
+        case "per-set-minutes":
             return Math.round(totalSeconds / 60 / rule.unitCount);
         case "total-minutes":
             return Math.round(totalSeconds / 60);
@@ -187,9 +246,12 @@ export function timingSummary(rule: TimingRule, unitValue: number): string {
     const value = Math.round(clamp(unitValue, rule.unitMin, rule.unitMax));
     const total = formatDuration(timingTotalSeconds(rule, value));
     switch (rule.mode) {
-        case "per-pair-minutes": {
-            const pairs = rule.unitCount === 1 ? "1 pair" : `${rule.unitCount} pairs`;
-            return `${pairs} × ${value} min = ${total} total`;
+        case "per-pair-minutes":
+        case "per-set-minutes": {
+            const singular = rule.segmentUnitSingular ?? (rule.mode === "per-pair-minutes" ? "pair" : "set");
+            const plural = rule.segmentUnitPlural ?? (rule.mode === "per-pair-minutes" ? "pairs" : "sets");
+            const units = rule.unitCount === 1 ? `1 ${singular}` : `${rule.unitCount} ${plural}`;
+            return `${units} × ${value} min = ${total} total`;
         }
         case "per-problem-seconds":
             return `${rule.unitCount} × ${value}s = ${total} total`;

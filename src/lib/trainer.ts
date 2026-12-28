@@ -51,6 +51,15 @@ export type PracticeSettings = {
     // Test-format only: the test whose problems are worked through, in order, and
     // the total time allotment in seconds (null = unlimited / untimed).
     testId: number | null;
+    // Test-format only: optional focus onto one multi-problem bundle (e.g. a
+    // relay chain or cyclic Guts triplet) inside `testId`. When set, the test
+    // runner filters to that bundle in solve order. Optional for older snapshots.
+    bundleKey?: string | null;
+    // Test-format only (untimed/focused bundle practice): allows revealing the
+    // official answer of an upstream relay problem when stuck so downstream
+    // problems can still be practiced. Never honored on timed tests. Optional for
+    // older snapshots.
+    allowUpstreamReveal?: boolean;
     // Test-format custom Timed Set: explicit ordered problem IDs drawn at creation
     // time when `testId` is null. Uses the exact same pooled test UI & results.
     problemIds?: number[] | null;
@@ -330,7 +339,13 @@ export function defaultTestSettings(
     revealPerSegment = false,
     targetPaceMode: TargetPaceMode = "auto",
     targetPaceSeconds: number | null = null,
+    options: {
+        bundleKey?: string | null;
+        allowUpstreamReveal?: boolean;
+    } = {},
 ): PracticeSettings {
+    const bundleKey = options.bundleKey?.trim() || null;
+    const allowUpstreamReveal = Boolean(options.allowUpstreamReveal && timeLimitSeconds == null);
     return {
         ...defaultPracticeSettings(),
         format: "test",
@@ -343,7 +358,34 @@ export function defaultTestSettings(
         revealPerSegment,
         targetPaceMode,
         targetPaceSeconds,
+        ...(bundleKey ? { bundleKey } : {}),
+        ...(allowUpstreamReveal ? { allowUpstreamReveal: true } : {}),
     };
+}
+
+/**
+ * Default settings for a focused untimed practice session on a single linked
+ * bundle (relay chain, cyclic triplet, or shared-context set) within `testId`.
+ */
+export function defaultBundleTestSettings(
+    testId: number,
+    bundleKey: string,
+    options: { allowUpstreamReveal?: boolean; allowPause?: boolean } = {},
+): PracticeSettings {
+    return defaultTestSettings(
+        testId,
+        null,
+        { kind: "pooled", totalSeconds: null },
+        true,
+        options.allowPause ?? true,
+        false,
+        "auto",
+        null,
+        {
+            bundleKey,
+            allowUpstreamReveal: options.allowUpstreamReveal ?? true,
+        },
+    );
 }
 
 /**

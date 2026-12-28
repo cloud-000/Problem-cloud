@@ -76,3 +76,35 @@ export function segmentElapsedMs(
 export function segmentRemainingMs(secondsPerSegment: number, elapsedMs: number): number {
     return countdownRemainingMs(secondsPerSegment * 1000, elapsedMs);
 }
+
+/**
+ * Human-readable singular/plural label for a timed segment based on its size
+ * (1 = Problem, 2 = Pair, 3+ = Relay when relay-formatted else Set).
+ */
+export function segmentUnitLabel(
+    segmentSize: number,
+    options: { isRelay?: boolean } = {},
+): { singular: string; plural: string } {
+    if (segmentSize <= 1) return { singular: "Problem", plural: "Problems" };
+    if (segmentSize === 2) return { singular: "Pair", plural: "Pairs" };
+    if (options.isRelay) return { singular: "Relay", plural: "Relays" };
+    return { singular: "Set", plural: "Sets" };
+}
+
+/**
+ * Determine what pressing Enter should do inside a segmented test:
+ * - While another problem remains in the current segment, advance within the
+ *   segment (`"forward"`), never locking it early.
+ * - On the final problem of the final segment (outside per-problem reveal mode),
+ *   trigger normal test submission confirmation (`"submit"`).
+ * - Otherwise, advance/lock the current segment (`"advance"`).
+ */
+export function segmentedEnterAction(input: {
+    canSegmentForward: boolean;
+    onLastSegment: boolean;
+    revealPerSegment: boolean;
+}): "forward" | "submit" | "advance" {
+    if (input.canSegmentForward) return "forward";
+    if (input.onLastSegment && !input.revealPerSegment) return "submit";
+    return "advance";
+}

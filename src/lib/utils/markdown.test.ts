@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { markdownToHtml } from "./markdown";
+import { markdownToHtml, parseMarkdown } from "./markdown";
 import { astToHtml, parseMathStatement } from "./math-parser";
 
 describe("block structure", () => {
@@ -66,6 +66,64 @@ describe("block structure", () => {
         expect(html).toContain('<table class="pc-table">');
         expect(html).toContain("<th>n</th>");
         expect(html).toContain("<td>2</td>");
+    });
+
+    test("preserves |WxH dimensions on markdown images without leaking into alt", () => {
+        const ast = parseMarkdown("![Diagram|400x300](v2/fig.png)");
+        expect(ast).toHaveLength(1);
+        expect(ast[0]).toMatchObject({
+            type: "paragraph",
+            children: [
+                {
+                    type: "img",
+                    label: "Diagram",
+                    width: 400,
+                    height: 300,
+                },
+            ],
+        });
+
+        const bare = parseMarkdown("![|400x300](v2/fig.png)");
+        expect(bare[0]).toMatchObject({
+            type: "paragraph",
+            children: [
+                {
+                    type: "img",
+                    label: "",
+                    width: 400,
+                    height: 300,
+                },
+            ],
+        });
+        const html = markdownToHtml("![|400x300](v2/fig.png)");
+        expect(html).toContain('width="400"');
+        expect(html).toContain('height="300"');
+        expect(html).not.toContain("|400x300");
+    });
+
+    test("converts LaTeX tabular inside math regions to array while keeping prose intact", () => {
+        const html = markdownToHtml("Definition:\n\n$$\\begin{tabular}{cc}1 & 2\\end{tabular}$$");
+        expect(html).toContain("\\begin{array}{cc}1 &amp; 2\\end{array}");
+        expect(html).not.toContain("\\begin{tabular}");
+    });
+
+    test("safely renders allowlisted HTML tables while stripping source attributes and escaping untrusted tags", () => {
+        const src = [
+            "### Definition.",
+            "",
+            '<table onclick="alert(1)" class="evil"><thead><tr><th style="color:red">Term</th><th>Value</th></tr></thead><tbody><tr><td>**$a_1$**</td><td><script>x</script>2</td></tr></tbody></table>',
+            "",
+            "Bracket notation [i] stays literal prose.",
+        ].join("\n");
+        const html = markdownToHtml(src);
+        expect(html).toContain("<h3>Definition.</h3>");
+        expect(html).toContain('<div class="pc-table-wrap"><table class="pc-table">');
+        expect(html).toContain("<thead><tr><th>Term</th><th>Value</th></tr></thead>");
+        expect(html).toContain("<tbody><tr><td><strong>$a_1$</strong></td><td>&lt;script&gt;x&lt;/script&gt;2</td></tr></tbody>");
+        expect(html).not.toContain("onclick");
+        expect(html).not.toContain("evil");
+        expect(html).not.toContain("color:red");
+        expect(html).toContain("<p>Bracket notation [i] stays literal prose.</p>");
     });
 });
 

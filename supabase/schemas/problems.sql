@@ -37,6 +37,7 @@ create table public.tests (
                        ('source_missing', 'not_applicable', 'needs_review')),
   coupling_mode    text not null default 'independent' check (coupling_mode in
                        ('independent', 'partial_bundles', 'bundled', 'progressive')),
+  context_blocks   jsonb check (context_blocks is null or pg_catalog.jsonb_typeof(context_blocks) = 'array'),
   difficulty       integer default 0,
   quality          integer default 0,
   -- Default time allotment for taking this test, in seconds. null = untimed /

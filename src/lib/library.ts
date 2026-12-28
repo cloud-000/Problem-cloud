@@ -21,6 +21,7 @@ import {
 } from "#lib/library/problem-order.js";
 import { compactContestTokens, escapeIlikePattern, parseProblemSearch } from "#lib/library/search.js";
 import { BROWSE_INTENT, type BrowseQueryV1, type OfflineBrowseProblemV1 } from "#lib/offline/types.js";
+import { parseTestContextBlocks, type TestContextBlock } from "#lib/test-bundles.js";
 
 type Supabase = SupabaseClient<Database>;
 const isBrowser = () => typeof window !== "undefined";
@@ -33,7 +34,16 @@ export function isRemoteConnectivityError(error: unknown): boolean {
 
 // Row shapes. Tests/problems carry their joined parent names for display.
 export type SeriesRow = Tables<"series">;
-export type TestRow = Tables<"tests"> & { series?: { name: string } | null };
+export type TestRow = Omit<Tables<"tests">, "context_blocks"> & {
+    context_blocks?: Tables<"tests">["context_blocks"];
+    series?: { name: string } | null;
+};
+
+// Explicit column projection for test list pages: deliberately omits
+// `context_blocks` so `/library?tab=tests` never transfers multi-KB Power Round
+// JSONB preambles. Context blocks are loaded on demand via `fetchTestContextBlocks`.
+const TEST_LIST_SELECT =
+    "id, series_id, name, year, aops_category_id, section, type, division, division_order, format, format_order, is_computational, response_kind, answer_status, coupling_mode, difficulty, quality, time_limit_seconds, has_all_answers, missing_answers_count, problem_count, sync_key, series(name)";
 /** A problem's Glicko rating for one scope (its skill/difficulty signal). */
 export interface ProblemRating {
     rating: number;
@@ -383,7 +393,7 @@ export async function fetchSeries(supabase: Supabase, f: Filters = {}, page = 0)
 
 export async function fetchTests(supabase: Supabase, f: Filters = {}, page = 0): Promise<TestRow[]> {
     if (isBrowser() && catalogReadRuntime.effective === "local") throw new LocalCatalogUnavailable("not-downloaded");
-    let q = supabase.from("tests").select("*, series(name)");
+    let q = supabase.from("tests").select(TEST_LIST_SELECT);
     const search = f.search?.trim();
     const searchIds = search ? parseLibrarySearchIds(search) : null;
     if (searchIds?.length) q = q.in("id", searchIds);
@@ -1152,7 +1162,7 @@ export async function fetchByIds(
  */
 export type TestSummary = Pick<
     TestRow,
-    "id" | "name" | "year" | "series_id" | "format" | "time_limit_seconds" | "coupling_mode"
+    "id" | "name" | "year" | "series_id" | "division" | "format" | "time_limit_seconds" | "coupling_mode"
 > & {
     problemCount: number;
 };
@@ -1160,7 +1170,7 @@ export type TestSummary = Pick<
 export async function fetchAllTests(supabase: Supabase): Promise<TestSummary[]> {
     const { data, error } = await supabase
         .from("tests")
-        .select("id, name, year, series_id, format, time_limit_seconds, coupling_mode, problem_count")
+        .select("id, name, year, series_id, division, format, time_limit_seconds, coupling_mode, problem_count")
         .order("year", { ascending: false, nullsFirst: false })
         .order("name");
     if (error) throw error;
@@ -1175,7 +1185,7 @@ export async function fetchTestsForSeries(supabase: Supabase, seriesId: number |
     const numId = typeof seriesId === "string" ? Number(seriesId) : seriesId;
     const { data, error } = await supabase
         .from("tests")
-        .select("id, name, year, series_id, format, time_limit_seconds, coupling_mode, problem_count")
+        .select("id, name, year, series_id, division, format, time_limit_seconds, coupling_mode, problem_count")
         .eq("series_id", numId)
         .order("year", { ascending: false, nullsFirst: false })
         .order("name");
@@ -1184,6 +1194,18 @@ export async function fetchTestsForSeries(supabase: Supabase, seriesId: number |
         ...rest,
         problemCount: problem_count ?? 0,
     }));
+}
+
+/**
+ * Single-PK lookup for a test's structured context blocks (Power Round
+ * definitions, section preambles). Keeps problem & test list queries lightweight.
+ */
+export async function fetchTestContextBlocks(supabase: Supabase, testId: number): Promise<TestContextBlock[]> {
+    if (!Number.isInteger(testId) || testId <= 0) return [];
+    if (isBrowser() && catalogReadRuntime.effective === "local") return [];
+    const { data, error } = await supabase.from("tests").select("context_blocks").eq("id", testId).maybeSingle();
+    if (error) throw error;
+    return parseTestContextBlocks(data?.context_blocks);
 }
 
 /** Lightweight `{id, name}` list to populate the series filter combobox. */

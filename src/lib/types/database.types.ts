@@ -53,14 +53,14 @@ export type Database = {
                   ]
                 },_import_tests: {
                   Row: {
-                    answer_status: string | null,aops_category_id: string | null,coupling_mode: string,difficulty: number | null,division: string | null,division_order: number | null,format: string | null,format_order: number | null,is_computational: boolean,name: string,quality: number | null,response_kind: string | null,section: number,series_name: string,sync_key: string,type: string | null,year: number | null
+                    answer_status: string | null,aops_category_id: string | null,context_blocks: Json | null,coupling_mode: string,difficulty: number | null,division: string | null,division_order: number | null,format: string | null,format_order: number | null,is_computational: boolean,name: string,quality: number | null,response_kind: string | null,section: number,series_name: string,sync_key: string,type: string | null,year: number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    answer_status?: string | null,aops_category_id?: string | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,is_computational?: boolean,name: string,quality?: number | null,response_kind?: string | null,section?: number,series_name: string,sync_key: string,type?: string | null,year?: number | null
+                    answer_status?: string | null,aops_category_id?: string | null,context_blocks?: Json | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,is_computational?: boolean,name: string,quality?: number | null,response_kind?: string | null,section?: number,series_name: string,sync_key: string,type?: string | null,year?: number | null
                   }
                   Update: {
-                    answer_status?: string | null,aops_category_id?: string | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,is_computational?: boolean,name?: string,quality?: number | null,response_kind?: string | null,section?: number,series_name?: string,sync_key?: string,type?: string | null,year?: number | null
+                    answer_status?: string | null,aops_category_id?: string | null,context_blocks?: Json | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,is_computational?: boolean,name?: string,quality?: number | null,response_kind?: string | null,section?: number,series_name?: string,sync_key?: string,type?: string | null,year?: number | null
                   }
                   Relationships: [
                     
@@ -877,14 +877,14 @@ isOneToOne: false
                   ]
                 },tests: {
                   Row: {
-                    answer_status: string | null,aops_category_id: string | null,coupling_mode: string,difficulty: number | null,division: string | null,division_order: number | null,format: string | null,format_order: number | null,has_all_answers: boolean,id: number,is_computational: boolean,missing_answers_count: number,name: string,problem_count: number,quality: number | null,response_kind: string | null,section: number,series_id: number | null,sync_key: string | null,time_limit_seconds: number | null,type: string | null,year: number | null
+                    answer_status: string | null,aops_category_id: string | null,context_blocks: Json | null,coupling_mode: string,difficulty: number | null,division: string | null,division_order: number | null,format: string | null,format_order: number | null,has_all_answers: boolean,id: number,is_computational: boolean,missing_answers_count: number,name: string,problem_count: number,quality: number | null,response_kind: string | null,section: number,series_id: number | null,sync_key: string | null,time_limit_seconds: number | null,type: string | null,year: number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    answer_status?: string | null,aops_category_id?: string | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,has_all_answers?: boolean,id?: number,is_computational?: boolean,missing_answers_count?: number,name: string,problem_count?: number,quality?: number | null,response_kind?: string | null,section?: number,series_id?: number | null,sync_key?: string | null,time_limit_seconds?: number | null,type?: string | null,year?: number | null
+                    answer_status?: string | null,aops_category_id?: string | null,context_blocks?: Json | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,has_all_answers?: boolean,id?: number,is_computational?: boolean,missing_answers_count?: number,name: string,problem_count?: number,quality?: number | null,response_kind?: string | null,section?: number,series_id?: number | null,sync_key?: string | null,time_limit_seconds?: number | null,type?: string | null,year?: number | null
                   }
                   Update: {
-                    answer_status?: string | null,aops_category_id?: string | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,has_all_answers?: boolean,id?: number,is_computational?: boolean,missing_answers_count?: number,name?: string,problem_count?: number,quality?: number | null,response_kind?: string | null,section?: number,series_id?: number | null,sync_key?: string | null,time_limit_seconds?: number | null,type?: string | null,year?: number | null
+                    answer_status?: string | null,aops_category_id?: string | null,context_blocks?: Json | null,coupling_mode?: string,difficulty?: number | null,division?: string | null,division_order?: number | null,format?: string | null,format_order?: number | null,has_all_answers?: boolean,id?: number,is_computational?: boolean,missing_answers_count?: number,name?: string,problem_count?: number,quality?: number | null,response_kind?: string | null,section?: number,series_id?: number | null,sync_key?: string | null,time_limit_seconds?: number | null,type?: string | null,year?: number | null
                   }
                   Relationships: [
                     {

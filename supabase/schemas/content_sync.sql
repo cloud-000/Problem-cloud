@@ -75,6 +75,7 @@ create unlogged table public._import_tests (
                        ('source_missing', 'not_applicable', 'needs_review')),
   coupling_mode    text not null default 'independent' check (coupling_mode in
                        ('independent', 'partial_bundles', 'bundled', 'progressive')),
+  context_blocks   jsonb check (context_blocks is null or pg_catalog.jsonb_typeof(context_blocks) = 'array'),
   difficulty       integer default 0,   -- seed-only
   quality          integer default 0    -- seed-only
 );
@@ -366,15 +367,21 @@ begin
   end if;
 
   -- tests: match on sync_key. name/year/type/division/format/is_computational,
-  -- coverage declarations, and display orders are scraper-owned;
-  -- difficulty/quality (and time_limit_seconds) are seed-then-lock. section and
-  -- aops_category_id are identity components (baked into sync_key) so they only
-  -- ever change by minting a new key -> a new row; not updated here.
+  -- coverage declarations, coupling_mode, context_blocks, and display orders
+  -- are scraper-owned; difficulty/quality (and time_limit_seconds) are
+  -- seed-then-lock. section and aops_category_id are identity components (baked
+  -- into sync_key) so they only ever change by minting a new key -> a new row;
+  -- not updated here.
   with src as (
     select it.sync_key, s.id as series_id, it.name, it.year, it.aops_category_id,
            it.section, it.type, it.division, it.division_order,
            it.format, it.format_order, it.is_computational,
            it.response_kind, it.answer_status, it.coupling_mode,
+           case
+             when it.context_blocks is null or pg_catalog.jsonb_array_length(it.context_blocks) = 0
+               then null
+             else it.context_blocks
+           end as context_blocks,
            it.difficulty, it.quality
     from public._import_tests it
     join public.series s on s.name = it.series_name
@@ -384,11 +391,11 @@ begin
       (sync_key, series_id, name, year, aops_category_id, section,
        type, division, division_order, format, format_order,
        is_computational, response_kind, answer_status, coupling_mode,
-       difficulty, quality)
+       context_blocks, difficulty, quality)
     select sync_key, series_id, name, year, aops_category_id, section,
            type, division, division_order, format, format_order,
            is_computational, response_kind, answer_status, coupling_mode,
-           difficulty, quality
+           context_blocks, difficulty, quality
     from src
     on conflict (sync_key) do update
       set series_id        = excluded.series_id,
@@ -402,7 +409,8 @@ begin
           is_computational = excluded.is_computational,
           response_kind    = excluded.response_kind,
           answer_status    = excluded.answer_status,
-          coupling_mode    = excluded.coupling_mode
+          coupling_mode    = excluded.coupling_mode,
+          context_blocks   = excluded.context_blocks
       where tests.series_id        is distinct from excluded.series_id
          or tests.name             is distinct from excluded.name
          or tests.year             is distinct from excluded.year
@@ -415,6 +423,7 @@ begin
          or tests.response_kind    is distinct from excluded.response_kind
          or tests.answer_status    is distinct from excluded.answer_status
          or tests.coupling_mode    is distinct from excluded.coupling_mode
+         or tests.context_blocks   is distinct from excluded.context_blocks
     returning (xmax = 0) as inserted
   )
   select

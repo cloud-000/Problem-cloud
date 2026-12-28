@@ -100,6 +100,8 @@ export type PracticeSettingsForm = {
     mode: PracticeMode;
     format: SessionFormat;
     testId: number | null;
+    bundleKey: string | null;
+    allowUpstreamReveal: boolean;
     problemIds: number[] | null;
     timeLimitSeconds: number | null;
     pacing: Pacing | null;
@@ -195,6 +197,8 @@ export function createPracticeSettingsForm(raw: Partial<PracticeSettings> = {}):
         mode: settings.mode,
         format: settings.format ?? "practice",
         testId: settings.testId ?? null,
+        bundleKey: typeof settings.bundleKey === "string" && settings.bundleKey.trim() ? settings.bundleKey.trim() : null,
+        allowUpstreamReveal: settings.allowUpstreamReveal ?? false,
         problemIds: settings.problemIds ? [...settings.problemIds] : null,
         timeLimitSeconds: settings.timeLimitSeconds ?? null,
         pacing: settings.pacing ?? null,
@@ -241,6 +245,8 @@ export function practiceSettingsFromForm(form: PracticeSettingsForm): PracticeSe
         historyVersion: 1,
         format: form.format,
         testId: form.testId,
+        ...(form.bundleKey ? { bundleKey: form.bundleKey } : {}),
+        ...(form.allowUpstreamReveal ? { allowUpstreamReveal: true } : {}),
         problemIds: form.problemIds ? [...form.problemIds] : null,
         timeLimitSeconds: form.timeLimitSeconds,
         pacing: form.pacing,

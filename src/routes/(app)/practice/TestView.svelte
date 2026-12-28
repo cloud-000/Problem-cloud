@@ -8,7 +8,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
-    import { ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
+    import { ProblemAnswer, ProblemSolution, ProblemStatement, TestContextPanel } from "#lib/components/problem/index.js";
     import { Modal } from "#lib/components/modal/index.js";
     import { ProblemGrid, type ProblemGridCell } from "#lib/components/problem-grid/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
@@ -17,10 +17,23 @@
     import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
     import DebugInfo from "./DebugInfo.svelte";
     import type { ProblemRow } from "#lib/library.js";
-    import { FORMAT_BEHAVIOR, type PracticeSettings, type ProblemProgress } from "#lib/trainer.js";
+    import {
+        FORMAT_BEHAVIOR,
+        defaultBundleTestSettings,
+        type PracticeSettings,
+        type ProblemProgress,
+    } from "#lib/trainer.js";
     import type { TrainerDataSource } from "#lib/trainer-data-source.js";
     import { countdownRemainingMs } from "#lib/countdown.js";
-    import { isLastSegment, segmentCount, segmentElapsedMs, segmentRange } from "#lib/segment-timing.js";
+    import {
+        isLastSegment,
+        segmentCount,
+        segmentElapsedMs,
+        segmentRange,
+        segmentUnitLabel,
+        segmentedEnterAction,
+    } from "#lib/segment-timing.js";
+    import { groupTestBundles, type TestBundle, type TestContextBlock } from "#lib/test-bundles.js";
     import { startSession, type PracticeSessionRow } from "#lib/sessions.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { activeNavState } from "#lib/state/active-nav.svelte.js";
@@ -42,6 +55,7 @@
     import MetadataBar from "./MetadataBar.svelte";
     import TestTopbar from "./TestTopbar.svelte";
     import TestFooter from "./TestFooter.svelte";
+    import TestBundleBar from "./TestBundleBar.svelte";
     import TestResults from "./TestResults.svelte";
     import { TrainerRatingsController } from "./trainer-ratings.svelte";
     import { openProblemReportModal } from "./trainer-report";
@@ -125,6 +139,7 @@
     const INTERSTITIAL_FLASH_MS = 3000;
 
     let history = $state<PracticeHistoryEntry[]>([]);
+    let contextBlocks = $state<TestContextBlock[]>([]);
     let historyIndex = $state(-1);
     let problem = $state<ProblemRow | null>(null);
     let currentSource = $state<PracticeHistoryEntry["source"]>("practice");
@@ -150,6 +165,25 @@
     let onLastSegment = $derived(isSegmented ? isLastSegment(currentSegment, history.length, segmentSize) : true);
     let canSegmentForward = $derived(isSegmented && historyIndex < segBounds[1] - 1);
     let canGoBack = $derived(isSegmented ? historyIndex > segBounds[0] : historyIndex > 0);
+
+    let bundles = $derived(groupTestBundles(history.map((e) => e.problem)));
+    let bundleByProblemId = $derived(
+        new Map<number, TestBundle>(bundles.flatMap((b) => b.members.map((m) => [m.id, b] as const))),
+    );
+    let currentBundle = $derived(problem ? (bundleByProblemId.get(problem.id) ?? null) : null);
+    let isRelayTest = $derived(
+        bundles.some((b) => b.kind === "relay") ||
+            (history[0]?.problem.tests?.format ?? "").trim().toLowerCase() === "relay",
+    );
+    let segUnit = $derived(segmentUnitLabel(segmentSize, { isRelay: isRelayTest }));
+    let canRevealUpstream = $derived(
+        Boolean(
+            settingsForm.allowUpstreamReveal &&
+                settingsForm.timeLimitSeconds == null &&
+                !isSegmented &&
+                !testFinished,
+        ),
+    );
 
     let responseKind = $derived(problem ? resolveResponseKind(problem) : "unknown");
     let responseMode = $derived(inputModeFor(responseKind));
@@ -186,6 +220,7 @@
             const result = await initializeTestSession({
                 session: s,
                 testId: settingsForm.testId,
+                bundleKey: settingsForm.bundleKey,
                 problemIds: settingsForm.problemIds,
                 isSegmented,
                 segmentSize,
@@ -194,9 +229,11 @@
             });
             if (result.kind === "empty") {
                 problem = null;
+                contextBlocks = [];
                 return;
             }
             history = result.history;
+            contextBlocks = result.contextBlocks;
             if (result.kind === "finished") {
                 historyIndex = result.historyIndex;
                 testFinished = true;
@@ -434,26 +471,39 @@
         submitTest();
     }
 
+    let segmentUnansweredCount = $derived.by(() => {
+        if (!isSegmented) return 0;
+        const [start, end] = segBounds;
+        let missing = 0;
+        for (let i = start; i < end; i++) {
+            if (!isAnsweredAt(i)) missing += 1;
+        }
+        return missing;
+    });
+
     function requestAdvanceSegment() {
         if (submittingTest || testFinished || paused) return;
         if (revealPerSegment) {
             advanceSegment();
             return;
         }
-        const [start, end] = segBounds;
-        let anyAnswered = false;
-        for (let i = start; i < end; i++) {
-            if (isAnsweredAt(i)) {
-                anyAnswered = true;
-                break;
-            }
-        }
-        if (!anyAnswered) {
+        if (segmentUnansweredCount > 0) {
             confirmKind = "advance";
             confirmOpen = true;
             return;
         }
         advanceSegment();
+    }
+
+    function handleSegmentedEnter() {
+        const action = segmentedEnterAction({
+            canSegmentForward,
+            onLastSegment,
+            revealPerSegment,
+        });
+        if (action === "forward") goForward();
+        else if (action === "submit") requestSubmitTest();
+        else requestAdvanceSegment();
     }
 
     function confirmProceed() {
@@ -651,6 +701,7 @@
             await goto(resolve(`practice?session=${row.id}`));
         } catch (e) {
             toasts.error((e as Error).message || "Could not start retake");
+        } finally {
             retakeBusy = false;
         }
     }
@@ -664,6 +715,27 @@
         });
         allowLeaving = true;
         await goto(resolve("practice"));
+    }
+
+    async function practiceBundle(bundle: TestBundle) {
+        if (retakeBusy || !user || settingsForm.testId == null) return;
+        retakeBusy = true;
+        try {
+            const baseName = testName ?? activeSession.name ?? "Test";
+            const row = await startSession(supabase, user.id, {
+                name: `${baseName} · ${bundle.label}`,
+                settings: defaultBundleTestSettings(settingsForm.testId, bundle.key, {
+                    allowUpstreamReveal: true,
+                    allowPause: true,
+                }),
+            });
+            allowLeaving = true;
+            await goto(resolve(`practice?session=${row.id}`));
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not start bundle practice");
+        } finally {
+            retakeBusy = false;
+        }
     }
 
     // ---- Keep Tests highlighted in app nav during active & finished tests ------
@@ -837,7 +909,7 @@
             if (isInteractive) return;
             if (isSegmented) {
                 event.preventDefault();
-                requestAdvanceSegment();
+                handleSegmentedEnter();
             } else if (!isLatest) {
                 event.preventDefault();
                 goForward();
@@ -872,6 +944,8 @@
         {paused}
         {autoPaused}
         {segmentRemainingMs}
+        segmentLabel={isSegmented && segmentSize > 1 ? `${segUnit.singular} ${currentSegment + 1} of ${segTotal}` : null}
+        segmentClockLabel={isSegmented ? `${segUnit.singular} time remaining` : null}
         flagged={answerState.flagged}
         onToggleFlag={toggleFlag}
         {moreOptions}
@@ -935,6 +1009,7 @@
             {:else if testFinished}
                 <TestResults
                     {history}
+                    {contextBlocks}
                     summary={testSummary}
                     elapsedMs={testElapsedTotalMs}
                     sessionId={currentSessionId}
@@ -945,6 +1020,7 @@
                     userId={user?.id ?? null}
                     onRetake={user ? () => void retakeTest() : undefined}
                     onPracticeMissed={user ? (ids) => void practiceMissed(ids) : undefined}
+                    onPracticeBundle={user && settingsForm.testId != null ? (b) => void practiceBundle(b) : undefined}
                     {retakeBusy}
                 />
             {:else if history.length === 0 || !problem}
@@ -996,6 +1072,29 @@
                                 />
                             {/if}
 
+                            {#if contextBlocks.length > 0}
+                                <TestContextPanel
+                                    blocks={contextBlocks}
+                                    problemN={problem.n}
+                                    problemBundleKey={problem.bundle_key}
+                                    class="w-full max-w-[48rem]"
+                                />
+                            {/if}
+
+                            {#if currentBundle}
+                                <TestBundleBar
+                                    bundle={currentBundle}
+                                    {history}
+                                    currentIndex={historyIndex}
+                                    currentAnswer={answerState.answer}
+                                    currentSelectedChoice={answerState.selectedChoice}
+                                    {canRevealUpstream}
+                                    segmentBounds={isSegmented ? segBounds : null}
+                                    onSelectIndex={jumpToIndex}
+                                    class="w-full max-w-[48rem]"
+                                />
+                            {/if}
+
                             <div class="my-auto flex min-h-fit w-full flex-none flex-col items-center justify-center">
                                 <ProblemStatement
                                     {problem}
@@ -1020,7 +1119,7 @@
                                         showAnswerState={revealActive && answerState.submitted && hasAnswer}
                                         disabled={revealActive || paused}
                                         onEnter={isSegmented
-                                            ? () => requestAdvanceSegment()
+                                            ? () => handleSegmentedEnter()
                                             : !isLatest && !paused
                                               ? () => goForward()
                                               : undefined}
@@ -1063,19 +1162,20 @@
                                 <div
                                     class="flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground"
                                 >
-                                    <Icon name={segmentSize === 1 ? "bolt" : "layers"} fontsize={24} />
+                                    <Icon
+                                        name={segmentSize === 1 ? "bolt" : isRelayTest ? "route" : "layers"}
+                                        fontsize={24}
+                                    />
                                 </div>
                                 <div class="flex flex-col gap-1">
                                     <h2 class="text-lg font-semibold">
-                                        {segmentSize === 1
-                                            ? `Problem ${interstitial.segment + 1} of ${segTotal}`
-                                            : `Pair ${interstitial.segment + 1} of ${segTotal}`}
+                                        {segUnit.singular} {interstitial.segment + 1} of {segTotal}
                                     </h2>
                                     <p class="text-xs text-muted-foreground">
                                         {#if segmentSize === 1}
                                             Starting…
                                         {:else}
-                                            Previous pair locked{secondsPerSegment != null
+                                            Previous {segUnit.singular.toLowerCase()} locked{secondsPerSegment != null
                                                 ? ` · ${Math.round(secondsPerSegment / 60)} min`
                                                 : ""}
                                         {/if}
@@ -1083,7 +1183,7 @@
                                 </div>
                                 {#if segmentSize > 1}
                                     <Button size="sm" class="gap-1.5" onclick={dismissInterstitial}>
-                                        Start pair
+                                        Start {segUnit.singular.toLowerCase()}
                                         <Icon name="arrow_forward" />
                                     </Button>
                                 {/if}
@@ -1100,6 +1200,7 @@
                         segmented={isSegmented}
                         {canSegmentForward}
                         lastSegment={onLastSegment}
+                        segmentUnitLabel={isSegmented && segmentSize > 1 ? segUnit.singular.toLowerCase() : null}
                         revealMode={revealPerSegment}
                         {segmentRevealed}
                         onAdvanceSegment={requestAdvanceSegment}
@@ -1231,11 +1332,17 @@
         <Modal
             bind:open={confirmOpen}
             size="sm"
-            title={confirmKind === "advance" ? "Submit this round?" : "Submit test?"}
+            title={confirmKind === "advance" ? `Submit this ${segUnit.singular.toLowerCase()}?` : "Submit test?"}
         >
             <p class="text-sm text-muted-foreground">
                 {#if confirmKind === "advance"}
-                    You haven't answered anything in this round. Continuing locks it — you won't be able to come back.
+                    {#if segmentUnansweredCount >= segBounds[1] - segBounds[0]}
+                        You haven't answered anything in this {segUnit.singular.toLowerCase()}. Continuing locks it — you won't be able to come back.
+                    {:else}
+                        {segmentUnansweredCount}
+                        {segmentUnansweredCount === 1 ? "problem is" : "problems are"} still unanswered in this
+                        {segUnit.singular.toLowerCase()}. Continuing locks it — you won't be able to come back.
+                    {/if}
                 {:else}
                     {#if unansweredCount > 0 && flaggedCount > 0}
                         {unansweredCount}

@@ -28,7 +28,10 @@
 import {
     astToHtml,
     MATH_REGION_REGEX,
-    resolveImageSrc,
+    matchHtmlTable,
+    parseHtmlTable,
+    parseMarkdownImageNode,
+    preprocessTabular,
     type ASTNode,
     type TableCell,
     type TableRow,
@@ -146,7 +149,7 @@ function parseInline(text: string): ASTNode[] {
             // A code span's body is verbatim: never re-parsed for markup.
             nodes.push({ type: "code", content: match[2] });
         } else if (match[4] !== undefined) {
-            nodes.push({ type: "img", label: match[3], src: resolveImageSrc(match[4]) });
+            nodes.push(parseMarkdownImageNode(match[3], match[4]));
         } else if (match[6] !== undefined) {
             nodes.push({ type: "url", href: match[6], children: parseInline(match[5]) });
         } else if (match[7] !== undefined) {
@@ -212,6 +215,7 @@ function matchBullet(line: string): RegExpExecArray | null {
 const ORDERED = /^(\s*)(\d{1,9})[.)]\s+(.*)$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_DIVIDER = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/;
+const HTML_TABLE_OPEN = /^\s*(<table\b[^>]*>)/i;
 
 /** Split a `| a | b |` row into its cell texts. */
 function tableCells(line: string): string[] {
@@ -299,6 +303,31 @@ function parseBlocks(text: string): ASTNode[] {
             continue;
         }
 
+        const htmlTableOpen = HTML_TABLE_OPEN.exec(line);
+        if (htmlTableOpen) {
+            const remainder = lines.slice(index).join("\n");
+            const openTagEnd = htmlTableOpen[0].length;
+            const { end, inner } = matchHtmlTable(remainder, openTagEnd);
+            if (end !== -1) {
+                const tableNode = parseHtmlTable(inner, (cell) => parseInlineWithBreaks(cell));
+                if (tableNode) {
+                    flushParagraph();
+                    nodes.push(tableNode);
+                    const consumed = remainder.slice(0, end);
+                    const consumedNewlines = (consumed.match(/\n/g) ?? []).length;
+                    const trailing = remainder.slice(end).split("\n")[0];
+                    if (trailing.trim()) {
+                        // Replace current line slot with trailing content on the same line.
+                        lines[index + consumedNewlines] = trailing;
+                        index += consumedNewlines;
+                    } else {
+                        index += consumedNewlines + 1;
+                    }
+                    continue;
+                }
+            }
+        }
+
         if (TABLE_ROW.test(line) && index + 1 < lines.length && TABLE_DIVIDER.test(lines[index + 1])) {
             flushParagraph();
             const head: TableRow[] = [{ cells: toCells(line, true) }];
@@ -377,7 +406,7 @@ function parseBlocks(text: string): ASTNode[] {
  * first and last step can see a `$`, which is the whole point.
  */
 export function parseMarkdown(text: string): ASTNode[] {
-    const { text: masked, regions } = maskMath(text);
+    const { text: masked, regions } = maskMath(preprocessTabular(text));
     return unmaskNodes(parseBlocks(masked), regions);
 }
 

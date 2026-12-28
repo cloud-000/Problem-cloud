@@ -9,6 +9,7 @@ import {
     detectContestScoringKind,
     formatMockTestName,
     formatScoreNumber,
+    isOlympiadProofContest,
     isProofContest,
     summarizeInProgressDraft,
 } from "./contest-scoring";
@@ -162,15 +163,22 @@ describe("contest-scoring", () => {
         expect(timedPast.isOfficialFormula).toBe(false);
     });
 
-    test("detects proof-only olympiad contests", () => {
+    test("detects proof-only olympiad contests separately from shorter tournament Proof rounds", () => {
         expect(isProofContest({ seriesName: "USAMO" })).toBe(true);
         expect(isProofContest({ seriesName: "USAJMO" })).toBe(true);
         expect(isProofContest({ seriesName: "USAMTS" })).toBe(true);
         expect(isProofContest({ seriesName: "MPFG Olympiad" })).toBe(true);
         expect(isProofContest({ seriesName: "IMO" })).toBe(true);
+        expect(isProofContest({ seriesName: "HMMT", format: "Proof" })).toBe(true);
         expect(isProofContest({ seriesName: "AMC 10" })).toBe(false);
         expect(isProofContest({ seriesName: "AIME" })).toBe(false);
         expect(isProofContest({ seriesName: "MATHCOUNTS", format: "Sprint" })).toBe(false);
+
+        expect(isOlympiadProofContest({ seriesName: "USAMO" })).toBe(true);
+        expect(isOlympiadProofContest({ seriesName: "HMIC" })).toBe(true);
+        expect(isOlympiadProofContest({ seriesName: "Putnam" })).toBe(true);
+        expect(isOlympiadProofContest({ seriesName: "HMMT", format: "Proof" })).toBe(false);
+        expect(isOlympiadProofContest({ seriesName: "CHMMC", format: "Proof" })).toBe(false);
     });
 
     test("avoids duplicate years in auto-generated mock titles", () => {

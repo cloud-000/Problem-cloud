@@ -80,6 +80,41 @@ export function resolveImageSrc(target: string): string {
     return `${IMAGE_CDN_BASE}/${trimmed.replace(/^\/+/, "")}`;
 }
 
+/**
+ * Parse a markdown image's alt/dimension suffix (`alt|WxH` or `alt =WxH`) and
+ * resolve its target URL + known fallback dimensions into a single `img` AST node.
+ * Shared by both the BBCode statement parser and the Markdown dialect.
+ */
+export function parseMarkdownImageNode(rawAlt: string, rawUrl: string): Extract<ASTNode, { type: "img" }> {
+    let label = rawAlt;
+    let width: number | undefined;
+    let height: number | undefined;
+
+    // Check for alt|WxH or alt =WxH
+    const altDimMatch = label.match(/^(.*?)(?:\||\s+=)(\d+)x(\d+)$/);
+    if (altDimMatch) {
+        label = altDimMatch[1].trim();
+        width = parseInt(altDimMatch[2], 10);
+        height = parseInt(altDimMatch[3], 10);
+    }
+
+    const src = resolveImageSrc(rawUrl);
+    if (!width || !height) {
+        const dims = getKnownImageDimensions(src);
+        if (dims) {
+            width = dims.width;
+            height = dims.height;
+        }
+    }
+
+    return {
+        type: "img",
+        label,
+        src,
+        ...(width && height ? { width, height } : {}),
+    };
+}
+
 // Split a run of plain text into text/img nodes, extracting markdown images and
 // rewriting their target through `resolveImageSrc`. Text with no image is
 // returned as a single text node.
@@ -96,33 +131,7 @@ function splitMarkdownImages(text: string): ASTNode[] {
                 content: text.slice(lastIndex, match.index),
             });
         }
-        let label = match[1];
-        let width: number | undefined;
-        let height: number | undefined;
-
-        // Check for alt|WxH or alt =WxH
-        const altDimMatch = label.match(/^(.*?)(?:\||\s+=)(\d+)x(\d+)$/);
-        if (altDimMatch) {
-            label = altDimMatch[1].trim();
-            width = parseInt(altDimMatch[2], 10);
-            height = parseInt(altDimMatch[3], 10);
-        }
-
-        const src = resolveImageSrc(match[2]);
-        if (!width || !height) {
-            const dims = getKnownImageDimensions(src);
-            if (dims) {
-                width = dims.width;
-                height = dims.height;
-            }
-        }
-
-        nodes.push({
-            type: "img",
-            label,
-            src,
-            ...(width && height ? { width, height } : {}),
-        });
+        nodes.push(parseMarkdownImageNode(match[1], match[2]));
         lastIndex = regex.lastIndex;
     }
 
@@ -411,7 +420,7 @@ function matchCenter(text: string, from: number): { end: number; inner: string }
 // Given the offset just past a `<table…>` open tag, find the matching
 // `</table>`, accounting for (unlikely) nested tables. Returns the inner markup
 // and the index just past the close tag, or `end: -1` if unterminated.
-function matchTable(text: string, from: number): { end: number; inner: string } {
+export function matchHtmlTable(text: string, from: number): { end: number; inner: string } {
     const re = /<(\/?)table\b[^>]*>/gi;
     re.lastIndex = from;
     let depth = 1;
@@ -482,9 +491,9 @@ function parseHtmlListItems(innerHtml: string): ASTNode[][] {
 }
 
 // Extract all `<tr>…</tr>` rows from a chunk of table markup, re-parsing each
-// cell's inner content through the BBCode/inline parser. Any stray markup
-// outside a <tr> or outside a <td>/<th> is ignored.
-function parseRows(section: string): TableRow[] {
+// cell's inner content through `parseCell`. Any stray markup outside a <tr> or
+// outside a <td>/<th> is ignored, and no source attributes survive into the AST.
+function parseHtmlRows(section: string, parseCell: (content: string) => ASTNode[]): TableRow[] {
     const rows: TableRow[] = [];
     const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi;
     let tr: RegExpExecArray | null;
@@ -495,7 +504,7 @@ function parseRows(section: string): TableRow[] {
         while ((cell = cellRe.exec(tr[1])) !== null) {
             cells.push({
                 header: cell[1].toLowerCase() === "th",
-                children: parseWithHtml(cell[2].trim()),
+                children: parseCell(cell[2].trim()),
             });
         }
         rows.push({ cells });
@@ -503,22 +512,29 @@ function parseRows(section: string): TableRow[] {
     return rows;
 }
 
-// Parse the inner markup of a <table> into head/body rows. <thead> rows go to
-// `head`; every other <tr> (inside <tbody> or loose) goes to `body`. Returns
-// null when there are no rows at all.
-function parseTable(inner: string): ASTNode | null {
+/**
+ * Safely parse the inner markup of an allowlisted `<table>...</table>` into a
+ * `table` AST node using `parseCell` for cell content. Strips all source
+ * attributes so no raw HTML can pass through. Returns `null` if no rows exist.
+ */
+export function parseHtmlTable(
+    inner: string,
+    parseCell: (content: string) => ASTNode[],
+): Extract<ASTNode, { type: "table" }> | null {
     const head: TableRow[] = [];
     const theadRe = /<thead\b[^>]*>([\s\S]*?)<\/thead\s*>/gi;
     let thead: RegExpExecArray | null;
     while ((thead = theadRe.exec(inner)) !== null) {
-        head.push(...parseRows(thead[1]));
+        head.push(...parseHtmlRows(thead[1], parseCell));
     }
-    // Body = all rows outside <thead>. `parseRows` scans for <tr> regardless of
-    // any <tbody> wrapper, so stripping the <thead> blocks is enough.
-    const body = parseRows(inner.replace(theadRe, ""));
+    const body = parseHtmlRows(inner.replace(theadRe, ""), parseCell);
 
     if (head.length === 0 && body.length === 0) return null;
     return { type: "table", head, body };
+}
+
+function parseTable(inner: string): ASTNode | null {
+    return parseHtmlTable(inner, parseWithHtml);
 }
 
 // --- List and Block detection in authored statements ----------------------
@@ -796,7 +812,7 @@ function parseWithHtml(text: string): ASTNode[] {
             continue;
         }
 
-        const { end, inner } = matchTable(rest, open.index + raw.length);
+        const { end, inner } = matchHtmlTable(rest, open.index + raw.length);
         if (end === -1) {
             nodes.push(...parseBlocksAndBBCode(rest.slice(open.index)));
             return nodes;

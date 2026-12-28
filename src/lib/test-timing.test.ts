@@ -70,6 +70,115 @@ describe("resolveTimingRule", () => {
         expect(timingTotalSeconds(aime, aime.unitDefault)).toBe(180 * 60);
     });
 
+    test("FARML Relay is a per-set-minutes slider (2 relays × 6 min = 12 min total)", () => {
+        const rule = resolveTimingRule({
+            seriesName: "FARML",
+            format: "Relay",
+            problemCount: 6,
+        });
+        expect(rule.mode).toBe("per-set-minutes");
+        expect(rule.segmentSize).toBe(3);
+        expect(rule.unitDefault).toBe(6);
+        expect(rule.unitCount).toBe(2);
+        expect(rule.unitLabel).toBe("Minutes per relay");
+        expect(rule.segmentUnitSingular).toBe("relay");
+        expect(rule.segmentUnitPlural).toBe("relays");
+        expect(timingTotalSeconds(rule, rule.unitDefault)).toBe(12 * 60);
+        expect(timingPacing(rule, rule.unitDefault)).toEqual({
+            kind: "segmented",
+            segmentSize: 3,
+            secondsPerSegment: 6 * 60,
+        });
+        expect(timingSummary(rule, rule.unitDefault)).toBe("2 relays × 6 min = 12 min total");
+    });
+
+    test("FARML Relay honors DB time_limit_seconds override in per-relay units", () => {
+        const rule = resolveTimingRule({
+            seriesName: "FARML",
+            format: "Relay",
+            problemCount: 6,
+            dbTimeLimitSeconds: 16 * 60,
+        });
+        expect(rule.unitDefault).toBe(8);
+        expect(timingSummary(rule, rule.unitDefault)).toBe("2 relays × 8 min = 16 min total");
+    });
+
+    test("uneven FARML Relay problem counts fall back cleanly to pooled total-minutes", () => {
+        const five = resolveTimingRule({
+            seriesName: "FARML",
+            format: "Relay",
+            problemCount: 5,
+        });
+        expect(five.mode).toBe("total-minutes");
+        expect(five.unitDefault).toBe(10);
+
+        const seven = resolveTimingRule({
+            seriesName: "FARML",
+            format: "Relay",
+            problemCount: 7,
+        });
+        expect(seven.mode).toBe("total-minutes");
+        expect(seven.unitDefault).toBe(20);
+    });
+
+    test("contest-accurate pooled defaults for BMT/SMT/HMMT/CHMMC/CMIMC/PUMaC/FARML/Mandelbrot", () => {
+        expect(
+            resolveTimingRule({ seriesName: "BMT", format: "Relay", problemCount: 20 }).unitDefault,
+        ).toBe(25);
+        expect(
+            resolveTimingRule({ seriesName: "HMMT", format: "Guts", problemCount: 36 }).unitDefault,
+        ).toBe(80);
+        expect(
+            resolveTimingRule({ seriesName: "HMMT November", format: "Guts", problemCount: 36 }).unitDefault,
+        ).toBe(80);
+        expect(
+            resolveTimingRule({ seriesName: "HMMT", format: "Proof", problemCount: 10 }).unitDefault,
+        ).toBe(60);
+        expect(
+            resolveTimingRule({ seriesName: "HMMT", format: "Oral", problemCount: 10 }).unitDefault,
+        ).toBe(60);
+        expect(
+            resolveTimingRule({ seriesName: "CHMMC", format: "Proof", problemCount: 10 }).unitDefault,
+        ).toBe(60);
+        expect(
+            resolveTimingRule({ seriesName: "CHMMC", format: "Oral", problemCount: 10 }).unitDefault,
+        ).toBe(60);
+        expect(
+            resolveTimingRule({ seriesName: "BMT", format: "Guts", problemCount: 27 }).unitDefault,
+        ).toBe(75);
+        expect(
+            resolveTimingRule({ seriesName: "SMT", format: "Guts", problemCount: 27 }).unitDefault,
+        ).toBe(75);
+        expect(
+            resolveTimingRule({ seriesName: "CHMMC", format: "Mixer", problemCount: 12 }).unitDefault,
+        ).toBe(45);
+
+        // Power rounds
+        expect(resolveTimingRule({ seriesName: "BMT", format: "Power", problemCount: 20 }).unitDefault).toBe(60);
+        expect(resolveTimingRule({ seriesName: "SMT", format: "Power", problemCount: 20 }).unitDefault).toBe(80);
+        expect(resolveTimingRule({ seriesName: "PUMaC", format: "Power", problemCount: 20 }).unitDefault).toBe(60);
+        expect(resolveTimingRule({ seriesName: "CHMMC", format: "Power", problemCount: 20 }).unitDefault).toBe(60);
+        expect(resolveTimingRule({ seriesName: "CMIMC", format: "Power", problemCount: 20 }).unitDefault).toBe(60);
+        expect(resolveTimingRule({ seriesName: "FARML", format: "Power", problemCount: 14 }).unitDefault).toBe(60);
+
+        // Mandelbrot Team Play (via division or format)
+        expect(
+            resolveTimingRule({
+                seriesName: "Mandelbrot Competition",
+                format: "Round 1",
+                division: "Team Play",
+                problemCount: 6,
+            }).unitDefault,
+        ).toBe(60);
+        expect(
+            resolveTimingRule({
+                seriesName: "Mandelbrot",
+                format: "Team Play",
+                problemCount: 6,
+            }).unitDefault,
+        ).toBe(60);
+    });
+
     test("unknown series falls back to a 75 min total", () => {
         const rule = resolveTimingRule({
             seriesName: "PUMAC",

@@ -7,7 +7,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(41);
+select extensions.plan(50);
 
 -- ===========================================================================
 -- 1. Privilege hygiene (C4)
@@ -80,6 +80,20 @@ select extensions.throws_ok(
   '23514',
   null,
   'tests.coupling_mode rejects values outside the contract check constraint'
+);
+
+select extensions.is(
+  (select context_blocks is null from public.tests where id = -980011),
+  true,
+  'tests.context_blocks defaults to null'
+);
+
+select extensions.throws_ok(
+  $$insert into public.tests (id, series_id, name, year, context_blocks, sync_key)
+    values (-980098, -980001, 'Bad Context Object', 2025, '{"key":"intro"}'::jsonb, 'test:coupling:bad-ctx')$$,
+  '23514',
+  null,
+  'tests.context_blocks rejects non-array JSONB values'
 );
 
 insert into public.tests (id, series_id, name, year, coupling_mode, sync_key)
@@ -167,10 +181,18 @@ truncate public._import_series, public._import_tests, public._import_problems;
 insert into public._import_series (name, is_official)
 values ('Coupling Sync Series', true);
 
+select extensions.throws_ok(
+  $$insert into public._import_tests (sync_key, series_name, name, year, section, context_blocks)
+    values ('test:coupling:bad-import-ctx', 'Coupling Sync Series', 'Bad Import Context', 2026, -1, '"not-array"'::jsonb)$$,
+  '23514',
+  null,
+  '_import_tests.context_blocks rejects non-array JSONB values'
+);
+
 insert into public._import_tests (
-  sync_key, series_name, name, year, section, is_computational, coupling_mode
+  sync_key, series_name, name, year, section, is_computational, coupling_mode, context_blocks
 ) values (
-  'test:coupling:sync-t1', 'Coupling Sync Series', 'Sync Relay 2026', 2026, -1, true, 'bundled'
+  'test:coupling:sync-t1', 'Coupling Sync Series', 'Sync Relay 2026', 2026, -1, true, 'bundled', '[]'::jsonb
 );
 
 insert into public._import_problems (
@@ -192,6 +214,12 @@ select extensions.is(
   (select coupling_mode from public.tests where sync_key = 'test:coupling:sync-t1'),
   'bundled',
   'sync_scraped_content persists tests.coupling_mode on insert'
+);
+
+select extensions.is(
+  (select context_blocks is null from public.tests where sync_key = 'test:coupling:sync-t1'),
+  true,
+  'sync_scraped_content normalizes empty context_blocks array to null on insert'
 );
 
 select extensions.is(
@@ -236,6 +264,45 @@ select extensions.is(
    where p.sync_key = 'test:coupling:sync-p1'),
   array['progressive', 'true', 'null', 'null'],
   'sync_scraped_content clears stale coupling_kind and bundle_key when standalone flips to true'
+);
+
+-- Populating context_blocks updates the test row; repeating is a no-op; empty array clears back to null
+update public._import_tests
+set context_blocks = '[{"key":"sec-1","title":"Definitions","body":"Let $G$ be a graph.","applies_from_n":0,"applies_to_n":null,"bundle_key":null}]'::jsonb
+where sync_key = 'test:coupling:sync-t1';
+
+select extensions.is(
+  (select array[tests_updated, problems_updated] from public.sync_scraped_content(false)),
+  array[1, 0],
+  'sync_scraped_content updates tests.context_blocks when changed'
+);
+
+select extensions.is(
+  (select context_blocks -> 0 ->> 'key' from public.tests where sync_key = 'test:coupling:sync-t1'),
+  'sec-1',
+  'sync_scraped_content persists non-empty tests.context_blocks JSONB array'
+);
+
+select extensions.is(
+  (select tests_updated from public.sync_scraped_content(false)),
+  0,
+  'sync_scraped_content does not rewrite unchanged tests.context_blocks'
+);
+
+update public._import_tests
+set context_blocks = '[]'::jsonb
+where sync_key = 'test:coupling:sync-t1';
+
+select extensions.is(
+  (select tests_updated from public.sync_scraped_content(false)),
+  1,
+  'sync_scraped_content updates row when staging clears context_blocks with empty array'
+);
+
+select extensions.is(
+  (select context_blocks is null from public.tests where sync_key = 'test:coupling:sync-t1'),
+  true,
+  'sync_scraped_content clears tests.context_blocks back to null when staging supplies an empty array'
 );
 
 truncate public._import_series, public._import_tests, public._import_problems;
@@ -573,7 +640,11 @@ select extensions.is(
 
 select extensions.is(
   (
-    select bool_and(not ((pl -> 'test') ? 'couplingMode'))
+    select bool_and(
+      not ((pl -> 'test') ? 'couplingMode')
+      and not ((pl -> 'test') ? 'contextBlocks')
+      and not ((pl -> 'test') ? 'context_blocks')
+    )
     from public.offline_package_pages pg,
          lateral jsonb_array_elements(pg.records -> 'placements') pl
     where pg.checkout_id = (select (value ->> 'checkoutId')::uuid from _coupling_offline_pkg)

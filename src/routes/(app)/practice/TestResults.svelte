@@ -8,7 +8,14 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { StatusTag } from "#lib/components/status-tag/index.js";
-    import { ProblemReview, ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
+    import {
+        ProblemReview,
+        ProblemAnswer,
+        ProblemSolution,
+        ProblemStatement,
+        TestContextPanel,
+    } from "#lib/components/problem/index.js";
+    import LaTeX from "#lib/components/LaTeX.svelte";
     import { CoachContextRegister, CoachInline } from "#lib/components/coach/index.js";
     import { type ProblemGridCell } from "#lib/components/problem-grid/index.js";
     import ReviewProblemNavigation from "./ReviewProblemNavigation.svelte";
@@ -29,9 +36,18 @@
     import type { PracticeHistoryEntry } from "./practice-state";
     import type { TestResultSummary } from "./test-state";
     import { submissionOutcome } from "#lib/problem-response.js";
+    import {
+        findRelayCascadeInfo,
+        formatInlineMathAnswer,
+        groupTestBundles,
+        hasInlineMathDelimiters,
+        type TestBundle,
+        type TestContextBlock,
+    } from "#lib/test-bundles.js";
 
     let {
         history,
+        contextBlocks = [],
         summary,
         elapsedMs,
         sessionId = null,
@@ -42,9 +58,11 @@
         userId = null,
         onRetake,
         onPracticeMissed,
+        onPracticeBundle,
         retakeBusy = false,
     }: {
         history: PracticeHistoryEntry[];
+        contextBlocks?: readonly TestContextBlock[];
         summary: TestResultSummary;
         elapsedMs: number;
         sessionId?: number | null;
@@ -55,6 +73,7 @@
         userId?: string | null;
         onRetake?: () => void;
         onPracticeMissed?: (problemIds: number[]) => void;
+        onPracticeBundle?: (bundle: TestBundle) => void;
         retakeBusy?: boolean;
     } = $props();
 
@@ -293,6 +312,14 @@
         }),
     );
 
+    let bundles = $derived(groupTestBundles(history.map((e) => e.problem)));
+    let bundleByProblemId = $derived(
+        new Map<number, TestBundle>(bundles.flatMap((b) => b.members.map((m) => [m.id, b] as const))),
+    );
+    let cascadeByProblemId = $derived(findRelayCascadeInfo(history, bundles));
+    let focusedCascade = $derived(focusedEntry ? (cascadeByProblemId.get(focusedEntry.problem.id) ?? []) : []);
+    let focusedBundle = $derived(focusedEntry ? (bundleByProblemId.get(focusedEntry.problem.id) ?? null) : null);
+
     let slowCount = $derived(processedHistory.filter((item) => item.slow).length);
     let focusedItem = $derived(processedHistory[focusedIndex] ?? null);
     let attentionIndices = $derived(
@@ -300,11 +327,34 @@
             .filter((item) => item.state === "incorrect" || item.state === "skipped" || item.slow)
             .map((item) => item.index),
     );
+    // Only standalone problems can be practiced 1-by-1 in the blind retry queue;
+    // coupled relay/cycle/shared-context misses are offered as bundle reviews below.
     let missedProblemIds = $derived(
         processedHistory
-            .filter((item) => item.state === "incorrect" || item.state === "skipped")
+            .filter(
+                (item) =>
+                    (item.state === "incorrect" || item.state === "skipped") &&
+                    item.entry.problem.standalone !== false,
+            )
             .map((item) => item.entry.problem.id),
     );
+    let missedBundles = $derived.by<TestBundle[]>(() => {
+        const seen = new Set<string>();
+        const out: TestBundle[] = [];
+        for (const item of processedHistory) {
+            if (item.state !== "incorrect" && item.state !== "skipped") continue;
+            const bundle = bundleByProblemId.get(item.entry.problem.id);
+            if (!bundle || seen.has(bundle.key)) continue;
+            seen.add(bundle.key);
+            out.push(bundle);
+        }
+        return out;
+    });
+
+    function formattedAnswer(raw: string): { text: string; isMath: boolean } {
+        const text = formatInlineMathAnswer(raw);
+        return { text, isMath: hasInlineMathDelimiters(text) };
+    }
 
     let yMax = $derived(Math.max(...processedHistory.map((h) => h.seconds), 30));
 
@@ -667,6 +717,7 @@
         <div class="flex flex-col gap-3">
             {#each history as entry, index (entry.problem.id)}
                 {const savedDebrief = $derived(debriefsByProblem[canonicalProblemId(entry.problem)])}
+                {const cascadeUpstreams = $derived(cascadeByProblemId.get(entry.problem.id) ?? [])}
                 <div id={`test-review-${index}`} class="scroll-mt-4 flex flex-col gap-1.5">
                     <ProblemReview {entry} elapsedMs={entry.elapsedMs}>
                         {#snippet actions()}
@@ -682,6 +733,29 @@
                             </Button>
                         {/snippet}
                     </ProblemReview>
+                    {#if cascadeUpstreams.length > 0}
+                        <div
+                            class="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/60 bg-surface-container-low/70 px-3 py-1.5 text-xs text-muted-foreground"
+                        >
+                            <Icon name="route" fontsize={14} class="shrink-0 text-primary-soft-foreground" />
+                            <span>
+                                {#each cascadeUpstreams as up, i (up.problemId)}
+                                    {#if i > 0}; {/if}Upstream Problem #{up.problemNumber} was
+                                    {up.status === "missed" ? "missed" : "skipped"}{#if up.officialAnswer}
+                                        {const ans = $derived(formattedAnswer(up.officialAnswer))}
+                                        (official answer:
+                                        <span class="font-medium text-foreground">
+                                            {#if ans.isMath}
+                                                <LaTeX class="inline-block">{ans.text}</LaTeX>
+                                            {:else}
+                                                <span class="font-mono">{ans.text}</span>
+                                            {/if}
+                                        </span>){/if}
+                                {/each}
+                                — that value feeds into this problem.
+                            </span>
+                        </div>
+                    {/if}
                     {#if savedDebrief && (savedDebrief.bottleneck || savedDebrief.takeaway)}
                         <div
                             class="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-surface-container-low/50 px-3 py-1.5 text-xs text-muted-foreground"
@@ -712,7 +786,24 @@
                     <Icon name="play_arrow" fontsize={16} />
                     Practice missed ({missedProblemIds.length})
                 </Button>
-            {:else}
+            {/if}
+            {#if onPracticeBundle && missedBundles.length > 0}
+                {#each missedBundles as bundle, i (bundle.key)}
+                    <Button
+                        variant={missedProblemIds.length === 0 && i === 0 ? "primary" : "outline"}
+                        disabled={retakeBusy}
+                        onclick={() => onPracticeBundle(bundle)}
+                        class="gap-1.5"
+                    >
+                        <Icon
+                            name={bundle.kind === "relay" ? "route" : bundle.kind === "cycle" ? "cycle" : "link"}
+                            fontsize={16}
+                        />
+                        Review {bundle.label}
+                    </Button>
+                {/each}
+            {/if}
+            {#if (!onPracticeMissed || missedProblemIds.length === 0) && (!onPracticeBundle || missedBundles.length === 0)}
                 <Button variant="primary" href={resolve("practice")}>Resume practice</Button>
             {/if}
         </div>
@@ -803,6 +894,25 @@
             </div>
 
             <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                {#if focusedBundle && onPracticeBundle}
+                    <Button
+                        variant="outline"
+                        size="xs"
+                        disabled={retakeBusy}
+                        onclick={() => onPracticeBundle(focusedBundle)}
+                        class="inline-flex gap-1 mr-1"
+                    >
+                        <Icon
+                            name={focusedBundle.kind === "relay"
+                                ? "route"
+                                : focusedBundle.kind === "cycle"
+                                  ? "cycle"
+                                  : "link"}
+                            fontsize={14}
+                        />
+                        <span>Review {focusedBundle.label}</span>
+                    </Button>
+                {/if}
                 <span class="hidden sm:inline text-xs font-mono tabular-nums text-muted-foreground mr-1">
                     {debriefOnly ? "Debrief " : ""}{reviewStepper.pos + 1} of {reviewStepper.total}
                 </span>
@@ -879,6 +989,46 @@
                     </button>
                 {:else}
                     <div class="mx-auto flex w-full max-w-[48rem] flex-col gap-6 pt-6 pb-14">
+                        {#if focusedCascade.length > 0}
+                            <div
+                                class="flex items-start gap-2 rounded-xl border border-border/70 bg-surface-container-low/75 px-3.5 py-2.5 text-xs text-muted-foreground"
+                            >
+                                <Icon name="route" fontsize={16} class="mt-0.5 shrink-0 text-primary-soft-foreground" />
+                                <div class="leading-relaxed">
+                                    {#each focusedCascade as up, i (up.problemId)}
+                                        {#if i > 0}; {/if}Upstream
+                                        <button
+                                            type="button"
+                                            onclick={() => showProblem(up.historyIndex)}
+                                            class="rounded font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary-soft-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                                        >
+                                            Problem #{up.problemNumber}
+                                        </button>
+                                        was {up.status === "missed" ? "missed" : "skipped"}{#if up.officialAnswer}
+                                            {const ans = $derived(formattedAnswer(up.officialAnswer))}
+                                            (official answer:
+                                            <span class="font-medium text-foreground">
+                                                {#if ans.isMath}
+                                                    <LaTeX class="inline-block">{ans.text}</LaTeX>
+                                                {:else}
+                                                    <span class="font-mono">{ans.text}</span>
+                                                {/if}
+                                            </span>){/if}
+                                    {/each}
+                                    — that value feeds into this problem.
+                                </div>
+                            </div>
+                        {/if}
+
+                        {#if contextBlocks.length > 0}
+                            <TestContextPanel
+                                blocks={contextBlocks}
+                                problemN={focusedEntry.problem.n}
+                                problemBundleKey={focusedEntry.problem.bundle_key}
+                                class="w-full"
+                            />
+                        {/if}
+
                         <!-- Problem Statement -->
                         <ProblemStatement
                             problem={focusedEntry.problem}

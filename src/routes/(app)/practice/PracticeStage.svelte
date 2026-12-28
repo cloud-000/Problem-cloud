@@ -1,21 +1,27 @@
 <script lang="ts">
     import { fade, fly, slide } from "svelte/transition";
+    import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { ProblemAnswer, ProblemSolution, ProblemStatement } from "#lib/components/problem/index.js";
+    import { ProblemAnswer, ProblemSolution, ProblemStatement, TestContextPanel } from "#lib/components/problem/index.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { TagPill } from "#lib/components/tags/index.js";
     import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
     import type { HintRung } from "#lib/ai/hints.js";
+    import { fetchTestContextBlocks } from "#lib/library.js";
+    import { startSession } from "#lib/sessions.js";
     import { normalizeProblemTags } from "#lib/tags.js";
     import { coach } from "#lib/state/coach.svelte.js";
+    import { toasts } from "#lib/state/toast.svelte.js";
     import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
     import { acknowledgePracticeSettingsOpen } from "#lib/onboarding/index.js";
     import { formatPaceDuration } from "#lib/pacing.js";
     import { practiceLaunchHref } from "#lib/practice-launch.js";
     import { couplingBadgeLabel } from "#lib/problem-response.js";
+    import { formatBundleKeyLabel, isBundleableKey, type TestContextBlock } from "#lib/test-bundles.js";
+    import { defaultBundleTestSettings } from "#lib/trainer.js";
     import { cn, isMultipleChoice } from "#lib/utils.js";
     import DebugInfo from "./DebugInfo.svelte";
     import HintRail from "./HintRail.svelte";
@@ -29,6 +35,70 @@
     let displayedProblemId = $derived(problem.id);
     let problemTags = $derived(normalizeProblemTags(problem.tags));
     let couplingLabel = $derived(couplingBadgeLabel(problem.coupling_kind, problem.standalone));
+    let canPracticeBundle = $derived(
+        problem.standalone === false &&
+            problem.test_id != null &&
+            isBundleableKey(problem.bundle_key, problem.coupling_kind) &&
+            Boolean(ctrl.user) &&
+            ctrl.trainerSource.kind === "online",
+    );
+    let bundleActionLabel = $derived(
+        problem.coupling_kind === "relay"
+            ? "Practice this relay"
+            : problem.coupling_kind === "cycle"
+              ? "Practice this cycle"
+              : "Practice this set",
+    );
+    let bundleLaunchBusy = $state(false);
+
+    // Lazily fetch & cache test-level context blocks when a user directly opens
+    // a non-standalone problem (e.g. from a Power Round or shared-preamble paper).
+    let testContextCache = $state<Record<number, TestContextBlock[]>>({});
+    let activeTestContextBlocks = $derived(
+        problem.standalone === false && problem.test_id != null ? (testContextCache[problem.test_id] ?? []) : [],
+    );
+
+    $effect(() => {
+        if (problem.standalone !== false || problem.test_id == null || ctrl.trainerSource.kind !== "online") return;
+        const tid = problem.test_id;
+        if (tid in testContextCache) return;
+        let cancelled = false;
+        fetchTestContextBlocks(ctrl.supabase, tid)
+            .then((blocks) => {
+                if (cancelled) return;
+                testContextCache = { ...testContextCache, [tid]: blocks };
+            })
+            .catch(() => {
+                // Leave transient network failures uncached so revisiting retries cleanly.
+            });
+        return () => {
+            cancelled = true;
+        };
+    });
+
+    async function launchFocusedBundle() {
+        if (bundleLaunchBusy || !canPracticeBundle || !ctrl.user || problem.test_id == null || !problem.bundle_key) {
+            return;
+        }
+        bundleLaunchBusy = true;
+        try {
+            const testTitle = problem.tests?.name ?? "Linked set";
+            const bundleTitle = formatBundleKeyLabel(problem.bundle_key, problem.coupling_kind);
+            const row = await startSession(ctrl.supabase, ctrl.user.id, {
+                name: `${testTitle} · ${bundleTitle}`,
+                settings: defaultBundleTestSettings(problem.test_id, problem.bundle_key, {
+                    allowUpstreamReveal: true,
+                    allowPause: true,
+                }),
+            });
+            await goto(resolve(`practice?session=${row.id}`));
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not start linked set session");
+        } finally {
+            bundleLaunchBusy = false;
+        }
+    }
+
     let tagsPeeked = $derived(ctrl.tagsPeekedForId === displayedProblemId);
     let coachCtrl = $derived(ctrl.coachCtrl);
     let answerKey = $derived(
@@ -286,7 +356,29 @@
                             </span>
                         </span>
                         {#if problem.test_id != null}
-                            <div class="flex shrink-0 items-center gap-1.5">
+                            <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                                {#if canPracticeBundle}
+                                    <Button
+                                        variant="primary"
+                                        size="xs"
+                                        disabled={bundleLaunchBusy}
+                                        onclick={() => void launchFocusedBundle()}
+                                        class="gap-1"
+                                    >
+                                        <Icon
+                                            name={bundleLaunchBusy
+                                                ? "progress_activity"
+                                                : problem.coupling_kind === "relay"
+                                                  ? "route"
+                                                  : problem.coupling_kind === "cycle"
+                                                    ? "cycle"
+                                                    : "link"}
+                                            fontsize={13}
+                                            class={bundleLaunchBusy ? "animate-spin" : ""}
+                                        />
+                                        {bundleActionLabel}
+                                    </Button>
+                                {/if}
                                 {#if problem.tests?.series_id != null}
                                     <Button
                                         variant="outline"
@@ -313,6 +405,15 @@
                             </div>
                         {/if}
                     </div>
+                {/if}
+
+                {#if activeTestContextBlocks.length > 0}
+                    <TestContextPanel
+                        blocks={activeTestContextBlocks}
+                        problemN={problem.n}
+                        problemBundleKey={problem.bundle_key}
+                        class="w-full max-w-[48rem]"
+                    />
                 {/if}
 
                 <div

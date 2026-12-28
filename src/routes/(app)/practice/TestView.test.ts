@@ -94,6 +94,109 @@ describe("TestView test initialization", () => {
             expect(trainerSource.finishSession).toHaveBeenCalledTimes(submitted ? 1 : 0);
         });
     }
+
+    test("filters focused bundle sessions in solve order and loads test context blocks in parallel", async () => {
+        const blocks = [
+            {
+                key: "sec-1",
+                title: "Definitions",
+                body: "Let $G$ be a graph.",
+                applies_from_n: 0,
+                applies_to_n: null,
+                bundle_key: null,
+            },
+        ];
+        const trainerSource = {
+            kind: "online" as const,
+            getSessionHistory: mock(async () => [] as SessionHistoryEntry[]),
+            getTestProblems: mock(async () => [
+                {
+                    id: 106,
+                    n: 5,
+                    statement: "[6-2] Let $T = TNYWR$. Compute $2T$.",
+                    bundle_key: "relay-6-16",
+                    coupling_kind: "relay",
+                    standalone: false,
+                    choices: ["12"],
+                    answer_index: 0,
+                    answer_status: "known",
+                },
+                {
+                    id: 107,
+                    n: 6,
+                    statement: "Other bundle problem",
+                    bundle_key: "relay-7-17",
+                    coupling_kind: "relay",
+                    standalone: false,
+                    choices: ["9"],
+                    answer_index: 0,
+                    answer_status: "known",
+                },
+                {
+                    id: 116,
+                    n: 15,
+                    statement: "[6-1] Anchor problem.",
+                    bundle_key: "relay-6-16",
+                    coupling_kind: "relay",
+                    standalone: false,
+                    choices: ["6"],
+                    answer_index: 0,
+                    answer_status: "known",
+                },
+            ] as ProblemRow[]),
+            getTestContextBlocks: mock(async () => blocks),
+            getProblemsByIds: mock(async () => [] as ProblemRow[]),
+            finishSession: mock(async () => {}),
+        };
+
+        const result = await initializeTestSession({
+            session: { id: 42, status: "active" },
+            testId: 2018,
+            bundleKey: "relay-6-16",
+            problemIds: null,
+            isSegmented: false,
+            segmentSize: 0,
+            trainerSource,
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            onErrorLog: () => {},
+        });
+
+        expect(result.kind).toBe("active");
+        if (result.kind !== "active") throw new Error("expected active result");
+        // Focused bundle keeps only relay-6-16 and puts anchor #16 before dependent #6!
+        expect(result.history.map((e) => e.problem.id)).toEqual([116, 106]);
+        expect(result.contextBlocks).toEqual(blocks);
+        expect(trainerSource.getTestContextBlocks).toHaveBeenCalledWith(2018);
+    });
+
+    test("degrades gracefully when context block lookup fails", async () => {
+        const onErrorLog = mock(() => {});
+        const result = await initializeTestSession({
+            session: { id: 43, status: "active" },
+            testId: 99,
+            problemIds: null,
+            isSegmented: false,
+            segmentSize: 0,
+            trainerSource: {
+                kind: "online",
+                getSessionHistory: async () => [],
+                getTestProblems: async () => [{ id: 1, n: 0, statement: "Q1" } as ProblemRow],
+                getTestContextBlocks: async () => {
+                    throw new Error("network hiccup");
+                },
+                getProblemsByIds: async () => [],
+                finishSession: async () => {},
+            },
+            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+            onErrorLog,
+        });
+
+        expect(result.kind).toBe("active");
+        if (result.kind !== "active") throw new Error("expected active result");
+        expect(result.history).toHaveLength(1);
+        expect(result.contextBlocks).toEqual([]);
+        expect(onErrorLog).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("TestView test submission ratings", () => {

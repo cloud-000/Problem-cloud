@@ -7,6 +7,8 @@ import {
     segmentOf,
     segmentRange,
     segmentRemainingMs,
+    segmentUnitLabel,
+    segmentedEnterAction,
 } from "./segment-timing";
 
 describe("segmentCount", () => {
@@ -97,5 +99,41 @@ describe("segmentRemainingMs", () => {
     test("counts down and floors at zero", () => {
         expect(segmentRemainingMs(360, 60_000)).toBe(300_000); // 6 min − 1 min
         expect(segmentRemainingMs(45, 50_000)).toBe(0); // overrun → 0
+    });
+});
+
+describe("segmentUnitLabel", () => {
+    test("labels 1-problem, 2-problem, and 3+-problem segments cleanly", () => {
+        expect(segmentUnitLabel(1)).toEqual({ singular: "Problem", plural: "Problems" });
+        expect(segmentUnitLabel(2)).toEqual({ singular: "Pair", plural: "Pairs" });
+        expect(segmentUnitLabel(3, { isRelay: true })).toEqual({ singular: "Relay", plural: "Relays" });
+        expect(segmentUnitLabel(3)).toEqual({ singular: "Set", plural: "Sets" });
+        expect(segmentUnitLabel(4)).toEqual({ singular: "Set", plural: "Sets" });
+    });
+});
+
+describe("segmentedEnterAction", () => {
+    test("advances within the segment when more problems remain in the segment", () => {
+        expect(
+            segmentedEnterAction({ canSegmentForward: true, onLastSegment: false, revealPerSegment: false }),
+        ).toBe("forward");
+        expect(
+            segmentedEnterAction({ canSegmentForward: true, onLastSegment: true, revealPerSegment: false }),
+        ).toBe("forward");
+    });
+
+    test("prompts test submit on the last problem of the last segment outside reveal mode", () => {
+        expect(
+            segmentedEnterAction({ canSegmentForward: false, onLastSegment: true, revealPerSegment: false }),
+        ).toBe("submit");
+    });
+
+    test("advances the segment on the final problem of an earlier segment or in per-problem reveal mode", () => {
+        expect(
+            segmentedEnterAction({ canSegmentForward: false, onLastSegment: false, revealPerSegment: false }),
+        ).toBe("advance");
+        expect(
+            segmentedEnterAction({ canSegmentForward: false, onLastSegment: true, revealPerSegment: true }),
+        ).toBe("advance");
     });
 });

@@ -17,6 +17,7 @@
         segmented = false,
         canSegmentForward = false,
         lastSegment = true,
+        segmentUnitLabel = null,
         revealMode = false,
         segmentRevealed = false,
         submittingTest,
@@ -35,6 +36,7 @@
         segmented?: boolean;
         canSegmentForward?: boolean;
         lastSegment?: boolean;
+        segmentUnitLabel?: string | null;
         revealMode?: boolean;
         segmentRevealed?: boolean;
         submittingTest: boolean;
@@ -146,7 +148,11 @@
                     disabled={submittingTest || paused}
                     class={primaryCtaClass}
                 >
-                    Submit &amp; continue
+                    {#if segmentUnitLabel}
+                        Submit {segmentUnitLabel}
+                    {:else}
+                        Submit &amp; continue
+                    {/if}
                     <Icon name="arrow_forward" />
                 </Button>
             {/if}
