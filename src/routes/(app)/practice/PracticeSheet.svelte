@@ -11,6 +11,7 @@
     import { MediaQuery } from "svelte/reactivity";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { hasOpenModal } from "#lib/components/modal/index.js";
     import { cn } from "#lib/utils.js";
 
     let {
@@ -105,7 +106,7 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (open && event.key === "Escape") {
+        if (open && event.key === "Escape" && !event.defaultPrevented && !hasOpenModal()) {
             event.preventDefault();
             close();
         }
@@ -125,7 +126,7 @@
         activeSheetLocks += 1;
         return () => {
             activeSheetLocks = Math.max(0, activeSheetLocks - 1);
-            if (activeSheetLocks === 0) {
+            if (activeSheetLocks === 0 && !hasOpenModal()) {
                 document.body.style.overflow = savedBodyOverflow;
             }
         };

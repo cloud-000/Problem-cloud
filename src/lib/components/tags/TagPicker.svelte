@@ -21,6 +21,7 @@
         onchange,
         onMatchModeChange,
         variant = "sidebar",
+        showReset = true,
         preferredTopics = [],
         loading = false,
         class: className,
@@ -31,6 +32,8 @@
         onchange?: (next: string[]) => void;
         onMatchModeChange?: (next: TagMatchMode) => void;
         variant?: "sidebar" | "compact";
+        /** Whether compact mode shows an inline Reset button alongside selected pills. */
+        showReset?: boolean;
         /** Topics already chosen in the parent filter (used to scope/prioritize tags). */
         preferredTopics?: readonly string[];
         loading?: boolean;
@@ -96,7 +99,7 @@
             {#each selected as slug (slug)}
                 <TagPill tag={slug} active removable size="xs" onremove={() => removeTag(slug)} />
             {/each}
-            {#if selected.length >= 2}
+            {#if showReset && selected.length >= 2}
                 <button
                     type="button"
                     onclick={resetSelected}
@@ -233,9 +236,9 @@
                     {#if loading && tags.length === 0}
                         Loading tags…
                     {:else if selected.length === 0}
-                        Choose technique tags…
+                        Add tags…
                     {:else}
-                        {selected.length} tag{selected.length === 1 ? "" : "s"} selected · Edit tags
+                        {selected.length} {selected.length === 1 ? "tag" : "tags"}
                     {/if}
                 </span>
             </span>

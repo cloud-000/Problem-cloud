@@ -18,6 +18,10 @@
     const openModalStack: symbol[] = [];
     let savedBodyOverflow: string | null = null;
 
+    export function hasOpenModal(): boolean {
+        return openModalStack.length > 0;
+    }
+
     export type ModalProps = WithElementRef<HTMLAttributes<HTMLDivElement>> & {
         open: boolean;
         title?: string;
@@ -28,6 +32,7 @@
         closeOnEscape?: boolean;
         overflowVisible?: boolean;
         onClose?: () => void;
+        leading?: Snippet;
         children?: Snippet;
         footer?: Snippet;
     };
@@ -53,12 +58,16 @@
         closeOnEscape = true,
         overflowVisible = false,
         onClose,
+        leading,
         children,
         footer,
         ...restProps
     }: ModalProps = $props();
 
     const modalToken = Symbol("modal");
+    const uid = $props.id();
+    const titleId = `${uid}-title`;
+    const descId = `${uid}-desc`;
 
     function close() {
         open = false;
@@ -135,8 +144,8 @@
         onclick={handleOutsideClick}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={title ? "modal-title" : undefined}
-        aria-describedby={description ? "modal-desc" : undefined}
+        aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descId : undefined}
         {...restProps}
     >
         {#if variant === "bare"}
@@ -156,24 +165,29 @@
                 <!-- Header -->
                 <div
                     class={cn(
-                        "flex shrink-0 items-center justify-between border-b border-border/70 px-5 py-3.5 md:px-md md:py-3",
+                        "flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-5 py-3.5 md:px-md md:py-3",
                         size !== "full" && "rounded-t-xl",
                     )}
                 >
-                    <div class="flex flex-col gap-0.5">
-                        {#if title}
-                            <h2
-                                id="modal-title"
-                                class="text-base md:text-[17px] font-semibold text-foreground leading-tight tracking-tight"
-                            >
-                                {title}
-                            </h2>
+                    <div class="flex min-w-0 items-center gap-2">
+                        {#if leading}
+                            {@render leading()}
                         {/if}
-                        {#if description}
-                            <p id="modal-desc" class="text-sm md:text-xs text-muted-foreground">
-                                {description}
-                            </p>
-                        {/if}
+                        <div class="flex min-w-0 flex-col gap-0.5">
+                            {#if title}
+                                <h2
+                                    id={titleId}
+                                    class="truncate text-base md:text-[17px] font-semibold text-foreground leading-tight tracking-tight"
+                                >
+                                    {title}
+                                </h2>
+                            {/if}
+                            {#if description}
+                                <p id={descId} class="truncate text-sm md:text-xs text-muted-foreground">
+                                    {description}
+                                </p>
+                            {/if}
+                        </div>
                     </div>
                     <Button
                         variant="ghost"

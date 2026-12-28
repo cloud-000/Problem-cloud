@@ -4,6 +4,7 @@
     import type { Database } from "#lib/types/database.types.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { Modal } from "#lib/components/modal/index.js";
     import PracticeSheet from "./PracticeSheet.svelte";
     import {
         buildPresetSettings,
@@ -22,7 +23,7 @@
     import SessionListView from "./SessionListView.svelte";
     import SessionEditorView from "./SessionEditorView.svelte";
 
-    type ModalView = "list" | "editor" | "confirmRemove";
+    type ModalView = "list" | "editor";
 
     let {
         open = $bindable(false),
@@ -86,37 +87,44 @@
     } = $props();
 
     let view = $state<ModalView>("list");
+    let openedFromList = $state(false);
     let editSessionId = $state<string | null>(null);
     let editPresetKey = $state<BuiltInPresetId | null>(null);
+    let removeTarget = $state<PracticeSessionModel | null>(null);
     let sessionNameDraft = $state("");
     let customForm = $state<PracticeSettingsForm>(createPracticeSettingsForm());
 
     let wasOpen = false;
     $effect(() => {
         if (open && !wasOpen) {
+            removeTarget = null;
             if (initialView === "activeEditor") {
                 const active = storeState.sessions.find((s) => s.id === storeState.activeSessionId) ?? null;
                 if (active?.presetKey) {
-                    openPresetEditor(active.presetKey);
+                    openPresetEditor(active.presetKey, false);
                 } else if (active) {
-                    openCustomEditor(active);
+                    openCustomEditor(active, false);
                 } else {
                     view = "list";
+                    openedFromList = false;
                     editSessionId = null;
                     editPresetKey = null;
                     sessionNameDraft = "";
                 }
             } else {
                 view = "list";
+                openedFromList = false;
                 editSessionId = null;
                 editPresetKey = null;
                 sessionNameDraft = "";
             }
+        } else if (!open && wasOpen) {
+            removeTarget = null;
         }
         wasOpen = open;
     });
 
-    function openPresetEditor(presetKey: BuiltInPresetId) {
+    function openPresetEditor(presetKey: BuiltInPresetId, fromList = true) {
         const existing = findSessionForPreset(storeState.sessions, presetKey);
         editPresetKey = presetKey;
         editSessionId = existing?.id ?? null;
@@ -125,10 +133,11 @@
         const nextForm = untrack(() => createPracticeSettingsForm(base));
         nextForm.problemIds = null;
         customForm = nextForm;
+        openedFromList = fromList;
         view = "editor";
     }
 
-    function openCustomEditor(session: PracticeSessionModel | null) {
+    function openCustomEditor(session: PracticeSessionModel | null, fromList = true) {
         editPresetKey = null;
         if (session) {
             editSessionId = session.id;
@@ -150,6 +159,7 @@
             nextForm.problemIds = null;
             customForm = nextForm;
         }
+        openedFromList = fromList;
         view = "editor";
     }
 
@@ -194,114 +204,136 @@
         });
     }
 
-    function handleConfirmArchive() {
+    function requestRemoveSession(session: PracticeSessionModel) {
+        removeTarget = session;
+    }
+
+    function requestRemoveEditingSession() {
         if (!editSessionId) return;
-        const targetId = editSessionId;
-        open = false;
-        onArchiveSession(targetId);
+        const session = storeState.sessions.find((s) => s.id === editSessionId) ?? null;
+        if (session) removeTarget = session;
+    }
+
+    function handleConfirmArchive() {
+        const target = removeTarget;
+        if (!target) return;
+        const closeAll = view === "editor";
+        removeTarget = null;
+        if (closeAll) open = false;
+        onArchiveSession(target.id);
     }
 
     function handleConfirmDelete() {
-        if (!editSessionId) return;
-        const targetId = editSessionId;
-        open = false;
-        onDeleteSession(targetId);
+        const target = removeTarget;
+        if (!target) return;
+        const closeAll = view === "editor";
+        removeTarget = null;
+        if (closeAll) open = false;
+        onDeleteSession(target.id);
     }
-
-    let modalTitle = $derived(
-        view === "list"
-            ? "Practice sessions"
-            : view === "confirmRemove"
-              ? "Remove this session?"
-              : editPresetKey
-                ? `Configure ${getPresetInfo(editPresetKey).label}`
-                : editSessionId
-                  ? "Edit session"
-                  : "New session",
-    );
 </script>
 
 {#snippet listFooter()}
-    <Button variant="outline" class="w-full justify-center gap-1.5" onclick={() => openCustomEditor(null)}>
+    <Button variant="outline" class="w-full justify-center gap-1.5" onclick={() => openCustomEditor(null, true)}>
         <Icon name="add" fontsize={17} aria-hidden="true" />
         <span>New session</span>
     </Button>
 {/snippet}
 
+{#snippet removeFooter()}
+    <div class="flex w-full flex-wrap items-center justify-end gap-2">
+        <Button
+            variant="ghost"
+            size="sm"
+            onclick={() => {
+                removeTarget = null;
+            }}
+        >
+            Cancel
+        </Button>
+        <Button variant="outline" size="sm" class="gap-1.5" onclick={handleConfirmArchive}>
+            <Icon name="archive" fontsize={15} />
+            <span>Archive</span>
+        </Button>
+        <Button variant="destructive" size="sm" class="gap-1.5" onclick={handleConfirmDelete}>
+            <Icon name="delete" fontsize={15} />
+            <span>Delete</span>
+        </Button>
+    </div>
+{/snippet}
+
 <PracticeSheet
-    bind:open
-    title={modalTitle}
+    bind:open={
+        () => open && view === "list",
+        (next) => {
+            if (!next && view === "list") open = false;
+        }
+    }
+    title="Sessions"
     {align}
     {anchorEl}
-    widthPx={view === "editor" ? 500 : 384}
-    footer={view === "list" ? listFooter : undefined}
+    widthPx={348}
+    footer={listFooter}
 >
-    {#if view === "list"}
-        <SessionListView
-            {storeState}
-            {seriesOptions}
-            {showReview}
-            {reviewDueCount}
-            {reviewActive}
-            onStartReviewQueue={onStartReviewQueue ? handleStartReviewQueue : undefined}
-            onSelectPreset={handleChoosePreset}
-            onSelectSession={handleChooseSession}
-            onCustomizePreset={openPresetEditor}
-            onEditCustomSession={openCustomEditor}
-        />
-    {:else if view === "editor"}
-        <SessionEditorView
-            active={open && view === "editor"}
-            {storeState}
-            {seriesOptions}
-            {supabase}
-            {loadSeriesDimensions}
-            {loadSeriesNumberLine}
-            {loadSeriesYearSpan}
-            {countMatches}
-            {historyAvailable}
-            {adaptiveAvailable}
-            {editPresetKey}
-            {editSessionId}
-            bind:sessionNameDraft
-            bind:customForm
-            onRestorePresetDefaults={restorePresetDefaults}
-            onSavePreset={handleSavePreset}
-            onSaveCustom={handleSaveCustom}
-            onOpenDuplicatePreset={handleChoosePreset}
-            onOpenDuplicateSession={handleChooseSession}
-            onBackToList={() => {
-                view = "list";
-            }}
-            onRequestRemove={() => {
-                view = "confirmRemove";
-            }}
-        />
-    {:else}
-        <div class="flex flex-col gap-4">
-            <p class="text-sm text-muted-foreground">
-                Archiving hides this session from the switcher while keeping all entries intact. Deleting removes the
-                session record while keeping submitted answers in History.
-            </p>
-            <div class="flex flex-wrap items-center justify-end gap-2">
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onclick={() => {
-                        view = "editor";
-                    }}
-                >
-                    Cancel
-                </Button>
-                <Button variant="outline" size="sm" class="gap-1.5" onclick={handleConfirmArchive}>
-                    <Icon name="archive" fontsize={15} />
-                    <span>Archive</span>
-                </Button>
-                <Button variant="destructive" size="sm" class="gap-1.5" onclick={handleConfirmDelete}>
-                    <Icon name="delete" fontsize={15} />
-                    <span>Delete</span>
-                </Button>
-            </div>
-        </div>
-    {/if}
+    <SessionListView
+        {storeState}
+        {seriesOptions}
+        {showReview}
+        {reviewDueCount}
+        {reviewActive}
+        onStartReviewQueue={onStartReviewQueue ? handleStartReviewQueue : undefined}
+        onSelectPreset={handleChoosePreset}
+        onSelectSession={handleChooseSession}
+        onCustomizePreset={(presetKey) => openPresetEditor(presetKey, true)}
+        onEditCustomSession={(session) => openCustomEditor(session, true)}
+        onRemoveCustomSession={requestRemoveSession}
+    />
 </PracticeSheet>
+
+<SessionEditorView
+    bind:open={
+        () => open && view === "editor",
+        (next) => {
+            if (!next && view === "editor") open = false;
+        }
+    }
+    showBack={openedFromList}
+    {storeState}
+    {seriesOptions}
+    {supabase}
+    {loadSeriesDimensions}
+    {loadSeriesNumberLine}
+    {loadSeriesYearSpan}
+    {countMatches}
+    {historyAvailable}
+    {adaptiveAvailable}
+    {editPresetKey}
+    {editSessionId}
+    bind:sessionNameDraft
+    bind:customForm
+    onRestorePresetDefaults={restorePresetDefaults}
+    onSavePreset={handleSavePreset}
+    onSaveCustom={handleSaveCustom}
+    onOpenDuplicatePreset={handleChoosePreset}
+    onOpenDuplicateSession={handleChooseSession}
+    onBackToList={() => {
+        view = "list";
+    }}
+    onRequestRemove={requestRemoveEditingSession}
+/>
+
+<Modal
+    bind:open={
+        () => open && removeTarget != null,
+        (next) => {
+            if (!next) removeTarget = null;
+        }
+    }
+    title={removeTarget ? `Remove "${removeTarget.name}"?` : "Remove this session?"}
+    size="sm"
+    footer={removeFooter}
+>
+    <p class="text-sm text-muted-foreground">
+        Archive hides it from this list; delete removes the session. Submitted answers stay in History.
+    </p>
+</Modal>
