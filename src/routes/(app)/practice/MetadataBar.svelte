@@ -5,9 +5,10 @@
     import { difficultyAnchorFromElo, formatDifficultyFromElo } from "#lib/difficulty-scale.js";
     import { normalizeProblemTags } from "#lib/tags.js";
     import {
-        aopsCommunityUrl,
-        aopsProblemUrl,
         ratingIsProvisional,
+        resolveProblemSourceLinks,
+        resolveTestSourceLinks,
+        sourceLinkIcon,
         topicLabel,
         type ProblemRating,
         type ProblemRow,
@@ -43,8 +44,8 @@
     let detailsOpen = $state(false);
     let topicName = $derived(topicLabel(problem.topic));
     let normalizedTags = $derived(normalizeProblemTags(problem.tags));
-    let testHref = $derived(revealLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null);
-    let problemHref = $derived(revealLinks ? aopsProblemUrl(problem.aops_id) : null);
+    let problemLinks = $derived(revealLinks ? resolveProblemSourceLinks(problem) : []);
+    let testLinks = $derived(revealLinks ? resolveTestSourceLinks(problem.tests) : []);
     let sourceLabel = $derived(
         problem.tests?.name ? `${problem.tests.name} · Problem ${problem.n + 1}` : `Problem ${problem.n + 1}`,
     );
@@ -128,26 +129,32 @@
                     {historyIndex + 1} of {historyLength}
                 </p>
             {/if}
-            {#if testHref || problemHref}
-                <div class="flex flex-wrap items-center gap-4">
-                    {#if testHref}
-                        <button
-                            type="button"
-                            onclick={() => window.open(testHref, "_blank", "noopener,noreferrer")}
+            {#if problemLinks.length > 0 || testLinks.length > 0}
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-span-2">
+                    {#each problemLinks as link (link.url)}
+                        <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             class="inline-flex items-center gap-1 text-foreground hover:underline"
+                            title={`Problem: ${link.label}`}
                         >
-                            Test source <Icon name="open_in_new" class="size-[1em]" />
-                        </button>
-                    {/if}
-                    {#if problemHref}
-                        <button
-                            type="button"
-                            onclick={() => window.open(problemHref, "_blank", "noopener,noreferrer")}
-                            class="inline-flex items-center gap-1 text-foreground hover:underline"
+                            <Icon name={sourceLinkIcon(link.kind)} class="size-[1em]" />
+                            {link.label}
+                        </a>
+                    {/each}
+                    {#each testLinks as link (link.url)}
+                        <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                            title={`Test: ${link.label}`}
                         >
-                            Problem source <Icon name="open_in_new" class="size-[1em]" />
-                        </button>
-                    {/if}
+                            <Icon name={sourceLinkIcon(link.kind)} class="size-[1em]" />
+                            {link.label}
+                        </a>
+                    {/each}
                 </div>
             {/if}
         </div>

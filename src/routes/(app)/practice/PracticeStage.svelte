@@ -10,7 +10,7 @@
     import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
     import type { HintRung } from "#lib/ai/hints.js";
-    import { fetchTestContextBlocks } from "#lib/library.js";
+    import { fetchTestContextBlocks, sourceLinkIcon, sourceLinkShortLabel } from "#lib/library.js";
     import { startSession } from "#lib/sessions.js";
     import { normalizeProblemTags } from "#lib/tags.js";
     import { coach } from "#lib/state/coach.svelte.js";
@@ -283,17 +283,20 @@
                                 </button>
                             {/if}
 
-                            {#if ctrl.problemSourceHref}
-                                <a
-                                    href={ctrl.problemSourceHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="inline-flex size-9 sm:size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    aria-label="View problem source"
-                                    title="View problem source"
-                                >
-                                    <Icon name="open_in_new" fontsize={16} />
-                                </a>
+                            {#if ctrl.problemSourceLinks.length > 0}
+                                {#each ctrl.problemSourceLinks as link (link.url)}
+                                    <a
+                                        href={link.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex h-9 sm:h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        aria-label={`Open ${link.label}`}
+                                        title={link.label}
+                                    >
+                                        <Icon name={sourceLinkIcon(link.kind)} fontsize={15} class="shrink-0" />
+                                        <span class="hidden sm:inline">{sourceLinkShortLabel(link)}</span>
+                                    </a>
+                                {/each}
                             {/if}
                         </div>
                     </div>

@@ -8,8 +8,10 @@
     import {
         topicLabel,
         ratingIsProvisional,
-        aopsProblemUrl,
-        aopsCommunityUrl,
+        primaryTestSourceLink,
+        resolveProblemSourceLinks,
+        resolveTestSourceLinks,
+        sourceLinkIcon,
         type ProblemRow,
         type ProblemRating,
     } from "#lib/library.js";
@@ -177,8 +179,13 @@
     let problemAnswer = $state<ProblemAnswer | null>(null);
     let detailsAnswerBlocked = $state(true);
 
-    let aopsProblemHref = $derived(externalLinks ? aopsProblemUrl(problem.aops_id) : null);
-    let aopsTestHref = $derived(externalLinks ? aopsCommunityUrl(problem.tests?.aops_category_id) : null);
+    let problemSourceLinks = $derived(externalLinks ? resolveProblemSourceLinks(problem) : []);
+    let testSourceLinks = $derived(externalLinks ? resolveTestSourceLinks(problem.tests) : []);
+    let primaryTestLink = $derived(externalLinks ? primaryTestSourceLink(problem.tests) : null);
+    let problemForumLink = $derived(problemSourceLinks.find((l) => l.kind === "aops_forum") ?? null);
+    let problemWikiLink = $derived(
+        problemSourceLinks.find((l) => l.kind === "aops_wiki" || l.kind === "external_wiki") ?? null,
+    );
 
     export function trigger(useAnimation: boolean): boolean | null {
         return problemAnswer?.trigger(useAnimation) ?? null;
@@ -231,13 +238,13 @@
                 {#if showSource || showNumber}
                     <div class="flex min-w-0 items-center gap-1.5">
                         {#if showSource && problem.tests?.name}
-                            {#if aopsTestHref}
+                            {#if primaryTestLink}
                                 <a
-                                    href={aopsTestHref}
+                                    href={primaryTestLink.url}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     class="min-w-0 truncate text-sm font-semibold text-foreground transition-colors hover:underline"
-                                    title={`Open ${problem.tests.name} on Art of Problem Solving`}
+                                    title={`Open ${problem.tests.name} (${primaryTestLink.label})`}
                                 >
                                     {problem.tests.name}{#if showNumber}{" "}#{problem.n + 1}{/if}
                                 </a>
@@ -330,9 +337,25 @@
                     </Button>
                 {/if}
 
-                {#if aopsProblemHref}
+                {#if problemWikiLink}
                     <Button
-                        href={aopsProblemHref}
+                        href={problemWikiLink.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant="ghost"
+                        size="sm"
+                        class="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                        aria-label={`Open problem on ${problemWikiLink.label}`}
+                        title={`Open problem on ${problemWikiLink.label}`}
+                    >
+                        <Icon name="menu_book" fontsize={15} />
+                        <span class="hidden lg:inline">Wiki</span>
+                    </Button>
+                {/if}
+
+                {#if problemForumLink}
+                    <Button
+                        href={problemForumLink.url}
                         target="_blank"
                         rel="noopener noreferrer"
                         variant="ghost"
@@ -400,6 +423,44 @@
                             {@render detail("built", problem.built_at)}
                             {@render detail("notes", problem.notes)}
                         </div>
+
+                        {#if problemSourceLinks.length > 0 || testSourceLinks.length > 0}
+                            <div class="mt-2.5 flex flex-col gap-1.5 border-t border-border/60 pt-2.5">
+                                <span class="font-semibold text-foreground">Sources</span>
+                                {#if problemSourceLinks.length > 0}
+                                    <div class="flex flex-wrap gap-1.5">
+                                        {#each problemSourceLinks as link (link.url)}
+                                            <a
+                                                href={link.url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface-container-low px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-border hover:bg-surface-container"
+                                                title={`Problem: ${link.label}`}
+                                            >
+                                                <Icon name={sourceLinkIcon(link.kind)} fontsize={13} />
+                                                <span>{link.label}</span>
+                                            </a>
+                                        {/each}
+                                    </div>
+                                {/if}
+                                {#if testSourceLinks.length > 0}
+                                    <div class="flex flex-wrap gap-1.5">
+                                        {#each testSourceLinks as link (link.url)}
+                                            <a
+                                                href={link.url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1 rounded-md border border-border/70 bg-transparent px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+                                                title={`Test: ${link.label}`}
+                                            >
+                                                <Icon name={sourceLinkIcon(link.kind)} fontsize={13} />
+                                                <span>{link.label}</span>
+                                            </a>
+                                        {/each}
+                                    </div>
+                                {/if}
+                            </div>
+                        {/if}
 
                         <!-- Closes the popover on its way: the point of the
                              toggle is to look at the statement, which this

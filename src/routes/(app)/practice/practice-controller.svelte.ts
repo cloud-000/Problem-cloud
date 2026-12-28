@@ -7,7 +7,7 @@ import type { Database } from "#lib/types/database.types.js";
 import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
 import type { ProblemAnswer } from "#lib/components/problem/index.js";
 import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
-import { aopsProblemUrl, type ProblemRow } from "#lib/library.js";
+import { mergeProblemAndTestSourceLinks, type ProblemRow, type SourceLink } from "#lib/library.js";
 import {
     createSession,
     FORMAT_BEHAVIOR,
@@ -475,10 +475,13 @@ export class PracticeController {
     get problemSourceLabel(): string {
         return this.problem ? formatProblemSourceLabel(this.problem) : "";
     }
-    get problemSourceHref(): string | null {
+    get problemSourceLinks(): SourceLink[] {
         return this.capabilities.sourceLinks && this.answerState.submitted && this.problem
-            ? aopsProblemUrl(this.problem.aops_id)
-            : null;
+            ? mergeProblemAndTestSourceLinks(this.problem)
+            : [];
+    }
+    get problemSourceHref(): string | null {
+        return this.problemSourceLinks[0]?.url ?? null;
     }
     get resolvedAnswerLabel(): string | null {
         if (!this.problem || !this.hasAnswer) return null;

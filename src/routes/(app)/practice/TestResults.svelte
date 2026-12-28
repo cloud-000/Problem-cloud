@@ -26,7 +26,12 @@
     import { formatPaceDuration, isSlowSolve, resolveSessionTargetPace, type TargetPaceMode } from "#lib/pacing.js";
     import { BOTTLENECK_LABELS, canonicalProblemId, fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
-    import { aopsProblemUrl, topicLabel } from "#lib/library.js";
+    import {
+        mergeProblemAndTestSourceLinks,
+        sourceLinkIcon,
+        sourceLinkShortLabel,
+        topicLabel,
+    } from "#lib/library.js";
     import { coach } from "#lib/state/coach.svelte.js";
     import { shell } from "#lib/state/shell.svelte.js";
     import { anchorFor } from "#lib/ai/session/anchor.js";
@@ -195,7 +200,7 @@
         draftEliminated = [];
     });
 
-    let aopsProblemHref = $derived(focusedEntry ? aopsProblemUrl(focusedEntry.problem.aops_id) : null);
+    let focusedSourceLinks = $derived(focusedEntry ? mergeProblemAndTestSourceLinks(focusedEntry.problem) : []);
     let topicName = $derived(focusedEntry ? topicLabel(focusedEntry.problem.topic) : null);
 
     const portal: Attachment<HTMLDivElement> = (node) => {
@@ -877,19 +882,21 @@
                     </span>
                 {/if}
 
-                {#if aopsProblemHref}
-                    <Button
-                        href={aopsProblemHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        variant="ghost"
-                        size="xs"
-                        class="hidden md:inline-flex items-center gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-                        title="Open problem discussion on Art of Problem Solving"
-                    >
-                        <Icon name="forum" fontsize={15} class="shrink-0" />
-                        <span class="text-xs">Discuss</span>
-                    </Button>
+                {#if focusedSourceLinks.length > 0}
+                    {#each focusedSourceLinks as link (link.url)}
+                        <Button
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            variant="ghost"
+                            size="xs"
+                            class="hidden md:inline-flex items-center gap-1 px-2 text-muted-foreground hover:text-foreground"
+                            title={link.label}
+                        >
+                            <Icon name={sourceLinkIcon(link.kind)} fontsize={15} class="shrink-0" />
+                            <span class="text-xs">{sourceLinkShortLabel(link)}</span>
+                        </Button>
+                    {/each}
                 {/if}
             </div>
 
