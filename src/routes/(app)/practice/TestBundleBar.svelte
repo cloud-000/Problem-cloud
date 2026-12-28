@@ -137,7 +137,7 @@
 <section
     aria-label={bundle.label}
     class={cn(
-        "w-full overflow-hidden rounded-xl border border-border/60 bg-surface-container-low/60 text-left",
+        "w-full shrink-0 overflow-hidden rounded-xl border border-border/60 bg-surface-container-low/60 text-left",
         className,
     )}
 >

@@ -67,7 +67,7 @@
     <section
         aria-label="Round context"
         class={cn(
-            "w-full overflow-hidden rounded-xl border border-border/60 bg-surface-container-low/60 text-left",
+            "w-full shrink-0 overflow-hidden rounded-xl border border-border/60 bg-surface-container-low/60 text-left",
             className,
         )}
     >
@@ -102,7 +102,7 @@
         {#if expanded}
             <div
                 id={`${panelUid}-body`}
-                class="flex flex-col gap-3 border-t border-border/50 px-3.5 py-3"
+                class="flex max-h-[45vh] flex-col gap-3 overflow-y-auto border-t border-border/50 px-3.5 py-3"
                 transition:slide={{ duration: 150 }}
             >
                 {#if hasNew}
