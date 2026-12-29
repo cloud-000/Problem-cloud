@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(27);
+select extensions.plan(25);
 
 insert into public.problems (id, n, statement, topic, sync_key)
 values (-920001, 0, 'Give a proof.', 'Phase 2 test', 'test:ungraded-progress');
@@ -97,20 +97,6 @@ select extensions.is(
     where user_id = '00000000-0000-0000-0000-000000092001' and problem_id = -920001),
   null::boolean,
   'an ungraded non-skip does not set last_correct'
-);
-
-select extensions.is(
-  (select interval_days from public.problem_progress
-    where user_id = '00000000-0000-0000-0000-000000092001' and problem_id = -920001),
-  0,
-  'an ungraded non-skip does not advance the SM-2 interval'
-);
-
-select extensions.is(
-  (select next_review_at from public.problem_progress
-    where user_id = '00000000-0000-0000-0000-000000092001' and problem_id = -920001),
-  null::timestamptz,
-  'an ungraded non-skip does not schedule a review'
 );
 
 select extensions.is(

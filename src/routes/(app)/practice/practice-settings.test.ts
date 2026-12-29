@@ -230,23 +230,18 @@ describe("history form", () => {
         expect(practiceSettingsFromForm(form).timesReviewed).toBeNull();
     });
 
-    test("retains history windows, status, and order across resume", () => {
+    test("retains history windows and order across resume", () => {
         const form = createPracticeSettingsForm();
         setAttemptPreset(form, "attempted");
         form.lastSubmissionDays = 14;
         form.lastSubmissionWindow = "outside";
-        form.historyEngagement = "revisit";
         form.historyOrder = "oldest";
-        form.mastery = ["needs_work", "learning"];
         const snapshot = practiceSettingsFromForm(form);
         expect(snapshot.historyVersion).toBe(1);
         const resumed = createPracticeSettingsForm(snapshot);
         expect(resumed.lastSubmissionWindow).toBe("outside");
-        expect(resumed.historyEngagement).toBe("revisit");
         expect(resumed.historyOrder).toBe("oldest");
-        expect(historyFilterSummary(resumed)).toBe(
-            "Attempted before · Needs work or Learning · No submission in the last 14 days · Revisit",
-        );
+        expect(historyFilterSummary(resumed)).toBe("Attempted before · No submission in the last 14 days");
         expect(resumed.counterRanges.reviewed).toEqual([1, MAX_HISTORY_COUNT]);
     });
 });

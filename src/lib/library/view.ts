@@ -46,16 +46,12 @@ const keys: Record<Level, readonly (keyof Filters)[]> = {
         "isComputational",
         "verified",
         "reviewStatus",
-        "mastery",
-        "engagement",
         "sort",
     ],
 };
 const enums: Partial<Record<keyof Filters, readonly string[]>> = {
     topic: ["A", "C", "G", "N", "K", "O"],
     reviewStatus: ["unseen", "needs_work", "in_review", "mastered"],
-    mastery: ["unassessed", "needs_work", "learning", "confident"],
-    engagement: ["none", "working", "revisit", "later", "ignored"],
 };
 const ranges: Partial<Record<keyof Filters, [number, number]>> = {
     difficulty: DIFFICULTY_RANGE,

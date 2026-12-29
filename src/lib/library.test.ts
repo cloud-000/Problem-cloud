@@ -74,6 +74,18 @@ function makeSupabaseStub(config?: {
                 orders.push({ column, options });
                 return builder;
             },
+            limit(n: number) {
+                if (table === "problem_ratings" && config?.problemRows) {
+                    return Promise.resolve({
+                        data: config.problemRows.slice(0, n).map((row) => ({ problem_id: row.id })),
+                        error: null,
+                    });
+                }
+                if (table === "problems" && config?.problemRows) {
+                    return Promise.resolve({ data: config.problemRows.slice(0, n), error: null });
+                }
+                return Promise.resolve({ data: [], error: null });
+            },
             range(from: number, to: number) {
                 if (table === "user_problem_index" && config?.indexRows) {
                     return Promise.resolve({ data: config.indexRows.slice(from, to + 1), error: null });
@@ -232,11 +244,12 @@ describe("Library problem ordering", () => {
         expect(combined).not.toEqual(indexRows.map((r) => r.problem_id));
     });
 
-    test("public unscoped discover also filters standalone=true", async () => {
+    test("public unscoped discover also filters standalone=true via rating pivot slices", async () => {
         const problemRows = Array.from({ length: 25 }, (_, i) => ({ id: i + 1 }));
         const { supabase, filters } = makeSupabaseStub({ problemRows });
-        await fetchPublicProblems(supabase, {}, 0, { seed: 42 });
-        expect(filters).toContainEqual({ op: "eq", args: ["problems", "standalone", true] });
+        const rows = await fetchPublicProblems(supabase, {}, 0, { seed: 42 });
+        expect(rows).toHaveLength(20);
+        expect(filters).toContainEqual({ op: "eq", args: ["problem_ratings", "problems.standalone", true] });
     });
 });
 

@@ -1,10 +1,13 @@
-import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
+import type { Bottleneck, ProblemDebrief, RequeueReason } from "#lib/debrief.js";
 import type { PlayerRating } from "#lib/library.js";
 import type { ProblemSort } from "#lib/library/problem-order.js";
 import type { ProblemCouplingKind, TestCouplingMode } from "#lib/problem-response.js";
+import type { ProblemStatus } from "#lib/problem-status.js";
+import type { ProblemProgress } from "#lib/progress.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { TagMatchMode } from "#lib/tags.js";
-import type { PracticeSettings } from "#lib/trainer.js";
+import type { PracticeSettings, Range } from "#lib/trainer.js";
+import type { Tables } from "#lib/types/database.types.js";
 
 export type { ProblemCouplingKind, TestCouplingMode } from "#lib/problem-response.js";
 
@@ -12,16 +15,8 @@ export type UUID = string;
 export type ISOInstant = string;
 export type Cursor = string;
 
-/**
- * A download scope, in the same shape and with the same semantics as a goal's.
- * Membership must resolve through `public.goal_scope_canonicals`, which is
- * placement-aware; filtering canonical rows by their own test metadata is not
- * equivalent.
- *
- * `yearRange` is an inclusive `[min, max]` on `tests.year`; omit it when the
- * slider is that series' full span. `problemNumbers` is authored by the Track
- * the same way (1-based inclusive; omit for the full number line).
- */
+export type PracticeSessionEntryRow = Tables<"practice_session_entries">;
+
 export type OfflineSeriesScope = {
     divisions: string[];
     formats: string[];
@@ -39,10 +34,18 @@ export type OfflineScope = {
 
 export type PackageState = "staging" | "ready" | "stale" | "incompatible";
 
-// --- Package creation and download -------------------------------------------
+// --- Workspace snapshot ------------------------------------------------------
 
-export type OfflinePackageCreateRequestV1 = {
-    version: 1;
+export type OfflineWorkspaceSnapshot = {
+    activeSessionId: number | null;
+    sessions: PracticeSessionRow[];
+    entries: PracticeSessionEntryRow[];
+};
+
+// --- Package creation and download (v2) --------------------------------------
+
+export type OfflinePackageCreateRequest = {
+    version: 2;
     /** Stable logical package, edited/refreshed over time. Browser-owned. */
     packageId: UUID;
     /** Fresh per materialization attempt; idempotency key for retries. */
@@ -51,27 +54,18 @@ export type OfflinePackageCreateRequestV1 = {
     scope: OfflineScope;
     /** Explicit maximum membership selected from the matching scope. */
     problemLimit: number;
-    session: {
-        /** Null initially; a leftover dedicated session id only if it still exists. */
-        sessionId: number | null;
-        name: string | null;
-        settings: PracticeSettings;
-    };
 };
 
-export type OfflinePackageBaseStateV1 = {
+export type OfflinePackageBaseState = {
     playerRating: PlayerRating | null;
-    /** Null for new packages; a leftover dedicated session only if it still exists. */
-    session: PracticeSessionRow | null;
+    workspace: OfflineWorkspaceSnapshot;
 };
 
-export type OfflinePackageCreatedV1 = {
-    version: 1;
+export type OfflinePackageCreated = {
+    version: 2;
     packageId: UUID;
     requestId: UUID;
     checkoutId: UUID;
-    /** Null for new packages; a leftover dedicated session id only if it still exists. */
-    sessionId: number | null;
     normalizedScope: OfflineScope;
     contentRevision: string;
     packageRevision: string;
@@ -88,10 +82,10 @@ export type OfflinePackageCreatedV1 = {
     pageSize: number;
     firstCursor: Cursor | null;
     /** Frozen server state captured in the materialization transaction. */
-    baseState: OfflinePackageBaseStateV1;
+    baseState: OfflinePackageBaseState;
 };
 
-export type OfflinePackageMembershipV1 = {
+export type OfflinePackageMembership = {
     packageId: UUID;
     packageRevision: string;
     canonicalId: number;
@@ -103,16 +97,11 @@ export type OfflineResponseKind =
     "mcq" | "short_answer" | "proof" | "construction" | "estimation" | "interactive" | "unknown";
 
 /**
- * The complete v1 durable problem projection. `test_id`/`n` belong to
- * {@link OfflinePlacementV1}; `canonical_id`, `sync_key` and the row's own `id`
- * are represented by `canonicalId`; generated embeds normalize into ratings and
- * personal state.
- *
- * `choices` stays as overloaded here as it is in the database (a 1-element array
- * *is* the free-response answer key) — every reader must gate on
+ * Durable problem projection. `choices` stays as overloaded here as in Postgres
+ * (a 1-element array is the free-response answer key) — readers gate on
  * `isMultipleChoice()`.
  */
-export type OfflineProblemV1 = {
+export type OfflineProblem = {
     canonicalId: number;
     contentRevision: string;
     statement: string | null;
@@ -137,7 +126,7 @@ export type OfflineProblemV1 = {
     assetKeys: string[];
 };
 
-export type OfflineAssetV1 = {
+export type OfflineAsset = {
     /** Base64url SHA-256 of the normalized absolute URL. */
     key: string;
     url: string;
@@ -145,7 +134,7 @@ export type OfflineAssetV1 = {
     required: true;
 };
 
-export type OfflinePlacementV1 = {
+export type OfflinePlacement = {
     packageRevision: string;
     placementId: number;
     canonicalId: number;
@@ -164,30 +153,31 @@ export type OfflinePlacementV1 = {
     series: { id: number; name: string } | null;
 };
 
-export type OfflineProblemRatingV1 = {
+export type OfflineProblemRating = {
     canonicalId: number;
     rating: number;
     rd: number;
     attempts: number;
 };
 
-export type OfflinePersonalStateV1 = {
+export type OfflinePersonalState = {
     userId: UUID;
     canonicalId: number;
     progress: ProblemProgress | null;
 };
 
-export type OfflinePackageRecordsV1 = {
-    memberships: OfflinePackageMembershipV1[];
-    problems: OfflineProblemV1[];
-    placements: OfflinePlacementV1[];
-    assets: OfflineAssetV1[];
-    personalStates: OfflinePersonalStateV1[];
-    ratings: OfflineProblemRatingV1[];
+export type OfflinePackageRecords = {
+    memberships: OfflinePackageMembership[];
+    problems: OfflineProblem[];
+    placements: OfflinePlacement[];
+    assets: OfflineAsset[];
+    personalStates: OfflinePersonalState[];
+    debriefs: ProblemDebrief[];
+    ratings: OfflineProblemRating[];
 };
 
-export type OfflinePackagePageV1 = {
-    version: 1;
+export type OfflinePackagePage = {
+    version: 2;
     packageId: UUID;
     checkoutId: UUID;
     packageRevision: string;
@@ -199,15 +189,15 @@ export type OfflinePackagePageV1 = {
         placements: number;
         assets: number;
         personalStates: number;
+        debriefs: number;
         ratings: number;
     };
     /** base64url SHA-256 over the RFC 8785 canonicalization; see `checksum.ts`. */
     checksum: string;
-    records: OfflinePackageRecordsV1;
+    records: OfflinePackageRecords;
 };
 
-/** What `listPackages` shows the user; a superset of the manifest fields. */
-export type OfflinePackageManifestV1 = {
+export type OfflinePackageManifest = {
     packageId: UUID;
     userId: UUID;
     scope: OfflineScope;
@@ -215,10 +205,8 @@ export type OfflinePackageManifestV1 = {
     packageRevision: string;
     requestId: UUID;
     checkoutId: UUID;
-    sessionId: number | null;
     personalStateAt: ISOInstant;
     downloadedAt: ISOInstant;
-    /** Schema version the records were written under; see `schema.ts`. */
     schemaVersion: number;
     problemCount: number;
     placementCount: number;
@@ -229,10 +217,10 @@ export type OfflinePackageManifestV1 = {
     pendingOperations: number;
 };
 
-// --- Local queries -----------------------------------------------------------
+// --- Local queries (v2) ------------------------------------------------------
 
-export type SharedLocalQueryV1 = {
-    version: 1;
+export type SharedLocalQuery = {
+    version: 2;
     userId: UUID;
     packageIds: UUID[];
 };
@@ -242,13 +230,12 @@ export type SharedLocalQueryV1 = {
 export type BrowseIntent = `brow${"se"}`;
 export const BROWSE_INTENT: BrowseIntent = ["brow", "se"].join("") as BrowseIntent;
 
-export type PracticeQueryV1 = SharedLocalQueryV1 & {
-    intent: "practice-new";
-    sessionId: number | null;
-    mode: "new";
+export type PracticeQuery = SharedLocalQuery & {
+    intent: "practice";
     filters: {
         topic: string[];
         tags?: string[];
+        tagGroups?: string[][];
         tagMatch?: TagMatchMode;
         seriesIds: string[];
         seriesScopes: Record<string, OfflineSeriesScope>;
@@ -257,23 +244,24 @@ export type PracticeQueryV1 = SharedLocalQueryV1 & {
         computational: boolean | null;
         answerAvailability: "with" | "without" | "any";
         solutionAvailability: "with" | "without" | "any";
-        mastery: (Mastery | "unassessed")[];
+        timesSeen: Range | null;
+        timesReviewed: Range | null;
+        timesCorrect: Range | null;
+        timesSkipped: Range | null;
+        lastSubmissionCutoff: ISOInstant | null;
+        lastSubmissionWindow: "within" | "outside";
+        lastOutcome: "any" | "correct" | "incorrect";
     };
     excludeCanonicalIds: number[];
     order: {
-        kind: "seeded-random" | "nearest-rating";
+        kind: "seeded-random" | "nearest-rating" | "oldest";
         seed: string;
         ratingCenter: number | null;
     };
     limit: number;
 };
 
-/**
- * Read-only catalogue query over the union of ready downloaded packages.
- * Unlike Practice this emits one row per placement and deliberately applies no
- * eligibility predicate.
- */
-export type BrowseQueryV1 = SharedLocalQueryV1 & {
+export type BrowseQuery = SharedLocalQuery & {
     intent: BrowseIntent;
     filters: {
         search?: string;
@@ -286,13 +274,10 @@ export type BrowseQueryV1 = SharedLocalQueryV1 & {
         quality?: [number, number];
         isComputational?: boolean | null;
         verified?: boolean | null;
-        mastery?: (Mastery | "unassessed")[];
-        engagement?: (Engagement | "none")[];
+        reviewStatus?: ProblemStatus[];
         divisions?: string[];
         formats?: string[];
-        /** 1-based inclusive range (`problems.n + 1`); omit for the full number line. */
         problemNumbers?: [number, number];
-        /** Inclusive `[min, max]` on `tests.year`; only applied when `seriesId` is set. */
         year?: [number, number];
     };
     sort?: ProblemSort;
@@ -302,42 +287,36 @@ export type BrowseQueryV1 = SharedLocalQueryV1 & {
     limit: number;
 };
 
-export type LocalQueryV1 = PracticeQueryV1 | BrowseQueryV1;
+export type LocalQuery = PracticeQuery | BrowseQuery;
 
-export type OfflineBrowseProblemV1 = {
+export type OfflineBrowseProblem = {
     canonicalId: number;
-    problem: OfflineProblemV1;
-    placement: OfflinePlacementV1;
-    rating: OfflineProblemRatingV1 | null;
+    problem: OfflineProblem;
+    placement: OfflinePlacement;
+    rating: OfflineProblemRating | null;
     progress: ProblemProgress | null;
+    debrief: ProblemDebrief | null;
     progressIsProvisional: boolean;
 };
 
-export type BrowseQueryResultV1 =
-    | { status: "ok"; problems: OfflineBrowseProblemV1[]; availableCount: number }
+export type BrowseQueryResult =
+    | { status: "ok"; problems: OfflineBrowseProblem[]; availableCount: number }
     | { status: "not_downloaded"; problems: []; missing: { topic: string[]; seriesIds: string[] } }
     | { status: "package_unavailable"; problems: []; reason: "missing" | "staging" | "incompatible" };
 
-/**
- * A UI-ready problem assembled at query time: durable content plus the
- * *effective* (snapshot + overlay) personal state and the frozen rating. Mutable
- * personal state is never copied into durable problem content.
- */
-export type OfflinePracticeProblemV1 = {
+export type OfflinePracticeProblem = {
     canonicalId: number;
-    problem: OfflineProblemV1;
-    /** Ready packages whose active revision contains this canonical. */
+    problem: OfflineProblem;
     sourcePackageIds: UUID[];
-    /** Every downloaded placement, so the display can name a test/series. */
-    placements: OfflinePlacementV1[];
-    rating: OfflineProblemRatingV1 | null;
+    placements: OfflinePlacement[];
+    rating: OfflineProblemRating | null;
     progress: ProblemProgress | null;
-    /** True once a local unsynced submission has folded into `progress`. */
+    debrief: ProblemDebrief | null;
     progressIsProvisional: boolean;
 };
 
-export type PracticeQueryResultV1 =
-    | { status: "ok"; problems: OfflinePracticeProblemV1[]; availableCount: number }
+export type PracticeQueryResult =
+    | { status: "ok"; problems: OfflinePracticeProblem[]; availableCount: number }
     | { status: "exhausted"; problems: []; availableCount: 0 }
     | {
           status: "not_downloaded";
@@ -350,9 +329,14 @@ export type PracticeQueryResultV1 =
           reason: "missing" | "staging" | "incompatible";
       };
 
-// --- Outbox ------------------------------------------------------------------
+// --- Outbox (v2) -------------------------------------------------------------
 
-export type OfflineSubmissionPayloadV1 = {
+export type OfflineSessionRef = {
+    serverSessionId?: number | null;
+    clientSessionId?: UUID | null;
+};
+
+export type OfflineSubmissionPayload = {
     clientKey: UUID;
     canonicalId: number;
     selectedChoice: number | null;
@@ -361,35 +345,96 @@ export type OfflineSubmissionPayloadV1 = {
     skipped: boolean;
     flagged: boolean;
     elapsedMs: number;
-    source: "practice";
+    source: "practice" | "review";
     triesUsed: number;
+    hintsUsed: number;
+    targetMs: number | null;
+    sessionRef?: OfflineSessionRef | null;
 };
 
-export type OfflineMasteryPayloadV1 = {
+export type OfflineDebriefPayload =
+    | {
+          canonicalId: number;
+          action: "bookmark";
+          bookmarked: boolean;
+      }
+    | {
+          canonicalId: number;
+          action: "schedule";
+          requeueAfter: ISOInstant | null;
+          requeueReason: RequeueReason | null;
+      }
+    | {
+          canonicalId: number;
+          action: "notes";
+          bottleneck: Bottleneck | null;
+          takeaway: string | null;
+          lastDebriefedAt: ISOInstant;
+      }
+    | {
+          canonicalId: number;
+          action: "graduate";
+      };
+
+export type OfflineSessionUpsertPayload = {
+    sessionRef: OfflineSessionRef;
+    presetKey?: string | null;
+    goalId?: number | null;
+    isEphemeral?: boolean;
+    name?: string | null;
+    settings?: PracticeSettings;
+    currentPosition?: number;
+    status?: "active" | "ended";
+    createdAt?: ISOInstant;
+    endedAt?: ISOInstant | null;
+    lastActiveAt?: ISOInstant;
+};
+
+export type OfflineSessionDeletePayload = {
+    sessionRef: OfflineSessionRef;
+};
+
+export type OfflineSessionEntryUpsertPayload = {
+    sessionRef: OfflineSessionRef;
+    clientKey: string;
+    position: number;
+    problemId: number;
     canonicalId: number;
-    mastery: Mastery | null;
+    sourceLabel: string;
+    status: "open" | "solved" | "incorrect" | "revealed";
+    dismissed: boolean;
+    draftAnswer: string;
+    selectedChoice: number | null;
+    eliminatedChoices: number[];
+    wrongAnswers: string[];
+    wrongLabels: string[];
+    hintsUsed: number;
+    assisted: boolean;
+    elapsedMs: number;
+    submissionId?: number | null;
+    submissionClientKey?: UUID | null;
+    createdAt: ISOInstant;
+    completedAt: ISOInstant | null;
 };
 
-export type OfflineEngagementPayloadV1 = {
-    canonicalId: number;
-    engagement: Engagement | null;
+export type OfflineActiveSessionPayload = {
+    sessionRef: OfflineSessionRef;
 };
 
-export type OfflineSessionFinishPayloadV1 = {
-    endedAt: ISOInstant;
-};
+export type OfflineOperationType =
+    | "submission"
+    | "debrief"
+    | "session-upsert"
+    | "session-delete"
+    | "session-entry-upsert"
+    | "active-session";
 
-export type OfflineOperationType = "submission" | "mastery" | "engagement" | "session-finish";
-
-export type OfflineOperationBaseV1 = {
-    version: 1;
+export type OfflineOperationBase = {
+    version: 2;
     id: UUID;
     userId: UUID;
     checkoutId: UUID;
     packageId: UUID;
-    sessionId: number;
-    /** Browser-owned identity for a package-independent local session. */
-    clientSessionId?: UUID;
     sequence: number;
     runtimeId: UUID;
     monotonicOffsetMs: number;
@@ -398,20 +443,22 @@ export type OfflineOperationBaseV1 = {
     state: "pending" | "syncing" | "failed";
 };
 
-export type OfflineOperationV1 = OfflineOperationBaseV1 &
+export type OfflineOperation = OfflineOperationBase &
     (
-        | { type: "submission"; payload: OfflineSubmissionPayloadV1 }
-        | { type: "mastery"; payload: OfflineMasteryPayloadV1 }
-        | { type: "engagement"; payload: OfflineEngagementPayloadV1 }
-        | { type: "session-finish"; payload: OfflineSessionFinishPayloadV1 }
+        | { type: "submission"; payload: OfflineSubmissionPayload }
+        | { type: "debrief"; payload: OfflineDebriefPayload }
+        | { type: "session-upsert"; payload: OfflineSessionUpsertPayload }
+        | { type: "session-delete"; payload: OfflineSessionDeletePayload }
+        | { type: "session-entry-upsert"; payload: OfflineSessionEntryUpsertPayload }
+        | { type: "active-session"; payload: OfflineActiveSessionPayload }
     );
 
-/** The local half of a submission: what the trainer renders back as history. */
-export type LocalSubmissionV1 = {
+/** Local half of an unsynced submission used by the progress overlay. */
+export type LocalSubmission = {
     userId: UUID;
     clientKey: UUID;
     operationId: UUID;
-    sessionId: number;
+    sessionId: number | null;
     packageId: UUID;
     canonicalId: number;
     sequence: number;
@@ -423,35 +470,36 @@ export type LocalSubmissionV1 = {
     flagged: boolean;
     elapsedMs: number;
     triesUsed: number;
+    hintsUsed: number;
+    targetMs: number | null;
+    source: "practice" | "review";
 };
 
-// --- Sync --------------------------------------------------------------------
+// --- Sync (v2) ---------------------------------------------------------------
 
-export type OfflineSyncRequestV1 = {
-    version: 1;
+export type OfflineSyncRequest = {
+    version: 2;
     deviceId: UUID;
     checkoutId: UUID;
     packageId: UUID;
     packageRevision: string;
-    clientSession?: {
-        clientSessionId: UUID;
-        name: string | null;
-        settings: PracticeSettings;
-        startedAt: ISOInstant;
-    };
-    operations: OfflineOperationV1[];
+    operations: OfflineOperation[];
 };
 
-export type OfflineSyncOverlapV1 = {
+export type OfflineSyncOverlap = {
     canonicalId: number;
-    kind: "activity_since_download" | "mastery_replaced" | "engagement_replaced";
+    kind: "activity_since_download" | "debrief_updated_since_download";
 };
 
-export type OfflineSyncResponseV1 = {
-    version: 1;
+export type OfflineSessionMapping = {
+    clientSessionId: UUID;
+    serverSessionId: number;
+};
+
+export type OfflineSyncResponse = {
+    version: 2;
     status: "applied";
     checkoutId: UUID;
-    clientSessionId?: UUID;
     acknowledgedOperationIds: UUID[];
     submissions: {
         clientKey: UUID;
@@ -459,12 +507,14 @@ export type OfflineSyncResponseV1 = {
         createdAt: ISOInstant;
         occurredAt: ISOInstant;
     }[];
-    overlaps: OfflineSyncOverlapV1[];
+    sessionMappings: OfflineSessionMapping[];
+    overlaps: OfflineSyncOverlap[];
     authoritative: {
-        session: PracticeSessionRow;
         playerRating: PlayerRating | null;
-        personalStates: OfflinePersonalStateV1[];
-        problemRatings: OfflineProblemRatingV1[];
+        personalStates: OfflinePersonalState[];
+        debriefs: ProblemDebrief[];
+        problemRatings: OfflineProblemRating[];
+        workspace: OfflineWorkspaceSnapshot;
     };
     syncedAt: ISOInstant;
 };
@@ -479,8 +529,8 @@ export type OfflineSyncErrorCode =
     | "conflict"
     | "temporary";
 
-export type OfflineSyncErrorV1 = {
-    version: 1;
+export type OfflineSyncError = {
+    version: 2;
     status: "error";
     code: OfflineSyncErrorCode;
     retryable: boolean;
@@ -490,30 +540,12 @@ export type OfflineSyncErrorV1 = {
 
 // --- Repository inputs -------------------------------------------------------
 
-export type OfflineSessionV1 = {
-    userId: UUID;
-    sessionId: number;
-    packageId: UUID | null;
-    clientSessionId?: UUID;
-    serverSessionId?: number | null;
-    row: PracticeSessionRow;
-    /** Local, unsynced history for this sitting, oldest first. */
-    localSubmissions: LocalSubmissionV1[];
-};
-
-export type OfflineCurrentProblemInputV1 = {
-    userId: UUID;
-    sessionId: number;
-    canonicalId: number | null;
-    elapsedMs: number;
-};
-
-export type OfflineSubmissionInputV1 = {
+export type OfflineSubmissionInput = {
     userId: UUID;
     packageId: UUID;
     checkoutId: UUID;
-    sessionId: number;
-    clientSessionId?: UUID;
+    sessionId: number | null;
+    sessionRef?: OfflineSessionRef | null;
     canonicalId: number;
     selectedChoice: number | null;
     answer: string | null;
@@ -522,41 +554,20 @@ export type OfflineSubmissionInputV1 = {
     flagged: boolean;
     elapsedMs: number;
     triesUsed: number;
+    hintsUsed: number;
+    targetMs: number | null;
+    source: "practice" | "review";
 };
 
-export type OfflineMasteryInputV1 = {
+export type OfflineDebriefInput = {
     userId: UUID;
     packageId: UUID;
     checkoutId: UUID;
-    sessionId: number;
-    clientSessionId?: UUID;
-    canonicalId: number;
-    mastery: Mastery | null;
-    /** Operation ids this override must be applied after (its submission). */
+    payload: OfflineDebriefPayload;
     dependsOn?: UUID[];
 };
 
-export type OfflineEngagementInputV1 = {
-    userId: UUID;
-    packageId: UUID;
-    checkoutId: UUID;
-    sessionId: number;
-    clientSessionId?: UUID;
-    canonicalId: number;
-    engagement: Engagement | null;
-    dependsOn?: UUID[];
-};
-
-export type OfflineFinishSessionInputV1 = {
-    userId: UUID;
-    packageId: UUID;
-    checkoutId: UUID;
-    sessionId: number;
-    clientSessionId?: UUID;
-    endedAt?: ISOInstant;
-};
-
-export type OfflineCommitPackageInputV1 = {
+export type OfflineCommitPackageInput = {
     packageId: UUID;
     checkoutId: UUID;
     packageRevision: string;
@@ -565,49 +576,9 @@ export type OfflineCommitPackageInputV1 = {
     expectedAssets: number;
 };
 
-/**
- * Validate and atomically store one page of a paginated package download into an
- * invisible staging revision. (The old name for this was `installPage`, which
- * read as "install a Svelte page" — it never meant that.)
- */
 export interface OfflinePackageInstaller {
-    beginPackage(created: OfflinePackageCreatedV1): Promise<void>;
-    stagePackagePage(page: OfflinePackagePageV1): Promise<void>;
-    commitPackage(input: OfflineCommitPackageInputV1): Promise<void>;
+    beginPackage(created: OfflinePackageCreated): Promise<void>;
+    stagePackagePage(page: OfflinePackagePage): Promise<void>;
+    commitPackage(input: OfflineCommitPackageInput): Promise<void>;
     abortStagingPackage(packageId: UUID): Promise<void>;
-}
-
-export interface OfflinePracticeRepositoryV1 extends OfflinePackageInstaller {
-    listPackages(userId: UUID): Promise<OfflinePackageManifestV1[]>;
-    queryProblems(query: PracticeQueryV1): Promise<PracticeQueryResultV1>;
-    browseProblems(query: BrowseQueryV1): Promise<BrowseQueryResultV1>;
-    getProblem(input: {
-        userId: UUID;
-        packageIds: UUID[];
-        canonicalId: number;
-    }): Promise<OfflinePracticeProblemV1 | null>;
-    createLocalSession(
-        userId: UUID,
-        input: {
-            name: string | null;
-            settings: PracticeSettings;
-            isRoot?: boolean;
-        },
-    ): Promise<PracticeSessionRow>;
-    getOrCreateLocalRootSession(userId: UUID, settings?: PracticeSettings): Promise<PracticeSessionRow>;
-    listLocalSessions(userId: UUID): Promise<PracticeSessionRow[]>;
-    deleteLocalSession(
-        userId: UUID,
-        sessionId: number,
-        options?: { discardPending?: boolean },
-    ): Promise<{ serverSessionId: number | null }>;
-    loadSession(userId: UUID, sessionId: number): Promise<OfflineSessionV1 | null>;
-    updateSessionSettings(userId: UUID, sessionId: number, settings: PracticeSettings): Promise<void>;
-    setCurrentProblem(input: OfflineCurrentProblemInputV1): Promise<void>;
-    recordSubmission(input: OfflineSubmissionInputV1): Promise<LocalSubmissionV1>;
-    setMastery(input: OfflineMasteryInputV1): Promise<void>;
-    setEngagement(input: OfflineEngagementInputV1): Promise<void>;
-    finishSession(input: OfflineFinishSessionInputV1): Promise<void>;
-    pendingOperations(userId: UUID, limit: number): Promise<OfflineOperationV1[]>;
-    acknowledgeSync(result: OfflineSyncResponseV1): Promise<void>;
 }

@@ -139,13 +139,13 @@ describe("the schema", () => {
             objectStore: () => store,
         } as unknown as IDBTransaction;
 
-        upgradeSchema(db, transaction, 0, 1);
+        upgradeSchema(db, transaction, 0, OFFLINE_SCHEMA_VERSION);
         expect(created).toEqual(OFFLINE_STORES.map((entry) => entry.name));
         expect(indexes).toHaveLength(OFFLINE_STORES.reduce((total, entry) => total + entry.indexes.length, 0));
     });
 
-    test("v3 repairs an incomplete v1 database without recreating existing stores", () => {
-        expect(OFFLINE_SCHEMA_VERSION).toBe(3);
+    test("v4 repairs an older database additively without recreating existing stores", () => {
+        expect(OFFLINE_SCHEMA_VERSION).toBe(4);
         const existing = STORE.meta;
         const created: string[] = [];
         const store = {
@@ -166,7 +166,7 @@ describe("the schema", () => {
             },
         } as unknown as IDBTransaction;
 
-        upgradeSchema(db, transaction, 1, 2);
+        upgradeSchema(db, transaction, 3, OFFLINE_SCHEMA_VERSION);
 
         expect(created).toEqual(OFFLINE_STORES.filter((entry) => entry.name !== existing).map((entry) => entry.name));
     });

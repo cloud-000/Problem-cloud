@@ -1,6 +1,6 @@
 import { error, json } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
-import type { OfflineSyncErrorCode, OfflineSyncErrorV1 } from "#lib/offline/types.js";
+import type { OfflineSyncError, OfflineSyncErrorCode } from "#lib/offline/types.js";
 
 export async function requireOfflineUser(locals: App.Locals) {
     const user = locals.user !== undefined ? locals.user : (await locals.safeGetSession()).user;
@@ -60,12 +60,12 @@ export function offlineCauseMessage(cause: unknown): string {
     return String(cause);
 }
 
-/** Stable v1 error envelope; database details are never reflected to clients. */
+/** Stable v2 error envelope; database details are never reflected to clients. */
 export function offlineErrorResponse(cause: unknown, operationId?: string): Response {
     const raw = offlineCauseMessage(cause);
     const mapped = mappedDatabaseError(raw);
-    const body: OfflineSyncErrorV1 = {
-        version: 1,
+    const body: OfflineSyncError = {
+        version: 2,
         status: "error",
         code: mapped.code,
         retryable: mapped.retryable,

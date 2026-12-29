@@ -14,8 +14,6 @@ const fields = {
     isComputational: "computational",
     verified: "verified",
     reviewStatus: "status",
-    mastery: "mastery",
-    engagement: "plan",
     divisions: "division",
     formats: "format",
     problemNumbers: "problemNumbers",

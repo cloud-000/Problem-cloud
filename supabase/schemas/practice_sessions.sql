@@ -178,6 +178,10 @@ create index practice_session_entries_unfinished_idx
   on public.practice_session_entries(session_id, position)
   where status = 'open' and not dismissed;
 
+create unique index practice_session_entries_session_client_key_uidx
+  on public.practice_session_entries(session_id, client_key)
+  where client_key is not null;
+
 alter table public.practice_session_entries enable row level security;
 
 create policy "Users can view their own practice session entries."

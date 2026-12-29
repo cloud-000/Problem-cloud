@@ -1,10 +1,9 @@
--- Submission log + per-user-per-problem progress (SM-2 spaced repetition).
+-- Submission log + per-user-per-problem factual progress aggregates.
 --
 -- `submissions` is an append-only event log: one row per interaction (a graded
--- answer or a skip). `problem_progress` is a per-(user, problem) aggregate that
--- carries review state. The `handle_new_submission` trigger maintains
--- `problem_progress` from each inserted submission, so app code only ever
--- inserts a submission — the aggregate (and SM-2 schedule) maintains itself.
+-- answer or a skip). `problem_progress` is a per-(user, problem) factual
+-- aggregate maintained by the `handle_new_submission` trigger. Review
+-- scheduling, bookmarks, and reflection notes live on `problem_debriefs`.
 
 -- Append-only log of every problem interaction.
 create table public.submissions (
@@ -89,7 +88,7 @@ create unique index submissions_test_session_problem_uidx
 -- any other trigger sees the row, so a single real-world problem has ONE shared
 -- rating and ONE shared per-user progress no matter which test placement the user
 -- solved it under (e.g. AMC 10A #18 vs AMC 12A #12). Everything downstream
--- (encounter annotation, SM-2 progress, Glicko rating) then keys off the
+-- (encounter annotation, factual progress, Glicko rating) then keys off the
 -- canonical with zero further changes.
 --
 -- Ordering is load-bearing: Postgres fires BEFORE-row triggers in trigger-NAME
@@ -120,9 +119,7 @@ create or replace trigger a_canonicalize_submission
   for each row
   execute function public.canonicalize_submission_problem();
 
--- Per-(user, problem) factual aggregate + SM-2 scheduling + user-owned
--- organization. A row may exist with times_seen = 0 when a user classifies an
--- unseen problem; row existence is therefore not an activity signal.
+-- Per-(user, problem) factual aggregate maintained exclusively by triggers.
 create table public.problem_progress (
   user_id            uuid   references public.profiles(id) on delete cascade not null,
   problem_id         bigint references public.problems(id) on delete cascade not null,
@@ -135,26 +132,12 @@ create table public.problem_progress (
   last_submission_at timestamp with time zone,
   last_reviewed_at   timestamp with time zone,
   last_correct       boolean,                       -- outcome of last graded attempt
-  -- SM-2 scheduling
-  ease_factor        real    not null default 2.5,
-  interval_days      integer not null default 0,
-  repetitions        integer not null default 0,
-  next_review_at     timestamp with time zone,
-  -- Explicit personal organization. These are never inferred from submissions
-  -- or SM-2 and are writable only through the narrow RPCs below.
-  mastery             text check (mastery in ('needs_work', 'learning', 'confident')),
-  engagement          text check (engagement in ('working', 'revisit', 'later', 'ignored')),
   -- convenience (used by the Explore indicator)
   solved             boolean generated always as (times_correct > 0) stored,
   created_at         timestamp with time zone default now() not null,
   updated_at         timestamp with time zone default now() not null,
   primary key (user_id, problem_id)
 );
-
-create index problem_progress_mastery_idx
-  on public.problem_progress(user_id, mastery, problem_id);
-create index problem_progress_engagement_idx
-  on public.problem_progress(user_id, engagement, problem_id);
 
 -- Keep every progress write on the real problem's shared-state owner. Normal
 -- submission writes already arrive canonicalized by a_canonicalize_submission,
@@ -186,7 +169,7 @@ create or replace trigger a_canonicalize_problem_progress
   execute function public.canonicalize_problem_progress_problem();
 
 -- Maintain problem_progress factual counters from each inserted submission.
--- SM-2 spaced repetition is retired (review scheduling lives on problem_debriefs).
+-- Review scheduling lives on problem_debriefs.
 -- Runs as `security definer` so it can write problem_progress even though
 -- `authenticated` has no direct write grant.
 create or replace function public.handle_new_submission()
@@ -289,113 +272,6 @@ grant all on public.submissions to service_role;
 grant select on public.problem_progress to authenticated;
 grant all on public.problem_progress to service_role;
 
--- Set or clear the caller's explicit mastery assessment. The function may
--- create a zero-activity row, but can never mutate factual or SM-2 columns.
-create or replace function public.set_problem_mastery(
-  p_problem_id bigint,
-  p_mastery text
-) returns table (problem_id bigint, mastery text, engagement text)
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_user_id uuid := auth.uid();
-  v_problem_id bigint;
-begin
-  if v_user_id is null then
-    raise exception 'not authenticated';
-  end if;
-  if p_mastery is not null
-     and p_mastery not in ('needs_work', 'learning', 'confident') then
-    raise exception 'invalid mastery';
-  end if;
-
-  select coalesce(p.canonical_id, p.id) into v_problem_id
-  from public.problems p
-  where p.id = p_problem_id;
-  if not found then
-    raise exception 'problem % not found', p_problem_id;
-  end if;
-
-  insert into public.problem_progress (user_id, problem_id, mastery)
-  values (v_user_id, v_problem_id, p_mastery)
-  on conflict on constraint problem_progress_pkey do update
-    set mastery = excluded.mastery;
-
-  delete from public.problem_progress pp
-  where pp.user_id = v_user_id
-    and pp.problem_id = v_problem_id
-    and pp.times_seen = 0
-    and pp.mastery is null
-    and pp.engagement is null;
-
-  return query
-  select v_problem_id, pp.mastery, pp.engagement
-  from public.problem_progress pp
-  where pp.user_id = v_user_id and pp.problem_id = v_problem_id;
-  if not found then
-    return query select v_problem_id, null::text, null::text;
-  end if;
-end;
-$$;
-
--- Set or clear the caller's explicit next-step plan. Kept separate from
--- mastery so each axis can be saved and rolled back independently.
-create or replace function public.set_problem_engagement(
-  p_problem_id bigint,
-  p_engagement text
-) returns table (problem_id bigint, mastery text, engagement text)
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_user_id uuid := auth.uid();
-  v_problem_id bigint;
-begin
-  if v_user_id is null then
-    raise exception 'not authenticated';
-  end if;
-  if p_engagement is not null
-     and p_engagement not in ('working', 'revisit', 'later', 'ignored') then
-    raise exception 'invalid engagement';
-  end if;
-
-  select coalesce(p.canonical_id, p.id) into v_problem_id
-  from public.problems p
-  where p.id = p_problem_id;
-  if not found then
-    raise exception 'problem % not found', p_problem_id;
-  end if;
-
-  insert into public.problem_progress (user_id, problem_id, engagement)
-  values (v_user_id, v_problem_id, p_engagement)
-  on conflict on constraint problem_progress_pkey do update
-    set engagement = excluded.engagement;
-
-  delete from public.problem_progress pp
-  where pp.user_id = v_user_id
-    and pp.problem_id = v_problem_id
-    and pp.times_seen = 0
-    and pp.mastery is null
-    and pp.engagement is null;
-
-  return query
-  select v_problem_id, pp.mastery, pp.engagement
-  from public.problem_progress pp
-  where pp.user_id = v_user_id and pp.problem_id = v_problem_id;
-  if not found then
-    return query select v_problem_id, null::text, null::text;
-  end if;
-end;
-$$;
-
-revoke all on function public.set_problem_mastery(bigint, text) from public;
-revoke all on function public.set_problem_engagement(bigint, text) from public;
-grant execute on function public.set_problem_mastery(bigint, text) to authenticated;
-grant execute on function public.set_problem_engagement(bigint, text) to authenticated;
-
 -- The `user_problem_index` view and its `problem_state_summary` consumer moved to
 -- schemas/user_problem_index.sql -- the view now joins problem_ratings (ratings.sql,
 -- loaded after this file), so it must live in a file loaded after both.
@@ -403,13 +279,10 @@ grant execute on function public.set_problem_engagement(bigint, text) to authent
 -- ---------------------------------------------------------------------------
 -- Duplicate-problem backfill (one-time, admin-only).
 --
--- Rebuilds a single (user, problem) problem_progress row by REPLAYING that pair's
--- submissions in chronological order through the exact SM-2 recurrence that
--- handle_new_submission applies live — the progress analogue of
--- recompute_ratings(). User-owned intent columns (mastery/engagement) are
--- preserved (the on-conflict update omits them). Used by
--- canonicalize_existing_user_data() below to merge an alias's history into its
--- canonical, and reusable as a general repair tool.
+-- Rebuilds a single (user, problem) problem_progress row by replaying that pair's
+-- submissions in chronological order — the progress analogue of
+-- recompute_ratings(). Used by canonicalize_existing_user_data() below to merge
+-- an alias's history into its canonical, and reusable as a general repair tool.
 -- ---------------------------------------------------------------------------
 create or replace function public.recompute_problem_progress(
   p_user_id uuid,
@@ -484,10 +357,6 @@ $$;
 --   2. Drop the now-stale alias-keyed progress + rating rows (rebuilt below).
 --   3. Replay progress for every affected (user, canonical) pair.
 --   4. recompute_ratings() to rebuild all ratings from the corrected log.
--- Before dropping alias rows, mastery and engagement are merged independently
--- onto the canonical. The most recently updated non-null value wins; ties prefer
--- the canonical row. This preserves the user's latest explicit choice regardless
--- of which test placement they used.
 create or replace function public.canonicalize_existing_user_data()
 returns table (
   submissions_moved      bigint,
@@ -513,37 +382,6 @@ begin
   join public.problems p on p.id = s.problem_id
   where p.canonical_id is not null;
 
-  -- Merge explicit user intent before deleting alias progress. Mastery and
-  -- engagement are selected independently because either axis may be null.
-  create temporary table _merged_alias_intent on commit drop as
-  with mapped as (
-    select pp.user_id,
-           pp.problem_id as source_problem_id,
-           coalesce(p.canonical_id, p.id) as problem_id,
-           pp.mastery,
-           pp.engagement,
-           pp.updated_at
-    from public.problem_progress pp
-    join public.problems p on p.id = pp.problem_id
-  ), affected as (
-    select distinct user_id, problem_id
-    from mapped
-    where source_problem_id <> problem_id
-  )
-  select m.user_id,
-         m.problem_id,
-         (array_agg(m.mastery order by m.updated_at desc,
-                    (m.source_problem_id = m.problem_id) desc,
-                    m.source_problem_id desc)
-            filter (where m.mastery is not null))[1] as mastery,
-         (array_agg(m.engagement order by m.updated_at desc,
-                    (m.source_problem_id = m.problem_id) desc,
-                    m.source_problem_id desc)
-            filter (where m.engagement is not null))[1] as engagement
-  from mapped m
-  join affected a using (user_id, problem_id)
-  group by m.user_id, m.problem_id;
-
   with moved as (
     update public.submissions s
     set problem_id = p.canonical_id
@@ -552,14 +390,6 @@ begin
     returning 1
   )
   select pg_catalog.count(*) into v_moved from moved;
-
-  insert into public.problem_progress (user_id, problem_id, mastery, engagement)
-  select user_id, problem_id, mastery, engagement
-  from _merged_alias_intent
-  on conflict on constraint problem_progress_pkey do update
-    set mastery = excluded.mastery,
-        engagement = excluded.engagement,
-        updated_at = now();
 
   with d as (
     delete from public.problem_progress pp

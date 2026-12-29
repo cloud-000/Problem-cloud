@@ -7,7 +7,7 @@ import { defaultPracticeSettings, type PracticeSettings } from "#lib/trainer.js"
 type Supabase = SupabaseClient<Database>;
 
 const SESSION_PROGRESS_EMBED =
-    "problem_progress(times_seen, times_correct, times_reviewed, times_skipped, last_correct, last_reviewed_at, last_submission_at, next_review_at, solved, mastery, engagement)";
+    "problem_progress(times_seen, times_correct, times_reviewed, times_skipped, last_correct, last_reviewed_at, last_submission_at, solved)";
 
 export type PracticeSessionRow = Tables<"practice_sessions">;
 

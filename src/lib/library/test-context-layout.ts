@@ -30,8 +30,6 @@ export function hasNarrowingProblemFilters(filters: Filters): boolean {
             filters.isComputational != null ||
             filters.verified != null ||
             filters.reviewStatus?.length ||
-            filters.mastery?.length ||
-            filters.engagement?.length ||
             filters.problemNumbers != null,
     );
 }

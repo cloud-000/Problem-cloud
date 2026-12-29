@@ -81,16 +81,18 @@ export async function hydratePracticeOnlineWorkspace(input: {
     openHandoffSession: (handoff: NonNullable<ReturnType<typeof consumePracticeHandoff>>) => Promise<void>;
     onError: (message: string) => void;
 }): Promise<void> {
-    const activeStore = input.user
-        ? createSupabasePracticeSessionStore({
-              supabase: input.supabase,
-              userId: input.user.id,
-              resolveProblem: async (problemId) => {
-                  const loaded = await input.trainerSource.getProblem(problemId);
-                  return loaded?.problem ?? null;
-              },
-          })
-        : createLocalPracticeSessionStore({ scopeKey: "guest" });
+    const activeStore =
+        input.trainerSource.createSessionStore?.() ??
+        (input.user
+            ? createSupabasePracticeSessionStore({
+                  supabase: input.supabase,
+                  userId: input.user.id,
+                  resolveProblem: async (problemId) => {
+                      const loaded = await input.trainerSource.getProblem(problemId);
+                      return loaded?.problem ?? null;
+                  },
+              })
+            : createLocalPracticeSessionStore({ scopeKey: "guest" }));
     input.onSessionStore(activeStore);
 
     try {
@@ -143,7 +145,7 @@ export async function hydratePracticeOnlineWorkspace(input: {
             return;
         }
 
-        if (input.startReviewQueue && input.user) {
+        if (input.startReviewQueue && (input.user || input.trainerSource.capabilities.review)) {
             stripOneShotQueryParams();
             if (!bootstrap) {
                 await input.refreshDebriefs();

@@ -311,23 +311,17 @@ isOneToOne: false
                   ]
                 },offline_checkouts: {
                   Row: {
-                    abandoned_at: string | null,asset_count: number,base_state: NonNullable<Json>,closed_at: string | null,completed_at: string | null,content_revision: string,created_at: string,device_id: string,downloaded_at: string,estimated_json_bytes: number,expires_at: string | null,id: string,issued_at: string | null,last_synced_at: string | null,package_id: string,package_revision: string,page_size: number,personal_baseline: NonNullable<Json>,personal_state_at: string,placement_count: number,problem_count: number,ready_at: string | null,request_id: string,scope: NonNullable<Json>,session_id: number | null,status: string,user_id: string
+                    abandoned_at: string | null,asset_count: number,base_state: NonNullable<Json>,closed_at: string | null,completed_at: string | null,content_revision: string,created_at: string,device_id: string,downloaded_at: string,estimated_json_bytes: number,expires_at: string | null,id: string,issued_at: string | null,last_synced_at: string | null,package_id: string,package_revision: string,page_size: number,personal_baseline: NonNullable<Json>,personal_state_at: string,placement_count: number,problem_count: number,ready_at: string | null,request_id: string,scope: NonNullable<Json>,status: string,user_id: string
                   }
                   ComputedFields: never
                   Insert: {
-                    abandoned_at?: string | null,asset_count?: number,base_state: NonNullable<Json>,closed_at?: string | null,completed_at?: string | null,content_revision: string,created_at?: string,device_id: string,downloaded_at: string,estimated_json_bytes?: number,expires_at?: string | null,id?: string,issued_at?: string | null,last_synced_at?: string | null,package_id: string,package_revision: string,page_size?: number,personal_baseline?: NonNullable<Json>,personal_state_at: string,placement_count: number,problem_count: number,ready_at?: string | null,request_id: string,scope: NonNullable<Json>,session_id?: number | null,status: string,user_id: string
+                    abandoned_at?: string | null,asset_count?: number,base_state: NonNullable<Json>,closed_at?: string | null,completed_at?: string | null,content_revision: string,created_at?: string,device_id: string,downloaded_at: string,estimated_json_bytes?: number,expires_at?: string | null,id?: string,issued_at?: string | null,last_synced_at?: string | null,package_id: string,package_revision: string,page_size?: number,personal_baseline?: NonNullable<Json>,personal_state_at: string,placement_count: number,problem_count: number,ready_at?: string | null,request_id: string,scope: NonNullable<Json>,status: string,user_id: string
                   }
                   Update: {
-                    abandoned_at?: string | null,asset_count?: number,base_state?: NonNullable<Json>,closed_at?: string | null,completed_at?: string | null,content_revision?: string,created_at?: string,device_id?: string,downloaded_at?: string,estimated_json_bytes?: number,expires_at?: string | null,id?: string,issued_at?: string | null,last_synced_at?: string | null,package_id?: string,package_revision?: string,page_size?: number,personal_baseline?: NonNullable<Json>,personal_state_at?: string,placement_count?: number,problem_count?: number,ready_at?: string | null,request_id?: string,scope?: NonNullable<Json>,session_id?: number | null,status?: string,user_id?: string
+                    abandoned_at?: string | null,asset_count?: number,base_state?: NonNullable<Json>,closed_at?: string | null,completed_at?: string | null,content_revision?: string,created_at?: string,device_id?: string,downloaded_at?: string,estimated_json_bytes?: number,expires_at?: string | null,id?: string,issued_at?: string | null,last_synced_at?: string | null,package_id?: string,package_revision?: string,page_size?: number,personal_baseline?: NonNullable<Json>,personal_state_at?: string,placement_count?: number,problem_count?: number,ready_at?: string | null,request_id?: string,scope?: NonNullable<Json>,status?: string,user_id?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "offline_checkouts_session_id_fkey"
-      columns: ["session_id"]
-isOneToOne: false
-      referencedRelation: "practice_sessions"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "offline_checkouts_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
@@ -587,14 +581,14 @@ isOneToOne: false
                   ]
                 },problem_progress: {
                   Row: {
-                    created_at: string,ease_factor: number,engagement: string | null,interval_days: number,last_correct: boolean | null,last_reviewed_at: string | null,last_submission_at: string | null,mastery: string | null,next_review_at: string | null,problem_id: number,repetitions: number,solved: boolean | null,times_correct: number,times_reviewed: number,times_seen: number,times_skipped: number,total_time_ms: number,updated_at: string,user_id: string
+                    created_at: string,last_correct: boolean | null,last_reviewed_at: string | null,last_submission_at: string | null,problem_id: number,solved: boolean | null,times_correct: number,times_reviewed: number,times_seen: number,times_skipped: number,total_time_ms: number,updated_at: string,user_id: string
                   }
                   ComputedFields: never
                   Insert: {
-                    created_at?: string,ease_factor?: number,engagement?: string | null,interval_days?: number,last_correct?: boolean | null,last_reviewed_at?: string | null,last_submission_at?: string | null,mastery?: string | null,next_review_at?: string | null,problem_id: number,repetitions?: number,solved?: never,times_correct?: number,times_reviewed?: number,times_seen?: number,times_skipped?: number,total_time_ms?: number,updated_at?: string,user_id: string
+                    created_at?: string,last_correct?: boolean | null,last_reviewed_at?: string | null,last_submission_at?: string | null,problem_id: number,solved?: never,times_correct?: number,times_reviewed?: number,times_seen?: number,times_skipped?: number,total_time_ms?: number,updated_at?: string,user_id: string
                   }
                   Update: {
-                    created_at?: string,ease_factor?: number,engagement?: string | null,interval_days?: number,last_correct?: boolean | null,last_reviewed_at?: string | null,last_submission_at?: string | null,mastery?: string | null,next_review_at?: string | null,problem_id?: number,repetitions?: number,solved?: never,times_correct?: number,times_reviewed?: number,times_seen?: number,times_skipped?: number,total_time_ms?: number,updated_at?: string,user_id?: string
+                    created_at?: string,last_correct?: boolean | null,last_reviewed_at?: string | null,last_submission_at?: string | null,problem_id?: number,solved?: never,times_correct?: number,times_reviewed?: number,times_seen?: number,times_skipped?: number,total_time_ms?: number,updated_at?: string,user_id?: string
                   }
                   Relationships: [
                     {
@@ -1054,7 +1048,7 @@ isOneToOne: false
                   ]
                 },user_problem_index: {
                   Row: {
-                    answer_index: number | null,answer_status: string | null,bookmarked: boolean,bottleneck: string | null,bundle_key: string | null,canonical_id: number | null,coupling_kind: string | null,coupling_mode: string | null,difficulty: number | null,division: string | null,engagement: string | null,format: string | null,has_choices: boolean | null,has_solution: boolean | null,has_statement: boolean | null,is_computational: boolean,is_ignored: boolean,last_correct: boolean | null,last_reviewed_at: string | null,last_submission_at: string | null,mastery: string | null,n: number,next_review_at: string | null,problem_id: number,quality: number | null,rating: number | null,requeue_after: string | null,requeue_reason: string | null,response_kind: string | null,review_status: string | null,series_id: number | null,solved: boolean,standalone: boolean | null,tags: (string)[] | null,takeaway: string | null,test_id: number | null,times_correct: number,times_reviewed: number,times_seen: number,times_skipped: number,topic: string | null,total_time_ms: number,verified: boolean,year: number | null
+                    answer_index: number | null,answer_status: string | null,bookmarked: boolean,bottleneck: string | null,bundle_key: string | null,canonical_id: number | null,coupling_kind: string | null,coupling_mode: string | null,difficulty: number | null,division: string | null,format: string | null,has_choices: boolean | null,has_solution: boolean | null,has_statement: boolean | null,is_computational: boolean,last_correct: boolean | null,last_reviewed_at: string | null,last_submission_at: string | null,n: number,problem_id: number,quality: number | null,rating: number | null,requeue_after: string | null,requeue_reason: string | null,response_kind: string | null,review_status: string | null,series_id: number | null,solved: boolean,standalone: boolean | null,tags: (string)[] | null,takeaway: string | null,test_id: number | null,times_correct: number,times_reviewed: number,times_seen: number,times_skipped: number,topic: string | null,total_time_ms: number,verified: boolean,year: number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -1201,7 +1195,7 @@ offline_abandon_checkout:
 { Args: { p_checkout_id: string }; Returns: undefined
                            },
 offline_begin_package:
-{ Args: { p_device_id: string,p_package_id: string,p_request_id: string,p_scope: Json,p_session_id: number,p_session_name: string,p_session_settings: Json }; Returns: Json
+{ Args: { p_device_id: string,p_package_id: string,p_request_id: string,p_scope: Json }; Returns: Json
                            },
 offline_checkout_asset_url:
 { Args: { p_asset_key: string,p_checkout_id: string }; Returns: string
@@ -1215,19 +1209,17 @@ offline_cleanup_checkouts:
 offline_close_checkout:
 { Args: { p_checkout_id: string }; Returns: undefined
                            },
-offline_discard_empty_package_sessions:
-{ Args: Record<PropertyKey, never>; Returns: number
-                           },
 offline_finalize_package:
 { Args: { p_checkout_id: string,p_pages: Json }; Returns: Json
                            },
 offline_mark_checkout_ready:
 { Args: { p_checkout_id: string }; Returns: undefined
                            },
-offline_sync_v1:
+offline_sync_v2:
 { Args: { p_checkout_id: string,p_device_id: string,p_operations: Json,p_package_id: string,p_package_revision: string }; Returns: Json
-                           } |
-{ Args: { p_checkout_id: string,p_client_session: Json,p_device_id: string,p_operations: Json,p_package_id: string,p_package_revision: string }; Returns: Json
+                           },
+offline_workspace_snapshot:
+{ Args: { p_user_id: string }; Returns: Json
                            },
 practice_bootstrap:
 { Args: { p_requested_session_id?: number }; Returns: Json
@@ -1237,7 +1229,7 @@ problem_match_weight:
                            },
 problem_state_summary:
 { Args: { p_series_id?: number }; Returns: {
-              attempted: number,confident: number,ignored: number,later: number,learning: number,needs_work: number,no_plan: number,review_due: number,revisit: number,seen: number,skipped_only: number,total: number,unassessed: number,unseen: number,working: number
+              attempted: number,review_due: number,seen: number,skipped_only: number,total: number,unseen: number
             }[]
                            },
 progress_breakdown:
@@ -1328,16 +1320,6 @@ user_id: string
         isOneToOne: true
         isSetofReturn: false
       } },
-set_problem_engagement:
-{ Args: { p_engagement: string,p_problem_id: number }; Returns: {
-              engagement: string,mastery: string,problem_id: number
-            }[]
-                           },
-set_problem_mastery:
-{ Args: { p_mastery: string,p_problem_id: number }; Returns: {
-              engagement: string,mastery: string,problem_id: number
-            }[]
-                           },
 sync_scraped_content:
 { Args: { dry_run?: boolean }; Returns: {
               applied: boolean,problems_inserted: number,problems_unmatched: number,problems_updated: number,series_inserted: number,series_updated: number,tests_inserted: number,tests_updated: number

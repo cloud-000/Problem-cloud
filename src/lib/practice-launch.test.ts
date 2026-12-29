@@ -59,7 +59,7 @@ describe("session preset URLs", () => {
 
     test("restores Practice scope, history, and per-problem settings", () => {
         const { draft, encoded } = roundTrip(
-            "create=practice&v=1&topic=geometry&topic=A&series=7&series=9&numbers.7=11..15&years.9=2020..2024&division.9=State&format.7=Target&reviewed=1..2147483647&days=14&window=within&outcome=incorrect&mastery=needs_work&adaptive=0&rating=1000..1750&answers=any&computational=0&tries=3&targetPace=custom&targetPaceSeconds=300&problemSeconds=900&focus=1&name=Friday+drill&source=library",
+            "create=practice&v=1&topic=geometry&topic=A&series=7&series=9&numbers.7=11..15&years.9=2020..2024&division.9=State&format.7=Target&reviewed=1..2147483647&days=14&window=within&outcome=incorrect&adaptive=0&rating=1000..1750&answers=any&computational=0&tries=3&targetPace=custom&targetPaceSeconds=300&problemSeconds=900&focus=1&name=Friday+drill&source=library",
         );
         expect(draft).toMatchObject({
             kind: "practice",
@@ -75,7 +75,6 @@ describe("session preset URLs", () => {
                 lastSubmissionDays: 14,
                 lastSubmissionWindow: "within",
                 lastOutcome: "incorrect",
-                mastery: ["needs_work"],
                 adaptive: false,
                 difficulty: [1000, 1750],
                 answerAvailability: "any",
@@ -152,7 +151,6 @@ describe("session preset URLs", () => {
             expect(error).toBeTruthy();
         }
         expect(parseSessionDraft(new URL(`${base}?session=12&create=practice`))).toEqual({ draft: null });
-        expect(parseSessionDraft(new URL(`${base}?offlinePackage=x&create=practice`))).toEqual({ draft: null });
     });
 
     test("sign-in preserves valid presets and accepts only local preset return paths", () => {

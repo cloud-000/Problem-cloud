@@ -54,8 +54,6 @@ describe("history filter contract", () => {
                 timesReviewed: [2, 4],
                 lastSubmissionDays: 7,
                 lastSubmissionWindow: "within",
-                mastery: ["unassessed", "needs_work"],
-                historyEngagement: "revisit",
                 lastOutcome: "incorrect",
             },
             Date.parse("2026-10-14T12:00:00Z"),
@@ -63,18 +61,13 @@ describe("history filter contract", () => {
         expect(calls).toContainEqual(["gte", "last_submission_at", "2026-10-07T12:00:00.000Z"]);
         expect(calls).toContainEqual(["gte", "times_reviewed", 2]);
         expect(calls).toContainEqual(["lte", "times_reviewed", 4]);
-        expect(calls).toContainEqual(["or", "mastery.is.null,mastery.in.(needs_work)"]);
-        expect(calls).toContainEqual(["eq", "engagement", "revisit"]);
         expect(calls).toContainEqual(["eq", "last_correct", false]);
     });
 
-    test("neutral defaults have no attempt or time restriction and ignore Ignored", () => {
+    test("neutral defaults have no attempt or time restriction", () => {
         const { query, calls } = recordedFilters();
         applyPracticeHistoryFilters(query, defaultPracticeSettings());
-        expect(calls).toEqual([["eq", "is_ignored", false]]);
-        const ignored = recordedFilters();
-        applyPracticeHistoryFilters(ignored.query, { ...defaultPracticeSettings(), historyEngagement: "ignored" });
-        expect(ignored.calls).toEqual([["eq", "engagement", "ignored"]]);
+        expect(calls).toEqual([]);
     });
 
     test("saved legacy modes become explicit filters, with old recency kept as within", () => {
@@ -89,7 +82,6 @@ describe("history filter contract", () => {
         const skipped = normalizePracticeHistory({ mode: "skipped" });
         expect(skipped.timesSkipped).toEqual([1, MAX_HISTORY_COUNT]);
         expect(skipped.timesCorrect).toEqual([0, 0]);
-        expect(normalizePracticeHistory({ mode: "list", listEngagement: "revisit" }).historyEngagement).toBe("revisit");
         expect(normalizePracticeHistory({ mode: "mixed" }).timesReviewed).toBeNull();
         expect(normalizePracticeHistory(defaultPracticeSettings()).timesReviewed).toBeNull();
     });
@@ -157,32 +149,30 @@ function candidate(id: number, attempts: number, answerIndex = 0): ProblemRow {
                 last_correct: attempts ? false : null,
                 last_submission_at: "2026-01-01T00:00:00Z",
                 last_reviewed_at: null,
-                next_review_at: "2099-01-01T00:00:00Z",
                 solved: false,
-                mastery: "needs_work",
-                engagement: null,
             },
         ],
     } as unknown as ProblemRow;
 }
 
 describe("guest practice draw", () => {
-    test("applies each series' own scope and problem requirements to the public query", async () => {
-        const { supabase, requests } = catalog([], (_url, request) =>
-            request.method === "HEAD"
-                ? new Response(null, { headers: { "Content-Range": "0-0/1" } })
-                : Response.json([
-                      {
-                          ...candidate(18, 0),
-                          canonical_id: 4,
-                          n: 20,
-                          answer_status: "source_missing",
-                          choices: null,
-                          answer_index: -1,
-                          official_solutions: [],
-                      },
-                  ]),
-        );
+    test("applies each series' own scope and problem requirements to the public query without HEAD count or OFFSET", async () => {
+        const { supabase, requests, httpRequests } = catalog([], (url) => {
+            if (url.searchParams.get("select") === "id") {
+                return Response.json([{ id: 100 }]);
+            }
+            return Response.json([
+                {
+                    ...candidate(18, 0),
+                    canonical_id: 4,
+                    n: 20,
+                    answer_status: "source_missing",
+                    choices: null,
+                    answer_index: -1,
+                    official_solutions: [],
+                },
+            ]);
+        });
         const session = createSession();
         session.shownIds.add(9);
         const result = await nextGuestPracticeProblem(
@@ -204,31 +194,36 @@ describe("guest practice draw", () => {
         );
 
         expect(result.problem?.canonical_id).toBe(4);
-        expect(requests).toHaveLength(2);
-        for (const url of requests) {
-            expect(url.pathname).toBe("/rest/v1/problems");
-            const params = url.searchParams;
-            expect(params.get("select")).toContain("s10:tests(),s15:tests()");
-            expect(params.get("s10.series_id")).toBe("eq.10");
-            expect(params.get("s10.division")).toBe("in.(State)");
-            expect(params.get("s15.series_id")).toBe("eq.15");
-            expect(params.get("s15.format")).toBe("in.(Sprint)");
-            expect(params.getAll("s15.year")).toEqual(["gte.2010", "lte.2020"]);
-            expect(params.get("id")).toBe("not.in.(9)");
-            expect(params.getAll("or")).toEqual([
-                "(and(n.gte.20,n.lte.24,s10.not.is.null),s15.not.is.null)",
-                "(canonical_id.is.null,canonical_id.not.in.(9))",
-                "(official_solutions.is.null,official_solutions.eq.{})",
-            ]);
-            expect(params.get("topic")).toBe("in.(A)");
-            expect(params.get("verified")).toBe("eq.true");
-            expect(params.get("is_computational")).toBe("eq.false");
-            expect(params.get("answer_status")).toBe("in.(source_missing,needs_review)");
-        }
+        expect(httpRequests.every((req) => req.method === "GET" && !req.headers.get("Prefer")?.includes("count="))).toBe(
+            true,
+        );
+        const scanRequests = requests.filter((url) => url.searchParams.get("select") !== "id");
+        expect(scanRequests).toHaveLength(1);
+        const params = scanRequests[0].searchParams;
+        expect(scanRequests[0].pathname).toBe("/rest/v1/problems");
+        expect(params.get("select")).toContain("s10:tests(),s15:tests()");
+        expect(params.get("s10.series_id")).toBe("eq.10");
+        expect(params.get("s10.division")).toBe("in.(State)");
+        expect(params.get("s15.series_id")).toBe("eq.15");
+        expect(params.get("s15.format")).toBe("in.(Sprint)");
+        expect(params.getAll("s15.year")).toEqual(["gte.2010", "lte.2020"]);
+        expect(params.getAll("id")).toContain("not.in.(9)");
+        expect(params.getAll("or")).toEqual([
+            "(and(n.gte.20,n.lte.24,s10.not.is.null),s15.not.is.null)",
+            "(canonical_id.is.null,canonical_id.not.in.(9))",
+            "(official_solutions.is.null,official_solutions.eq.{})",
+        ]);
+        expect(params.get("topic")).toBe("in.(A)");
+        expect(params.get("verified")).toBe("eq.true");
+        expect(params.get("is_computational")).toBe("eq.false");
+        expect(params.get("answer_status")).toBe("in.(source_missing,needs_review)");
     });
 
     test("series-only scope filters parent problem rows", async () => {
-        const { supabase, requests } = catalog([], () => new Response(null, { headers: { "Content-Range": "*/0" } }));
+        const { supabase, requests } = catalog([], (url) => {
+            if (url.searchParams.get("select") === "id") return Response.json([{ id: 10 }]);
+            return Response.json([]);
+        });
         await nextGuestPracticeProblem(
             supabase,
             {
@@ -238,20 +233,27 @@ describe("guest practice draw", () => {
             createSession(),
         );
 
-        expect(requests).toHaveLength(1);
-        expect(requests[0].searchParams.get("select")).toContain("tests!inner(");
-        expect(requests[0].searchParams.get("tests.series_id")).toBe("in.(10)");
+        const scanRequests = requests.filter((url) => url.searchParams.get("select") !== "id");
+        expect(scanRequests.length).toBeGreaterThanOrEqual(1);
+        expect(scanRequests[0].searchParams.get("select")).toContain("tests!inner(");
+        expect(scanRequests[0].searchParams.get("tests.series_id")).toBe("in.(10)");
     });
 
-    test("continues beyond the first 100 candidates when earlier keys are unusable", async () => {
+    test("continues across keyset pages when earlier keys are unusable", async () => {
         const rows = Array.from({ length: 101 }, (_, index) => candidate(index + 1, 0, index === 100 ? 0 : 9));
-        const { supabase, requests } = catalog([], (url, request) => {
-            if (request.method === "HEAD") {
-                return new Response(null, { headers: { "Content-Range": "0-100/101" } });
+        const { supabase, requests } = catalog([], (url) => {
+            if (url.searchParams.get("select") === "id") {
+                return Response.json([{ id: 101 }]);
             }
-            const offset = Number(url.searchParams.get("offset"));
-            const limit = Number(url.searchParams.get("limit"));
-            return Response.json(rows.slice(offset, offset + limit));
+            const idFilters = url.searchParams.getAll("id");
+            let filtered = rows;
+            for (const f of idFilters) {
+                if (f.startsWith("gt.")) filtered = filtered.filter((r) => r.id > Number(f.slice(3)));
+                if (f.startsWith("gte.")) filtered = filtered.filter((r) => r.id >= Number(f.slice(4)));
+                if (f.startsWith("lt.")) filtered = filtered.filter((r) => r.id < Number(f.slice(3)));
+            }
+            const limit = Number(url.searchParams.get("limit") ?? 25);
+            return Response.json(filtered.slice(0, limit));
         });
         const random = Math.random;
         Math.random = () => 0;
@@ -269,13 +271,43 @@ describe("guest practice draw", () => {
             Math.random = random;
         }
 
-        expect(requests.slice(1).map((url) => url.searchParams.get("offset"))).toEqual(["0", "25", "50", "75", "100"]);
-        for (const url of requests) {
+        const scanRequests = requests.filter((url) => url.searchParams.get("select") !== "id");
+        expect(scanRequests).toHaveLength(5);
+        for (const url of scanRequests) {
+            expect(url.searchParams.has("offset")).toBe(false);
             expect(url.searchParams.get("canonical_id")).toBe("is.null");
             expect(url.searchParams.get("standalone")).toBe("eq.true");
             expect(url.searchParams.get("answer_status")).toBe("eq.known");
             expect(url.searchParams.get("official_solutions")).toBe("neq.{}");
         }
+    });
+
+    test("rating-banded unscoped draws seek via problem_ratings pivot and hydrate the winning id", async () => {
+        const { supabase, requests, httpRequests } = catalog([], (url) => {
+            if (url.pathname.endsWith("/problem_ratings")) {
+                return Response.json([{ problem_id: 42, rating: 1410 }]);
+            }
+            return Response.json([candidate(42, 0)]);
+        });
+        const result = await nextGuestPracticeProblem(
+            supabase,
+            {
+                ...defaultPracticeSettings(),
+                adaptive: false,
+                difficulty: [1330, 1490],
+                solutionAvailability: "with",
+            },
+            createSession(),
+        );
+        expect(result.problem?.id).toBe(42);
+        expect(httpRequests.every((req) => req.method === "GET" && !req.headers.get("Prefer")?.includes("count="))).toBe(
+            true,
+        );
+        expect(requests[0].pathname).toBe("/rest/v1/problem_ratings");
+        expect(requests[0].searchParams.get("scope")).toBe("eq.overall");
+        expect(requests[0].searchParams.get("problems.standalone")).toBe("eq.true");
+        expect(requests[1].pathname).toBe("/rest/v1/problems");
+        expect(requests[1].searchParams.get("id")).toBe("in.(42)");
     });
 
     test("excludes non-standalone rows and aliases of non-standalone canonicals in guest draws", async () => {
@@ -296,11 +328,10 @@ describe("guest practice draw", () => {
             standalone: true,
             canonical: null,
         } as unknown as ProblemRow;
-        const { supabase, requests } = catalog([], (_url, request) =>
-            request.method === "HEAD"
-                ? new Response(null, { headers: { "Content-Range": "0-2/3" } })
-                : Response.json([relayRow, aliasOfRelay, standaloneRow]),
-        );
+        const { supabase, requests } = catalog([], (url) => {
+            if (url.searchParams.get("select") === "id") return Response.json([{ id: 12 }]);
+            return Response.json([relayRow, aliasOfRelay, standaloneRow]);
+        });
         const random = Math.random;
         Math.random = () => 0;
         try {
@@ -314,7 +345,9 @@ describe("guest practice draw", () => {
         } finally {
             Math.random = random;
         }
-        for (const url of requests) {
+        const scanRequests = requests.filter((url) => url.searchParams.get("select") !== "id");
+        expect(scanRequests.length).toBeGreaterThanOrEqual(1);
+        for (const url of scanRequests) {
             expect(url.searchParams.get("standalone")).toBe("eq.true");
             expect(url.searchParams.get("select")).toContain("canonical:canonical_id(standalone)");
         }
@@ -758,10 +791,7 @@ describe("practicePoolSize and drawPracticeBatch", () => {
                     last_correct: true,
                     last_submission_at: "2026-01-01T00:00:00Z",
                     last_reviewed_at: null,
-                    next_review_at: null,
                     solved: false,
-                    mastery: "learning",
-                    engagement: null,
                 },
             ],
         });
@@ -1064,10 +1094,7 @@ describe("single-RTT draw_practice_problems RPC", () => {
                 last_correct: true,
                 last_submission_at: "2026-10-01T00:00:00Z",
                 last_reviewed_at: "2026-10-01T00:00:00Z",
-                next_review_at: null,
                 solved: true,
-                mastery: "learning",
-                engagement: null,
             },
             rating: { rating: 1520, rd: 65, attempts: 10 },
         } as unknown as ProblemRow;

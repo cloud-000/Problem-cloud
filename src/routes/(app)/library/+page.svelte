@@ -14,7 +14,7 @@
 
 <script lang="ts">
     import type { PageData } from "./$types";
-    import { onDestroy } from "svelte";
+    import { onDestroy, untrack } from "svelte";
     import { browser } from "$app/env";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
@@ -198,9 +198,7 @@
         }
         if (playerRating != null) {
             const rounded = Math.round(playerRating);
-            const hasProgressFilter = Boolean(
-                filters.reviewStatus?.length || filters.mastery?.length || filters.engagement?.length,
-            );
+            const hasProgressFilter = Boolean(filters.reviewStatus?.length);
             return hasProgressFilter ? `Near ~${rounded}` : `Unseen near ~${rounded}`;
         }
         return null;
@@ -236,9 +234,9 @@
     }
 
     // Labels & tag catalog metadata. Missing rows never remove an ID from the view.
-    let seriesOptions = $state<Option[]>([]);
+    let seriesOptions = $state.raw<Option[]>([]);
     const initialTags = peekAllTags();
-    let tagCatalog = $state<CatalogTag[]>(initialTags ?? []);
+    let tagCatalog = $state.raw<CatalogTag[]>(initialTags ?? []);
     let tagsLoading = $state(!initialTags?.length);
     let testMetadata = $state<TestRow | undefined>();
     const scopedTest = $derived.by(() => {
@@ -279,17 +277,19 @@
 
     $effect(() => {
         const mode = offlineMode.effective;
+        const client = supabase;
         let cancelled = false;
+        const hasTags = untrack(() => tagCatalog.length > 0);
         if (mode === "local") {
-            tagsLoading = tagCatalog.length === 0;
+            tagsLoading = !hasTags;
         } else {
             const cached = peekAllTags();
-            if (cached?.length && tagCatalog.length === 0) {
+            if (cached?.length && !hasTags) {
                 tagCatalog = cached;
             }
-            tagsLoading = !(cached?.length || tagCatalog.length > 0);
+            tagsLoading = !(cached?.length || hasTags);
         }
-        fetchAllTags(supabase)
+        fetchAllTags(client)
             .then((rows) => {
                 if (!cancelled) tagCatalog = rows;
             })
@@ -514,6 +514,7 @@
         hasMore = false;
         loadingMore = false;
         loading = true;
+        const delay = lastFetchSnapshot == null && !snapshot.search?.trim() ? 0 : 200;
         const timer = setTimeout(async () => {
             try {
                 const data = await fetchPage(level, snapshot, 0, seed);
@@ -544,7 +545,7 @@
             } finally {
                 if (myToken === token) loading = false;
             }
-        }, 200);
+        }, delay);
 
         return () => clearTimeout(timer);
     });

@@ -16,7 +16,7 @@
 
 import { parseMathStatement, type ASTNode } from "#lib/utils/math-parser.js";
 import { assetKey, normalizeAssetUrl } from "./checksum";
-import type { OfflineAssetV1, OfflineProblemV1 } from "./types";
+import type { OfflineAsset, OfflineProblem } from "./types";
 
 /** Every image URL referenced by one AST, in document order. */
 function collectFromNodes(nodes: ASTNode[], out: string[]): void {
@@ -90,7 +90,7 @@ export async function problemAssets(problem: {
     statement?: string | null;
     choices?: string[] | null;
     officialSolutions?: string[] | null;
-}): Promise<OfflineAssetV1[]> {
+}): Promise<OfflineAsset[]> {
     const urls = problemImageUrls(problem);
     return Promise.all(
         urls.map(async (url) => ({
@@ -117,7 +117,7 @@ export async function problemAssetKeys(problem: {
  * content, so a mismatch means the two disagree about what "this problem" is —
  * which is exactly the corruption the ready-check exists to catch.
  */
-export async function assetKeysAgree(problem: OfflineProblemV1): Promise<boolean> {
+export async function assetKeysAgree(problem: OfflineProblem): Promise<boolean> {
     const derived = await problemAssetKeys({
         statement: problem.statement,
         choices: problem.choices,

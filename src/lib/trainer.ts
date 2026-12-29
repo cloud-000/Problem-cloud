@@ -9,7 +9,7 @@ import {
     normalizeEmbeds,
     type ProblemRow,
 } from "#lib/library.js";
-import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
+import type { ProblemProgress } from "#lib/progress.js";
 import type { Pacing } from "#lib/test-timing.js";
 import type { TargetPaceMode } from "#lib/pacing.js";
 import { hasComparableAnswer } from "#lib/problem-response.js";
@@ -39,11 +39,9 @@ export type Range = [number, number];
 export const MAX_HISTORY_COUNT = 2_147_483_647;
 
 export type PracticeSettings = {
-    /** Legacy/offline compatibility only; online selection uses history filters. */
     mode: PracticeMode;
     historyVersion?: 1;
     lastSubmissionWindow?: "within" | "outside";
-    historyEngagement?: Engagement | null;
     historyOrder?: "random" | "oldest";
     // Session format. Defaults to "practice"; reads must tolerate older snapshots
     // that predate this field (treat a missing value as "practice").
@@ -161,10 +159,6 @@ export type PracticeSettings = {
     timesSkipped: Range | null;
     lastSubmissionDays: number | null; // window on last_submission_at, including skips
     lastOutcome: "any" | "correct" | "incorrect";
-    /** Legacy snapshot field. Unscheduled rows are no longer served as due. */
-    includeUnscheduled: boolean;
-    mastery: (Mastery | "unassessed")[];
-    listEngagement: Engagement;
 };
 
 /**
@@ -290,7 +284,6 @@ export function defaultPracticeSettings(): PracticeSettings {
         mode: "new",
         historyVersion: 1,
         lastSubmissionWindow: "outside",
-        historyEngagement: null,
         historyOrder: "random",
         format: "practice",
         testId: null,
@@ -319,9 +312,6 @@ export function defaultPracticeSettings(): PracticeSettings {
         timesSkipped: null,
         lastSubmissionDays: null,
         lastOutcome: "any",
-        includeUnscheduled: false,
-        mastery: [],
-        listEngagement: "working",
     };
 }
 
@@ -619,7 +609,6 @@ export function normalizePracticeHistory(raw: Partial<PracticeSettings>): Practi
             ];
             settings.timesCorrect ??= [0, 0];
         }
-        if (raw.mode === "list") settings.historyEngagement = raw.listEngagement ?? "working";
         if (raw.lastSubmissionDays != null) settings.lastSubmissionWindow = "within";
     }
     return { ...settings, mode: "new", historyVersion: 1 };
@@ -636,18 +625,9 @@ export function defaultReviewSettings(): PracticeSettings {
     };
 }
 
-function applyMasteryFilter(query: any, mastery: PracticeSettings["mastery"]) {
-    if (!mastery?.length) return query;
-    const includeNull = mastery.includes("unassessed");
-    const values = mastery.filter((value) => value !== "unassessed");
-    if (includeNull && values.length === 0) return query.is("mastery", null);
-    if (!includeNull) return query.in("mastery", values);
-    return query.or(`mastery.is.null,mastery.in.(${values.join(",")})`);
-}
-
 /** One history contract, applied before counting, ordering or paging. */
 export function applyPracticeHistoryFilters(query: any, settings: PracticeSettings, now = Date.now()): any {
-    let next = applyMasteryFilter(query, settings.mastery);
+    let next = query;
     for (const [column, range] of [
         ["times_seen", settings.timesSeen],
         ["times_reviewed", settings.timesReviewed],
@@ -665,9 +645,7 @@ export function applyPracticeHistoryFilters(query: any, settings: PracticeSettin
     }
     if (settings.lastOutcome === "correct") next = next.eq("last_correct", true);
     if (settings.lastOutcome === "incorrect") next = next.eq("last_correct", false);
-    return settings.historyEngagement
-        ? next.eq("engagement", settings.historyEngagement)
-        : next.eq("is_ignored", false);
+    return next;
 }
 
 /** The flat index carries placement scope and canonical-owned progress together. */
@@ -787,7 +765,76 @@ async function drawMatchingProblem(
     return null;
 }
 
-/** Catalog-only draw for visitors without access to the per-user index. */
+const guestMaxProblemIdCache = new WeakMap<object, number>();
+const GUEST_MAX_SCAN_PAGES = 20;
+
+async function getGuestMaxProblemId(supabase: Supabase): Promise<number> {
+    const cached = guestMaxProblemIdCache.get(supabase);
+    if (cached != null) return cached;
+    const { data, error } = await supabase
+        .from("problems")
+        .select("id")
+        .order("id", { ascending: false })
+        .limit(1);
+    if (error) throw error;
+    const maxId = Number((data as Array<{ id?: number }> | null)?.[0]?.id ?? 0);
+    if (Number.isFinite(maxId) && maxId > 0) {
+        guestMaxProblemIdCache.set(supabase, maxId);
+        return maxId;
+    }
+    return 0;
+}
+
+function isEligibleGuestProblem(
+    row: ProblemRow & { canonical?: { standalone?: boolean } | null },
+    answerAvailability: "with" | "without" | "any",
+): boolean {
+    return Boolean(
+        row.statement?.trim() &&
+            row.standalone !== false &&
+            row.canonical?.standalone !== false &&
+            (answerAvailability !== "with" || hasComparableAnswer(row)),
+    );
+}
+
+function stripCanonicalEmbed(
+    row: ProblemRow & { canonical?: { standalone?: boolean } | null },
+): ProblemRow {
+    const { canonical: _canonical, ...problem } = row;
+    return problem;
+}
+
+async function hydrateGuestProblemByIds(
+    supabase: Supabase,
+    ids: readonly number[],
+    answerAvailability: "with" | "without" | "any",
+): Promise<ProblemRow | null> {
+    if (ids.length === 0) return null;
+    const { data, error } = await supabase
+        .from("problems")
+        .select(`*, ${TESTS_EMBED}, ${RATING_SELECT}`)
+        .in("id", [...ids]);
+    if (error) throw error;
+    const byId = new Map<number, ProblemRow>();
+    for (const raw of (data ?? []) as unknown as Array<
+        ProblemRow & Parameters<typeof normalizeEmbeds>[0]
+    >) {
+        byId.set(raw.id, normalizeEmbeds(raw));
+    }
+    for (const id of ids) {
+        const row = byId.get(id);
+        if (row && isEligibleGuestProblem(row, answerAvailability)) return row;
+    }
+    return null;
+}
+
+/**
+ * Catalog-only draw for visitors without access to the per-user index.
+ *
+ * Uses random-pivot keyset scans (never `HEAD count=exact` or `OFFSET`) so
+ * guest draws stay well under Postgres's 3s `anon` statement timeout even when
+ * filtering on `official_solutions <> '{}'`.
+ */
 export async function nextGuestPracticeProblem(
     supabase: Supabase,
     settings: PracticeSettings,
@@ -795,17 +842,97 @@ export async function nextGuestPracticeProblem(
 ): Promise<PracticeResult> {
     const scoped = Boolean(settings.seriesIds?.length);
     const ratingBand = manualRatingBand(settings.difficulty);
+    const answerAvailability = settings.answerAvailability ?? "with";
+    const exclude = exclusionList(session.shownIds);
+
+    // Fast path for rating-banded unscoped guest draws (For You, Warm up, Stretch):
+    // seek directly into `problem_ratings_scope_rating_idx` at a random rating pivot.
+    if (ratingBand && !scoped) {
+        const [lo, hi] = ratingBand;
+        const pivotRating = lo + Math.random() * Math.max(0, hi - lo);
+        const buildRatingQuery = (range: { gte: number; lte?: number; lt?: number }) => {
+            let q: any = supabase
+                .from("problem_ratings")
+                .select("problem_id, rating, problems!inner(id)")
+                .eq("scope", "overall")
+                .gte("rating", range.gte)
+                .not("problems.statement", "is", null)
+                .eq("problems.standalone", true)
+                .is("problems.canonical_id", null);
+            if (range.lte != null) q = q.lte("rating", range.lte);
+            if (range.lt != null) q = q.lt("rating", range.lt);
+            if (exclude) q = q.not("problem_id", "in", exclude);
+            if (settings.topic.length) q = q.in("problems.topic", settings.topic);
+            if (settings.tags?.length) {
+                q = applyRemoteTagFilter(q, settings.tags, settings.tagMatch ?? "any", "problems.tags");
+            }
+            if (settings.verifiedOnly) q = q.eq("problems.verified", true);
+            if (settings.computational != null) q = q.eq("problems.is_computational", settings.computational);
+            if (answerAvailability === "with") {
+                q = q
+                    .eq("problems.answer_status", "known")
+                    .gte("problems.answer_index", 0)
+                    .not("problems.choices", "is", null);
+            } else if (answerAvailability === "without") {
+                q = q.in("problems.answer_status", ["source_missing", "needs_review"]);
+            }
+            if (settings.solutionAvailability === "with") {
+                q = q.filter("problems.official_solutions", "neq", "{}");
+            } else if (settings.solutionAvailability === "without") {
+                q = q.or("official_solutions.is.null,official_solutions.eq.{}", { referencedTable: "problems" });
+            }
+            return q;
+        };
+
+        const phases: Array<{ gte: number; lte?: number; lt?: number }> = [
+            { gte: pivotRating, lte: hi },
+            ...(pivotRating > lo ? [{ gte: lo, lt: pivotRating }] : []),
+        ];
+        for (const phase of phases) {
+            let cursorRating: number | null = null;
+            let cursorId: number | null = null;
+            for (let page = 0; page < GUEST_MAX_SCAN_PAGES; page += 1) {
+                let q = buildRatingQuery(phase);
+                if (cursorRating != null && cursorId != null) {
+                    q = q.or(`rating.gt.${cursorRating},and(rating.eq.${cursorRating},problem_id.gt.${cursorId})`);
+                }
+                const { data, error } = await q
+                    .order("rating", { ascending: true })
+                    .order("problem_id", { ascending: true })
+                    .limit(FALLBACK_PAGE_SIZE);
+                if (error) throw error;
+                const rows = (data ?? []) as Array<{ problem_id: number; rating: number }>;
+                if (rows.length === 0) break;
+
+                const pageIds = rows.map((r) => r.problem_id).filter((id) => !session.shownIds.has(id));
+                if (pageIds.length > 0) {
+                    const startIdx = Math.floor(Math.random() * pageIds.length);
+                    const rotated = [...pageIds.slice(startIdx), ...pageIds.slice(0, startIdx)];
+                    const first = await hydrateGuestProblemByIds(supabase, rotated.slice(0, 1), answerAvailability);
+                    if (first) return { problem: first, source: "practice", progress: null };
+                    const rest = await hydrateGuestProblemByIds(supabase, rotated.slice(1), answerAvailability);
+                    if (rest) return { problem: rest, source: "practice", progress: null };
+                }
+
+                if (rows.length < FALLBACK_PAGE_SIZE) break;
+                const last = rows[rows.length - 1]!;
+                cursorRating = last.rating;
+                cursorId = last.problem_id;
+            }
+        }
+        return { problem: null, source: "practice", progress: null };
+    }
+
+    // General path (series-scoped or unbanded): random PK `id` pivot with keyset pagination.
     const testsEmbed = scoped && !hasProblemNumberScope(settings) ? TESTS_EMBED_INNER : TESTS_EMBED;
     const ratingEmbed = ratingBand ? ", problem_ratings!inner(scope, rating)" : "";
     const canonicalEmbed = scoped ? ", canonical:canonical_id(standalone)" : "";
     const select = `*, ${testsEmbed}${ratingEmbed}${canonicalEmbed}${seriesScopeSelectAliases(settings)}`;
-    const answerAvailability = settings.answerAvailability ?? "with";
-    const exclude = exclusionList(session.shownIds);
 
-    function candidates(options?: { count: "exact"; head: true }) {
+    function candidates() {
         let query = supabase
             .from("problems")
-            .select(select, options)
+            .select(select)
             .not("statement", "is", null)
             .eq("standalone", true);
         if (scoped) query = applySeriesScopeFilter(query, settings);
@@ -839,35 +966,41 @@ export async function nextGuestPracticeProblem(
         return query;
     }
 
-    const { count, error } = await candidates({ count: "exact", head: true });
-    if (error) throw error;
-    if (count) {
-        const offset = Math.floor(Math.random() * count);
-        for (const [start, end] of [
-            [offset, count],
-            [0, offset],
-        ]) {
-            for (let from = start; from < end; from += FALLBACK_PAGE_SIZE) {
-                const { data, error: pageError } = await candidates()
-                    .order("id")
-                    .range(from, Math.min(end, from + FALLBACK_PAGE_SIZE) - 1);
-                if (pageError) throw pageError;
-                const matched = ((data ?? []) as unknown as (ProblemRow & {
-                    canonical?: { standalone?: boolean } | null;
-                })[]).find(
-                    (row) =>
-                        row.statement?.trim() &&
-                        row.standalone !== false &&
-                        row.canonical?.standalone !== false &&
-                        (answerAvailability !== "with" || hasComparableAnswer(row)),
-                );
-                if (matched) {
-                    const { canonical: _canonical, ...problem } = matched;
-                    return { problem, source: "practice", progress: null };
-                }
+    const maxId = await getGuestMaxProblemId(supabase);
+    const pivotId = maxId > 1 ? Math.floor(Math.random() * maxId) + 1 : 1;
+    const phases: Array<{ minId: number; maxExclusive: number | null }> = [
+        { minId: pivotId, maxExclusive: null },
+        ...(pivotId > 1 ? [{ minId: 1, maxExclusive: pivotId }] : []),
+    ];
+
+    for (const phase of phases) {
+        let cursorId: number | null = null;
+        for (let page = 0; page < GUEST_MAX_SCAN_PAGES; page += 1) {
+            let q = candidates();
+            if (cursorId != null) q = q.gt("id", cursorId);
+            else if (phase.minId > 1) q = q.gte("id", phase.minId);
+            if (phase.maxExclusive != null) q = q.lt("id", phase.maxExclusive);
+
+            const { data, error: pageError } = await q.order("id", { ascending: true }).limit(FALLBACK_PAGE_SIZE);
+            if (pageError) throw pageError;
+            const rows = (data ?? []) as unknown as Array<
+                ProblemRow & { canonical?: { standalone?: boolean } | null }
+            >;
+            if (rows.length === 0) break;
+
+            const eligible = rows.filter((row) => isEligibleGuestProblem(row, answerAvailability));
+            if (eligible.length > 0) {
+                const chosen = eligible[Math.floor(Math.random() * eligible.length)]!;
+                return { problem: stripCanonicalEmbed(chosen), source: "practice", progress: null };
             }
+
+            if (rows.length < FALLBACK_PAGE_SIZE) break;
+            const lastId = rows[rows.length - 1]!.id;
+            if (cursorId != null && lastId <= cursorId) break;
+            cursorId = lastId;
         }
     }
+
     return { problem: null, source: "practice", progress: null };
 }
 
@@ -961,8 +1094,6 @@ function buildDrawRpcParams(
         lastSubmissionCutoff,
         lastSubmissionWindow: resolved.lastSubmissionWindow ?? "outside",
         lastOutcome: resolved.lastOutcome ?? "any",
-        mastery: resolved.mastery ?? [],
-        historyEngagement: resolved.historyEngagement ?? null,
         excludeIds: [...session.shownIds],
     };
     return params as Json;

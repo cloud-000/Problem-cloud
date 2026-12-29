@@ -46,15 +46,22 @@ async function serviceWorkerReady(page: Page): Promise<boolean> {
 async function answerCurrent(page: Page) {
     await page.waitForFunction(async (userId) => {
         const repository = await window.__pcOffline!.open();
-        const manifest = (await repository.listPackages(userId))[0];
-        const session = await repository.loadSession(userId, manifest.sessionId);
-        return session?.row.current_problem_id != null;
+        const workspace = await repository.getWorkspace(userId);
+        const session =
+            workspace.sessions.find((s: any) => s.row.id === workspace.activeSessionId) ?? workspace.sessions[0];
+        if (!session) return false;
+        const entries = await repository.getSessionEntries(userId, session.row.id);
+        return entries.some((entry: any) => entry.row.position === session.row.current_position);
     }, USER);
     const current = await page.evaluate(async (userId) => {
         const repository = await window.__pcOffline!.open();
-        const manifest = (await repository.listPackages(userId))[0];
-        const session = await repository.loadSession(userId, manifest.sessionId);
-        return session?.row.current_problem_id as number | null;
+        const workspace = await repository.getWorkspace(userId);
+        const session =
+            workspace.sessions.find((s: any) => s.row.id === workspace.activeSessionId) ?? workspace.sessions[0];
+        if (!session) return null;
+        const entries = await repository.getSessionEntries(userId, session.row.id);
+        const entry = entries.find((item: any) => item.row.position === session.row.current_position);
+        return (entry?.row.canonical_id ?? entry?.row.problem_id ?? null) as number | null;
     }, USER);
     expect(current).not.toBeNull();
     if (current === 101) {
@@ -67,9 +74,9 @@ async function answerCurrent(page: Page) {
     return current!;
 }
 
-async function reopenPage(context: BrowserContext, packageId: string): Promise<Page> {
+async function reopenPage(context: BrowserContext): Promise<Page> {
     const page = await context.newPage();
-    await page.goto(`/practice?offlinePackage=${encodeURIComponent(packageId)}`);
+    await page.goto("/practice");
     await page.waitForTimeout(250);
     return page;
 }
@@ -98,14 +105,13 @@ test("all 14 offline release steps", async ({ page, context }) => {
 
     // 3. A query narrows to downloaded Geometry but cannot expand to Algebra.
     const coverage = await page.evaluate(
-        async ({ userId, packageId, sessionId }) => {
+        async ({ userId, packageId }) => {
             const repository = await window.__pcOffline!.open();
             const base = {
-                version: 1,
+                version: 2,
+                intent: "practice",
                 userId,
                 packageIds: [packageId],
-                sessionId,
-                mode: "new",
                 filters: {
                     topic: ["G"],
                     seriesIds: [],
@@ -115,7 +121,13 @@ test("all 14 offline release steps", async ({ page, context }) => {
                     computational: null,
                     answerAvailability: "with",
                     solutionAvailability: "any",
-                    mastery: [],
+                    timesSeen: [0, 0] as [number, number],
+                    timesReviewed: null,
+                    timesCorrect: null,
+                    timesSkipped: null,
+                    lastSubmissionCutoff: null,
+                    lastSubmissionWindow: "outside",
+                    lastOutcome: "any",
                 },
                 excludeCanonicalIds: [],
                 order: { kind: "nearest-rating", seed: "acceptance", ratingCenter: 1200 },
@@ -131,19 +143,18 @@ test("all 14 offline release steps", async ({ page, context }) => {
                 ).status,
             };
         },
-        { userId: USER, packageId: installed.packageId, sessionId: installed.sessionId },
+        { userId: USER, packageId: installed.packageId },
     );
     expect(coverage).toEqual({ geometry: "ok", algebra: "not_downloaded" });
 
-    // 4. Launch in the normal Practice route, then reload from the neutral,
-    // credential-free Practice shell with networking disabled.
+    // 4. Launch in the normal Practice v2 route, then reload offline.
     await page.getByRole("button", { name: "Practice offline" }).click();
-    await expect(page).toHaveURL(/\/practice\?offlinePackage=/);
-    await expect(page.getByText(/Downloaded New mode/)).toBeVisible();
+    await expect(page).toHaveURL(/\/practice/);
+    await expect(page.getByText(/Offline mode/)).toBeVisible();
     await context.setOffline(true);
     await page.reload();
-    await expect(page).toHaveURL(/\/practice\?offlinePackage=/);
-    await expect(page.getByText(/Downloaded New mode/)).toBeVisible();
+    await expect(page).toHaveURL(/\/practice/);
+    await expect(page.getByText(/Offline mode/)).toBeVisible();
 
     // 5–6. Draw adaptively and answer two different local problems.
     const first = await answerCurrent(page);
@@ -154,17 +165,16 @@ test("all 14 offline release steps", async ({ page, context }) => {
     // 6–7. Close/reopen the page (a fresh JS runtime and IDB connection), stay
     // offline, and prove neither answered canonical is offered again.
     await page.close();
-    page = await reopenPage(context, installed.packageId);
-    await expect(page.getByText(/Downloaded New mode/)).toBeVisible();
+    page = await reopenPage(context);
+    await expect(page.getByText(/Offline mode/)).toBeVisible();
     const afterRestart = await page.evaluate(
-        async ({ userId, packageId, sessionId, answered }) => {
+        async ({ userId, packageId, answered }) => {
             const repository = await window.__pcOffline!.open();
             const result = await repository.queryProblems({
-                version: 1,
+                version: 2,
+                intent: "practice",
                 userId,
                 packageIds: [packageId],
-                sessionId,
-                mode: "new",
                 filters: {
                     topic: [],
                     seriesIds: [],
@@ -174,7 +184,13 @@ test("all 14 offline release steps", async ({ page, context }) => {
                     computational: null,
                     answerAvailability: "with",
                     solutionAvailability: "any",
-                    mastery: [],
+                    timesSeen: [0, 0] as [number, number],
+                    timesReviewed: null,
+                    timesCorrect: null,
+                    timesSkipped: null,
+                    lastSubmissionCutoff: null,
+                    lastSubmissionWindow: "outside",
+                    lastOutcome: "any",
                 },
                 excludeCanonicalIds: [],
                 order: { kind: "nearest-rating", seed: "acceptance", ratingCenter: 1200 },
@@ -191,7 +207,6 @@ test("all 14 offline release steps", async ({ page, context }) => {
         {
             userId: USER,
             packageId: installed.packageId,
-            sessionId: installed.sessionId,
             answered: [first, second],
         },
     );
@@ -199,8 +214,8 @@ test("all 14 offline release steps", async ({ page, context }) => {
     expect(afterRestart.pending).toBeGreaterThanOrEqual(2);
     for (const id of afterRestart.answered) expect(afterRestart.offered).not.toContain(id);
 
-    // 8. Install an overlapping package, change mastery once, and observe the
-    // shared effective override through the other package immediately.
+    // 8. Install an overlapping package, bookmark a problem once, and observe
+    // the shared effective debrief override through the other package immediately.
     const overlap = await page.evaluate(
         async ({ userId, canonicalId }) => {
             const handle = window.__pcOffline!;
@@ -211,31 +226,21 @@ test("all 14 offline release steps", async ({ page, context }) => {
                 checkoutId: handle.fixtures.fixtureUuid("overlap-checkout"),
                 requestId: handle.fixtures.fixtureUuid("overlap-request"),
                 packageRevision: handle.fixtures.fixtureUuid("overlap-revision"),
-                sessionId: 2,
                 scope: handle.fixtures.OVERLAP_SCOPE,
                 problems: handle.fixtures.overlappingFixtureProblems(),
             });
             await handle.fixtures.installFixturePackage(repository, fixture, userId);
-            const manifests = await repository.listPackages(userId);
-            const firstPackage = manifests.find((item: any) => item.sessionId === 1);
-            await repository.setMastery({
-                userId,
-                packageId: firstPackage.packageId,
-                checkoutId: firstPackage.checkoutId,
-                sessionId: firstPackage.sessionId,
-                canonicalId,
-                mastery: "confident",
-            });
+            await repository.setBookmark(userId, canonicalId, true);
             const observed = await repository.getProblem({
                 userId,
                 packageIds: [fixture.created.packageId],
                 canonicalId,
             });
-            return { created: fixture.created, mastery: observed?.progress?.mastery };
+            return { created: fixture.created, bookmarked: observed?.debrief?.bookmarked ?? false };
         },
         { userId: USER, canonicalId: 102 },
     );
-    expect(overlap.mastery).toBe("confident");
+    expect(overlap.bookmarked).toBe(true);
 
     // 9. Reconnect with expired authentication. A parsed 401 is surfaced while
     // every operation remains in IndexedDB.
@@ -245,7 +250,7 @@ test("all 14 offline release steps", async ({ page, context }) => {
             status: 401,
             contentType: "application/json",
             body: JSON.stringify({
-                version: 1,
+                version: 2,
                 status: "error",
                 code: "auth_required",
                 retryable: false,
@@ -261,7 +266,7 @@ test("all 14 offline release steps", async ({ page, context }) => {
         let failed = false;
         try {
             await handle.network.sendOfflineSync({
-                version: 1,
+                version: 2,
                 deviceId: await repository.getDeviceId(),
                 checkoutId: batch.checkoutId,
                 packageId: batch.packageId,
@@ -286,17 +291,21 @@ test("all 14 offline release steps", async ({ page, context }) => {
         const repository = await window.__pcOffline!.open();
         await repository.setActiveUser(userId, "Acceptance account");
         const batch = (await repository.pendingSyncBatches(userId, 100))[0];
-        const session = await repository.loadSession(userId, batch.operations[0].sessionId);
+        const workspace = await repository.getWorkspace(userId);
         return {
             request: {
-                version: 1,
+                version: 2,
                 deviceId: await repository.getDeviceId(),
                 checkoutId: batch.checkoutId,
                 packageId: batch.packageId,
                 packageRevision: batch.packageRevision,
                 operations: batch.operations,
             },
-            session: session.row,
+            workspace: {
+                activeSessionId: workspace.activeSessionId,
+                sessions: workspace.sessions.map((item: any) => item.row),
+                entries: workspace.entries.map((item: any) => item.row),
+            },
         };
     }, USER);
 
@@ -321,7 +330,7 @@ test("all 14 offline release steps", async ({ page, context }) => {
             status: 200,
             contentType: "application/json",
             body: JSON.stringify({
-                version: 1,
+                version: 2,
                 status: "applied",
                 checkoutId: request.checkoutId,
                 acknowledgedOperationIds: request.operations.map((op: any) => op.id),
@@ -331,12 +340,14 @@ test("all 14 offline release steps", async ({ page, context }) => {
                     createdAt: now,
                     occurredAt: op.occurredAt,
                 })),
+                sessionMappings: [],
                 overlaps: [],
                 authoritative: {
-                    session: { ...syncInput.session, current_problem_id: null, current_elapsed_ms: 0 },
                     playerRating: { rating: 1210, rd: 75, matches: 14, last_match_at: now },
                     personalStates: [],
+                    debriefs: [],
                     problemRatings: [],
+                    workspace: syncInput.workspace,
                 },
                 syncedAt: now,
             }),
@@ -355,18 +366,11 @@ test("all 14 offline release steps", async ({ page, context }) => {
 
     // A later operation must survive acknowledgement of the retried batch.
     await page.evaluate(
-        async ({ userId, overlap }) => {
+        async ({ userId }) => {
             const repository = await window.__pcOffline!.open();
-            await repository.setEngagement({
-                userId,
-                packageId: overlap.packageId,
-                checkoutId: overlap.checkoutId,
-                sessionId: overlap.sessionId,
-                canonicalId: 201,
-                engagement: "later",
-            });
+            await repository.scheduleRetry(userId, 201, "2026-08-19T00:00:00.000Z", "manual");
         },
-        { userId: USER, overlap: overlap.created },
+        { userId: USER },
     );
 
     const retry = await page.evaluate(
@@ -386,7 +390,7 @@ test("all 14 offline release steps", async ({ page, context }) => {
     expect(committedSubmissionKeys.size).toBe(2);
     expect(retry.submissions).toBe(2);
 
-    // 13. Only acknowledged operations were removed; the later engagement
+    // 13. Only acknowledged operations were removed; the later review schedule
     // operation remains queued.
     expect(retry.pending).toBe(1);
     await page.unroute("**/api/offline/sync");
@@ -403,7 +407,6 @@ test("all 14 offline release steps", async ({ page, context }) => {
                 checkoutId: handle.fixtures.fixtureUuid("failed-refresh-checkout"),
                 requestId: handle.fixtures.fixtureUuid("failed-refresh-request"),
                 packageRevision: handle.fixtures.fixtureUuid("failed-refresh-revision"),
-                sessionId: installed.sessionId,
                 scope: handle.fixtures.GEOMETRY_SCOPE,
                 problems: handle.fixtures.geometryFixtureProblems(),
                 pageSize: 2,

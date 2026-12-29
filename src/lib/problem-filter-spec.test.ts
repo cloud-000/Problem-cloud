@@ -49,10 +49,38 @@ describe("downloaded catalogue filter parity", () => {
         expect(matchesLocalProblemFilters(candidate(), { difficulty: [0, 1600] })).toBe(false);
     });
 
-    test("nullable progress values use the named UI members", () => {
-        expect(matchesLocalProblemFilters(candidate(), { mastery: ["unassessed"] })).toBe(true);
-        expect(matchesLocalProblemFilters(candidate(), { engagement: ["none"] })).toBe(true);
-        expect(matchesLocalProblemFilters(candidate(), { mastery: ["learning"] })).toBe(false);
+    test("reviewStatus derives from factual progress and Review v1 debriefs", () => {
+        expect(matchesLocalProblemFilters(candidate(), { reviewStatus: ["unseen"] })).toBe(true);
+        expect(matchesLocalProblemFilters(candidate(), { reviewStatus: ["mastered"] })).toBe(false);
+        expect(
+            matchesLocalProblemFilters(
+                candidate({
+                    progress: {
+                        times_seen: 1,
+                        times_reviewed: 1,
+                        times_correct: 1,
+                        times_skipped: 0,
+                        last_correct: true,
+                        last_reviewed_at: "2026-08-14T00:00:00.000Z",
+                        last_submission_at: "2026-08-14T00:00:00.000Z",
+                        solved: true,
+                    },
+                    debrief: {
+                        user_id: "u1",
+                        problem_id: 10,
+                        bottleneck: null,
+                        takeaway: null,
+                        requeue_after: "2026-08-19T00:00:00.000Z",
+                        requeue_reason: "slow",
+                        bookmarked: false,
+                        last_debriefed_at: null,
+                        created_at: "2026-08-14T00:00:00.000Z",
+                        updated_at: "2026-08-14T00:00:00.000Z",
+                    },
+                }),
+                { reviewStatus: ["in_review"] },
+            ),
+        ).toBe(true);
     });
 
     test("tags use contains semantics by default, support any mode and aliases, and ids include aliases", () => {

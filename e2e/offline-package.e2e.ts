@@ -24,7 +24,11 @@ type OfflineHandle = {
         queryProblems(query: unknown): Promise<{ status: string; problems: { canonicalId: number }[] }>;
         recordSubmission(input: unknown): Promise<{ clientKey: string }>;
         pendingOperations(userId: string, limit: number): Promise<{ id: string }[]>;
-        loadSession(userId: string, sessionId: number): Promise<{ row: { id: number } } | null>;
+        getWorkspace(userId: string): Promise<{
+            activeSessionId: number | null;
+            sessions: { row: { id: number } }[];
+            entries: unknown[];
+        }>;
     }>;
     fixtures: typeof import("../src/lib/offline/fixtures");
     refresh: () => Promise<void>;
@@ -46,11 +50,10 @@ async function openOffline(page: Page): Promise<void> {
 }
 
 const newQuery = (userId: string) => ({
-    version: 1,
+    version: 2,
+    intent: "practice",
     userId,
     packageIds: [],
-    sessionId: 1,
-    mode: "new",
     filters: {
         topic: [],
         seriesIds: [],
@@ -60,7 +63,13 @@ const newQuery = (userId: string) => ({
         computational: null,
         answerAvailability: "with",
         solutionAvailability: "any",
-        mastery: [],
+        timesSeen: [0, 0] as [number, number],
+        timesReviewed: null,
+        timesCorrect: null,
+        timesSkipped: null,
+        lastSubmissionCutoff: null,
+        lastSubmissionWindow: "outside",
+        lastOutcome: "any",
     },
     excludeCanonicalIds: [],
     order: { kind: "seeded-random", seed: "e2e", ratingCenter: null },
@@ -113,7 +122,7 @@ test.describe("a downloaded package in a real browser", () => {
                         userId,
                         packageId,
                         checkoutId,
-                        sessionId: 1,
+                        sessionId: null,
                         canonicalId,
                         selectedChoice: 0,
                         answer: null,
@@ -122,6 +131,9 @@ test.describe("a downloaded package in a real browser", () => {
                         flagged: false,
                         elapsedMs: 1234,
                         triesUsed: 1,
+                        hintsUsed: 0,
+                        targetMs: null,
+                        source: "practice",
                     });
                 }
                 return ids;
@@ -145,7 +157,7 @@ test.describe("a downloaded package in a real browser", () => {
                 return {
                     result: await repository.queryProblems(query),
                     pending: (await repository.pendingOperations(userId, 100)).length,
-                    session: await repository.loadSession(userId, 1),
+                    workspace: await repository.getWorkspace(userId),
                 };
             },
             { userId: USER, query: newQuery(USER) },
@@ -154,7 +166,7 @@ test.describe("a downloaded package in a real browser", () => {
         const offered = after.result.problems.map((entry) => entry.canonicalId);
         for (const canonicalId of answered) expect(offered).not.toContain(canonicalId);
         expect(after.pending).toBe(2);
-        expect(after.session?.row.id).toBe(1);
+        expect(after.workspace.sessions.length).toBeGreaterThanOrEqual(1);
     });
 
     test("shows the installed package on the offline page", async ({ page }) => {
@@ -181,7 +193,7 @@ test.describe("a downloaded package in a real browser", () => {
         await expect(page.getByRole("button", { name: "Download 20 problems" })).toBeEnabled();
     });
 
-    test("normal Practice starts a package-independent local session", async ({ page }) => {
+    test("normal Practice opens the unified Practice v2 workspace offline", async ({ page }) => {
         await openOffline(page);
         test.skip(!(await hasHandle(page)), "the offline test handle needs `bun run dev`");
 
@@ -201,9 +213,7 @@ test.describe("a downloaded package in a real browser", () => {
         // A document navigation reconstructs the device preference just as a
         // real visit from the app navigation does.
         await page.goto("/practice");
-        await expect(page.getByRole("heading", { name: "Practice" })).toBeVisible();
-        await page.getByRole("button", { name: "Practice freely" }).click();
-        await expect(page.getByText(/Downloaded New mode/)).toBeVisible();
-        await expect(page).toHaveURL(/\/practice\?session=root/);
+        await expect(page.getByText(/Offline mode/)).toBeVisible();
+        await expect(page).toHaveURL(/\/practice/);
     });
 });

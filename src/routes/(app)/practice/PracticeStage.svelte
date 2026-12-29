@@ -6,6 +6,7 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { ProblemAnswer, ProblemSolution, ProblemStatement, TestContextPanel } from "#lib/components/problem/index.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
+    import { canonicalProblemId } from "#lib/debrief.js";
     import { TagPill } from "#lib/components/tags/index.js";
     import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
@@ -718,7 +719,7 @@
                         </div>
 
                         {#if ctrl.answerState.submitted}
-                            {#if ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt && ctrl.debriefExpandedForId === displayedProblemId && ctrl.user}
+                            {#if ctrl.review.isOnlineAuth && ctrl.submittedDebriefAttempt && ctrl.debriefExpandedForId === displayedProblemId}
                                 <div class="w-full max-w-[48rem]" transition:slide={{ duration: 150 }}>
                                     <ProblemDebriefCard
                                         class="w-full"
@@ -727,10 +728,11 @@
                                         showOutcome={false}
                                         autofocus
                                         supabase={ctrl.supabase}
-                                        userId={ctrl.user.id}
+                                        userId={ctrl.user?.id}
                                         {problem}
                                         attempt={ctrl.submittedDebriefAttempt}
                                         debrief={ctrl.review.currentDebrief}
+                                        saveNotes={(input) => ctrl.review.saveNotes(canonicalProblemId(problem), input)}
                                         onsaved={(saved) => ctrl.review.upsertSavedDebrief(saved)}
                                     />
                                 </div>

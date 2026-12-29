@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { downloadFailureMessage, downloadOfflinePackage, type DownloadProgress } from "./download";
-import { OfflineNetworkError } from "./network";
-import { createMemoryStorage } from "./memory";
-import { createMemoryMediaStore } from "./media";
-import { OfflineRepository } from "./repository";
 import { fixtureUuid } from "./fixtures";
-import type { PracticeSessionRow } from "#lib/sessions.js";
+import { createMemoryMediaStore } from "./media";
+import { createMemoryStorage } from "./memory";
+import { OfflineNetworkError } from "./network";
+import { OfflineRepository } from "./repository";
+import type { OfflineScope } from "./types";
 
-const SESSION = {
-    name: "Geometry",
-    settings: { topic: ["geometry"], seriesIds: [], seriesScopes: {} },
-} as unknown as PracticeSessionRow;
+const SCOPE: OfflineScope = {
+    topic: ["G"],
+    seriesIds: [],
+    seriesScopes: {},
+};
 
 function makeRepository() {
     return new OfflineRepository({
@@ -23,15 +24,11 @@ describe("the offline download orchestrator", () => {
     test("claims the local account itself rather than assuming sync ran first", async () => {
         const repository = makeRepository();
         const userId = fixtureUuid("user-a");
-        // No `setActiveUser` anywhere: every repository read is gated on the
-        // marker, so the download has to establish it before the first one.
         await downloadOfflinePackage({
             repository,
             userId,
-            session: SESSION,
+            scope: SCOPE,
         }).catch(() => undefined);
-        // The download itself fails here — there is no server — but the claim
-        // precedes the first repository read, which is what is under test.
         expect(await repository.getActiveUser()).toBe(userId);
     });
 
@@ -43,12 +40,12 @@ describe("the offline download orchestrator", () => {
             downloadOfflinePackage({
                 repository,
                 userId: fixtureUuid("user-a"),
-                session: SESSION,
+                scope: SCOPE,
                 onProgress: (value) => progress.push(value),
             }),
         ).rejects.toThrow(/already holds another account's offline data/);
         expect(progress).toHaveLength(1);
-        expect(progress[0].state).toBe("failed");
+        expect(progress[0]!.state).toBe("failed");
     });
 });
 
@@ -57,7 +54,7 @@ describe("offline download failures", () => {
         expect(
             downloadFailureMessage(
                 new OfflineNetworkError(413, {
-                    version: 1,
+                    version: 2,
                     status: "error",
                     code: "batch_too_large",
                     retryable: false,
@@ -73,7 +70,7 @@ describe("offline download failures", () => {
         expect(
             downloadFailureMessage(
                 new OfflineNetworkError(401, {
-                    version: 1,
+                    version: 2,
                     status: "error",
                     code: "auth_required",
                     retryable: false,

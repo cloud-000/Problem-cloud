@@ -21,10 +21,7 @@ const progress: ProblemProgress = {
     last_correct: true,
     last_reviewed_at: null,
     last_submission_at: null,
-    next_review_at: null,
     solved: true,
-    mastery: "confident",
-    engagement: null,
 };
 
 describe("practice answer deduplication", () => {

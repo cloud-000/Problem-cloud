@@ -18,8 +18,7 @@
 
 import { normalizeAssetUrl } from "./checksum";
 import { resolveImageSrc } from "#lib/utils/math-parser.js";
-import type { OfflineAssetV1 } from "./types";
-import type { OfflineProblemV1 } from "./types";
+import type { OfflineAsset, OfflineProblem } from "./types";
 
 export const MEDIA_CACHE_PREFIX = "offline-media-";
 
@@ -33,10 +32,10 @@ export function offlineMediaUrl(packageRevision: string, originalUrl: string): s
 
 /** Rewrite only URLs declared by this verified revision; unrelated prose is untouched. */
 export function rewriteProblemMedia(
-    problem: OfflineProblemV1,
+    problem: OfflineProblem,
     packageRevision: string,
-    assets: OfflineAssetV1[],
-): OfflineProblemV1 {
+    assets: OfflineAsset[],
+): OfflineProblem {
     const rewrite = (source: string | null): string | null => {
         if (source === null) return null;
         let next = source;
@@ -77,9 +76,9 @@ export type StageAssetsResult = {
 
 export interface OfflineMediaStore {
     /** Fetch any not-yet-present asset into the revision's cache. */
-    stage(packageRevision: string, assets: OfflineAssetV1[], checkoutId?: string): Promise<StageAssetsResult>;
+    stage(packageRevision: string, assets: OfflineAsset[], checkoutId?: string): Promise<StageAssetsResult>;
     /** Which of `assets` are still absent — the package-ready precondition. */
-    missing(packageRevision: string, assets: OfflineAssetV1[]): Promise<OfflineAssetV1[]>;
+    missing(packageRevision: string, assets: OfflineAsset[]): Promise<OfflineAsset[]>;
     /** Drop a revision's cache entirely (an aborted or superseded revision). */
     discard(packageRevision: string): Promise<void>;
     /** Delete every media cache whose revision is not in `keep`. */
@@ -108,7 +107,7 @@ export function cacheStorageAvailable(): boolean {
  * cannot turn it into an arbitrary URL proxy.
  */
 export async function fetchRequiredAsset(
-    asset: OfflineAssetV1,
+    asset: OfflineAsset,
     checkoutId: string | undefined,
     fetcher: typeof fetch = fetch,
 ): Promise<Response> {
@@ -161,7 +160,7 @@ export function createCacheStorageMediaStore(): OfflineMediaStore {
         async missing(packageRevision, assets) {
             if (!(await caches.has(mediaCacheName(packageRevision)))) return [...assets];
             const cache = await caches.open(mediaCacheName(packageRevision));
-            const absent: OfflineAssetV1[] = [];
+            const absent: OfflineAsset[] = [];
             for (const asset of assets) {
                 if (!(await cache.match(normalizeAssetUrl(asset.url)))) absent.push(asset);
             }

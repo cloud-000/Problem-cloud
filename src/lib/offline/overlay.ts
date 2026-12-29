@@ -1,44 +1,42 @@
 /**
- * Snapshot plus overlay equals effective state.
+ * Snapshot plus overlay equals effective state (Offline v2).
  *
  * ```text
- * downloaded server snapshot
+ * downloaded server snapshot (problem_progress + problem_debriefs)
  *           +
- * pending local submissions and organization changes
+ * pending local submissions and Review v1 debrief mutations
  *           =
  * effective offline state
  * ```
  *
- * The downloaded personal state is a **frozen base** and is never edited in
- * place. Everything a query reads is derived by folding unacknowledged local
- * work over it in `sequence` order, which is what lets one sync response replace
- * the base wholesale and have every overlapping package agree again — and what
- * makes a local write visible to New mode's "never offer this twice" rule the
- * instant it lands, without a round trip.
- *
- * V1 deliberately does **not** invent provisional `next_review_at` (or the SM-2
- * fields behind it). Those stay frozen and are flagged stale, because a made-up
- * schedule is worse than a visibly old one — and Review mode, which is the only
- * consumer that would read it, is out of v1 for exactly that reason.
+ * The downloaded personal state is a frozen base and is never edited in place.
+ * Everything a query reads is derived by folding unacknowledged local work over
+ * it in `sequence` order, so one sync response can replace the base wholesale
+ * and have every overlapping package agree immediately.
  */
 
-import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
-import type { LocalSubmissionV1 } from "./types";
-
-/** A pending mastery/engagement change, newest intent per axis. */
-export type OrganizationOverride = {
-    canonicalId: number;
-    axis: "mastery" | "engagement";
-    value: Mastery | Engagement | null;
-    sequence: number;
-};
+import type { Bottleneck, ProblemDebrief, RequeueReason } from "#lib/debrief.js";
+import type { ProblemProgress } from "#lib/progress.js";
+import type { DebriefOverrideAxis } from "./schema";
+import type { LocalSubmission, UUID } from "./types";
 
 export type EffectiveProgress = {
     progress: ProblemProgress | null;
-    /** True once any unsynced local work has folded into `progress`. */
+    /** True once any unsynced local submission has folded into `progress`. */
     provisional: boolean;
-    /** True once a local graded submission invalidated the frozen schedule. */
-    scheduleStale: boolean;
+};
+
+export type DebriefOverride = {
+    canonicalId: number;
+    axis: DebriefOverrideAxis;
+    sequence: number;
+    updatedAt: string;
+    bookmarked?: boolean;
+    requeueAfter?: string | null;
+    requeueReason?: RequeueReason | null;
+    bottleneck?: Bottleneck | null;
+    takeaway?: string | null;
+    lastDebriefedAt?: string | null;
 };
 
 function blankProgress(): ProblemProgress {
@@ -50,32 +48,22 @@ function blankProgress(): ProblemProgress {
         last_correct: null,
         last_reviewed_at: null,
         last_submission_at: null,
-        next_review_at: null,
         solved: false,
-        mastery: null,
-        engagement: null,
     };
 }
 
 /**
- * Fold one canonical's pending work over its frozen base.
- *
- * `submissions` and `overrides` must be this canonical's own, and are sorted by
- * `sequence` here rather than trusted to arrive ordered — outbox sequence, not
- * wall time, is what orders local work, and a caller reading through an index
- * gets storage order, not sequence order.
+ * Fold one canonical's pending submissions over its frozen factual base.
  */
 export function effectiveProgress(
     base: ProblemProgress | null,
-    submissions: LocalSubmissionV1[],
-    overrides: OrganizationOverride[] = [],
+    submissions: LocalSubmission[],
 ): EffectiveProgress {
-    if (submissions.length === 0 && overrides.length === 0) {
-        return { progress: base, provisional: false, scheduleStale: false };
+    if (submissions.length === 0) {
+        return { progress: base, provisional: false };
     }
 
     const progress: ProblemProgress = base ? { ...base } : blankProgress();
-    let scheduleStale = false;
 
     for (const submission of [...submissions].sort((a, b) => a.sequence - b.sequence)) {
         progress.times_seen += 1;
@@ -84,32 +72,65 @@ export function effectiveProgress(
             progress.times_skipped += 1;
             continue;
         }
-        if (submission.isCorrect === null) continue; // ungraded: seen, nothing more
+        if (submission.isCorrect === null) continue;
         progress.times_reviewed += 1;
         progress.last_reviewed_at = submission.occurredAt;
         progress.last_correct = submission.isCorrect;
         if (submission.isCorrect) progress.times_correct += 1;
-        // The frozen SM-2 schedule no longer describes this problem; it is
-        // marked stale rather than guessed at.
-        scheduleStale = true;
     }
 
     progress.solved = progress.times_correct > 0;
 
-    // The last local intent wins on each axis, and wins over the frozen value:
-    // an explicit offline change applies in outbox sequence at sync receipt.
-    for (const override of [...overrides].sort((a, b) => a.sequence - b.sequence)) {
-        if (override.axis === "mastery") {
-            progress.mastery = override.value as Mastery | null;
-        } else {
-            progress.engagement = override.value as Engagement | null;
-        }
-    }
-
-    return { progress, provisional: true, scheduleStale };
+    return { progress, provisional: true };
 }
 
-/** Group a user's local submissions by canonical id. */
+/**
+ * Fold pending Review v1 debrief mutations (bookmark, schedule/graduate, notes)
+ * over the frozen `problem_debriefs` base row in sequence order.
+ */
+export function effectiveDebrief(
+    userId: UUID,
+    canonicalId: number,
+    base: ProblemDebrief | null,
+    overrides: DebriefOverride[],
+): ProblemDebrief | null {
+    if (overrides.length === 0) return base;
+
+    const sorted = [...overrides].sort((a, b) => a.sequence - b.sequence);
+    const firstStamp = sorted[0]!.updatedAt;
+    const debrief: ProblemDebrief = base
+        ? { ...base }
+        : {
+              user_id: userId,
+              problem_id: canonicalId,
+              bottleneck: null,
+              takeaway: null,
+              requeue_after: null,
+              requeue_reason: null,
+              bookmarked: false,
+              last_debriefed_at: null,
+              created_at: firstStamp,
+              updated_at: firstStamp,
+          };
+
+    for (const override of sorted) {
+        if (override.axis === "bookmark" && override.bookmarked !== undefined) {
+            debrief.bookmarked = override.bookmarked;
+        } else if (override.axis === "schedule") {
+            debrief.requeue_after = override.requeueAfter ?? null;
+            debrief.requeue_reason = override.requeueAfter ? (override.requeueReason ?? "manual") : null;
+        } else if (override.axis === "notes") {
+            debrief.bottleneck = override.bottleneck ?? null;
+            debrief.takeaway = override.takeaway?.trim() || null;
+            debrief.last_debriefed_at = override.lastDebriefedAt ?? override.updatedAt;
+        }
+        debrief.updated_at = override.updatedAt;
+    }
+
+    return debrief;
+}
+
+/** Group items by canonical id. */
 export function groupByCanonical<T extends { canonicalId: number }>(items: T[]): Map<number, T[]> {
     const map = new Map<number, T[]>();
     for (const item of items) {
@@ -120,11 +141,7 @@ export function groupByCanonical<T extends { canonicalId: number }>(items: T[]):
     return map;
 }
 
-/**
- * Whether a canonical has any *factual* activity — the New-mode exclusion.
- * Personal organization (mastery, engagement) is not activity; a problem you
- * labelled but never attempted is still new.
- */
+/** Whether a canonical has any factual activity (`times_seen > 0`). */
 export function hasPriorActivity(progress: ProblemProgress | null): boolean {
     return (progress?.times_seen ?? 0) > 0;
 }

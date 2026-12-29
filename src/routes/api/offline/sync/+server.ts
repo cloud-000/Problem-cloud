@@ -40,13 +40,12 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
     }
 
     try {
-        const { data, error } = await locals.supabase.rpc("offline_sync_v1", {
+        const { data, error } = await locals.supabase.rpc("offline_sync_v2", {
             p_device_id: body.deviceId,
             p_checkout_id: body.checkoutId,
             p_package_id: body.packageId,
             p_package_revision: body.packageRevision,
             p_operations: body.operations,
-            p_client_session: body.clientSession ?? null,
         } as never);
         if (error) throw error;
         return json(parseSyncResponse(data));

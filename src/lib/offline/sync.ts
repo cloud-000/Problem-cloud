@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import { randomUUID } from "#lib/uuid.js";
+import { offlineRepository } from "./browser";
 import { SYNC_MAX_OPERATIONS } from "./limits";
 import { checkoutAction, OfflineNetworkError, sendOfflineSync } from "./network";
-import { offlineRepository } from "./browser";
-import type { OfflineSyncOverlapV1 } from "./types";
+import type { OfflineSyncOverlap } from "./types";
 
 export type OfflineSyncStatus =
     | { state: "idle"; pending: number }
@@ -13,9 +13,9 @@ export type OfflineSyncStatus =
     | { state: "owner-mismatch"; pending: number }
     | { state: "retrying"; pending: number; message: string }
     | { state: "failed"; pending: number; message: string }
-    | { state: "overlap"; pending: number; overlaps: OfflineSyncOverlapV1[] };
+    | { state: "overlap"; pending: number; overlaps: OfflineSyncOverlap[] };
 
-const CHANNEL = "problem-cloud-offline-sync-v1";
+const CHANNEL = "problem-cloud-offline-sync-v2";
 const LOCK = "problem-cloud-offline-sync";
 const LEASE = "problem-cloud-offline-sync-lease";
 const LEASE_MS = 15_000;
@@ -95,9 +95,6 @@ export function startForegroundOfflineSync(input: {
         retry = setTimeout(() => void sync(), delay);
     };
 
-    // Claiming is unconditional and outside the lease: the marker is what every
-    // local read is gated on, so a download must not have to wait for this
-    // browser to be online, or for this tab to win the sync lease, to work.
     const claim = async () => {
         if (stopped) return false;
         const repository = await offlineRepository();
@@ -115,10 +112,10 @@ export function startForegroundOfflineSync(input: {
         if (!navigator.onLine) return;
         await withLease(async () => {
             const repository = await offlineRepository();
-            // A local commit wins before this advisory call. Retrying it at
-            // foreground startup recovers a crash/network loss between the two.
             for (const manifest of await repository.listPackages(input.userId)) {
-                await checkoutAction(manifest.checkoutId, "ready").catch(() => undefined);
+                if (manifest.state !== "incompatible") {
+                    await checkoutAction(manifest.checkoutId, "ready").catch(() => undefined);
+                }
             }
             const batches = await repository.pendingSyncBatches(input.userId, SYNC_MAX_OPERATIONS);
             const pending = batches.reduce((sum, batch) => sum + batch.operations.length, 0);
@@ -133,12 +130,11 @@ export function startForegroundOfflineSync(input: {
                 await repository.markSyncing(input.userId, ids);
                 try {
                     const result = await sendOfflineSync({
-                        version: 1,
+                        version: 2,
                         deviceId: await repository.getDeviceId(),
                         checkoutId: batch.checkoutId,
                         packageId: batch.packageId,
                         packageRevision: batch.packageRevision,
-                        clientSession: batch.clientSession,
                         operations: batch.operations,
                     });
                     await repository.acknowledgeSync(result);
@@ -149,8 +145,6 @@ export function startForegroundOfflineSync(input: {
                             overlaps: result.overlaps,
                         });
                     }
-                    // A ready checkout remains the durable provenance boundary
-                    // for future local sessions that draw from this package.
                 } catch (error) {
                     if (
                         error instanceof OfflineNetworkError &&

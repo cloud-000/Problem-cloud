@@ -158,7 +158,9 @@
               }
             : undefined}
         onOpenProblems={ctrl.hasSessionUI ? (el) => ctrl.openProblemsModal("all", el) : undefined}
-        onOpenReview={ctrl.user && ctrl.hasSessionUI ? (el) => void ctrl.openReviewModal(el) : undefined}
+        onOpenReview={ctrl.review.isOnlineAuth && ctrl.hasSessionUI
+            ? (el) => void ctrl.openReviewModal(el)
+            : undefined}
         onOpenMore={ctrl.hasSessionUI
             ? (el) => {
                   acknowledgePracticeSettingsOpen();
@@ -201,8 +203,8 @@
                 >
                     <Icon name="download" class="shrink-0" />
                     <span>
-                        Downloaded New mode. Coach, reports, source links, server history, and other practice modes
-                        remain online-only.
+                        Offline mode · Practicing from downloaded problems. Sessions, answers, bookmarks, and review
+                        schedules sync when you reconnect.
                     </span>
                 </div>
             {/if}

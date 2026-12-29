@@ -23,7 +23,13 @@
 </script>
 
 {#if useLocalAtLaunch}
-    <DownloadedPracticeRoute {data} requestedSessionId={sessionParam} />
+    <DownloadedPracticeRoute
+        {data}
+        requestedSessionId={sessionParam}
+        {requestedProblem}
+        {requestedRetryProblemId}
+        {startReviewQueue}
+    />
 {:else if !data.user && sessionParam?.startsWith("guest:")}
     <GuestPracticeRoute {data} {sessionParam} />
 {:else}

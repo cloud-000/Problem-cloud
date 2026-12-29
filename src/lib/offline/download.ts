@@ -1,12 +1,10 @@
-import type { PracticeSessionRow } from "#lib/sessions.js";
 import type { PracticeSettings } from "#lib/trainer.js";
 import { randomUUID } from "#lib/uuid.js";
 import { normalizeScope } from "./contracts";
 import { DOWNLOAD_DEFAULT_PROBLEMS, PACKAGE_MAX_CANONICALS, PACKAGE_MAX_TOTAL_BYTES } from "./limits";
-import { createOfflinePackage, fetchOfflinePackagePage, checkoutAction, OfflineNetworkError } from "./network";
+import { checkoutAction, createOfflinePackage, fetchOfflinePackagePage, OfflineNetworkError } from "./network";
 import type { OfflineRepository } from "./repository";
-import type { OfflineScope, UUID } from "./types";
-import type { OfflinePackageCreatedV1 } from "./types";
+import type { OfflinePackageCreated, OfflineScope, UUID } from "./types";
 
 export type DownloadProgress =
     | { state: "estimating" }
@@ -59,18 +57,16 @@ async function storageRoom(
 export async function downloadOfflinePackage(input: {
     repository: OfflineRepository;
     userId: UUID;
-    session: Pick<PracticeSessionRow, "name" | "settings">;
+    scope: OfflineScope;
     /** Display name for the local account marker; never a token. */
     label?: string | null;
     packageId?: UUID;
     problemLimit?: number;
     signal?: AbortSignal;
     onProgress?: (progress: DownloadProgress) => void;
-    confirm?: (created: OfflinePackageCreatedV1, requiredBytes: number, persistent: boolean | null) => Promise<boolean>;
+    confirm?: (created: OfflinePackageCreated, requiredBytes: number, persistent: boolean | null) => Promise<boolean>;
 }): Promise<void> {
-    const { repository, userId, session, signal, onProgress } = input;
-    // Establish the account marker every store read is gated on, rather than
-    // depending on the sync coordinator's first pass having already run.
+    const { repository, userId, signal, onProgress } = input;
     if ((await repository.claimAccount(userId, input.label ?? null)) === "owner-mismatch") {
         const message =
             "This browser already holds another account's offline data. Sign in as that account and sync it before downloading here.";
@@ -83,32 +79,21 @@ export async function downloadOfflinePackage(input: {
     const problemLimit =
         prior?.problemCount ??
         Math.min(PACKAGE_MAX_CANONICALS, Math.max(1, Math.round(input.problemLimit ?? DOWNLOAD_DEFAULT_PROBLEMS)));
-    let created: OfflinePackageCreatedV1 | null = null;
+    let created: OfflinePackageCreated | null = null;
     let committed = false;
     try {
         onProgress?.({ state: "estimating" });
         created = await createOfflinePackage(
             {
-                version: 1,
+                version: 2,
                 packageId,
                 requestId: randomUUID(),
                 deviceId: await repository.getDeviceId(),
-                scope: prior?.scope ?? scopeFromSettings(session.settings as unknown as PracticeSettings),
+                scope: normalizeScope(prior?.scope ?? input.scope),
                 problemLimit,
-                session: {
-                    sessionId: prior?.sessionId ?? null,
-                    name: session.name,
-                    settings: {
-                        ...(session.settings as unknown as PracticeSettings),
-                        mode: "new",
-                        format: "practice",
-                    },
-                },
             },
             signal,
         );
-        // Third-party media can make the server total unknowable. The repository
-        // still counts actual bytes page by page and aborts before the hard limit.
         const required = (created.estimatedBytes.total ?? created.estimatedBytes.json) + (prior?.byteCount ?? 0);
         const storage = await storageRoom(required, Boolean(prior));
         if (required > PACKAGE_MAX_TOTAL_BYTES || !storage.enough) {
@@ -146,8 +131,6 @@ export async function downloadOfflinePackage(input: {
             expectedAssets: created.assetCount,
         });
         committed = true;
-        // Local readiness is authoritative for usability. If this advisory call
-        // loses the network, foreground startup retries it before syncing.
         await checkoutAction(created.checkoutId, "ready").catch(() => undefined);
         onProgress?.({ state: "ready" });
     } catch (error) {

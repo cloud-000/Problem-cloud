@@ -42,7 +42,8 @@ select extensions.ok(
   and not has_function_privilege('anon', 'public.practice_bootstrap(bigint)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.review_workspace_summary(integer)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.goal_set_progress(jsonb)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.offline_begin_package(uuid,uuid,uuid,jsonb,bigint,text,jsonb)', 'EXECUTE'),
+  and not has_function_privilege('anon', 'public.offline_begin_package(uuid,uuid,uuid,jsonb)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.offline_sync_v2(uuid,uuid,uuid,text,jsonb)', 'EXECUTE'),
   'authenticated RPCs are revoked from anon'
 );
 
@@ -566,7 +567,7 @@ select extensions.is(
 );
 
 -- ===========================================================================
--- 6. offline_begin_package standalone filtering & v1 wire stability (C1 + I5)
+-- 6. offline_begin_package standalone filtering & v2 coupling metadata
 -- ===========================================================================
 
 create temporary table _coupling_offline_pkg(value jsonb) on commit drop;
@@ -580,10 +581,7 @@ select public.offline_begin_package(
     'seriesIds', jsonb_build_array('-980001'),
     'seriesScopes', '{}'::jsonb,
     'problemLimit', 20
-  ),
-  null,
-  'Coupling offline pack',
-  '{"format":"practice","mode":"new"}'::jsonb
+  )
 );
 
 select extensions.is(
@@ -626,22 +624,22 @@ select extensions.is(
 select extensions.is(
   (
     select bool_and(
-      not (p ? 'standalone')
-      and not (p ? 'couplingKind')
-      and not (p ? 'bundleKey')
+      (p ->> 'standalone')::boolean = true
+      and (p ? 'couplingKind')
+      and (p ? 'bundleKey')
     )
     from public.offline_package_pages pg,
          lateral jsonb_array_elements(pg.records -> 'problems') p
     where pg.checkout_id = (select (value ->> 'checkoutId')::uuid from _coupling_offline_pkg)
   ),
   true,
-  'offline_begin_package preserves v1 problem JSONB wire keys for checksum compatibility'
+  'offline_begin_package emits v2 standalone and coupling keys on problem records'
 );
 
 select extensions.is(
   (
     select bool_and(
-      not ((pl -> 'test') ? 'couplingMode')
+      ((pl -> 'test') ? 'couplingMode')
       and not ((pl -> 'test') ? 'contextBlocks')
       and not ((pl -> 'test') ? 'context_blocks')
     )
@@ -651,7 +649,7 @@ select extensions.is(
       and pl -> 'test' is not null
   ),
   true,
-  'offline_begin_package preserves v1 placement test JSONB wire keys for checksum compatibility'
+  'offline_begin_package emits v2 couplingMode without context_blocks on placement test records'
 );
 
 select * from extensions.finish();

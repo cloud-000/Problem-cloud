@@ -9,8 +9,8 @@ import {
     parseRecords,
 } from "#lib/offline/contracts.js";
 import { PAGE_MAX_DECODED_BYTES } from "#lib/offline/limits.js";
-import type { OfflineAssetV1, OfflinePackageRecordsV1, OfflineProblemV1 } from "#lib/offline/types.js";
 import { OfflineParseError } from "#lib/offline/parse.js";
+import type { OfflineAsset, OfflinePackageRecords, OfflineProblem } from "#lib/offline/types.js";
 import {
     assertBodyLimit,
     assertOfflineOrigin,
@@ -20,7 +20,7 @@ import {
 
 type MaterializingPage = {
     page_index: number;
-    records: OfflinePackageRecordsV1;
+    records: OfflinePackageRecords;
 };
 
 async function finalizePages(input: {
@@ -32,8 +32,8 @@ async function finalizePages(input: {
     const seenAssets = new Set<string>();
     const finalized = [];
     for (const page of input.pages.sort((a, b) => a.page_index - b.page_index)) {
-        const assets: OfflineAssetV1[] = [];
-        const problems: OfflineProblemV1[] = [];
+        const assets: OfflineAsset[] = [];
+        const problems: OfflineProblem[] = [];
         for (const problem of page.records.problems) {
             const problemAssetRecords = await problemAssets({
                 statement: problem.statement,
@@ -50,9 +50,7 @@ async function finalizePages(input: {
                 assets.push(asset);
             }
         }
-        // Parse before hashing and before storing: the client can only verify
-        // the contract shape it parses, so that is what the checksum must cover.
-        const records: OfflinePackageRecordsV1 = parseRecords({
+        const records: OfflinePackageRecords = parseRecords({
             ...page.records,
             problems,
             assets,
@@ -98,15 +96,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             p_package_id: body.packageId,
             p_request_id: body.requestId,
             p_device_id: body.deviceId,
-            // The resolver receives the normalized scope plus an internal
-            // membership bound. `goal_scope_canonicals` ignores unknown
-            // keys; the SQL function removes this key before calling it.
             p_scope: { ...body.scope, problemLimit: body.problemLimit },
-            // PostgREST accepts SQL null here; generated function args do
-            // not preserve nullable parameter metadata.
-            p_session_id: body.session.sessionId as number,
-            p_session_name: body.session.name as string,
-            p_session_settings: body.session.settings,
         });
         if (beginError) throw beginError;
         const created = parsePackageCreated(begun);

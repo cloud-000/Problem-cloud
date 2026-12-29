@@ -35,7 +35,7 @@ export type PracticeSubmitContext = {
     activeTargetPaceSeconds: number | null;
     targetPaceMode: string;
     hasUser: boolean;
-    trainerSource: Pick<TrainerDataSource, "kind" | "recordSubmission">;
+    trainerSource: Pick<TrainerDataSource, "kind" | "capabilities" | "recordSubmission">;
     coachEnabled: boolean;
     currentSource: PracticeHistoryEntry["source"];
     currentSessionNumericId: number | null;
@@ -190,10 +190,13 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
 
     void recorded
         .then((result) => {
-            if (submittedEntry && result.submissionId != null) {
-                submittedEntry.submissionId = result.submissionId;
+            if (submittedEntry && (result.submissionId != null || result.clientKey != null)) {
+                if (result.submissionId != null) {
+                    submittedEntry.submissionId = result.submissionId;
+                }
                 void ctx.stage.store?.updateEntry(submittedEntry.id, {
-                    submissionId: result.submissionId,
+                    ...(result.submissionId != null ? { submissionId: result.submissionId } : {}),
+                    ...(result.clientKey != null ? { submissionClientKey: result.clientKey } : {}),
                 });
             }
             if (isCorrect !== null && result.submissionId != null) {
@@ -209,7 +212,7 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
         ctx.onRefreshPlayerRating(recorded);
     }
 
-    if (ctx.hasUser && ctx.trainerSource.kind === "online") {
+    if (ctx.trainerSource.capabilities.review && (ctx.hasUser || ctx.trainerSource.kind === "offline")) {
         const cls = classifyAttempt(
             {
                 isCorrect,

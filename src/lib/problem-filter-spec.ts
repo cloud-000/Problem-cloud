@@ -1,6 +1,7 @@
-import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
+import type { ProblemProgress } from "#lib/progress.js";
+import type { ProblemDebrief } from "#lib/debrief.js";
 import { deriveProblemStatus, type ProblemStatus } from "#lib/problem-status.js";
-import type { OfflinePlacementV1, OfflineProblemRatingV1, OfflineProblemV1 } from "#lib/offline/types.js";
+import type { OfflinePlacement, OfflineProblem, OfflineProblemRating } from "#lib/offline/types.js";
 import { applyRemoteTagFilter, matchesProblemTags, type TagMatchMode } from "#lib/tags.js";
 
 export type ProblemFilterValues = {
@@ -16,8 +17,6 @@ export type ProblemFilterValues = {
     isComputational?: boolean | null;
     verified?: boolean | null;
     reviewStatus?: ProblemStatus[];
-    mastery?: (Mastery | "unassessed")[];
-    engagement?: (Engagement | "none")[];
     /** Per-series vocabulary; only applied when `seriesId` is set and `testId` is not. */
     divisions?: string[];
     formats?: string[];
@@ -29,10 +28,11 @@ export type ProblemFilterValues = {
 
 export type LocalProblemCandidate = {
     canonicalId: number;
-    problem: OfflineProblemV1;
-    placement: OfflinePlacementV1;
-    rating: OfflineProblemRatingV1 | null;
+    problem: OfflineProblem;
+    placement: OfflinePlacement;
+    rating: OfflineProblemRating | null;
     progress: ProblemProgress | null;
+    debrief?: ProblemDebrief | null;
 };
 
 type FilterEntry<K extends keyof ProblemFilterValues> = {
@@ -52,14 +52,6 @@ export function parseProblemSearchIds(input: string): number[] | null {
         return null;
     }
     return [...new Set(parts.map(Number))];
-}
-
-function remoteNullable(query: any, column: "mastery" | "engagement", values: string[], nullValue: string) {
-    const includeNull = values.includes(nullValue);
-    const concrete = values.filter((value) => value !== nullValue);
-    if (includeNull && concrete.length === 0) return query.is(column, null);
-    if (!includeNull) return query.in(column, concrete);
-    return query.or(`${column}.is.null,${column}.in.(${concrete.join(",")})`);
 }
 
 /** One declaration owns both the PostgREST and downloaded-record interpretations. */
@@ -178,21 +170,7 @@ export const PROBLEM_FILTERS = {
     },
     reviewStatus: {
         remote: (query, value) => query.in("review_status", value),
-        local: (candidate, value) => value.includes(deriveProblemStatus(candidate.progress, null)),
-    },
-    mastery: {
-        remote: (query, value) => remoteNullable(query, "mastery", value, "unassessed"),
-        local: (candidate, value) => {
-            const actual = candidate.progress?.mastery ?? null;
-            return actual === null ? value.includes("unassessed") : value.includes(actual);
-        },
-    },
-    engagement: {
-        remote: (query, value) => remoteNullable(query, "engagement", value, "none"),
-        local: (candidate, value) => {
-            const actual = candidate.progress?.engagement ?? null;
-            return actual === null ? value.includes("none") : value.includes(actual);
-        },
+        local: (candidate, value) => value.includes(deriveProblemStatus(candidate.progress, candidate.debrief ?? null)),
     },
 } satisfies FilterSpec;
 

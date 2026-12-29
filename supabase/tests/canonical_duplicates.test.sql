@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(10);
+select extensions.plan(5);
 
 insert into public.problems (id, n, sync_key)
 values (-910001, 0, 'test:canonical-duplicates:canonical');
@@ -31,8 +31,8 @@ insert into auth.users (
 );
 
 -- Defense-in-depth trigger: even a direct internal insert resolves the alias.
-insert into public.problem_progress (user_id, problem_id, mastery)
-values ('00000000-0000-0000-0000-000000091001', -910002, 'learning');
+insert into public.problem_progress (user_id, problem_id, times_seen)
+values ('00000000-0000-0000-0000-000000091001', -910002, 1);
 
 select extensions.is(
   (select count(*) from public.problem_progress where problem_id = -910001),
@@ -46,62 +46,10 @@ select extensions.is(
   'direct progress inserts do not leave alias rows'
 );
 
-set local role authenticated;
-select set_config(
-  'request.jwt.claim.sub',
-  '00000000-0000-0000-0000-000000091001',
-  true
-);
-select set_config('request.jwt.claim.role', 'authenticated', true);
-
-select extensions.is(
-  (select problem_id from public.set_problem_mastery(-910002, 'confident')),
-  (-910001)::bigint,
-  'mastery RPC returns the canonical problem id'
-);
-
-select extensions.is(
-  (select mastery from public.problem_progress
-    where user_id = '00000000-0000-0000-0000-000000091001'
-      and problem_id = -910001),
-  'confident'::text,
-  'mastery RPC writes the canonical progress row'
-);
-
-select extensions.is(
-  (select problem_id from public.set_problem_engagement(-910002, 'revisit')),
-  (-910001)::bigint,
-  'engagement RPC returns the canonical problem id'
-);
-
-select extensions.is(
-  (select engagement from public.problem_progress
-    where user_id = '00000000-0000-0000-0000-000000091001'
-      and problem_id = -910001),
-  'revisit'::text,
-  'engagement RPC writes the canonical progress row'
-);
-
-reset role;
-
--- Simulate legacy conflicting rows created before canonical write enforcement.
-update public.problem_progress
-set mastery = 'learning', updated_at = now() - interval '1 minute'
-where user_id = '00000000-0000-0000-0000-000000091001'
-  and problem_id = -910001;
-
+-- Simulate legacy alias progress + rating rows created before canonical write enforcement.
 alter table public.problem_progress disable trigger a_canonicalize_problem_progress;
-insert into public.problem_progress (
-  user_id,
-  problem_id,
-  mastery,
-  updated_at
-) values (
-  '00000000-0000-0000-0000-000000091001',
-  -910002,
-  'confident',
-  now()
-);
+insert into public.problem_progress (user_id, problem_id, times_seen)
+values ('00000000-0000-0000-0000-000000091001', -910002, 1);
 alter table public.problem_progress enable trigger a_canonicalize_problem_progress;
 
 insert into public.problem_ratings (problem_id, scope, rating, rd)
@@ -113,14 +61,6 @@ select extensions.is(
   (select count(*) from public.problem_progress where problem_id = -910002),
   0::bigint,
   'repair removes legacy alias progress rows'
-);
-
-select extensions.is(
-  (select mastery from public.problem_progress
-    where user_id = '00000000-0000-0000-0000-000000091001'
-      and problem_id = -910001),
-  'confident'::text,
-  'repair preserves the most recently updated non-null intent'
 );
 
 select extensions.is(

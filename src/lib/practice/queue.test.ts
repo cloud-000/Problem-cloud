@@ -71,8 +71,6 @@ function makeSource(overrides: Partial<TrainerDataSource>): TrainerDataSource {
         recordTestSubmissions: async () => {},
         updateSettings: async () => {},
         recordSubmission: async () => ({ submissionId: null, operationId: null }),
-        setMastery: async () => {},
-        setEngagement: async () => {},
         setCurrentProblem: async () => {},
         finishSession: async () => {},
         syncVersion: async () => null,

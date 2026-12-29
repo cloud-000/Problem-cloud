@@ -13,14 +13,12 @@
     import type { Database } from "#lib/types/database.types.js";
     import { offlineRepository, offlineSupport } from "#lib/offline/browser.js";
     import { fetchAllSeries, topicLabel } from "#lib/library.js";
-    import type { OfflinePackageManifestV1 } from "#lib/offline/types.js";
+    import type { OfflinePackageManifest } from "#lib/offline/types.js";
     import { downloadFailureMessage, downloadOfflinePackage, type DownloadProgress } from "#lib/offline/download.js";
     import { checkoutAction } from "#lib/offline/network.js";
     import { DOWNLOAD_DEFAULT_PROBLEMS, PACKAGE_MAX_CANONICALS } from "#lib/offline/limits.js";
-    import { defaultPracticeSettings } from "#lib/trainer.js";
     import Track from "../../routes/(app)/practice/Track.svelte";
     import { createTrackValue, type TrackValue } from "../../routes/(app)/practice/practice-settings";
-    import OfflinePracticeRoute from "../../routes/(app)/practice/OfflinePracticeRoute.svelte";
     import DownloadedPracticeRoute from "../../routes/(app)/practice/DownloadedPracticeRoute.svelte";
     import LibraryPage from "../../routes/(app)/library/+page.svelte";
     import { offlinePresentation, type OfflinePresentation } from "#lib/offline/presentations.js";
@@ -43,14 +41,23 @@
 
     let presentation = $state<OfflinePresentation | null>(null);
     let requestedPath = $state("/offline");
-    let practicePackageId = $state<string | null>(null);
     let practiceSessionId = $state<string | null>(null);
+    let practiceRequestedProblem = $state<number | null>(null);
+    let practiceRequestedRetry = $state<number | null>(null);
+    let practiceStartReview = $state(false);
+
+    function parsePositiveInt(raw: string | null): number | null {
+        const n = Number(raw);
+        return Number.isInteger(n) && n > 0 ? n : null;
+    }
 
     function selectPresentation(url: URL, history: "push" | "replace" | "none" = "none") {
         requestedPath = url.pathname;
         presentation = offlinePresentation(url.pathname);
-        practicePackageId = url.searchParams.get("offlinePackage");
         practiceSessionId = url.searchParams.get("session");
+        practiceRequestedProblem = parsePositiveInt(url.searchParams.get("problem"));
+        practiceRequestedRetry = parsePositiveInt(url.searchParams.get("retry"));
+        practiceStartReview = url.searchParams.get("review") === "1";
         const href = url.pathname + url.search + url.hash;
 
         if (history === "push") goto(href, { shallow: true });
@@ -76,7 +83,7 @@
               kind: "packages";
               userId: string;
               label: string | null;
-              packages: OfflinePackageManifestV1[];
+              packages: OfflinePackageManifest[];
           };
 
     const PACKAGE_NAMES_STORAGE_KEY = "pc:offline:packageNames:v1";
@@ -212,20 +219,6 @@
                 return;
             }
             const packages = await repository.listPackages(marker.userId);
-            const discoveredNames: Record<string, string> = {};
-            for (const manifest of packages) {
-                if (manifest.sessionId != null && !packageNames[manifest.packageId]) {
-                    const session = await repository.loadSession(marker.userId, manifest.sessionId).catch(() => null);
-                    const sessionName = session?.row.name?.trim();
-                    if (sessionName && sessionName !== "Offline practice") {
-                        discoveredNames[manifest.packageId] = sessionName;
-                    }
-                }
-            }
-            if (Object.keys(discoveredNames).length > 0) {
-                packageNames = { ...packageNames, ...discoveredNames };
-                writeStorageMap(PACKAGE_NAMES_STORAGE_KEY, packageNames);
-            }
             view = {
                 kind: "packages",
                 userId: marker.userId,
@@ -334,17 +327,13 @@
             await downloadOfflinePackage({
                 repository: await offlineRepository(),
                 userId: view.userId,
-                session: {
-                    name: chosenName || "Offline practice",
-                    settings: {
-                        ...defaultPracticeSettings(),
-                        topic: [...downloadScope.topic],
-                        seriesIds: [...downloadScope.seriesIds],
-                        // `downloadScope` is a Svelte state proxy, which the
-                        // browser structured-clone algorithm rejects. Rebuild
-                        // the small nested map as ordinary request data.
-                        seriesScopes: plainSeriesScopes(downloadScope.seriesScopes),
-                    },
+                scope: {
+                    topic: [...downloadScope.topic],
+                    seriesIds: [...downloadScope.seriesIds],
+                    // `downloadScope` is a Svelte state proxy, which the
+                    // browser structured-clone algorithm rejects. Rebuild
+                    // the small nested map as ordinary request data.
+                    seriesScopes: plainSeriesScopes(downloadScope.seriesScopes),
                 },
                 problemLimit: downloadAmount,
                 onProgress: (progress) => {
@@ -384,7 +373,7 @@
         }
     }
 
-    function scopeSummary(manifest: OfflinePackageManifestV1): string {
+    function scopeSummary(manifest: OfflinePackageManifest): string {
         const topics = manifest.scope.topic.map((code) => topicLabel(code) ?? code);
         const parts: string[] = [];
         if (topics.length) parts.push(topics.join(", "));
@@ -403,7 +392,7 @@
         return parts.length ? parts.join(" · ") : "Any topic or series";
     }
 
-    function packageCustomName(manifest: OfflinePackageManifestV1): string | null {
+    function packageCustomName(manifest: OfflinePackageManifest): string | null {
         const saved = packageNames[manifest.packageId]?.trim();
         return saved || null;
     }
@@ -416,7 +405,7 @@
         });
     }
 
-    async function refreshPackage(manifest: OfflinePackageManifestV1) {
+    async function refreshPackage(manifest: OfflinePackageManifest) {
         if (busyPackages[manifest.packageId] || !online) return;
         busyPackages = { ...busyPackages, [manifest.packageId]: "refreshing" };
         const clearedErrors = { ...packageErrors };
@@ -424,19 +413,13 @@
         packageErrors = clearedErrors;
         try {
             const repository = await offlineRepository();
-            const session =
-                manifest.sessionId != null ? await repository.loadSession(manifest.userId, manifest.sessionId) : null;
             await downloadOfflinePackage({
                 repository,
                 userId: manifest.userId,
-                session: session?.row ?? {
-                    name: packageCustomName(manifest),
-                    settings: {
-                        ...defaultPracticeSettings(),
-                        topic: [...manifest.scope.topic],
-                        seriesIds: [...manifest.scope.seriesIds],
-                        seriesScopes: manifest.scope.seriesScopes,
-                    },
+                scope: {
+                    topic: [...manifest.scope.topic],
+                    seriesIds: [...manifest.scope.seriesIds],
+                    seriesScopes: manifest.scope.seriesScopes,
                 },
                 packageId: manifest.packageId,
                 onProgress: (progress) => (action = { packageId: manifest.packageId, progress }),
@@ -461,7 +444,7 @@
         }
     }
 
-    async function deletePackage(manifest: OfflinePackageManifestV1) {
+    async function deletePackage(manifest: OfflinePackageManifest) {
         if (busyPackages[manifest.packageId]) return;
         const warning = manifest.pendingOperations
             ? `Discard this download and its ${manifest.pendingOperations} pending change(s)? This cannot be undone.`
@@ -504,17 +487,10 @@
         }
     }
 
-    function launchPractice(manifest: OfflinePackageManifestV1) {
+    function launchPractice() {
         // A document navigation lets the service worker choose the neutral
-        // Practice shell when this package is launched without networking.
-        // Client routing would ask for credentialed `__data.json` instead.
-        // Packages that still have a leftover dedicated session keep the
-        // explicit selector; new downloads open ordinary local Practice.
-        const href =
-            manifest.sessionId != null
-                ? (`/practice?offlinePackage=${encodeURIComponent(manifest.packageId)}` as const)
-                : "/practice";
-        window.location.assign(href);
+        // Practice shell when launched without networking.
+        window.location.assign("/practice");
     }
 </script>
 
@@ -689,7 +665,13 @@
                                 {downloadedOn(manifest.downloadedAt)}
                             </p>
                         </div>
-                        {#if manifest.state === "stale"}
+                        {#if manifest.state === "incompatible"}
+                            <span
+                                class="text-destructive bg-destructive/15 rounded-full px-2.5 py-1 text-xs whitespace-nowrap"
+                            >
+                                Update required
+                            </span>
+                        {:else if manifest.state === "stale"}
                             <span
                                 class="text-warning-foreground bg-warning/15 rounded-full px-2.5 py-1 text-xs whitespace-nowrap"
                             >
@@ -719,17 +701,23 @@
                         <p role="alert" class="text-destructive type-caption mt-sm">{pkgError}</p>
                     {/if}
                     <div class="mt-sm flex flex-wrap gap-2">
-                        <Button size="sm" disabled={Boolean(pkgBusy)} onclick={() => launchPractice(manifest)}>
-                            Practice offline
-                        </Button>
+                        {#if manifest.state !== "incompatible"}
+                            <Button size="sm" disabled={Boolean(pkgBusy)} onclick={launchPractice}>
+                                Practice offline
+                            </Button>
+                        {/if}
                         {#if online}
                             <Button
                                 size="sm"
-                                variant="ghost"
+                                variant={manifest.state === "incompatible" ? "default" : "ghost"}
                                 disabled={Boolean(pkgBusy)}
                                 onclick={() => refreshPackage(manifest)}
                             >
-                                {pkgBusy === "refreshing" ? "Refreshing…" : "Refresh"}
+                                {pkgBusy === "refreshing"
+                                    ? "Refreshing…"
+                                    : manifest.state === "incompatible"
+                                      ? "Re-download for v2"
+                                      : "Refresh"}
                             </Button>
                         {/if}
                         <Button
@@ -755,14 +743,18 @@
 </svelte:head>
 
 {#snippet presentationContent()}
-    {#if presentation?.kind === "practice" && practicePackageId}
-        <OfflinePracticeRoute data={{} as never} packageId={practicePackageId} />
-    {:else if presentation?.kind === "library" && supabase}
+    {#if presentation?.kind === "library" && supabase}
         <div class="h-full overflow-y-auto bg-background text-foreground">
             <LibraryPage data={{ supabase } as never} />
         </div>
     {:else if presentation?.kind === "practice"}
-        <DownloadedPracticeRoute data={{} as never} requestedSessionId={practiceSessionId} />
+        <DownloadedPracticeRoute
+            data={{ supabase, user: null } as never}
+            requestedSessionId={practiceSessionId}
+            requestedProblem={practiceRequestedProblem}
+            requestedRetryProblemId={practiceRequestedRetry}
+            startReviewQueue={practiceStartReview}
+        />
     {:else if presentation?.kind === "unavailable" || (presentation === null && requestedPath !== "/offline")}
         <div class="flex h-full items-center justify-center bg-background px-6 text-center text-foreground">
             <div class="max-w-lg">

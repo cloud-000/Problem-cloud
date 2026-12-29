@@ -86,10 +86,6 @@ test.describe("the service worker", () => {
 
         await context.setOffline(true);
         try {
-            await page.goto("/practice?offlinePackage=missing-package");
-            await expect(page).toHaveURL(/\/practice\?offlinePackage=missing-package/);
-            await expect(page.getByRole("heading", { name: "Could not open this download" })).toBeVisible();
-
             await page.goto("/practice");
             await expect(page.getByRole("heading", { name: "No downloaded practice is ready" })).toBeVisible();
         } finally {

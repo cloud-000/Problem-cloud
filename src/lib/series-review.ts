@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
 import { LocalCatalogUnavailable, isRemoteConnectivityError } from "#lib/library.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
-import { BROWSE_INTENT, type BrowseQueryV1, type OfflinePlacementV1 } from "#lib/offline/types.js";
+import { BROWSE_INTENT, type BrowseQuery, type OfflinePlacement } from "#lib/offline/types.js";
 import { statusFor, type ActivityStatus, type ProblemProgress } from "#lib/progress.js";
 import { deriveProblemStatus, requeueStateFor, type ProblemDebrief, type ProblemStatus } from "#lib/debrief.js";
 
@@ -56,10 +56,7 @@ const PROGRESS_FIELDS = [
     "last_correct",
     "last_reviewed_at",
     "last_submission_at",
-    "next_review_at",
     "solved",
-    "mastery",
-    "engagement",
 ].join(",");
 
 const DEBRIEF_FIELDS = ["requeue_after", "requeue_reason", "bottleneck", "takeaway", "bookmarked"].join(",");
@@ -255,13 +252,13 @@ export function clampYearRange(
     return [lo, hi];
 }
 
-async function localSeriesPlacements(seriesId: number): Promise<OfflinePlacementV1[]> {
+async function localSeriesPlacements(seriesId: number): Promise<OfflinePlacement[]> {
     const { offlineRepository } = await import("#lib/offline/browser.js");
     const repository = await offlineRepository();
     const marker = await repository.getAccountMarker();
     if (!marker) throw new LocalCatalogUnavailable("signed-out");
-    const query: BrowseQueryV1 = {
-        version: 1,
+    const query: BrowseQuery = {
+        version: 2,
         intent: BROWSE_INTENT,
         userId: marker.userId,
         packageIds: [],

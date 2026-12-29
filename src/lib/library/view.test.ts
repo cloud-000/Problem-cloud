@@ -13,13 +13,13 @@ describe("library view rules", () => {
                 tab: "problems",
                 filters: {
                     topic: ["bad", "G", "A", "G"],
-                    mastery: ["learning"],
+                    reviewStatus: ["in_review"],
                     difficulty: DIFFICULTY_RANGE,
                     quality: QUALITY_RANGE,
                     verified: false,
                 },
             }),
-        ).toEqual({ tab: "problems", filters: { topic: ["A", "G"], verified: false, mastery: ["learning"] } });
+        ).toEqual({ tab: "problems", filters: { topic: ["A", "G"], verified: false, reviewStatus: ["in_review"] } });
         expect(normalizeView({ tab: "tests", filters: { year: YEAR_RANGE } }).filters).toEqual({});
         expect(
             normalizeView({

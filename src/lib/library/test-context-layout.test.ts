@@ -43,8 +43,6 @@ describe("canInlineTestContext / hasNarrowingProblemFilters", () => {
         expect(canInlineTestContext({ testId: 2511, isComputational: true })).toBe(false);
         expect(canInlineTestContext({ testId: 2511, verified: true })).toBe(false);
         expect(canInlineTestContext({ testId: 2511, reviewStatus: ["unseen"] })).toBe(false);
-        expect(canInlineTestContext({ testId: 2511, mastery: ["learning"] })).toBe(false);
-        expect(canInlineTestContext({ testId: 2511, engagement: ["revisit"] })).toBe(false);
         expect(canInlineTestContext({ testId: 2511, problemNumbers: [5, 10] })).toBe(false);
     });
 

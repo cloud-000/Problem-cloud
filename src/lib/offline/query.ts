@@ -1,62 +1,48 @@
 /**
- * The local practice-query engine.
+ * The local practice & browse query engine (Offline v2).
  *
- * This module is pure. It takes a candidate set the repository has already
- * bounded by package membership and applies trainer *meaning* — never IndexedDB
- * mechanics — so the same predicates can be contract-tested against fixtures
- * beside the online eligibility mirror.
+ * Pure predicate and ordering engine mirroring `draw_practice_problems` and
+ * `user_problem_index` over downloaded packages.
  *
- * The rule that shapes it: **a local query may narrow downloaded membership and
- * may never expand beyond it.** A requested series or topic no package
- * represents is `not_downloaded` — not `exhausted`, and never a network request,
- * because "there are none" and "you did not download those" are different
- * answers and only one of them is honest.
+ * Rule: a local query may narrow downloaded membership and may never expand
+ * beyond it. Requesting a topic or series absent from every downloaded package
+ * yields `not_downloaded` rather than `exhausted`.
  */
 
-import { hasComparableAnswer } from "#lib/problem-response.js";
+import type { ProblemDebrief } from "#lib/debrief.js";
 import { discoverRatingBand, seededShuffle } from "#lib/library/problem-order.js";
-import { isMultipleChoice } from "#lib/utils.js";
-import type { Mastery, ProblemProgress } from "#lib/progress.js";
-import { hasPriorActivity } from "./overlay";
-import type {
-    BrowseQueryV1,
-    OfflineBrowseProblemV1,
-    OfflinePlacementV1,
-    OfflinePracticeProblemV1,
-    OfflineProblemRatingV1,
-    OfflineProblemV1,
-    PracticeQueryV1,
-} from "./types";
 import { matchesLocalProblemFilters } from "#lib/problem-filter-spec.js";
+import { hasComparableAnswer } from "#lib/problem-response.js";
+import type { ProblemProgress } from "#lib/progress.js";
 import { matchesProblemTags } from "#lib/tags.js";
+import { isMultipleChoice } from "#lib/utils.js";
+import type {
+    BrowseQuery,
+    OfflineBrowseProblem,
+    OfflinePlacement,
+    OfflinePracticeProblem,
+    OfflineProblem,
+    OfflineProblemRating,
+    PracticeQuery,
+} from "./types";
 
 export type QueryCandidate = {
     canonicalId: number;
-    problem: OfflineProblemV1;
+    problem: OfflineProblem;
     sourcePackageIds: string[];
-    placements: OfflinePlacementV1[];
-    rating: OfflineProblemRatingV1 | null;
-    /** Effective (snapshot + overlay) progress, from `overlay.ts`. */
+    placements: OfflinePlacement[];
+    rating: OfflineProblemRating | null;
+    /** Effective (snapshot + overlay) factual progress. */
     progress: ProblemProgress | null;
+    /** Effective (snapshot + overlay) Review v1 debrief. */
+    debrief: ProblemDebrief | null;
     progressIsProvisional: boolean;
 };
 
-type Filters = PracticeQueryV1["filters"];
+type Filters = PracticeQuery["filters"];
 
-/**
- * Does one placement satisfy the whole topic/series/division/format clause?
- *
- * Scope matching is **placement-aware**, mirroring `goal_scope_canonicals`: a
- * canonical enters a scope through *a* placement, possibly an alias placement
- * under another test entirely. Testing the canonical's own test metadata is a
- * different question.
- *
- * Division/format vocabulary is per-series, so the series clause is an
- * OR-of-ANDs: each selected series brings its own narrowing, and one series'
- * "State" never leaks onto another.
- */
 export function placementMatchesScope(
-    placement: OfflinePlacementV1,
+    placement: OfflinePlacement,
     filters: Pick<Filters, "topic" | "seriesIds" | "seriesScopes">,
 ): boolean {
     if (filters.topic.length > 0) {
@@ -105,21 +91,29 @@ export function candidateMatchesScope(
     filters: Pick<Filters, "topic" | "seriesIds" | "seriesScopes">,
 ): boolean {
     if (candidate.placements.length === 0) {
-        // A canonical with no downloaded placement can still be matched by an
-        // unscoped query; it just cannot satisfy a series/topic clause.
         return filters.topic.length === 0 && filters.seriesIds.length === 0;
     }
     return candidate.placements.some((placement) => placementMatchesScope(placement, filters));
 }
 
-/** The problem-attribute half of the trainer's filters. */
+function matchesTags(problemTags: string[] | null | undefined, filters: Filters): boolean {
+    if (filters.tagGroups?.length) {
+        const normalized = new Set(problemTags ?? []);
+        if ((filters.tagMatch ?? "any") === "all") {
+            return filters.tagGroups.every((group) => group.some((tag) => normalized.has(tag)));
+        }
+        return filters.tagGroups.some((group) => group.some((tag) => normalized.has(tag)));
+    }
+    if (filters.tags?.length) {
+        return matchesProblemTags(problemTags, filters.tags, filters.tagMatch ?? "any");
+    }
+    return true;
+}
+
 export function matchesAttributes(candidate: QueryCandidate, filters: Filters): boolean {
     const problem = candidate.problem;
 
-    if (filters.tags?.length && !matchesProblemTags(problem.tags, filters.tags, filters.tagMatch ?? "any")) {
-        return false;
-    }
-
+    if (!matchesTags(problem.tags, filters)) return false;
     if (filters.verifiedOnly && !problem.verified) return false;
     if (filters.computational !== null && problem.isComputational !== filters.computational) {
         return false;
@@ -142,26 +136,18 @@ export function matchesAttributes(candidate: QueryCandidate, filters: Filters): 
     if (filters.solutionAvailability === "with" && solutions.length === 0) return false;
     if (filters.solutionAvailability === "without" && solutions.length > 0) return false;
 
-    if (filters.mastery.length > 0) {
-        const mastery = candidate.progress?.mastery ?? null;
-        const matches =
-            mastery === null ? filters.mastery.includes("unassessed") : filters.mastery.includes(mastery as Mastery);
-        if (!matches) return false;
-    }
-
     return true;
 }
 
+function inCountRange(value: number, range: [number, number] | null): boolean {
+    if (!range) return true;
+    return value >= range[0] && value <= range[1];
+}
+
 /**
- * New mode's own eligibility: a usable statement, a comparable answer, no prior
- * factual activity, not ignored.
- *
- * `hasComparableAnswer` is the online contract, reused rather than restated. It
- * inspects `choices` only to check the key's *range*, never to display it — the
- * overloaded-`choices` rule does not change offline, so any surface that shows
- * options goes through {@link candidateIsMultipleChoice} first.
+ * Practice v2 history + usability eligibility, mirroring `draw_practice_problems`.
  */
-export function newModeEligible(candidate: QueryCandidate, filters: Filters): boolean {
+export function practiceEligible(candidate: QueryCandidate, filters: Filters): boolean {
     const problem = candidate.problem;
     if (problem.standalone === false) return false;
     if (!problem.statement?.trim()) return false;
@@ -178,26 +164,36 @@ export function newModeEligible(candidate: QueryCandidate, filters: Filters): bo
         return false;
     }
 
-    if (hasPriorActivity(candidate.progress)) return false;
-    if (candidate.progress?.engagement === "ignored") return false;
+    const p = candidate.progress;
+    if (!inCountRange(p?.times_seen ?? 0, filters.timesSeen)) return false;
+    if (!inCountRange(p?.times_reviewed ?? 0, filters.timesReviewed)) return false;
+    if (!inCountRange(p?.times_correct ?? 0, filters.timesCorrect)) return false;
+    if (!inCountRange(p?.times_skipped ?? 0, filters.timesSkipped)) return false;
+
+    if (filters.lastSubmissionCutoff != null) {
+        const cutoffMs = Date.parse(filters.lastSubmissionCutoff);
+        const lastMs = p?.last_submission_at ? Date.parse(p.last_submission_at) : null;
+        if (filters.lastSubmissionWindow === "within") {
+            if (lastMs == null || lastMs < cutoffMs) return false;
+        } else {
+            if (lastMs != null && lastMs >= cutoffMs) return false;
+        }
+    }
+
+    if (filters.lastOutcome === "correct" && p?.last_correct !== true) return false;
+    if (filters.lastOutcome === "incorrect" && p?.last_correct !== false) return false;
+
     return true;
 }
 
-/** True when the problem shows options; the guard every choice read must pass. */
 export function candidateIsMultipleChoice(candidate: QueryCandidate): boolean {
     return isMultipleChoice(candidate.problem.choices);
 }
 
 // --- Deterministic ordering --------------------------------------------------
 
-/**
- * A stable 32-bit hash of `seed:id`. Ordering must be deterministic for
- * `(seed, canonicalId)` and must not touch `Math.random()`: a reload has to
- * resume the same order it left, and equal candidates must not collapse to id
- * order (which would serve the corpus alphabetically by database id).
- */
 export function seededRank(seed: string, canonicalId: number): number {
-    let hash = 0x811c9dc5; // FNV-1a offset basis
+    let hash = 0x811c9dc5;
     const input = `${seed}:${canonicalId}`;
     for (let i = 0; i < input.length; i += 1) {
         hash ^= input.charCodeAt(i);
@@ -213,26 +209,32 @@ function bySeed(seed: string) {
     };
 }
 
-/**
- * Order candidates for one draw.
- *
- * `nearest-rating` mirrors the online adaptive draw's tiering exactly
- * (`fetchNewProblemDraw`): prefer the band, then the nearest *rated* problem
- * outside it, then an unconstrained draw — so a fresh or unrated corpus never
- * dead-ends. Ties inside every tier break on the seed, not on id.
- */
+function byOldestSubmission(a: QueryCandidate, b: QueryCandidate): number {
+    const ta = a.progress?.last_submission_at ? Date.parse(a.progress.last_submission_at) : Number.NEGATIVE_INFINITY;
+    const tb = b.progress?.last_submission_at ? Date.parse(b.progress.last_submission_at) : Number.NEGATIVE_INFINITY;
+    return ta !== tb ? ta - tb : a.canonicalId - b.canonicalId;
+}
+
 export function orderCandidates(
     candidates: QueryCandidate[],
-    order: PracticeQueryV1["order"],
+    order: PracticeQuery["order"],
     ratingBand: [number, number] | null,
 ): QueryCandidate[] {
     const seeded = bySeed(order.seed);
-    if (order.kind === "seeded-random" || order.ratingCenter === null) {
+
+    if (order.kind === "oldest") {
         const inBand = ratingBand ? candidates.filter((c) => withinBand(c.rating, ratingBand)) : candidates;
-        const rest = candidates.filter((c) => !inBand.includes(c));
-        return [...inBand.sort(seeded), ...rest.sort(seeded)];
+        return [...inBand].sort(byOldestSubmission);
     }
 
+    if (order.kind === "seeded-random" || order.ratingCenter === null) {
+        // Manual rating band is strict (mirrors online draw_practice_problems).
+        const matched = ratingBand ? candidates.filter((c) => withinBand(c.rating, ratingBand)) : candidates;
+        return [...matched].sort(seeded);
+    }
+
+    // Adaptive `nearest-rating`: prefer in-band (shuffled by seed), then nearest
+    // rated outside the band, then unrated.
     const center = order.ratingCenter;
     const inBand = ratingBand
         ? candidates.filter((c) => withinBand(c.rating, ratingBand))
@@ -248,13 +250,12 @@ export function orderCandidates(
     return [...inBand.sort(byDistance), ...rated.sort(byDistance), ...unrated.sort(seeded)];
 }
 
-function withinBand(rating: OfflineProblemRatingV1 | null, band: [number, number]): boolean {
+function withinBand(rating: OfflineProblemRating | null, band: [number, number]): boolean {
     return rating !== null && rating.rating >= band[0] && rating.rating <= band[1];
 }
 
 // --- Coverage ----------------------------------------------------------------
 
-/** What a set of candidates actually covers, for the `not_downloaded` answer. */
 export type Coverage = { topics: Set<string>; seriesIds: Set<string> };
 
 export function coverageOf(candidates: QueryCandidate[]): Coverage {
@@ -271,11 +272,6 @@ export function coverageOf(candidates: QueryCandidate[]): Coverage {
     return { topics, seriesIds };
 }
 
-/**
- * The requested topics/series the downloaded packages do not contain at all.
- * Non-empty means the honest answer is `not_downloaded`: the query asked to
- * *expand* past what was downloaded, which local data can never satisfy.
- */
 export function missingCoverage(
     filters: Pick<Filters, "topic" | "seriesIds">,
     coverage: Coverage,
@@ -288,7 +284,7 @@ export function missingCoverage(
 
 // --- The draw ----------------------------------------------------------------
 
-export function toPracticeProblem(candidate: QueryCandidate): OfflinePracticeProblemV1 {
+export function toPracticeProblem(candidate: QueryCandidate): OfflinePracticeProblem {
     return {
         canonicalId: candidate.canonicalId,
         problem: candidate.problem,
@@ -296,40 +292,36 @@ export function toPracticeProblem(candidate: QueryCandidate): OfflinePracticePro
         placements: candidate.placements,
         rating: candidate.rating,
         progress: candidate.progress,
+        debrief: candidate.debrief,
         progressIsProvisional: candidate.progressIsProvisional,
     };
 }
 
-/**
- * Apply every predicate and ordering rule to a package-bounded candidate set.
- * The repository owns the membership boundary and the `not_downloaded` /
- * `package_unavailable` answers; this owns everything inside it.
- */
 export function runPracticeQuery(
     candidates: QueryCandidate[],
-    query: PracticeQueryV1,
-): { problems: OfflinePracticeProblemV1[]; availableCount: number } {
+    query: PracticeQuery,
+): { problems: OfflinePracticeProblem[]; availableCount: number } {
     const excluded = new Set(query.excludeCanonicalIds);
     const eligible = candidates.filter(
         (candidate) =>
             !excluded.has(candidate.canonicalId) &&
             candidateMatchesScope(candidate, query.filters) &&
             matchesAttributes(candidate, query.filters) &&
-            newModeEligible(candidate, query.filters),
+            practiceEligible(candidate, query.filters),
     );
 
     const ordered = orderCandidates(eligible, query.order, query.filters.ratingBand);
     return {
         problems: ordered.slice(0, Math.max(0, query.limit)).map(toPracticeProblem),
-        availableCount: eligible.length,
+        availableCount: ordered.length,
     };
 }
 
-/** Browse is placement-oriented and intentionally does not call `newModeEligible`. */
+/** Browse is placement-oriented and intentionally does not call `practiceEligible`. */
 export function runBrowseQuery(
     candidates: QueryCandidate[],
-    query: BrowseQueryV1,
-): { problems: OfflineBrowseProblemV1[]; availableCount: number } {
+    query: BrowseQuery,
+): { problems: OfflineBrowseProblem[]; availableCount: number } {
     const seenPlacements = new Set<number>();
     const rows = candidates.flatMap((candidate) =>
         candidate.placements.flatMap((placement) => {
@@ -343,8 +335,9 @@ export function runBrowseQuery(
                     placement,
                     rating: candidate.rating,
                     progress: candidate.progress,
+                    debrief: candidate.debrief,
                     progressIsProvisional: candidate.progressIsProvisional,
-                } satisfies OfflineBrowseProblemV1,
+                } satisfies OfflineBrowseProblem,
             ];
         }),
     );
@@ -373,8 +366,8 @@ export function runBrowseQuery(
         const pool = qualityRows.length > 0 ? qualityRows : canonicalRows;
         const seed = query.seed ?? 1;
         const canPersonalize = unscoped && query.filters.difficulty == null;
-        const hasProgressFilter = Boolean(query.filters.mastery?.length || query.filters.engagement?.length);
-        let ordered: OfflineBrowseProblemV1[];
+        const hasProgressFilter = Boolean(query.filters.reviewStatus?.length);
+        let ordered: OfflineBrowseProblem[];
         if (canPersonalize) {
             const [lo, hi] = discoverRatingBand(query.playerRating);
             const preferred = pool.filter(

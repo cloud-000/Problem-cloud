@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { OfflineRepository } from "#lib/offline/repository.js";
 import type { Database, Tables } from "#lib/types/database.types.js";
 import { TESTS_EMBED, type PlayerRating, type ProblemRow } from "#lib/library.js";
 import type { ProblemDebrief } from "#lib/debrief.js";
@@ -155,7 +156,10 @@ export type EntryUpdatePatch = Partial<
         | "submissionId"
         | "completedAt"
     >
->;
+> & {
+    /** Offline v2 submission link when `submissionId` is not yet assigned by server. */
+    submissionClientKey?: string | null;
+};
 
 export type PracticeBootstrapPayload = {
     activeSessionId: number | null;
@@ -1276,6 +1280,193 @@ export function createLocalPracticeSessionStore(options?: {
             }
             recomputeSessionCounts(session);
             persist();
+        },
+    };
+}
+
+/**
+ * Practice v2 session store backed by OfflineRepository (IndexedDB + v2 outbox).
+ * Provides exact parity with `createSupabasePracticeSessionStore` when offline.
+ */
+export function createOfflinePracticeSessionStore(input: {
+    repository: OfflineRepository;
+    userId: string;
+    storage?: StorageLike | null;
+}): PracticeSessionStore {
+    const { repository, userId } = input;
+    const storage = input.storage !== undefined ? input.storage : defaultStorage();
+
+    function parseNumericId(sessionId: string): number | null {
+        const n = Number(sessionId);
+        return Number.isSafeInteger(n) ? n : null;
+    }
+
+    async function loadSessionEntries(sessionId: string): Promise<SessionEntry[]> {
+        const sid = parseNumericId(sessionId);
+        if (sid == null) return [];
+        const records = await repository.getSessionEntries(userId, sid);
+        return records.map((rec) => {
+            const mapped = mapDbEntry(rec.row, storage);
+            mapped.id = rec.entryId;
+            mapped.sessionId = String(rec.sessionId);
+            return mapped;
+        });
+    }
+
+    return {
+        kind: "local",
+        async loadWorkspace(series: readonly SeriesOption[]): Promise<PracticeStoreState> {
+            const ws = await repository.getWorkspace(userId);
+            const entriesBySession = new Map<number, SessionEntry[]>();
+            for (const rec of ws.entries) {
+                const mapped = mapDbEntry(rec.row, storage);
+                mapped.id = rec.entryId;
+                mapped.sessionId = String(rec.sessionId);
+                const list = entriesBySession.get(rec.sessionId);
+                if (list) list.push(mapped);
+                else entriesBySession.set(rec.sessionId, [mapped]);
+            }
+
+            let models: PracticeSessionModel[] = ws.sessions.map((rec) => {
+                const entries = (entriesBySession.get(rec.sessionId) ?? []).sort((a, b) => a.position - b.position);
+                const model = mapDbSession(rec.row, {
+                    entryCount: entries.length,
+                    unfinishedCount: entries.filter((e) => e.status === "open" && !e.dismissed).length,
+                });
+                model.entries = entries;
+                model.entriesLoaded = true;
+                clampSessionPosition(model);
+                return model;
+            });
+
+            if (models.length === 0) {
+                const seed = defaultSessionSeed(series);
+                const created = await repository.createPracticeSession(userId, {
+                    presetKey: seed.presetKey,
+                    isEphemeral: false,
+                    name: seed.name,
+                    settings: seed.settings,
+                });
+                const model = mapDbSession(created.row, { entryCount: 0, unfinishedCount: 0 });
+                model.entries = [];
+                model.entriesLoaded = true;
+                models = [model];
+            }
+
+            let activeId = ws.activeSessionId != null ? String(ws.activeSessionId) : null;
+            if (!activeId || !models.some((m) => m.id === activeId)) {
+                activeId = models[0]!.id;
+                const activeNum = parseNumericId(activeId);
+                if (activeNum != null) {
+                    await repository.setActiveSession(userId, activeNum);
+                }
+            }
+
+            const activeModel = models.find((m) => m.id === activeId) ?? models[0]!;
+            cacheActiveSessionName(userId, activeModel.name, storage);
+            return {
+                activeSessionId: activeModel.id,
+                sessions: models,
+            };
+        },
+        loadSessionEntries,
+        async setActiveSession(sessionId: string): Promise<void> {
+            const sid = parseNumericId(sessionId);
+            if (sid == null) return;
+            await repository.setActiveSession(userId, sid);
+        },
+        async createSession(spec: CreateSessionInput): Promise<PracticeSessionModel> {
+            const rec = await repository.createPracticeSession(userId, {
+                presetKey: spec.presetKey ?? null,
+                goalId: spec.goalId ?? null,
+                isEphemeral: Boolean(spec.isEphemeral),
+                name: spec.name,
+                settings: clonePracticeSettings(normalizePracticeHistory(spec.settings)),
+            });
+            const model = mapDbSession(rec.row);
+            const entries = await loadSessionEntries(model.id);
+            model.entries = entries;
+            model.entriesLoaded = true;
+            recomputeSessionCounts(model);
+            clampSessionPosition(model);
+            return model;
+        },
+        async updateSession(sessionId: string, patch: UpdateSessionInput): Promise<void> {
+            const sid = parseNumericId(sessionId);
+            if (sid == null) return;
+            await repository.updatePracticeSession(userId, sid, {
+                name: patch.name,
+                settings: patch.settings ? clonePracticeSettings(normalizePracticeHistory(patch.settings)) : undefined,
+                isEphemeral: patch.isEphemeral,
+                currentPosition: patch.currentPosition,
+                lastActiveAt: patch.lastActiveAt,
+            });
+        },
+        async archiveSession(sessionId: string): Promise<void> {
+            const sid = parseNumericId(sessionId);
+            if (sid == null) return;
+            await repository.updatePracticeSession(userId, sid, {
+                status: "ended",
+                endedAt: new Date().toISOString(),
+            });
+        },
+        async deleteSession(sessionId: string): Promise<void> {
+            const sid = parseNumericId(sessionId);
+            if (sid == null) return;
+            await repository.deletePracticeSession(userId, sid);
+        },
+        async appendEntry(sessionId: string, entryInput: AppendEntryInput): Promise<SessionEntry> {
+            const sid = parseNumericId(sessionId);
+            if (sid == null) throw new Error(`Invalid offline session id: ${sessionId}`);
+            const now = entryInput.createdAt ?? new Date().toISOString();
+            const clientKey = entryInput.clientKey ?? generateClientKey("entry");
+            const rec = await repository.appendSessionEntry(userId, sid, {
+                position: entryInput.position,
+                problemId: entryInput.problemId,
+                canonicalId: entryInput.canonicalId,
+                sourceLabel: entryInput.sourceLabel,
+                status: entryInput.status ?? "open",
+                dismissed: Boolean(entryInput.dismissed),
+                draftAnswer: entryInput.draftAnswer ?? "",
+                selectedChoice: entryInput.selectedChoice ?? null,
+                eliminatedChoices: entryInput.eliminatedChoices ?? [],
+                wrongAnswers: entryInput.wrongAnswers ?? [],
+                wrongLabels: entryInput.wrongLabels ?? [],
+                hintsUsed: entryInput.hintsUsed ?? 0,
+                assisted: Boolean(entryInput.assisted),
+                elapsedMs: entryInput.elapsedMs ?? 0,
+                submissionId: entryInput.submissionId ?? null,
+                clientKey,
+                createdAt: now,
+                completedAt: entryInput.completedAt ?? null,
+            });
+            const mapped = mapDbEntry(rec.row, storage);
+            mapped.id = rec.entryId;
+            mapped.sessionId = String(rec.sessionId);
+            if (entryInput.hasInk) mapped.hasInk = true;
+            return mapped;
+        },
+        async updateEntry(entryId: string, patch: EntryUpdatePatch): Promise<void> {
+            await repository.updateSessionEntry(userId, entryId, {
+                status: patch.status,
+                dismissed: patch.dismissed,
+                draftAnswer: patch.draftAnswer,
+                selectedChoice: patch.selectedChoice,
+                eliminatedChoices: patch.eliminatedChoices,
+                wrongAnswers: patch.wrongAnswers,
+                wrongLabels: patch.wrongLabels,
+                hintsUsed: patch.hintsUsed,
+                assisted: patch.assisted,
+                elapsedMs: patch.elapsedMs,
+                submissionId: patch.submissionId,
+                submissionClientKey: patch.submissionClientKey,
+                completedAt: patch.completedAt,
+            });
+        },
+        async bulkDismissEntries(sessionId: string, entryIds: readonly string[]): Promise<void> {
+            const sid = parseNumericId(sessionId);
+            if (sid == null) return;
+            await repository.bulkDismissEntries(userId, sid, entryIds);
         },
     };
 }

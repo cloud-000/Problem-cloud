@@ -18,10 +18,7 @@ describe("series review canonical progress", () => {
         last_correct: true,
         last_reviewed_at: "2026-08-01T12:00:00Z",
         last_submission_at: "2026-08-01T12:00:00Z",
-        next_review_at: "2026-08-05T12:00:00Z",
         solved: true,
-        mastery: "confident" as const,
-        engagement: "revisit" as const,
     };
 
     test("canonical placement uses its own progress", () => {

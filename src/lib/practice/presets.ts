@@ -496,9 +496,7 @@ export function selectionKey(raw: Partial<PracticeSettings> | null | undefined):
         lastSubmissionDays: s.lastSubmissionDays ?? null,
         lastSubmissionWindow: s.lastSubmissionDays != null ? (s.lastSubmissionWindow ?? "outside") : "outside",
         lastOutcome: s.lastOutcome ?? "any",
-        historyEngagement: s.historyEngagement ?? null,
         historyOrder: s.historyOrder ?? "random",
-        mastery: [...new Set(s.mastery ?? [])].sort(),
     });
 }
 

@@ -12,6 +12,6 @@
 
 ## Open / deferred
 
-- **Offline v2:** Sharing the v2 session model for downloaded/offline practice was deferred during implementation; downloaded practice still uses its existing route.
+- **Offline v2:** Implemented. Downloaded/offline practice now shares the exact Practice v2 multi-session workspace (`createOfflinePracticeSessionStore`), Review v1 debriefs/bookmarks/re-solve queue, and full history/filter engine (`offline_sync_v2`). Legacy `?offlinePackage=`, `OfflinePracticeRoute`, and the separate offline session landing page are retired.
 - **Legacy `?create=practice` preset links:** `/practice?create=practice&...` is currently ignored by `src/routes/(app)/practice/+page.svelte` (affecting `e2e/practice-preset-guest.e2e.ts`); decide whether to wire it into the v2 custom session dialog or retire those links/tests.
 - **Deferred features:** Start fresh action, browsing archived sessions in History (schema supports archival), cross-device scratchpad sync, adaptive selection, curriculum progression, daily sets, summaries, and analytics.

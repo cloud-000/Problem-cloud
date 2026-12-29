@@ -11,10 +11,7 @@ describe("canonical & duplicate problem resolution", () => {
         last_submission_at: "2026-08-01T12:00:00Z",
         last_reviewed_at: "2026-08-01T12:00:00Z",
         last_correct: true,
-        next_review_at: "2026-08-05T12:00:00Z",
         solved: true,
-        mastery: "confident",
-        engagement: "working",
     };
 
     const mockRating: ProblemRating = {

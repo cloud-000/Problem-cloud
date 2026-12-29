@@ -294,7 +294,7 @@ export class PracticeController {
         return this.trainerSource.capabilities;
     }
     get hasSessionUI(): boolean {
-        return this.trainerSource.kind === "online";
+        return this.trainerSource.kind === "online" || this.trainerSource.kind === "offline";
     }
     get activeSession(): PracticeSessionModel | null {
         return getActiveSession(this.storeState);
@@ -1473,7 +1473,9 @@ export class PracticeController {
         });
         // Warm the tag catalog in the background so opening Session Editor or
         // Filters renders tags immediately without a loading delay.
-        void fetchAllTags(this.supabase).catch(() => {});
+        if (this.supabase) {
+            void fetchAllTags(this.supabase).catch(() => {});
+        }
 
         const useOnlineBootstrap = Boolean(this.hasSessionUI && this.user && this.trainerSource.kind === "online");
         const bootstrapPromise = useOnlineBootstrap

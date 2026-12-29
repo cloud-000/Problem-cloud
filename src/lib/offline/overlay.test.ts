@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { effectiveProgress, hasPriorActivity } from "./overlay";
+import type { ProblemDebrief } from "#lib/debrief.js";
 import type { ProblemProgress } from "#lib/progress.js";
-import type { LocalSubmissionV1 } from "./types";
+import { effectiveDebrief, effectiveProgress, hasPriorActivity } from "./overlay";
+import type { LocalSubmission } from "./types";
 
 const base: ProblemProgress = {
     times_seen: 3,
@@ -11,13 +12,10 @@ const base: ProblemProgress = {
     last_correct: false,
     last_reviewed_at: "2026-07-01T00:00:00.000Z",
     last_submission_at: "2026-07-01T00:00:00.000Z",
-    next_review_at: "2026-09-01T00:00:00.000Z",
     solved: true,
-    mastery: "learning",
-    engagement: "working",
 };
 
-function submission(overrides: Partial<LocalSubmissionV1> & { sequence: number }): LocalSubmissionV1 {
+function submission(overrides: Partial<LocalSubmission> & { sequence: number }): LocalSubmission {
     return {
         userId: "u",
         clientKey: `k${overrides.sequence}`,
@@ -32,14 +30,17 @@ function submission(overrides: Partial<LocalSubmissionV1> & { sequence: number }
         skipped: false,
         flagged: false,
         elapsedMs: 1000,
-        triesUsed: 1,
+        triesUsed: 0,
+        hintsUsed: 0,
+        targetMs: null,
+        source: "practice",
         ...overrides,
     };
 }
 
 describe("effective progress", () => {
     test("with nothing pending, the frozen base is returned unchanged", () => {
-        const result = effectiveProgress(base, [], []);
+        const result = effectiveProgress(base, []);
         expect(result.progress).toBe(base);
         expect(result.provisional).toBe(false);
     });
@@ -74,34 +75,8 @@ describe("effective progress", () => {
             submission({ sequence: 1, isCorrect: true }),
         ]);
         expect(result.progress?.last_correct).toBe(false);
-        // Both were graded, and one was right: solved is a fact, not a mood.
         expect(result.progress?.times_correct).toBe(1);
         expect(result.progress?.solved).toBe(true);
-    });
-
-    test("the frozen SM-2 schedule is preserved and flagged, never invented", () => {
-        const result = effectiveProgress(base, [submission({ sequence: 1, isCorrect: true })]);
-        expect(result.progress?.next_review_at).toBe(base.next_review_at);
-        expect(result.scheduleStale).toBe(true);
-    });
-
-    test("a skip alone does not stale the schedule", () => {
-        const result = effectiveProgress(base, [submission({ sequence: 1, skipped: true })]);
-        expect(result.scheduleStale).toBe(false);
-    });
-
-    test("a local override wins over the frozen value on its own axis", () => {
-        const result = effectiveProgress(
-            base,
-            [],
-            [
-                { canonicalId: 101, axis: "mastery", value: "confident", sequence: 5 },
-                { canonicalId: 101, axis: "mastery", value: "needs_work", sequence: 9 },
-            ],
-        );
-        expect(result.progress?.mastery).toBe("needs_work");
-        // The other axis is untouched by a mastery change.
-        expect(result.progress?.engagement).toBe("working");
     });
 
     test("the frozen base object is never mutated", () => {
@@ -110,8 +85,66 @@ describe("effective progress", () => {
     });
 });
 
+describe("effective debrief", () => {
+    const baseDebrief: ProblemDebrief = {
+        user_id: "u",
+        problem_id: 101,
+        bottleneck: "missed_insight",
+        takeaway: "Use Vieta",
+        requeue_after: "2026-08-19T00:00:00.000Z",
+        requeue_reason: "missed",
+        bookmarked: false,
+        last_debriefed_at: "2026-08-14T00:00:00.000Z",
+        created_at: "2026-08-14T00:00:00.000Z",
+        updated_at: "2026-08-14T00:00:00.000Z",
+    };
+
+    test("folds bookmark, schedule, and notes overrides independently", () => {
+        const folded = effectiveDebrief("u", 101, baseDebrief, [
+            {
+                canonicalId: 101,
+                axis: "bookmark",
+                sequence: 1,
+                updatedAt: "2026-08-15T00:00:00.000Z",
+                bookmarked: true,
+            },
+            {
+                canonicalId: 101,
+                axis: "schedule",
+                sequence: 2,
+                updatedAt: "2026-08-16T00:00:00.000Z",
+                requeueAfter: null,
+                requeueReason: null,
+            },
+        ]);
+        expect(folded?.bookmarked).toBe(true);
+        expect(folded?.requeue_after).toBeNull();
+        expect(folded?.requeue_reason).toBeNull();
+        // Notes from base are preserved untouched.
+        expect(folded?.bottleneck).toBe("missed_insight");
+        expect(folded?.takeaway).toBe("Use Vieta");
+    });
+
+    test("creates a new debrief when base is null", () => {
+        const folded = effectiveDebrief("u", 101, null, [
+            {
+                canonicalId: 101,
+                axis: "notes",
+                sequence: 3,
+                updatedAt: "2026-08-16T00:00:00.000Z",
+                bottleneck: "algebra_slip",
+                takeaway: "Check sign",
+                lastDebriefedAt: "2026-08-16T00:00:00.000Z",
+            },
+        ]);
+        expect(folded?.bottleneck).toBe("algebra_slip");
+        expect(folded?.takeaway).toBe("Check sign");
+        expect(folded?.bookmarked).toBe(false);
+    });
+});
+
 describe("prior activity", () => {
-    test("is factual only — labelling a problem does not make it seen", () => {
+    test("is factual only", () => {
         expect(hasPriorActivity({ ...base, times_seen: 0 })).toBe(false);
         expect(hasPriorActivity(null)).toBe(false);
         expect(hasPriorActivity(base)).toBe(true);

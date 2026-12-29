@@ -141,8 +141,8 @@
 <PracticeMoreSheet
     bind:open={ctrl.moreSheetOpen}
     anchorEl={ctrl.moreAnchorEl}
-    showTests={ctrl.hasSessionUI}
-    showReview={Boolean(ctrl.user && ctrl.hasSessionUI)}
+    showTests={ctrl.trainerSource.kind === "online"}
+    showReview={Boolean(ctrl.review.isOnlineAuth && ctrl.hasSessionUI)}
     dueCount={ctrl.review.reviewDueIds.length}
     showTimer={ctrl.solverPrefs.showTimer}
     focusMode={ctrl.settingsForm.focusMode}

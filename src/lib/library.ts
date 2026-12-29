@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "#lib/types/database.types.js";
 import type { TriState } from "#lib/components/toggle/index.js";
-import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
+import type { ProblemProgress } from "#lib/progress.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
 import { loadCatalogSeries, loadCatalogTags, peekCatalogTags } from "#lib/catalog-cache.js";
 import { applyRemoteProblemFilters, parseProblemSearchIds } from "#lib/problem-filter-spec.js";
@@ -13,6 +13,7 @@ import {
 } from "#lib/tags.js";
 import {
     createBrowseSeed,
+    createSeededRng,
     discoverRatingBand,
     effectiveProblemSort,
     seededShuffle,
@@ -20,7 +21,7 @@ import {
     type ProblemSort,
 } from "#lib/library/problem-order.js";
 import { compactContestTokens, escapeIlikePattern, parseProblemSearch } from "#lib/library/search.js";
-import { BROWSE_INTENT, type BrowseQueryV1, type OfflineBrowseProblemV1 } from "#lib/offline/types.js";
+import { BROWSE_INTENT, type BrowseQuery, type OfflineBrowseProblem } from "#lib/offline/types.js";
 import { parseTestContextBlocks, type TestContextBlock } from "#lib/test-bundles.js";
 export {
     mergeProblemAndTestSourceLinks,
@@ -151,7 +152,7 @@ export function aopsCommunityUrl(categoryId: string | number | null | undefined)
 // scopes the embed to the signed-in user, so it returns a 0/1-element array per
 // problem (always empty for anonymous users).
 export const PROGRESS_SELECT =
-    "problem_progress(times_seen, times_correct, times_reviewed, times_skipped, last_correct, last_reviewed_at, last_submission_at, next_review_at, solved, mastery, engagement)";
+    "problem_progress(times_seen, times_correct, times_reviewed, times_skipped, last_correct, last_reviewed_at, last_submission_at, solved)";
 
 // The problem's ratings, embedded via the problem_ratings FK — one row per scope
 // (only 'overall' today; topic scopes later). World-readable, so this is populated
@@ -714,7 +715,7 @@ async function fetchDiscoverRemoteIds(
 
     const unscoped = f.seriesId == null && f.testId == null && !search;
     const canPersonalize = unscoped && f.difficulty == null;
-    const hasProgressFilter = Boolean(f.reviewStatus?.length || f.mastery?.length || f.engagement?.length);
+    const hasProgressFilter = Boolean(f.reviewStatus?.length);
     const baseFilters = search ? { ...f, search: undefined } : f;
 
     const buildQuery = (
@@ -841,9 +842,54 @@ async function fetchDiscoverPublicIds(
             seed,
         );
 
+    const runRatingPivotSlices = async (band: [number, number]): Promise<number[]> => {
+        const [lo, hi] = band;
+        const sliceCount = 4;
+        const perSliceLimit = 60;
+        const span = Math.max(1, hi - lo);
+        const rand = createSeededRng(seed ^ 0x9e3779b9);
+
+        const slicePromises = Array.from({ length: sliceCount }, (_, i) => {
+            const sliceLo = lo + (span * i) / sliceCount;
+            const sliceHi = i === sliceCount - 1 ? hi : lo + (span * (i + 1)) / sliceCount;
+            const pivot = sliceLo + rand() * Math.max(0, sliceHi - sliceLo) * 0.75;
+            let q: any = supabase
+                .from("problem_ratings")
+                .select("problem_id, problems!inner(id)")
+                .eq("scope", "overall")
+                .gte("rating", pivot)
+                .lte("rating", sliceHi);
+            q = applyPublicProblemPredicates(q, f, resolved, {
+                problemPrefix: "problems.",
+                testPrefix: "problems.tests.",
+                applyDifficulty: false,
+            });
+            q = q
+                .is("problems.canonical_id", null)
+                .not("problems.statement", "is", null)
+                .eq("problems.standalone", true);
+            if (f.isComputational !== false) q = q.eq("problems.answer_status", "known");
+            return q.order("rating", { ascending: true }).order("problem_id", { ascending: true }).limit(perSliceLimit);
+        });
+
+        const responses = await Promise.all(slicePromises);
+        const seen = new Set<number>();
+        const picked: number[] = [];
+        for (const res of responses) {
+            if (res.error) throw res.error;
+            for (const row of (res.data ?? []) as Array<{ problem_id?: number | null }>) {
+                const id = row.problem_id;
+                if (id == null || seen.has(id)) continue;
+                seen.add(id);
+                picked.push(id);
+            }
+        }
+        return seededShuffle(picked, seed);
+    };
+
     let ids: number[] = [];
     if (canBand) {
-        ids = await runPass({ qualityGuards: true, ratingBand: discoverRatingBand(null) });
+        ids = await runRatingPivotSlices(discoverRatingBand(null));
     }
     if (ids.length < PAGE_SIZE) {
         const broad = await runPass({ qualityGuards: true });
@@ -1073,9 +1119,7 @@ async function fetchRemoteProblems(
     }
 
     // Fast direct statement search when no personal-state / difficulty index filters apply.
-    const hasIndexOnlyFilters = Boolean(
-        f.reviewStatus?.length || f.mastery?.length || f.engagement?.length || f.difficulty,
-    );
+    const hasIndexOnlyFilters = Boolean(f.reviewStatus?.length || f.difficulty);
     if (resolved.kind === "statement" && sort === "number" && !hasIndexOnlyFilters) {
         let query: any = supabase
             .from("problems")
@@ -1281,8 +1325,8 @@ async function localBrowse(filters: Filters, page: number, limit = PAGE_SIZE, op
         const repository = await offlineRepository();
         const marker = await repository.getAccountMarker();
         if (!marker) throw new LocalCatalogUnavailable("signed-out");
-        const query: BrowseQueryV1 = {
-            version: 1,
+        const query: BrowseQuery = {
+            version: 2,
             intent: BROWSE_INTENT,
             userId: marker.userId,
             packageIds: [],
@@ -1304,7 +1348,7 @@ async function localBrowse(filters: Filters, page: number, limit = PAGE_SIZE, op
     }
 }
 
-function localProblemRow(row: OfflineBrowseProblemV1): ProblemRow {
+function localProblemRow(row: OfflineBrowseProblem): ProblemRow {
     const p = row.problem;
     const placement = row.placement;
     return {

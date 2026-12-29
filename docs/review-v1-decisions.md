@@ -7,7 +7,7 @@
 - **One review store (`problem_debriefs`) + factual counters (`problem_progress`).** Every `(user, canonical problem)` has at most one review record carrying `requeue_after`, `requeue_reason`, optional `bottleneck` + `takeaway`, and an orthogonal `bookmarked` flag.
 - **Retired systems:**
   - **SM-2 spaced repetition** (`problem_progress.next_review_at`, `ease_factor`, `interval_days`, `repetitions`) is retired. Clean cold solves are never scheduled for review.
-  - **Manual `mastery` and 4-state `engagement` ("Plan")** are retired from all UI surfaces and filters. Bookmarks are stored on `problem_debriefs.bookmarked` instead of hijacking `engagement = 'later'`. (Legacy `problem_progress` columns/RPCs remain inertly in the database for Offline v1 checkout wire compatibility until Offline v2 ships.)
+  - **Manual `mastery` and 4-state `engagement` ("Plan")** and **SM-2 columns/RPCs** are completely removed from the database, UI, and Offline v2 protocol. Bookmarks are stored on `problem_debriefs.bookmarked` and work identically online and offline.
   - **The `"Needs debrief"` inbox** is retired. Debrief (`bottleneck` + 1-line `takeaway`) is strictly optional and inline right after a Practice problem, inside `TestResults`, or in Problem Log (`/history`).
 - **One derived 4-state problem status** (used identically by Coverage Grid, Library, Practice, and Progress):
   - `unseen` — never attempted (`times_seen = 0`).

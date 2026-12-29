@@ -1,8 +1,22 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import {
-    fetchByIds,
+    DEFAULT_REQUEUE_DAYS,
+    fetchBookmarkedProblemIds,
+    fetchProblemDebrief,
+    fetchUserDebriefs,
+    graduateRequeuedProblem,
+    requeueDateFromDays,
+    saveDebriefNotes,
+    schedulePracticeRetry,
+    setProblemBookmark,
+    type Bottleneck,
+    type ProblemDebrief,
+    type RequeueReason,
+} from "#lib/debrief.js";
+import {
     fetchAllSeries,
+    fetchByIds,
     fetchPlayerRating,
     fetchTestContextBlocks,
     TESTS_EMBED,
@@ -10,22 +24,25 @@ import {
     type ProblemRating,
     type ProblemRow,
 } from "#lib/library.js";
-import type { TestContextBlock } from "#lib/test-bundles.js";
 import { clampElapsedMs } from "#lib/pacing.js";
+import { createOfflinePracticeSessionStore, type PracticeSessionStore } from "#lib/practice/session-store.js";
 import {
     recordSubmission as recordOnlineSubmission,
-    setProblemEngagement,
-    setProblemMastery,
-    type Engagement,
-    type Mastery,
     type ProblemProgress,
     type SubmissionInput,
 } from "#lib/progress.js";
 import {
+    fetchSeriesDimensions,
+    fetchSeriesNumberLine,
+    fetchSeriesYearSpan,
+    type SeriesDimensionRow,
+    type SeriesYearSpan,
+} from "#lib/series-review.js";
+import {
     endSession,
+    fetchOlderSubmission,
     fetchSession,
     fetchSessionHistory,
-    fetchOlderSubmission,
     fetchSessionProblemIds,
     getOrCreateRootSession,
     setCurrentProblem as setOnlineCurrentProblem,
@@ -34,43 +51,39 @@ import {
     type PracticeSessionRow,
     type SessionHistoryEntry,
 } from "#lib/sessions.js";
+import { expandTagFlat, expandTagGroups } from "#lib/tags.js";
+import type { TestContextBlock } from "#lib/test-bundles.js";
 import {
     ADAPTIVE_RANGE_DEFAULT,
-    RATING_RANGE,
     drawPracticeBatch,
-    nextGuestPracticeProblem,
-    nextPracticeProblem,
-    practicePoolSize,
     fetchProblemsByIds,
     fetchTestProblems,
-    type PracticeResult,
+    nextGuestPracticeProblem,
+    nextPracticeProblem,
+    normalizePracticeHistory,
+    practicePoolSize,
+    RATING_RANGE,
     type PracticeMode,
+    type PracticeResult,
     type PracticeSession,
     type PracticeSettings,
     type SessionFormat,
 } from "#lib/trainer.js";
-import {
-    fetchSeriesDimensions,
-    fetchSeriesNumberLine,
-    fetchSeriesYearSpan,
-    type SeriesDimensionRow,
-    type SeriesYearSpan,
-} from "#lib/series-review.js";
-import type { OfflineRepository } from "#lib/offline/repository.js";
-import type {
-    LocalSubmissionV1,
-    OfflinePackageManifestV1,
-    OfflinePracticeProblemV1,
-    PracticeQueryV1,
-} from "#lib/offline/types.js";
-import { BROWSE_INTENT } from "#lib/offline/types.js";
 import { guestPracticeRepository, type GuestSession } from "#lib/guest-practice/repository.js";
+import type { OfflineRepository } from "#lib/offline/repository.js";
+import {
+    BROWSE_INTENT,
+    type LocalSubmission,
+    type OfflinePackageManifest,
+    type OfflinePracticeProblem,
+    type PracticeQuery,
+} from "#lib/offline/types.js";
 
 type Supabase = SupabaseClient<Database>;
 
 export type TrainerLoadedSession = {
     row: PracticeSessionRow;
-    localSubmissions: LocalSubmissionV1[];
+    localSubmissions: LocalSubmission[];
     draft?: { problemId: number; answer: string; selectedChoice: number | null } | null;
 };
 
@@ -83,6 +96,7 @@ export type TrainerProblem = {
 export type TrainerSubmissionResult = {
     submissionId: number | null;
     operationId: string | null;
+    clientKey?: string | null;
 };
 
 export type TrainerTestSubmissionInput = Omit<SubmissionInput, "source" | "sessionId">;
@@ -93,8 +107,7 @@ export type TrainerCapabilities = Readonly<{
     answer: boolean;
     skip: boolean;
     back: boolean;
-    mastery: boolean;
-    engagement: boolean;
+    review: boolean;
     adaptive: boolean;
     settings: boolean;
     coach: boolean;
@@ -126,8 +139,7 @@ export const ONLINE_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
     answer: true,
     skip: true,
     back: true,
-    mastery: true,
-    engagement: true,
+    review: true,
     adaptive: true,
     settings: true,
     coach: true,
@@ -138,15 +150,14 @@ export const ONLINE_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
 });
 
 export const OFFLINE_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
-    modes: NEW_MODE_ONLY,
+    modes: ALL_MODES,
     formats: Object.freeze({ practice: true, test: false }),
     answer: true,
     skip: true,
     back: true,
-    mastery: true,
-    engagement: true,
+    review: true,
     adaptive: true,
-    settings: false,
+    settings: true,
     coach: false,
     discuss: false,
     sourceLinks: false,
@@ -160,11 +171,9 @@ export const GUEST_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
     answer: true,
     skip: true,
     back: true,
-    mastery: false,
-    engagement: false,
+    review: false,
     adaptive: false,
     settings: true,
-    // Guest Coach is BYOK-only, but it is otherwise available while practicing.
     coach: true,
     discuss: false,
     sourceLinks: false,
@@ -179,6 +188,7 @@ export const GUEST_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
 export interface TrainerDataSource {
     readonly kind: "online" | "offline" | "guest";
     readonly capabilities: TrainerCapabilities;
+    createSessionStore?(): PracticeSessionStore;
     queryProblems(input: {
         settings: PracticeSettings;
         session: PracticeSession;
@@ -206,11 +216,20 @@ export interface TrainerDataSource {
     recordTestSubmissions(inputs: TrainerTestSubmissionInput[]): Promise<void>;
     updateSettings(settings: PracticeSettings): Promise<void>;
     recordSubmission(input: SubmissionInput): Promise<TrainerSubmissionResult>;
-    setMastery(problemId: number, mastery: Mastery | null, dependsOn?: string[]): Promise<void>;
-    setEngagement(problemId: number, engagement: Engagement | null, dependsOn?: string[]): Promise<void>;
     setCurrentProblem(problemId: number | null, elapsedMs: number): Promise<void>;
     saveAnswerDraft?(draft: { problemId: number; answer: string; selectedChoice: number | null } | null): Promise<void>;
     finishSession(): Promise<void>;
+    // Unified Review v1 surface (implemented for both online auth and offline v2).
+    getDebriefs?(): Promise<ProblemDebrief[]>;
+    getDebrief?(canonicalId: number): Promise<ProblemDebrief | null>;
+    getBookmarkedProblemIds?(): Promise<number[]>;
+    setBookmark?(canonicalId: number, bookmarked: boolean): Promise<ProblemDebrief>;
+    scheduleRetry?(canonicalId: number, reason: RequeueReason | null, days?: number): Promise<ProblemDebrief>;
+    saveDebriefNotes?(
+        canonicalId: number,
+        input: { bottleneck: Bottleneck | null; takeaway: string | null },
+    ): Promise<ProblemDebrief>;
+    graduateProblem?(canonicalId: number): Promise<boolean>;
     /** Advances only when authoritative sync state was applied locally. */
     syncVersion(): Promise<string | null>;
 }
@@ -260,6 +279,7 @@ export function createOnlineTrainerDataSource(input: {
             userId === null
                 ? {
                       ...ONLINE_TRAINER_CAPABILITIES,
+                      review: false,
                       adaptive: false,
                       problemReports: false,
                   }
@@ -274,6 +294,23 @@ export function createOnlineTrainerDataSource(input: {
                       drawPracticeBatch(supabase, settings, session, batchSize),
                   countMatches: (settings: PracticeSettings, session: PracticeSession, rating: number | null) =>
                       practicePoolSize(supabase, settings, session, rating),
+                  getDebriefs: () => fetchUserDebriefs(supabase, userId),
+                  getDebrief: (canonicalId: number) => fetchProblemDebrief(supabase, userId, canonicalId),
+                  getBookmarkedProblemIds: () => fetchBookmarkedProblemIds(supabase, userId),
+                  setBookmark: (canonicalId: number, bookmarked: boolean) =>
+                      setProblemBookmark(supabase, userId, canonicalId, bookmarked),
+                  scheduleRetry: (canonicalId: number, reason: RequeueReason | null, days = DEFAULT_REQUEUE_DAYS) =>
+                      schedulePracticeRetry(supabase, userId, canonicalId, reason, days),
+                  saveDebriefNotes: (
+                      canonicalId: number,
+                      notes: { bottleneck: Bottleneck | null; takeaway: string | null },
+                  ) =>
+                      saveDebriefNotes(supabase, userId, {
+                          problemId: canonicalId,
+                          bottleneck: notes.bottleneck,
+                          takeaway: notes.takeaway,
+                      }),
+                  graduateProblem: (canonicalId: number) => graduateRequeuedProblem(supabase, userId, canonicalId),
               }
             : {}),
         getProblem: problem,
@@ -340,12 +377,6 @@ export function createOnlineTrainerDataSource(input: {
                 submissionId: await recordOnlineSubmission(supabase, userId, submission),
                 operationId: null,
             };
-        },
-        async setMastery(problemId, mastery) {
-            await setProblemMastery(supabase, problemId, mastery);
-        },
-        async setEngagement(problemId, engagement) {
-            await setProblemEngagement(supabase, problemId, engagement);
         },
         setCurrentProblem(problemId, elapsedMs) {
             const run = async () => {
@@ -414,7 +445,7 @@ export function createGuestTrainerDataSource(input: { supabase: Supabase; sessio
             const saved = await session();
             return {
                 row: guestSessionRow(saved),
-                localSubmissions: attempts.map((entry) => ({ canonicalId: entry.canonicalId })) as LocalSubmissionV1[],
+                localSubmissions: attempts.map((entry) => ({ canonicalId: entry.canonicalId })) as LocalSubmission[],
                 draft: saved.draft,
             };
         },
@@ -462,8 +493,6 @@ export function createGuestTrainerDataSource(input: { supabase: Supabase; sessio
             });
             return { submissionId: null, operationId: null };
         },
-        async setMastery() {},
-        async setEngagement() {},
         async setCurrentProblem(problemId, elapsedMs) {
             await (
                 await repository
@@ -492,7 +521,7 @@ function manualRatingBand(difficulty: [number, number]): [number, number] | null
 }
 
 /** Convert normalized downloaded data into the row shape the trainer renders. */
-export function offlineProblemRow(entry: OfflinePracticeProblemV1): ProblemRow {
+export function offlineProblemRow(entry: OfflinePracticeProblem): ProblemRow {
     const source = entry.problem;
     const placement = entry.placements[0] ?? null;
     return {
@@ -538,40 +567,110 @@ export function offlineProblemRow(entry: OfflinePracticeProblemV1): ProblemRow {
     };
 }
 
-export function createOfflineTrainerDataSource(input: {
-    repository: OfflineRepository;
-    manifest: OfflinePackageManifestV1;
-}): TrainerDataSource {
-    if (input.manifest.sessionId == null) {
-        throw new Error("This download has no dedicated session. Open Practice to start a local one.");
-    }
-    return createDownloadedTrainerDataSource({
-        repository: input.repository,
-        manifests: [input.manifest],
-        sessionId: input.manifest.sessionId,
-    });
+function buildOfflinePracticeQuery(input: {
+    userId: string;
+    manifests: OfflinePackageManifest[];
+    settings: PracticeSettings;
+    session: PracticeSession;
+    ratingCenter: number | null;
+    limit: number;
+}): PracticeQuery {
+    const normalized = normalizePracticeHistory(input.settings);
+    const adaptive = normalized.adaptive ?? true;
+    const range = normalized.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
+    const lastSubmissionCutoff =
+        normalized.lastSubmissionDays != null
+            ? new Date(Date.now() - normalized.lastSubmissionDays * 86_400_000).toISOString()
+            : null;
+    const seed = `${input.manifests.map((item) => item.packageRevision).join(":")}:${input.session.drawIndex}`;
+    const orderKind =
+        normalized.historyOrder === "oldest"
+            ? "oldest"
+            : adaptive && input.ratingCenter != null
+              ? "nearest-rating"
+              : "seeded-random";
+
+    return {
+        version: 2,
+        intent: "practice",
+        userId: input.userId,
+        packageIds: input.manifests.map((item) => item.packageId),
+        filters: {
+            topic: [...normalized.topic],
+            tags: expandTagFlat(normalized.tags ?? []),
+            tagGroups: expandTagGroups(normalized.tags ?? []),
+            tagMatch: normalized.tagMatch ?? "any",
+            seriesIds: [...(normalized.seriesIds ?? [])],
+            seriesScopes: Object.fromEntries(
+                Object.entries(normalized.seriesScopes ?? {}).map(([id, scope]) => [
+                    id,
+                    {
+                        divisions: [...scope.divisions],
+                        formats: [...scope.formats],
+                        ...(scope.problemNumbers
+                            ? {
+                                  problemNumbers: [scope.problemNumbers[0], scope.problemNumbers[1]] as [number, number],
+                              }
+                            : {}),
+                        ...(scope.yearRange
+                            ? {
+                                  yearRange: [scope.yearRange[0], scope.yearRange[1]] as [number, number],
+                              }
+                            : {}),
+                    },
+                ]),
+            ),
+            ratingBand:
+                adaptive && input.ratingCenter != null
+                    ? ([input.ratingCenter - range, input.ratingCenter + range] as [number, number])
+                    : adaptive
+                      ? null
+                      : manualRatingBand(normalized.difficulty),
+            verifiedOnly: normalized.verifiedOnly,
+            computational: normalized.computational,
+            answerAvailability: normalized.answerAvailability ?? "with",
+            solutionAvailability: normalized.solutionAvailability ?? "any",
+            timesSeen: normalized.timesSeen ?? null,
+            timesReviewed: normalized.timesReviewed ?? null,
+            timesCorrect: normalized.timesCorrect ?? null,
+            timesSkipped: normalized.timesSkipped ?? null,
+            lastSubmissionCutoff,
+            lastSubmissionWindow: normalized.lastSubmissionWindow ?? "outside",
+            lastOutcome: normalized.lastOutcome ?? "any",
+        },
+        excludeCanonicalIds: [...input.session.shownIds],
+        order: {
+            kind: orderKind,
+            seed,
+            ratingCenter: orderKind === "nearest-rating" ? input.ratingCenter : null,
+        },
+        limit: input.limit,
+    };
 }
 
-/** Normal local Practice: packets are storage provenance, not a user-facing catalog. */
+/**
+ * Full Offline v2 Practice + Review data source backed by IndexedDB packages
+ * and the v2 outbox. Mirrors Online Practice v2 across all downloaded packages.
+ */
 export function createDownloadedTrainerDataSource(input: {
     repository: OfflineRepository;
-    manifests: OfflinePackageManifestV1[];
-    sessionId: number;
+    manifests: OfflinePackageManifest[];
 }): TrainerDataSource {
-    const { repository, manifests, sessionId } = input;
-    const editableSettings = sessionId < 0;
+    const { repository, manifests } = input;
     const manifest = manifests[0];
     if (!manifest) throw new Error("No downloaded practice is ready.");
+    const userId = manifest.userId;
+    const packageIds = manifests.map((item) => item.packageId);
     const manifestsById = new Map(manifests.map((item) => [item.packageId, item]));
-    let catalogPlacements: OfflinePracticeProblemV1["placements"] | null = null;
+    let catalogPlacements: OfflinePracticeProblem["placements"] | null = null;
 
     async function placements() {
         if (catalogPlacements) return catalogPlacements;
         const result = await repository.browseProblems({
-            version: 1,
+            version: 2,
             intent: BROWSE_INTENT,
-            userId: manifest.userId,
-            packageIds: manifests.map((item) => item.packageId),
+            userId,
+            packageIds,
             filters: {},
             offset: 0,
             limit: Number.MAX_SAFE_INTEGER,
@@ -580,98 +679,39 @@ export function createDownloadedTrainerDataSource(input: {
         return catalogPlacements;
     }
 
-    async function identity(problemId?: number) {
-        const loaded = await repository.loadSession(manifest.userId, sessionId);
-        if (!loaded) throw new Error("Downloaded practice session not found.");
-        let source = manifest;
-        if (problemId != null) {
-            const found = await entry(problemId);
-            const sourceId = found?.sourcePackageIds[0];
-            if (sourceId) source = manifestsById.get(sourceId) ?? source;
-        }
-        return {
-            userId: manifest.userId,
-            packageId: source.packageId,
-            checkoutId: source.checkoutId,
-            sessionId,
-            clientSessionId: loaded.clientSessionId,
-        };
-    }
-
-    async function entry(problemId: number): Promise<OfflinePracticeProblemV1 | null> {
+    async function entry(problemId: number): Promise<OfflinePracticeProblem | null> {
         return repository.getProblem({
-            userId: manifest.userId,
-            packageIds: manifests.map((item) => item.packageId),
+            userId,
+            packageIds,
             canonicalId: problemId,
         });
     }
 
+    async function resolveSourceManifest(problemId?: number): Promise<OfflinePackageManifest> {
+        if (problemId != null) {
+            const found = await entry(problemId);
+            const sourceId = found?.sourcePackageIds[0];
+            if (sourceId) return manifestsById.get(sourceId) ?? manifest;
+        }
+        return manifest;
+    }
+
     return {
         kind: "offline",
-        capabilities: editableSettings
-            ? Object.freeze({ ...OFFLINE_TRAINER_CAPABILITIES, settings: true })
-            : OFFLINE_TRAINER_CAPABILITIES,
+        capabilities: OFFLINE_TRAINER_CAPABILITIES,
+        createSessionStore: () => createOfflinePracticeSessionStore({ repository, userId }),
         async queryProblems({ settings, session, ratingCenter }) {
-            if (settings.mode !== "new" || settings.format !== "practice") {
-                throw new Error("Downloaded practice currently supports New mode only.");
+            if (settings.format === "test") {
+                throw new Error("Mock tests are online-only.");
             }
-            const adaptive = settings.adaptive ?? true;
-            const range = settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT;
-            const query = {
-                version: 1,
-                intent: "practice-new",
-                userId: manifest.userId,
-                packageIds: manifests.map((item) => item.packageId),
-                sessionId,
-                mode: "new",
-                filters: {
-                    topic: [...settings.topic],
-                    tags: [...(settings.tags ?? [])],
-                    tagMatch: settings.tagMatch ?? "any",
-                    seriesIds: [...(settings.seriesIds ?? [])],
-                    seriesScopes: Object.fromEntries(
-                        Object.entries(settings.seriesScopes ?? {}).map(([id, scope]) => [
-                            id,
-                            {
-                                divisions: [...scope.divisions],
-                                formats: [...scope.formats],
-                                ...(scope.problemNumbers
-                                    ? {
-                                          problemNumbers: [scope.problemNumbers[0], scope.problemNumbers[1]] as [
-                                              number,
-                                              number,
-                                          ],
-                                      }
-                                    : {}),
-                            },
-                        ]),
-                    ),
-                    ratingBand:
-                        adaptive && ratingCenter != null
-                            ? ([ratingCenter - range, ratingCenter + range] as [number, number])
-                            : adaptive
-                              ? null
-                              : manualRatingBand(settings.difficulty),
-                    verifiedOnly: settings.verifiedOnly,
-                    computational: settings.computational,
-                    answerAvailability: settings.answerAvailability ?? "with",
-                    solutionAvailability: settings.solutionAvailability ?? "any",
-                    mastery: [...settings.mastery],
-                },
-                excludeCanonicalIds: [...session.shownIds],
-                order: adaptive
-                    ? {
-                          kind: "nearest-rating",
-                          seed: `${manifests.map((item) => item.packageRevision).join(":")}:${sessionId}`,
-                          ratingCenter,
-                      }
-                    : {
-                          kind: "seeded-random",
-                          seed: `${manifests.map((item) => item.packageRevision).join(":")}:${sessionId}`,
-                          ratingCenter: null,
-                      },
+            const query = buildOfflinePracticeQuery({
+                userId,
+                manifests,
+                settings,
+                session,
+                ratingCenter,
                 limit: 1,
-            } satisfies PracticeQueryV1;
+            });
             const result = await repository.queryProblems(query);
             if (result.status !== "ok") {
                 if (result.status === "not_downloaded") {
@@ -682,12 +722,44 @@ export function createDownloadedTrainerDataSource(input: {
                 }
                 return { problem: null, source: "practice", progress: null };
             }
-            const selected = result.problems[0];
+            const selected = result.problems[0]!;
             return {
                 problem: offlineProblemRow(selected),
                 source: "practice",
                 progress: selected.progress,
             };
+        },
+        async drawBatch(settings, session, batchSize = 5) {
+            if (settings.format === "test") return [];
+            const rating = await repository.getPlayerRating(userId);
+            const query = buildOfflinePracticeQuery({
+                userId,
+                manifests,
+                settings,
+                session,
+                ratingCenter: rating?.rating ?? null,
+                limit: batchSize,
+            });
+            const result = await repository.queryProblems(query);
+            if (result.status !== "ok") return [];
+            return result.problems.map((selected) => ({
+                problem: offlineProblemRow(selected),
+                source: "practice" as const,
+                progress: selected.progress,
+            }));
+        },
+        async countMatches(settings, session, ratingCenter) {
+            if (settings.format === "test") return 0;
+            const query = buildOfflinePracticeQuery({
+                userId,
+                manifests,
+                settings,
+                session,
+                ratingCenter,
+                limit: 0,
+            });
+            const result = await repository.queryProblems(query);
+            return result.status === "ok" ? result.availableCount : 0;
         },
         async getProblem(problemId) {
             const found = await entry(problemId);
@@ -708,9 +780,9 @@ export function createDownloadedTrainerDataSource(input: {
         async getEffectiveProgress(problemId) {
             return (await entry(problemId))?.progress ?? null;
         },
-        getPlayerRating: () => repository.getPlayerRating(manifest.userId, sessionId),
+        getPlayerRating: () => repository.getPlayerRating(userId),
         async loadSession() {
-            return repository.loadSession(manifest.userId, sessionId);
+            return null;
         },
         async getSeriesOptions() {
             const found = new Map<string, string>();
@@ -779,8 +851,7 @@ export function createDownloadedTrainerDataSource(input: {
             return { min, max };
         },
         async getSessionProblemIds() {
-            const loaded = await repository.loadSession(manifest.userId, sessionId);
-            return loaded?.localSubmissions.map((submission) => submission.canonicalId) ?? [];
+            return [];
         },
         async getOlderSubmission() {
             return null;
@@ -789,23 +860,26 @@ export function createDownloadedTrainerDataSource(input: {
             return [];
         },
         async getTestProblems() {
-            throw new Error("Tests are unavailable in downloaded practice.");
+            throw new Error("Mock tests are unavailable offline.");
         },
-        async getProblemsByIds() {
-            throw new Error("Timed sets are unavailable in downloaded practice.");
+        async getProblemsByIds(problemIds) {
+            const rows = await repository.getProblemsByIds({ userId, packageIds, problemIds });
+            return rows.map(offlineProblemRow);
         },
         async recordTestSubmissions() {
-            throw new Error("Tests are unavailable in downloaded practice.");
+            throw new Error("Mock tests are unavailable offline.");
         },
-        async updateSettings(settings) {
-            if (!editableSettings) {
-                throw new Error("Legacy downloaded-session settings are fixed.");
-            }
-            await repository.updateSessionSettings(manifest.userId, sessionId, settings);
-        },
+        async updateSettings() {},
         async recordSubmission(submission) {
-            const local = await repository.recordSubmission({
-                ...(await identity(submission.problemId)),
+            const source = await resolveSourceManifest(submission.problemId);
+            const sessionRef =
+                submission.sessionId != null ? await repository.getSessionRef(userId, submission.sessionId) : null;
+            const recorded = await repository.recordSubmission({
+                userId,
+                packageId: source.packageId,
+                checkoutId: source.checkoutId,
+                sessionId: submission.sessionId,
+                sessionRef,
                 canonicalId: submission.problemId,
                 selectedChoice: submission.selectedChoice,
                 answer: submission.answer ?? null,
@@ -814,43 +888,38 @@ export function createDownloadedTrainerDataSource(input: {
                 flagged: submission.flagged,
                 elapsedMs: clampElapsedMs(submission.elapsedMs),
                 triesUsed: submission.triesUsed ?? 0,
+                hintsUsed: submission.hintsUsed ?? 0,
+                targetMs: submission.targetMs ?? null,
+                source: submission.source === "review" ? "review" : "practice",
             });
-            return { submissionId: null, operationId: local.operationId };
+            return {
+                submissionId: null,
+                operationId: recorded.operationId,
+                clientKey: recorded.clientKey,
+            };
         },
-        async setMastery(problemId, mastery, dependsOn) {
-            await repository.setMastery({
-                ...(await identity(problemId)),
-                canonicalId: problemId,
-                mastery,
-                dependsOn,
-            });
+        async setCurrentProblem() {},
+        async finishSession() {},
+        // Review v1 (offline)
+        getDebriefs: () => repository.listDebriefs(userId),
+        getDebrief: (canonicalId) => repository.getDebrief(userId, canonicalId),
+        async getBookmarkedProblemIds() {
+            const debriefs = await repository.listDebriefs(userId);
+            return debriefs.filter((d) => d.bookmarked).map((d) => d.problem_id);
         },
-        async setEngagement(problemId, engagement, dependsOn) {
-            await repository.setEngagement({
-                ...(await identity(problemId)),
-                canonicalId: problemId,
-                engagement,
-                dependsOn,
-            });
-        },
-        async setCurrentProblem(problemId, elapsedMs) {
-            await repository.setCurrentProblem({
-                userId: manifest.userId,
-                sessionId,
-                canonicalId: problemId,
-                elapsedMs,
-            });
-        },
-        async finishSession() {
-            await repository.finishSession(await identity());
-        },
+        setBookmark: (canonicalId, bookmarked) => repository.setBookmark(userId, canonicalId, bookmarked),
+        scheduleRetry: (canonicalId, reason, days = DEFAULT_REQUEUE_DAYS) =>
+            repository.scheduleRetry(userId, canonicalId, reason ? requeueDateFromDays(days) : null, reason),
+        saveDebriefNotes: (canonicalId, notes) => repository.saveDebriefNotes(userId, canonicalId, notes),
+        graduateProblem: (canonicalId) => repository.graduateProblem(userId, canonicalId),
         async syncVersion() {
+            const current = await repository.listPackages(userId);
             return (
-                (await repository.listPackages(manifest.userId))
-                    .map((item) => item.lastSyncedAt)
-                    .filter((value): value is string => value != null)
+                current
+                    .filter((item) => packageIds.includes(item.packageId))
+                    .map((item) => item.lastSyncedAt ?? "")
                     .sort()
-                    .at(-1) ?? null
+                    .at(-1) || null
             );
         },
     };

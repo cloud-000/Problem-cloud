@@ -1,24 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import { defaultPracticeSettings, createSession } from "#lib/trainer.js";
-import { createMemoryStorage } from "#lib/offline/memory.js";
-import { OfflineRepository } from "#lib/offline/repository.js";
 import {
-    buildFixturePackage,
     GEOMETRY_SCOPE,
     OVERLAP_SCOPE,
+    buildFixturePackage,
+    fixtureUuid,
     geometryFixtureProblems,
-    overlappingFixtureProblems,
     installFixturePackage,
+    overlappingFixtureProblems,
 } from "#lib/offline/fixtures.js";
+import { createMemoryStorage } from "#lib/offline/memory.js";
+import { OfflineRepository } from "#lib/offline/repository.js";
+import { createSession, defaultPracticeSettings } from "#lib/trainer.js";
 import {
     createDownloadedTrainerDataSource,
-    createOfflineTrainerDataSource,
     createOnlineTrainerDataSource,
     GUEST_TRAINER_CAPABILITIES,
+    OFFLINE_TRAINER_CAPABILITIES,
 } from "#lib/trainer-data-source.js";
-import { bindOfflinePracticePackage } from "#lib/offline/practice-binding.js";
 
 const USER = "00000000-0000-4000-8000-0000000000aa";
 
@@ -68,24 +68,19 @@ for (const sessionParam of ["root", "42"]) {
     });
 }
 
-async function ready() {
-    const repository = new OfflineRepository({ storage: createMemoryStorage() });
-    const fixture = await buildFixturePackage({
-        userId: USER,
-        scope: GEOMETRY_SCOPE,
-        problems: geometryFixtureProblems(),
+describe("offline v2 trainer data source", () => {
+    test("exposes full Practice v2 + Review v1 capabilities while keeping online-only features disabled", () => {
+        expect(OFFLINE_TRAINER_CAPABILITIES.settings).toBe(true);
+        expect(OFFLINE_TRAINER_CAPABILITIES.review).toBe(true);
+        expect(OFFLINE_TRAINER_CAPABILITIES.adaptive).toBe(true);
+        expect(OFFLINE_TRAINER_CAPABILITIES.formats.practice).toBe(true);
+        expect(OFFLINE_TRAINER_CAPABILITIES.formats.test).toBe(false);
+        expect(OFFLINE_TRAINER_CAPABILITIES.coach).toBe(false);
+        expect(OFFLINE_TRAINER_CAPABILITIES.problemReports).toBe(false);
+        expect(GUEST_TRAINER_CAPABILITIES.review).toBe(false);
     });
-    await installFixturePackage(repository, fixture, USER);
-    const manifest = (await repository.listPackages(USER))[0];
-    return {
-        repository,
-        manifest,
-        source: createOfflineTrainerDataSource({ repository, manifest }),
-    };
-}
 
-describe("offline trainer data source", () => {
-    test("normal local Practice draws from the union and keeps checkout provenance", async () => {
+    test("draws across union of downloaded packages, supports Practice v2 session store, and persists Review v1 debriefs", async () => {
         const repository = new OfflineRepository({ storage: createMemoryStorage() });
         const geometry = await buildFixturePackage({
             userId: USER,
@@ -94,196 +89,75 @@ describe("offline trainer data source", () => {
         });
         const overlap = await buildFixturePackage({
             userId: USER,
+            packageId: fixtureUuid("pkg-overlap"),
+            checkoutId: fixtureUuid("chk-overlap"),
+            requestId: fixtureUuid("req-overlap"),
+            packageRevision: fixtureUuid("rev-overlap"),
             scope: OVERLAP_SCOPE,
             problems: overlappingFixtureProblems(),
         });
         await installFixturePackage(repository, geometry, USER);
         await installFixturePackage(repository, overlap, USER);
-        const session = await repository.createLocalSession(USER, {
-            name: null,
-            settings: defaultPracticeSettings(),
-        });
+
         const manifests = await repository.listPackages(USER);
-        const source = createDownloadedTrainerDataSource({
-            repository,
-            manifests,
-            sessionId: session.id,
+        const source = createDownloadedTrainerDataSource({ repository, manifests });
+
+        // Practice v2 session store works end-to-end offline.
+        const store = source.createSessionStore!();
+        const series = await source.getSeriesOptions();
+        const ws = await store.loadWorkspace(series);
+        expect(ws.sessions.length).toBeGreaterThanOrEqual(1);
+        expect(ws.activeSessionId).not.toBeNull();
+
+        // Can draw from Algebra package in the union.
+        const drawn = await source.queryProblems({
+            settings: { ...defaultPracticeSettings(), topic: ["A"], adaptive: false },
+            session: createSession(),
+            ratingCenter: null,
         });
+        expect(drawn.problem?.id).toBe(201);
 
-        expect(source.capabilities.settings).toBe(true);
-        const changedSettings = {
-            ...defaultPracticeSettings(),
-            topic: ["A"],
-            adaptive: false,
-        };
-        await source.updateSettings(changedSettings);
-        expect((await source.loadSession())?.row.settings).toEqual(changedSettings);
-        expect((await source.getSeriesOptions()).map((option) => option.label)).toEqual(["AMC 10", "AMC 8"]);
-
-        const algebra = await source.getProblem(201);
-        expect(algebra?.problem.topic).toBe("A");
-        await source.recordSubmission({
+        // Submissions carry hintsUsed, targetMs, and return clientKey.
+        const recorded = await source.recordSubmission({
             problemId: 201,
             selectedChoice: null,
             answer: "3",
             isCorrect: true,
             skipped: false,
             flagged: false,
-            elapsedMs: 500,
+            elapsedMs: 15_000,
             source: "practice",
-            sessionId: session.id,
-            triesUsed: 1,
-        });
-        const [operation] = await repository.pendingOperations(USER, 10);
-        const overlapManifest = manifests.find((item) => item.packageId === overlap.created.packageId);
-        expect(operation.packageId).toBe(overlapManifest?.packageId);
-        expect(operation.clientSessionId).toBe((await repository.loadSession(USER, session.id))?.clientSessionId);
-    });
-
-    test("characterizes the first shared-Practice capability boundary", async () => {
-        const { source } = await ready();
-        expect(source.capabilities).toEqual({
-            modes: {
-                new: true,
-                review: false,
-                skipped: false,
-                list: false,
-                mixed: false,
-            },
-            formats: { practice: true, test: false },
-            answer: true,
-            skip: true,
-            back: true,
-            mastery: true,
-            engagement: true,
-            adaptive: true,
-            settings: false,
-            coach: false,
-            discuss: false,
-            sourceLinks: false,
-            problemReports: false,
-            serverHistory: false,
-        });
-        expect(Object.isFrozen(source.capabilities)).toBe(true);
-        expect(Object.isFrozen(source.capabilities.modes)).toBe(true);
-    });
-
-    test("runs New mode and resumes the dedicated local session", async () => {
-        const { source, manifest } = await ready();
-        const loaded = await source.loadSession();
-        expect(loaded?.row.id).toBe(manifest.sessionId!);
-
-        const result = await source.queryProblems({
-            settings: defaultPracticeSettings(),
-            session: createSession(),
-            ratingCenter: (await source.getPlayerRating())?.rating ?? null,
-        });
-        expect(result.problem).not.toBeNull();
-        expect(result.progress).toBeNull();
-    });
-
-    test("routes atomic writes and effective state through the repository", async () => {
-        const { source, manifest, repository } = await ready();
-        const session = createSession();
-        const result = await source.queryProblems({
-            settings: defaultPracticeSettings(),
-            session,
-            ratingCenter: 1200,
-        });
-        const problem = result.problem!;
-        const recorded = await source.recordSubmission({
-            problemId: problem.id,
-            selectedChoice: null,
-            answer: "7",
-            isCorrect: true,
-            skipped: false,
-            flagged: false,
-            elapsedMs: 900,
-            source: "practice",
-            sessionId: manifest.sessionId!,
+            sessionId: Number(ws.activeSessionId),
             triesUsed: 0,
+            hintsUsed: 1,
+            targetMs: 120_000,
         });
-        expect(recorded.submissionId).toBeNull();
-        expect(recorded.operationId).not.toBeNull();
+        expect(recorded.operationId).toBeTruthy();
+        expect(recorded.clientKey).toBeTruthy();
 
-        await source.setMastery(problem.id, "confident", recorded.operationId ? [recorded.operationId] : undefined);
-        expect((await source.getEffectiveProgress(problem.id))?.mastery).toBe("confident");
+        // Review v1 bookmarks, schedule, notes, and graduation work offline.
+        const bookmarked = await source.setBookmark!(201, true);
+        expect(bookmarked.bookmarked).toBe(true);
+        expect(await source.getBookmarkedProblemIds!()).toContain(201);
 
-        await source.finishSession();
-        expect((await source.loadSession())?.row.status).toBe("ended");
-        expect(await repository.pendingOperations(USER, 100)).toHaveLength(3);
-    });
+        const scheduled = await source.scheduleRetry!(201, "hinted", 5);
+        expect(scheduled.requeue_reason).toBe("hinted");
 
-    test("preserves current problem, local exclusions, and write dependencies across mounts", async () => {
-        const { source, manifest, repository } = await ready();
-        const settings = defaultPracticeSettings();
-        const first = await source.queryProblems({
-            settings,
-            session: createSession(),
-            ratingCenter: 1200,
+        const noted = await source.saveDebriefNotes!(201, {
+            bottleneck: "missed_insight",
+            takeaway: "Isolate x directly",
         });
-        await source.setCurrentProblem(first.problem!.id, 1234);
+        expect(noted.takeaway).toBe("Isolate x directly");
 
-        const rebound = await bindOfflinePracticePackage(repository, manifest.packageId, manifest.userId);
-        const resumed = await rebound.source.loadSession();
-        expect(resumed?.row.current_problem_id).toBe(first.problem!.id);
-        expect(resumed?.row.current_elapsed_ms).toBe(1234);
+        const graduated = await source.graduateProblem!(201);
+        expect(graduated).toBe(true);
+        expect((await source.getDebrief!(201))?.requeue_after).toBeNull();
 
-        const recorded = await rebound.source.recordSubmission({
-            problemId: first.problem!.id,
-            selectedChoice: null,
-            answer: "7",
-            isCorrect: true,
-            skipped: false,
-            flagged: false,
-            elapsedMs: 1500,
-            source: "practice",
-            sessionId: manifest.sessionId!,
-            triesUsed: 0,
-        });
-        await rebound.source.setEngagement(
-            first.problem!.id,
-            "revisit",
-            recorded.operationId ? [recorded.operationId] : undefined,
-        );
+        // getProblemsByIds hydrates offline review queue / bookmarks cleanly.
+        const hydrated = await source.getProblemsByIds([101, 201]);
+        expect(hydrated.map((p) => p.id)).toEqual([101, 201]);
 
-        const after = await rebound.source.loadSession();
-        expect(after?.row.current_problem_id).toBeNull();
-        expect(after?.localSubmissions.map((row) => row.canonicalId)).toContain(first.problem!.id);
-        expect((await rebound.source.getEffectiveProgress(first.problem!.id))?.engagement).toBe("revisit");
-    });
-
-    test("refuses unsupported modes instead of silently querying New", async () => {
-        const { source } = await ready();
-        await expect(
-            source.queryProblems({
-                settings: { ...defaultPracticeSettings(), mode: "review" },
-                session: createSession(),
-                ratingCenter: 1200,
-            }),
-        ).rejects.toThrow("New mode only");
-    });
-
-    test("reports authoritative sync advancement without exposing a network read", async () => {
-        const { source } = await ready();
-        expect(await source.syncVersion()).toBeNull();
-    });
-});
-
-test("guest trainer keeps local BYOK Coach while excluding account-only practice features", () => {
-    expect(GUEST_TRAINER_CAPABILITIES.modes).toEqual({
-        new: true,
-        review: false,
-        skipped: false,
-        list: false,
-        mixed: false,
-    });
-    expect(GUEST_TRAINER_CAPABILITIES.formats).toEqual({ practice: true, test: false });
-    expect(GUEST_TRAINER_CAPABILITIES).toMatchObject({
-        coach: true,
-        serverHistory: false,
-        problemReports: false,
-        mastery: false,
-        engagement: false,
+        // Mock tests stay online-only.
+        await expect(source.getTestProblems(1)).rejects.toThrow(/offline/i);
     });
 });

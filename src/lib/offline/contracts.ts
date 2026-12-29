@@ -1,12 +1,16 @@
 /**
- * Runtime parsers for the V1 offline contracts.
+ * Runtime parsers for the Offline v2 contracts.
  *
  * Explicit selects and runtime validation keep new database columns out of the
- * protocol. What the parsers below
- * keep *is* the durable projection. A column added upstream reaches local
- * storage only by being added here first.
+ * protocol. `objectOf` drops unknown keys so additive server fields stay safe.
  */
 
+import type { Bottleneck, ProblemDebrief, RequeueReason } from "#lib/debrief.js";
+import type { PlayerRating } from "#lib/library.js";
+import { PROBLEM_COUPLING_KINDS, TEST_COUPLING_MODES } from "#lib/problem-response.js";
+import type { ProblemProgress } from "#lib/progress.js";
+import type { PracticeSessionRow } from "#lib/sessions.js";
+import type { PracticeSettings } from "#lib/trainer.js";
 import * as p from "./parse";
 import {
     PAGE_MAX_ASSETS,
@@ -19,36 +23,46 @@ import {
     SYNC_MAX_OPERATIONS,
 } from "./limits";
 import type {
-    OfflineAssetV1,
-    OfflineOperationV1,
-    OfflinePackageCreateRequestV1,
-    OfflinePackageCreatedV1,
-    OfflinePackageMembershipV1,
-    OfflinePackagePageV1,
-    OfflinePackageRecordsV1,
-    OfflinePersonalStateV1,
-    OfflinePlacementV1,
-    OfflineProblemRatingV1,
-    OfflineProblemV1,
+    OfflineAsset,
+    OfflineDebriefPayload,
+    OfflineOperation,
+    OfflinePackageBaseState,
+    OfflinePackageCreateRequest,
+    OfflinePackageCreated,
+    OfflinePackageMembership,
+    OfflinePackagePage,
+    OfflinePackageRecords,
+    OfflinePersonalState,
+    OfflinePlacement,
+    OfflineProblem,
+    OfflineProblemRating,
     OfflineScope,
     OfflineSeriesScope,
-    OfflineSyncErrorV1,
-    OfflineSyncRequestV1,
-    OfflineSyncResponseV1,
-    PracticeQueryV1,
+    OfflineSessionRef,
+    OfflineSyncError,
+    OfflineSyncRequest,
+    OfflineSyncResponse,
+    OfflineWorkspaceSnapshot,
+    PracticeQuery,
+    PracticeSessionEntryRow,
 } from "./types";
-import type { Engagement, Mastery, ProblemProgress } from "#lib/progress.js";
-import { PROBLEM_COUPLING_KINDS, TEST_COUPLING_MODES } from "#lib/problem-response.js";
-import type { PlayerRating } from "#lib/library.js";
-import type { PracticeSessionRow } from "#lib/sessions.js";
 
 // --- Shared vocabulary -------------------------------------------------------
 
-export const MASTERY_VALUES = ["needs_work", "learning", "confident"] as const;
-export const ENGAGEMENT_VALUES = ["working", "revisit", "later", "ignored"] as const;
+export const BOTTLENECK_VALUES = [
+    "clean",
+    "slow_approach",
+    "missed_insight",
+    "missing_technique",
+    "algebra_slip",
+    "misread",
+    "time_out",
+] as const;
 
-export const parseMastery = p.enumOf(MASTERY_VALUES) as p.Parser<Mastery>;
-export const parseEngagement = p.enumOf(ENGAGEMENT_VALUES) as p.Parser<Engagement>;
+export const REQUEUE_REASON_VALUES = ["missed", "skipped", "slow", "hinted", "manual"] as const;
+
+const parseBottleneck = p.enumOf(BOTTLENECK_VALUES) as p.Parser<Bottleneck>;
+const parseRequeueReason = p.enumOf(REQUEUE_REASON_VALUES) as p.Parser<RequeueReason>;
 
 const parseProblemNumbers: p.Parser<[number, number]> = (value, path = "") => {
     const range = p.tupleOf(p.integer, p.integer)(value, path);
@@ -79,12 +93,6 @@ export const parseScope: p.Parser<OfflineScope> = p.objectOf<OfflineScope>({
     seriesScopes: p.recordOf(parseSeriesScope, { maxKeys: SCOPE_MAX_SERIES }),
 });
 
-/**
- * Normalize a scope so two spellings of the same request compare equal: arrays
- * deduplicated and sorted, and per-series entries kept only for series actually
- * selected (the trainer's own rule — a scope for an unselected series is
- * ignored, so carrying it would make an identical scope look different).
- */
 export function normalizeScope(scope: OfflineScope): OfflineScope {
     const dedupe = (values: string[]) => [...new Set(values)].sort();
     const seriesIds = dedupe(scope.seriesIds);
@@ -118,10 +126,20 @@ export const parseProblemProgress: p.Parser<ProblemProgress> = p.objectOf<Proble
     last_correct: p.nullable(p.boolean),
     last_reviewed_at: p.nullable(p.isoInstant),
     last_submission_at: p.nullable(p.isoInstant),
-    next_review_at: p.nullable(p.isoInstant),
     solved: p.boolean,
-    mastery: p.nullable(parseMastery),
-    engagement: p.nullable(parseEngagement),
+});
+
+export const parseProblemDebrief: p.Parser<ProblemDebrief> = p.objectOf<ProblemDebrief>({
+    user_id: p.uuid,
+    problem_id: p.integer,
+    bottleneck: p.nullable(parseBottleneck),
+    takeaway: p.nullable(p.string),
+    requeue_after: p.nullable(p.isoInstant),
+    requeue_reason: p.nullable(parseRequeueReason),
+    bookmarked: p.withDefault(p.boolean, () => false),
+    last_debriefed_at: p.nullable(p.isoInstant),
+    created_at: p.isoInstant,
+    updated_at: p.isoInstant,
 });
 
 export const parsePlayerRating: p.Parser<PlayerRating> = p.objectOf<PlayerRating>({
@@ -131,12 +149,6 @@ export const parsePlayerRating: p.Parser<PlayerRating> = p.objectOf<PlayerRating
     last_match_at: p.nullable(p.isoInstant),
 });
 
-/**
- * A `practice_sessions` row. The settings column is `jsonb`; it is carried
- * verbatim rather than re-validated as `PracticeSettings`, because the trainer
- * already tolerates older snapshots field by field and a stricter parse here
- * would refuse to open a session the online app opens fine.
- */
 export const parsePracticeSessionRow: p.Parser<PracticeSessionRow> = ((value: unknown, path = "") => {
     const row = p.objectOf<Omit<PracticeSessionRow, "settings" | "last_active_at"> & { last_active_at?: string }>({
         created_at: p.isoInstant,
@@ -172,21 +184,38 @@ export const parsePracticeSessionRow: p.Parser<PracticeSessionRow> = ((value: un
     } as PracticeSessionRow;
 }) as p.Parser<PracticeSessionRow>;
 
-// --- Package creation --------------------------------------------------------
+export const parsePracticeSessionEntryRow: p.Parser<PracticeSessionEntryRow> = p.objectOf<PracticeSessionEntryRow>({
+    id: p.integer,
+    user_id: p.uuid,
+    session_id: p.integer,
+    position: p.integer,
+    problem_id: p.integer,
+    canonical_id: p.integer,
+    source_label: p.string,
+    status: p.string,
+    dismissed: p.boolean,
+    draft_answer: p.string,
+    selected_choice: p.nullable(p.integer),
+    eliminated_choices: p.arrayOf(p.integer),
+    wrong_answers: p.arrayOf(p.string),
+    wrong_labels: p.arrayOf(p.string),
+    hints_used: p.nonNegativeInteger,
+    assisted: p.boolean,
+    elapsed_ms: p.nonNegativeInteger,
+    submission_id: p.nullable(p.integer),
+    client_key: p.nullable(p.string),
+    created_at: p.isoInstant,
+    completed_at: p.nullable(p.isoInstant),
+    updated_at: p.isoInstant,
+});
 
-export const parsePracticeSettings = ((value: unknown, path = "") => {
-    const settings = p.objectOf<{ mode: string; format: string }>({
-        mode: p.string,
-        format: p.string,
-    })(value, path);
-    if (settings.mode !== "new" || settings.format !== "practice") {
-        throw new p.OfflineParseError(
-            path,
-            'offline sessions require settings.mode="new" and settings.format="practice"',
-        );
-    }
-    return value as OfflinePackageCreateRequestV1["session"]["settings"];
-}) as p.Parser<OfflinePackageCreateRequestV1["session"]["settings"]>;
+export const parseWorkspaceSnapshot: p.Parser<OfflineWorkspaceSnapshot> = p.objectOf<OfflineWorkspaceSnapshot>({
+    activeSessionId: p.nullable(p.integer),
+    sessions: p.arrayOf(parsePracticeSessionRow),
+    entries: p.arrayOf(parsePracticeSessionEntryRow),
+});
+
+// --- Package creation (v2) ---------------------------------------------------
 
 const parseProblemLimit: p.Parser<number> = (value, path = "") => {
     const limit = p.integer(value, path);
@@ -196,27 +225,22 @@ const parseProblemLimit: p.Parser<number> = (value, path = "") => {
     return limit;
 };
 
-export const parsePackageCreateRequest: p.Parser<OfflinePackageCreateRequestV1> =
-    p.objectOf<OfflinePackageCreateRequestV1>({
-        version: p.literal(1),
+export const parsePackageCreateRequest: p.Parser<OfflinePackageCreateRequest> = p.objectOf<OfflinePackageCreateRequest>(
+    {
+        version: p.literal(2),
         packageId: p.uuid,
         requestId: p.uuid,
         deviceId: p.uuid,
         scope: parseScope,
         problemLimit: parseProblemLimit,
-        session: p.objectOf({
-            sessionId: p.nullable(p.integer),
-            name: p.nullable(p.string),
-            settings: parsePracticeSettings,
-        }),
-    });
+    },
+);
 
-export const parsePackageCreated: p.Parser<OfflinePackageCreatedV1> = p.objectOf<OfflinePackageCreatedV1>({
-    version: p.literal(1),
+export const parsePackageCreated: p.Parser<OfflinePackageCreated> = p.objectOf<OfflinePackageCreated>({
+    version: p.literal(2),
     packageId: p.uuid,
     requestId: p.uuid,
     checkoutId: p.uuid,
-    sessionId: p.nullable(p.integer),
     normalizedScope: parseScope,
     contentRevision: p.nonEmptyString,
     packageRevision: p.nonEmptyString,
@@ -225,28 +249,28 @@ export const parsePackageCreated: p.Parser<OfflinePackageCreatedV1> = p.objectOf
     problemCount: p.nonNegativeInteger,
     placementCount: p.nonNegativeInteger,
     assetCount: p.nonNegativeInteger,
-    estimatedBytes: p.objectOf<OfflinePackageCreatedV1["estimatedBytes"]>({
+    estimatedBytes: p.objectOf<OfflinePackageCreated["estimatedBytes"]>({
         json: p.nonNegativeInteger,
         media: p.nullable(p.nonNegativeInteger),
         total: p.nullable(p.nonNegativeInteger),
     }),
     pageSize: p.nonNegativeInteger,
     firstCursor: p.nullable(p.nonEmptyString),
-    baseState: p.objectOf({
+    baseState: p.objectOf<OfflinePackageBaseState>({
         playerRating: p.nullable(parsePlayerRating),
-        session: p.nullable(parsePracticeSessionRow),
+        workspace: parseWorkspaceSnapshot,
     }),
 });
 
-// --- Package records ---------------------------------------------------------
+// --- Package records (v2) ----------------------------------------------------
 
-const parseMembership: p.Parser<OfflinePackageMembershipV1> = p.objectOf<OfflinePackageMembershipV1>({
+const parseMembership: p.Parser<OfflinePackageMembership> = p.objectOf<OfflinePackageMembership>({
     packageId: p.uuid,
     packageRevision: p.nonEmptyString,
     canonicalId: p.integer,
 });
 
-export const parseOfflineProblem: p.Parser<OfflineProblemV1> = p.objectOf<OfflineProblemV1>({
+export const parseOfflineProblem: p.Parser<OfflineProblem> = p.objectOf<OfflineProblem>({
     canonicalId: p.integer,
     contentRevision: p.nonEmptyString,
     statement: p.nullable(p.string),
@@ -272,14 +296,14 @@ export const parseOfflineProblem: p.Parser<OfflineProblemV1> = p.objectOf<Offlin
     assetKeys: p.arrayOf(p.nonEmptyString, { max: PAGE_MAX_ASSETS }),
 });
 
-const parseAsset: p.Parser<OfflineAssetV1> = p.objectOf<OfflineAssetV1>({
+const parseAsset: p.Parser<OfflineAsset> = p.objectOf<OfflineAsset>({
     key: p.nonEmptyString,
     url: p.nonEmptyString,
     kind: p.literal("problem-image"),
     required: p.literal(true),
 });
 
-export const parsePlacement: p.Parser<OfflinePlacementV1> = p.objectOf<OfflinePlacementV1>({
+export const parsePlacement: p.Parser<OfflinePlacement> = p.objectOf<OfflinePlacement>({
     packageRevision: p.nonEmptyString,
     placementId: p.integer,
     canonicalId: p.integer,
@@ -287,7 +311,7 @@ export const parsePlacement: p.Parser<OfflinePlacementV1> = p.objectOf<OfflinePl
     problemNumber: p.integer,
     topic: p.nullable(p.string),
     test: p.nullable(
-        p.objectOf<NonNullable<OfflinePlacementV1["test"]>>({
+        p.objectOf<NonNullable<OfflinePlacement["test"]>>({
             name: p.string,
             seriesId: p.nullable(p.integer),
             division: p.nullable(p.string),
@@ -298,71 +322,57 @@ export const parsePlacement: p.Parser<OfflinePlacementV1> = p.objectOf<OfflinePl
         }),
     ),
     series: p.nullable(
-        p.objectOf<NonNullable<OfflinePlacementV1["series"]>>({
+        p.objectOf<NonNullable<OfflinePlacement["series"]>>({
             id: p.integer,
             name: p.string,
         }),
     ),
 });
 
-export const parseProblemRating: p.Parser<OfflineProblemRatingV1> = p.objectOf<OfflineProblemRatingV1>({
+export const parseProblemRating: p.Parser<OfflineProblemRating> = p.objectOf<OfflineProblemRating>({
     canonicalId: p.integer,
     rating: p.finiteNumber,
     rd: p.finiteNumber,
     attempts: p.nonNegativeInteger,
 });
 
-export const parsePersonalState: p.Parser<OfflinePersonalStateV1> = p.objectOf<OfflinePersonalStateV1>({
+export const parsePersonalState: p.Parser<OfflinePersonalState> = p.objectOf<OfflinePersonalState>({
     userId: p.uuid,
     canonicalId: p.integer,
     progress: p.nullable(parseProblemProgress),
 });
 
-/**
- * The page payload the checksum covers.
- *
- * Exported because the *server* must checksum this parsed form, not the records
- * as its own materializer emitted them. `objectOf` drops unknown keys so that an
- * additive server field cannot take a download down — but a checksum taken over
- * the raw records would reintroduce exactly that failure, since the client can
- * only ever hash what it parsed. Hashing the contract on both sides is what
- * makes the additive guarantee real.
- */
-export const parseRecords: p.Parser<OfflinePackageRecordsV1> = p.objectOf<OfflinePackageRecordsV1>({
+export const parseRecords: p.Parser<OfflinePackageRecords> = p.objectOf<OfflinePackageRecords>({
     memberships: p.arrayOf(parseMembership, { max: PAGE_MAX_PROBLEMS }),
     problems: p.arrayOf(parseOfflineProblem, { max: PAGE_MAX_PROBLEMS }),
     placements: p.arrayOf(parsePlacement, { max: PAGE_MAX_PLACEMENTS }),
     assets: p.arrayOf(parseAsset, { max: PAGE_MAX_ASSETS }),
     personalStates: p.arrayOf(parsePersonalState, { max: PAGE_MAX_PROBLEMS }),
+    debriefs: p.withDefault(p.arrayOf(parseProblemDebrief, { max: PAGE_MAX_PROBLEMS }), () => []),
     ratings: p.arrayOf(parseProblemRating, { max: PAGE_MAX_PROBLEMS }),
 });
 
-export const parsePackagePage: p.Parser<OfflinePackagePageV1> = p.objectOf<OfflinePackagePageV1>({
-    version: p.literal(1),
+export const parsePackagePage: p.Parser<OfflinePackagePage> = p.objectOf<OfflinePackagePage>({
+    version: p.literal(2),
     packageId: p.uuid,
     checkoutId: p.uuid,
     packageRevision: p.nonEmptyString,
     pageIndex: p.nonNegativeInteger,
     nextCursor: p.nullable(p.nonEmptyString),
-    counts: p.objectOf<OfflinePackagePageV1["counts"]>({
+    counts: p.objectOf<OfflinePackagePage["counts"]>({
         memberships: p.nonNegativeInteger,
         problems: p.nonNegativeInteger,
         placements: p.nonNegativeInteger,
         assets: p.nonNegativeInteger,
         personalStates: p.nonNegativeInteger,
+        debriefs: p.nonNegativeInteger,
         ratings: p.nonNegativeInteger,
     }),
     checksum: p.nonEmptyString,
     records: parseRecords,
 });
 
-/**
- * A page whose declared counts disagree with the records it carries is rejected
- * before anything is written. The counts are what `commitPackage` accumulates
- * against the totals promised at creation, so a page that lies about itself
- * would produce a package that verifies as complete while missing rows.
- */
-export function countsAgree(page: OfflinePackagePageV1): boolean {
+export function countsAgree(page: OfflinePackagePage): boolean {
     const { counts, records } = page;
     return (
         counts.memberships === records.memberships.length &&
@@ -370,22 +380,24 @@ export function countsAgree(page: OfflinePackagePageV1): boolean {
         counts.placements === records.placements.length &&
         counts.assets === records.assets.length &&
         counts.personalStates === records.personalStates.length &&
+        counts.debriefs === records.debriefs.length &&
         counts.ratings === records.ratings.length
     );
 }
 
-// --- Queries -----------------------------------------------------------------
+// --- Queries (v2) ------------------------------------------------------------
 
-export const parsePracticeQuery: p.Parser<PracticeQueryV1> = p.objectOf<PracticeQueryV1>({
-    version: p.literal(1),
-    intent: p.literal("practice-new"),
+const parseCountRange = p.tupleOf(p.nonNegativeInteger, p.nonNegativeInteger);
+
+export const parsePracticeQuery: p.Parser<PracticeQuery> = p.objectOf<PracticeQuery>({
+    version: p.literal(2),
+    intent: p.literal("practice"),
     userId: p.uuid,
     packageIds: p.arrayOf(p.uuid),
-    sessionId: p.nullable(p.integer),
-    mode: p.literal("new"),
-    filters: p.objectOf<PracticeQueryV1["filters"]>({
+    filters: p.objectOf<PracticeQuery["filters"]>({
         topic: p.arrayOf(p.string, { max: SCOPE_MAX_TOPICS }),
         tags: p.optional(p.arrayOf(p.string)),
+        tagGroups: p.optional(p.arrayOf(p.arrayOf(p.string))),
         tagMatch: p.optional(p.enumOf(["any", "all"])),
         seriesIds: p.arrayOf(p.string, { max: SCOPE_MAX_SERIES }),
         seriesScopes: p.recordOf(parseSeriesScope, {
@@ -396,27 +408,68 @@ export const parsePracticeQuery: p.Parser<PracticeQueryV1> = p.objectOf<Practice
         computational: p.nullable(p.boolean),
         answerAvailability: p.enumOf(["with", "without", "any"]),
         solutionAvailability: p.enumOf(["with", "without", "any"]),
-        mastery: p.arrayOf(p.enumOf([...MASTERY_VALUES, "unassessed"]) as p.Parser<Mastery | "unassessed">),
+        timesSeen: p.nullable(parseCountRange),
+        timesReviewed: p.nullable(parseCountRange),
+        timesCorrect: p.nullable(parseCountRange),
+        timesSkipped: p.nullable(parseCountRange),
+        lastSubmissionCutoff: p.nullable(p.isoInstant),
+        lastSubmissionWindow: p.enumOf(["within", "outside"]),
+        lastOutcome: p.enumOf(["any", "correct", "incorrect"]),
     }),
     excludeCanonicalIds: p.arrayOf(p.integer),
-    order: p.objectOf<PracticeQueryV1["order"]>({
-        kind: p.enumOf(["seeded-random", "nearest-rating"]),
+    order: p.objectOf<PracticeQuery["order"]>({
+        kind: p.enumOf(["seeded-random", "nearest-rating", "oldest"]),
         seed: p.nonEmptyString,
         ratingCenter: p.nullable(p.finiteNumber),
     }),
     limit: p.nonNegativeInteger,
 });
 
-// --- Outbox operations -------------------------------------------------------
+// --- Outbox operations (v2) --------------------------------------------------
+
+const parseSessionRef: p.Parser<OfflineSessionRef> = p.objectOf<OfflineSessionRef>({
+    serverSessionId: p.optional(p.nullable(p.integer)),
+    clientSessionId: p.optional(p.nullable(p.uuid)),
+});
+
+const parseSettingsObject: p.Parser<PracticeSettings> = ((value: unknown, path = "") => {
+    if (value == null || typeof value !== "object" || Array.isArray(value)) {
+        throw new p.OfflineParseError(path, "expected a settings object");
+    }
+    return value as PracticeSettings;
+}) as p.Parser<PracticeSettings>;
+
+const parseDebriefPayload: p.Parser<OfflineDebriefPayload> = p.unionOn<"action", OfflineDebriefPayload>("action", {
+    bookmark: p.objectOf({
+        canonicalId: p.integer,
+        action: p.literal("bookmark"),
+        bookmarked: p.boolean,
+    }),
+    schedule: p.objectOf({
+        canonicalId: p.integer,
+        action: p.literal("schedule"),
+        requeueAfter: p.nullable(p.isoInstant),
+        requeueReason: p.nullable(parseRequeueReason),
+    }),
+    notes: p.objectOf({
+        canonicalId: p.integer,
+        action: p.literal("notes"),
+        bottleneck: p.nullable(parseBottleneck),
+        takeaway: p.nullable(p.string),
+        lastDebriefedAt: p.isoInstant,
+    }),
+    graduate: p.objectOf({
+        canonicalId: p.integer,
+        action: p.literal("graduate"),
+    }),
+});
 
 const operationBase = {
-    version: p.literal(1) as p.Parser<1>,
+    version: p.literal(2) as p.Parser<2>,
     id: p.uuid,
     userId: p.uuid,
     checkoutId: p.uuid,
     packageId: p.uuid,
-    sessionId: p.integer,
-    clientSessionId: p.optional(p.uuid),
     sequence: p.nonNegativeInteger,
     runtimeId: p.uuid,
     monotonicOffsetMs: p.finiteNumber,
@@ -425,7 +478,7 @@ const operationBase = {
     state: p.enumOf(["pending", "syncing", "failed"]),
 };
 
-export const parseOperation: p.Parser<OfflineOperationV1> = p.unionOn<"type", OfflineOperationV1>("type", {
+export const parseOperation: p.Parser<OfflineOperation> = p.unionOn<"type", OfflineOperation>("type", {
     submission: p.objectOf({
         ...operationBase,
         type: p.literal("submission"),
@@ -438,83 +491,125 @@ export const parseOperation: p.Parser<OfflineOperationV1> = p.unionOn<"type", Of
             skipped: p.boolean,
             flagged: p.boolean,
             elapsedMs: p.nonNegativeInteger,
-            source: p.literal("practice"),
+            source: p.enumOf(["practice", "review"]),
             triesUsed: p.nonNegativeInteger,
+            hintsUsed: p.nonNegativeInteger,
+            targetMs: p.nullable(p.nonNegativeInteger),
+            sessionRef: p.optional(p.nullable(parseSessionRef)),
         }),
     }),
-    mastery: p.objectOf({
+    debrief: p.objectOf({
         ...operationBase,
-        type: p.literal("mastery"),
+        type: p.literal("debrief"),
+        payload: parseDebriefPayload,
+    }),
+    "session-upsert": p.objectOf({
+        ...operationBase,
+        type: p.literal("session-upsert"),
         payload: p.objectOf({
-            canonicalId: p.integer,
-            mastery: p.nullable(parseMastery),
+            sessionRef: parseSessionRef,
+            presetKey: p.optional(p.nullable(p.string)),
+            goalId: p.optional(p.nullable(p.integer)),
+            isEphemeral: p.optional(p.boolean),
+            name: p.optional(p.nullable(p.string)),
+            settings: p.optional(parseSettingsObject),
+            currentPosition: p.optional(p.nonNegativeInteger),
+            status: p.optional(p.enumOf(["active", "ended"])),
+            createdAt: p.optional(p.isoInstant),
+            endedAt: p.optional(p.nullable(p.isoInstant)),
+            lastActiveAt: p.optional(p.isoInstant),
         }),
     }),
-    engagement: p.objectOf({
+    "session-delete": p.objectOf({
         ...operationBase,
-        type: p.literal("engagement"),
+        type: p.literal("session-delete"),
         payload: p.objectOf({
-            canonicalId: p.integer,
-            engagement: p.nullable(parseEngagement),
+            sessionRef: parseSessionRef,
         }),
     }),
-    "session-finish": p.objectOf({
+    "session-entry-upsert": p.objectOf({
         ...operationBase,
-        type: p.literal("session-finish"),
-        payload: p.objectOf({ endedAt: p.isoInstant }),
+        type: p.literal("session-entry-upsert"),
+        payload: p.objectOf({
+            sessionRef: parseSessionRef,
+            clientKey: p.nonEmptyString,
+            position: p.integer,
+            problemId: p.integer,
+            canonicalId: p.integer,
+            sourceLabel: p.string,
+            status: p.enumOf(["open", "solved", "incorrect", "revealed"]),
+            dismissed: p.boolean,
+            draftAnswer: p.string,
+            selectedChoice: p.nullable(p.integer),
+            eliminatedChoices: p.arrayOf(p.integer),
+            wrongAnswers: p.arrayOf(p.string),
+            wrongLabels: p.arrayOf(p.string),
+            hintsUsed: p.nonNegativeInteger,
+            assisted: p.boolean,
+            elapsedMs: p.nonNegativeInteger,
+            submissionId: p.optional(p.nullable(p.integer)),
+            submissionClientKey: p.optional(p.nullable(p.uuid)),
+            createdAt: p.isoInstant,
+            completedAt: p.nullable(p.isoInstant),
+        }),
+    }),
+    "active-session": p.objectOf({
+        ...operationBase,
+        type: p.literal("active-session"),
+        payload: p.objectOf({
+            sessionRef: parseSessionRef,
+        }),
     }),
 });
 
-// --- Sync --------------------------------------------------------------------
+// --- Sync (v2) ---------------------------------------------------------------
 
-export const parseSyncRequest: p.Parser<OfflineSyncRequestV1> = p.objectOf<OfflineSyncRequestV1>({
-    version: p.literal(1),
+export const parseSyncRequest: p.Parser<OfflineSyncRequest> = p.objectOf<OfflineSyncRequest>({
+    version: p.literal(2),
     deviceId: p.uuid,
     checkoutId: p.uuid,
     packageId: p.uuid,
     packageRevision: p.nonEmptyString,
-    clientSession: p.optional(
-        p.objectOf<NonNullable<OfflineSyncRequestV1["clientSession"]>>({
-            clientSessionId: p.uuid,
-            name: p.nullable(p.string),
-            settings: parsePracticeSettings,
-            startedAt: p.isoInstant,
-        }),
-    ),
     operations: p.arrayOf(parseOperation, { max: SYNC_MAX_OPERATIONS }),
 });
 
-export const parseSyncResponse: p.Parser<OfflineSyncResponseV1> = p.objectOf<OfflineSyncResponseV1>({
-    version: p.literal(1),
+export const parseSyncResponse: p.Parser<OfflineSyncResponse> = p.objectOf<OfflineSyncResponse>({
+    version: p.literal(2),
     status: p.literal("applied"),
     checkoutId: p.uuid,
-    clientSessionId: p.optional(p.uuid),
     acknowledgedOperationIds: p.arrayOf(p.uuid),
     submissions: p.arrayOf(
-        p.objectOf<OfflineSyncResponseV1["submissions"][number]>({
+        p.objectOf<OfflineSyncResponse["submissions"][number]>({
             clientKey: p.uuid,
             submissionId: p.integer,
             createdAt: p.isoInstant,
             occurredAt: p.isoInstant,
         }),
     ),
-    overlaps: p.arrayOf(
-        p.objectOf<OfflineSyncResponseV1["overlaps"][number]>({
-            canonicalId: p.integer,
-            kind: p.enumOf(["activity_since_download", "mastery_replaced", "engagement_replaced"]),
+    sessionMappings: p.arrayOf(
+        p.objectOf<OfflineSyncResponse["sessionMappings"][number]>({
+            clientSessionId: p.uuid,
+            serverSessionId: p.integer,
         }),
     ),
-    authoritative: p.objectOf<OfflineSyncResponseV1["authoritative"]>({
-        session: parsePracticeSessionRow,
+    overlaps: p.arrayOf(
+        p.objectOf<OfflineSyncResponse["overlaps"][number]>({
+            canonicalId: p.integer,
+            kind: p.enumOf(["activity_since_download", "debrief_updated_since_download"]),
+        }),
+    ),
+    authoritative: p.objectOf<OfflineSyncResponse["authoritative"]>({
         playerRating: p.nullable(parsePlayerRating),
         personalStates: p.arrayOf(parsePersonalState),
+        debriefs: p.arrayOf(parseProblemDebrief),
         problemRatings: p.arrayOf(parseProblemRating),
+        workspace: parseWorkspaceSnapshot,
     }),
     syncedAt: p.isoInstant,
 });
 
-export const parseSyncError: p.Parser<OfflineSyncErrorV1> = p.objectOf<OfflineSyncErrorV1>({
-    version: p.literal(1),
+export const parseSyncError: p.Parser<OfflineSyncError> = p.objectOf<OfflineSyncError>({
+    version: p.literal(2),
     status: p.literal("error"),
     code: p.enumOf([
         "auth_required",
@@ -531,8 +626,7 @@ export const parseSyncError: p.Parser<OfflineSyncErrorV1> = p.objectOf<OfflineSy
     message: p.string,
 });
 
-/** Either arm of the sync wire, discriminated on `status`. */
-export function parseSyncResult(value: unknown, path = ""): OfflineSyncResponseV1 | OfflineSyncErrorV1 {
+export function parseSyncResult(value: unknown, path = ""): OfflineSyncResponse | OfflineSyncError {
     const status = (value as { status?: unknown })?.status;
     return status === "error" ? parseSyncError(value, path) : parseSyncResponse(value, path);
 }

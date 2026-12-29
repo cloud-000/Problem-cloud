@@ -6,9 +6,9 @@
 -- table, so neither file can host a view spanning both.
 
 -- Filter-oriented read model: one row per catalog problem with the current
--- caller's factual, scheduling, mastery and plan state flattened beside it.
+-- caller's factual progress and unified review state flattened beside it.
 -- This is not a second source of truth; every state column comes from
--- problem_progress and missing rows are normalized to zero activity/null intent.
+-- problem_progress / problem_debriefs and missing rows are normalized to zero activity.
 create or replace view public.user_problem_index
 with (security_invoker = on) as
 select
@@ -44,11 +44,7 @@ select
   pp.last_submission_at,
   pp.last_reviewed_at,
   pp.last_correct,
-  pp.next_review_at,
   coalesce(pp.solved, false) as solved,
-  pp.mastery,
-  pp.engagement,
-  coalesce(pp.engagement = 'ignored', false) as is_ignored,
   pd.requeue_after,
   pd.requeue_reason,
   pd.bottleneck,
@@ -89,8 +85,8 @@ left join public.problem_ratings pr
 revoke all on public.user_problem_index from public, anon;
 grant select on public.user_problem_index to authenticated;
 
--- Current all-time snapshot for the Progress page. Factual time-ranged analytics
--- remain backed only by submission_facts/progress_breakdown.
+-- Current all-time snapshot for the Home/Progress pages. Factual time-ranged
+-- analytics remain backed only by submission_facts/progress_breakdown.
 create or replace function public.problem_state_summary(
   p_series_id bigint default null
 ) returns table (
@@ -99,16 +95,7 @@ create or replace function public.problem_state_summary(
   seen bigint,
   attempted bigint,
   skipped_only bigint,
-  review_due bigint,
-  unassessed bigint,
-  needs_work bigint,
-  learning bigint,
-  confident bigint,
-  no_plan bigint,
-  working bigint,
-  revisit bigint,
-  later bigint,
-  ignored bigint
+  review_due bigint
 )
 language plpgsql
 stable
@@ -122,13 +109,6 @@ declare
   v_attempted     bigint := 0;
   v_skipped_only  bigint := 0;
   v_review_due    bigint := 0;
-  v_needs_work    bigint := 0;
-  v_learning      bigint := 0;
-  v_confident     bigint := 0;
-  v_working       bigint := 0;
-  v_revisit       bigint := 0;
-  v_later         bigint := 0;
-  v_ignored       bigint := 0;
 begin
   if p_series_id is null then
     select
@@ -139,18 +119,9 @@ begin
     select
       pg_catalog.count(*) filter (where pp.times_seen > 0),
       pg_catalog.count(*) filter (where pp.times_reviewed > 0),
-      pg_catalog.count(*) filter (where pp.times_seen > 0 and pp.times_reviewed = 0),
-      pg_catalog.count(*) filter (where pp.mastery = 'needs_work'),
-      pg_catalog.count(*) filter (where pp.mastery = 'learning'),
-      pg_catalog.count(*) filter (where pp.mastery = 'confident'),
-      pg_catalog.count(*) filter (where pp.engagement = 'working'),
-      pg_catalog.count(*) filter (where pp.engagement = 'revisit'),
-      pg_catalog.count(*) filter (where pp.engagement = 'later'),
-      pg_catalog.count(*) filter (where pp.engagement = 'ignored')
+      pg_catalog.count(*) filter (where pp.times_seen > 0 and pp.times_reviewed = 0)
     into
-      v_seen, v_attempted, v_skipped_only,
-      v_needs_work, v_learning, v_confident,
-      v_working, v_revisit, v_later, v_ignored
+      v_seen, v_attempted, v_skipped_only
     from public.problem_progress pp
     join public.problems p on coalesce(p.canonical_id, p.id) = pp.problem_id
     where pp.user_id = v_uid;
@@ -170,18 +141,9 @@ begin
     select
       pg_catalog.count(*) filter (where pp.times_seen > 0),
       pg_catalog.count(*) filter (where pp.times_reviewed > 0),
-      pg_catalog.count(*) filter (where pp.times_seen > 0 and pp.times_reviewed = 0),
-      pg_catalog.count(*) filter (where pp.mastery = 'needs_work'),
-      pg_catalog.count(*) filter (where pp.mastery = 'learning'),
-      pg_catalog.count(*) filter (where pp.mastery = 'confident'),
-      pg_catalog.count(*) filter (where pp.engagement = 'working'),
-      pg_catalog.count(*) filter (where pp.engagement = 'revisit'),
-      pg_catalog.count(*) filter (where pp.engagement = 'later'),
-      pg_catalog.count(*) filter (where pp.engagement = 'ignored')
+      pg_catalog.count(*) filter (where pp.times_seen > 0 and pp.times_reviewed = 0)
     into
-      v_seen, v_attempted, v_skipped_only,
-      v_needs_work, v_learning, v_confident,
-      v_working, v_revisit, v_later, v_ignored
+      v_seen, v_attempted, v_skipped_only
     from public.problem_progress pp
     join public.problems p on coalesce(p.canonical_id, p.id) = pp.problem_id
     join public.tests t on t.id = p.test_id and t.series_id = p_series_id
@@ -202,15 +164,6 @@ begin
   attempted    := v_attempted;
   skipped_only := v_skipped_only;
   review_due   := v_review_due;
-  unassessed   := greatest(0::bigint, v_total - (v_needs_work + v_learning + v_confident));
-  needs_work   := v_needs_work;
-  learning     := v_learning;
-  confident    := v_confident;
-  no_plan      := greatest(0::bigint, v_total - (v_working + v_revisit + v_later + v_ignored));
-  working      := v_working;
-  revisit      := v_revisit;
-  later        := v_later;
-  ignored      := v_ignored;
   return next;
 end;
 $$;
@@ -280,17 +233,6 @@ declare
   v_last_cutoff       timestamptz := (p_params ->> 'lastSubmissionCutoff')::timestamptz;
   v_last_window       text := coalesce(p_params ->> 'lastSubmissionWindow', 'outside');
   v_last_outcome      text := coalesce(p_params ->> 'lastOutcome', 'any');
-  v_history_eng       text := nullif(p_params ->> 'historyEngagement', '');
-  v_mastery_all       text[] := (
-    select pg_catalog.array_agg(x)
-    from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'mastery', '[]'::jsonb)) x
-  );
-  v_mastery_null      boolean := 'unassessed' = any(coalesce(v_mastery_all, '{}'::text[]));
-  v_mastery_vals      text[] := (
-    select pg_catalog.array_agg(x)
-    from unnest(coalesce(v_mastery_all, '{}'::text[])) x
-    where x <> 'unassessed'
-  );
   v_exclude_ids       bigint[] := coalesce((
     select pg_catalog.array_agg(x::bigint)
     from pg_catalog.jsonb_array_elements_text(coalesce(p_params -> 'excludeIds', '[]'::jsonb)) x
@@ -348,16 +290,6 @@ begin
         and (v_last_outcome = 'any'
              or (v_last_outcome = 'correct' and pp.last_correct is true)
              or (v_last_outcome = 'incorrect' and pp.last_correct is false))
-        and (
-          v_mastery_all is null
-          or (v_mastery_null and pp.mastery is null)
-          or (v_mastery_vals is not null and pp.mastery = any(v_mastery_vals))
-        )
-        and (
-          case when v_history_eng is not null then pp.engagement = v_history_eng
-               else coalesce(pp.engagement = 'ignored', false) = false
-          end
-        )
       order by
         case when v_oldest then pp.last_submission_at end asc nulls first,
         case when v_oldest then pr.problem_id end asc,
@@ -552,16 +484,6 @@ begin
       and (v_last_outcome = 'any'
            or (v_last_outcome = 'correct' and pp.last_correct is true)
            or (v_last_outcome = 'incorrect' and pp.last_correct is false))
-      and (
-        v_mastery_all is null
-        or (v_mastery_null and pp.mastery is null)
-        or (v_mastery_vals is not null and pp.mastery = any(v_mastery_vals))
-      )
-      and (
-        case when v_history_eng is not null then pp.engagement = v_history_eng
-             else coalesce(pp.engagement = 'ignored', false) = false
-        end
-      )
   ),
   deduped as (
     select distinct on (canonical_id)
@@ -725,16 +647,6 @@ begin
         and (v_last_outcome = 'any'
              or (v_last_outcome = 'correct' and pp.last_correct is true)
              or (v_last_outcome = 'incorrect' and pp.last_correct is false))
-        and (
-          v_mastery_all is null
-          or (v_mastery_null and pp.mastery is null)
-          or (v_mastery_vals is not null and pp.mastery = any(v_mastery_vals))
-        )
-        and (
-          case when v_history_eng is not null then pp.engagement = v_history_eng
-               else coalesce(pp.engagement = 'ignored', false) = false
-          end
-        )
     ),
     deduped as (
       select distinct on (canonical_id)
@@ -790,10 +702,7 @@ begin
             'last_correct', pp.last_correct,
             'last_reviewed_at', pp.last_reviewed_at,
             'last_submission_at', pp.last_submission_at,
-            'next_review_at', pp.next_review_at,
-            'solved', pp.solved,
-            'mastery', pp.mastery,
-            'engagement', pp.engagement
+            'solved', pp.solved
           ) end,
           'rating',
           case when pr.problem_id is null then null else jsonb_build_object(
@@ -1162,10 +1071,7 @@ begin
             'last_correct', pp.last_correct,
             'last_reviewed_at', pp.last_reviewed_at,
             'last_submission_at', pp.last_submission_at,
-            'next_review_at', pp.next_review_at,
-            'solved', pp.solved,
-            'mastery', pp.mastery,
-            'engagement', pp.engagement
+            'solved', pp.solved
           ) end,
           'rating',
           case when pr.problem_id is null then null else jsonb_build_object(

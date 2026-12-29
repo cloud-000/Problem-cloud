@@ -2,7 +2,6 @@ import { boolToTri, triToBool } from "#lib/library.js";
 import type { Pacing } from "#lib/test-timing.js";
 import type { TargetPaceMode } from "#lib/pacing.js";
 import type { DimensionOption } from "#lib/series-review.js";
-import type { Engagement, Mastery } from "#lib/progress.js";
 import { normalizeTagList, type TagMatchMode } from "#lib/tags.js";
 import {
     MAX_HISTORY_COUNT,
@@ -127,12 +126,8 @@ export type PracticeSettingsForm = {
     counterEnabled: CounterEnabled;
     lastSubmissionDays: number | null;
     lastSubmissionWindow: "within" | "outside";
-    historyEngagement: Engagement | null;
     historyOrder: "random" | "oldest";
     lastOutcome: "any" | "correct" | "incorrect";
-    includeUnscheduled: boolean;
-    mastery: (Mastery | "unassessed")[];
-    listEngagement: Engagement;
     adaptive: boolean;
     adaptiveRange: number;
 };
@@ -224,12 +219,8 @@ export function createPracticeSettingsForm(raw: Partial<PracticeSettings> = {}):
         counterEnabled,
         lastSubmissionDays: settings.lastSubmissionDays,
         lastSubmissionWindow: settings.lastSubmissionWindow ?? "outside",
-        historyEngagement: settings.historyEngagement ?? null,
         historyOrder: settings.historyOrder ?? "random",
         lastOutcome: settings.lastOutcome,
-        includeUnscheduled: false,
-        mastery: [...(settings.mastery ?? [])],
-        listEngagement: settings.listEngagement ?? "working",
         adaptive: settings.adaptive ?? true,
         adaptiveRange: settings.adaptiveRange ?? ADAPTIVE_RANGE_DEFAULT,
     };
@@ -276,12 +267,8 @@ export function practiceSettingsFromForm(form: PracticeSettingsForm): PracticeSe
         timesSkipped: counterFilter(form, "skipped"),
         lastSubmissionDays: form.lastSubmissionDays,
         lastSubmissionWindow: form.lastSubmissionWindow,
-        historyEngagement: form.historyEngagement,
         historyOrder: form.historyOrder,
         lastOutcome: form.lastOutcome,
-        includeUnscheduled: false,
-        mastery: [...form.mastery],
-        listEngagement: form.listEngagement,
         adaptive: form.adaptive,
         adaptiveRange: form.adaptiveRange,
     };
@@ -316,36 +303,18 @@ export function historyFilterSummary(form: PracticeSettingsForm): string {
     if (preset === "never") parts.push("Never attempted");
     if (preset === "attempted") parts.push("Attempted before");
     if (preset === "custom") parts.push(`${form.counterRanges.reviewed.join("–")} attempts`);
-    if (form.mastery.length)
-        parts.push(
-            form.mastery
-                .map(
-                    (v) =>
-                        ({
-                            needs_work: "Needs work",
-                            learning: "Learning",
-                            confident: "Confident",
-                            unassessed: "Unassessed",
-                        })[v],
-                )
-                .join(" or "),
-        );
     if (form.lastSubmissionDays != null)
         parts.push(
             form.lastSubmissionWindow === "outside"
                 ? `No submission in the last ${form.lastSubmissionDays} days`
                 : `Submitted in the last ${form.lastSubmissionDays} days`,
         );
-    if (form.historyEngagement)
-        parts.push(
-            { working: "Working on", revisit: "Revisit", later: "Later", ignored: "Ignored" }[form.historyEngagement],
-        );
     if (form.lastOutcome !== "any") parts.push(`Last graded result: ${form.lastOutcome}`);
     for (const key of ["seen", "correct", "skipped"] as const) {
         if (form.counterEnabled[key])
             parts.push(`${form.counterRanges[key].join("–")} ${key === "seen" ? "logged submissions" : key}`);
     }
-    return parts.join(" · ") || "Any attempt history, mastery and submission date";
+    return parts.join(" · ") || "Any attempt history and submission date";
 }
 
 /** Commit a count draft on blur, leaving the previous filter intact on rejection. */

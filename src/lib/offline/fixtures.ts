@@ -1,34 +1,28 @@
 /**
- * Fixture packages: a real, checksum-correct download with no server behind it.
- *
- * The production package endpoints exist; these fixtures keep the repository
- * and browser lifecycle deterministic without requiring a signed-in server for
- * every unit/E2E run. The whole install → query → write → overlay path is
- * exercised against packages built here — by the same `pageChecksum` the
- * installer verifies, so a fixture that would not survive the real installer
- * does not pass here either.
- *
- * These are also the shared dataset the contract asks for: "contract tests must
- * run the same fixtures through the online eligibility mirror and local engine".
+ * Fixture packages (Offline v2): real, checksum-correct downloads with no
+ * server behind them, including Practice v2 workspace snapshots and Review v1
+ * debriefs.
  */
 
-import { pageChecksum } from "./checksum";
-import { problemAssets } from "./assets";
-import { defaultPracticeSettings } from "#lib/trainer.js";
+import type { ProblemDebrief } from "#lib/debrief.js";
+import type { ProblemProgress } from "#lib/progress.js";
 import type { PracticeSessionRow } from "#lib/sessions.js";
+import { defaultPracticeSettings } from "#lib/trainer.js";
+import { problemAssets } from "./assets";
+import { pageChecksum } from "./checksum";
 import type { OfflineRepository } from "./repository";
 import type {
-    OfflineAssetV1,
-    OfflinePackageBaseStateV1,
-    OfflinePackageCreatedV1,
-    OfflinePackagePageV1,
-    OfflinePersonalStateV1,
-    OfflinePlacementV1,
-    OfflineProblemRatingV1,
-    OfflineProblemV1,
+    OfflineAsset,
+    OfflinePackageBaseState,
+    OfflinePackageCreated,
+    OfflinePackagePage,
+    OfflinePersonalState,
+    OfflinePlacement,
+    OfflineProblem,
+    OfflineProblemRating,
     OfflineScope,
+    OfflineWorkspaceSnapshot,
 } from "./types";
-import type { ProblemProgress } from "#lib/progress.js";
 
 /** A deterministic, correctly-shaped UUID. Fixtures must be reproducible. */
 export function fixtureUuid(seed: string): string {
@@ -46,7 +40,6 @@ export function fixtureUuid(seed: string): string {
     return [
         all.slice(0, 8),
         all.slice(8, 12),
-        // Pin the version/variant nibbles so the value is a well-formed v4.
         `4${all.slice(13, 16)}`,
         `8${all.slice(17, 20)}`,
         all.slice(20, 32),
@@ -59,16 +52,17 @@ export type FixtureProblem = {
     topic: string;
     choices?: string[] | null;
     answerIndex?: number | null;
-    answerStatus?: OfflineProblemV1["answerStatus"];
+    answerStatus?: OfflineProblem["answerStatus"];
     officialSolutions?: string[] | null;
     verified?: boolean;
     isComputational?: boolean;
     tags?: string[] | null;
     standalone?: boolean;
-    couplingKind?: OfflineProblemV1["couplingKind"];
+    couplingKind?: OfflineProblem["couplingKind"];
     bundleKey?: string | null;
     rating?: { rating: number; rd: number; attempts: number } | null;
     progress?: ProblemProgress | null;
+    debrief?: ProblemDebrief | null;
     placements: {
         placementId: number;
         testId: number;
@@ -79,7 +73,7 @@ export type FixtureProblem = {
         division?: string | null;
         format?: string | null;
         year?: number | null;
-        couplingMode?: NonNullable<OfflinePlacementV1["test"]>["couplingMode"];
+        couplingMode?: NonNullable<OfflinePlacement["test"]>["couplingMode"];
     }[];
 };
 
@@ -90,21 +84,20 @@ export type FixtureSpec = {
     requestId?: string;
     packageRevision?: string;
     contentRevision?: string;
-    sessionId?: number | null;
+    workspace?: OfflineWorkspaceSnapshot;
     scope: OfflineScope;
     problems: FixtureProblem[];
-    /** Problems per page; small values exercise the multi-page install path. */
     pageSize?: number;
     downloadedAt?: string;
 };
 
 export type FixturePackage = {
-    created: OfflinePackageCreatedV1;
-    pages: OfflinePackagePageV1[];
-    base: OfflinePackageBaseStateV1;
+    created: OfflinePackageCreated;
+    pages: OfflinePackagePage[];
+    base: OfflinePackageBaseState;
 };
 
-function toProblem(fixture: FixtureProblem, contentRevision: string, assets: OfflineAssetV1[]): OfflineProblemV1 {
+function toProblem(fixture: FixtureProblem, contentRevision: string, assets: OfflineAsset[]): OfflineProblem {
     return {
         canonicalId: fixture.canonicalId,
         contentRevision,
@@ -130,7 +123,7 @@ function toProblem(fixture: FixtureProblem, contentRevision: string, assets: Off
     };
 }
 
-function toPlacements(fixture: FixtureProblem, packageRevision: string): OfflinePlacementV1[] {
+function toPlacements(fixture: FixtureProblem, packageRevision: string): OfflinePlacement[] {
     return fixture.placements.map((placement) => ({
         packageRevision,
         placementId: placement.placementId,
@@ -169,8 +162,8 @@ export function fixtureSession(
         is_root: false,
         last_active_at: startedAt,
         last_submission_at: null,
-        name: "Offline practice",
-        preset_key: null,
+        name: "For You",
+        preset_key: "core_mix",
         settings: {
             ...defaultPracticeSettings(),
             mode: "new",
@@ -189,18 +182,16 @@ export function fixtureSession(
     };
 }
 
-/** Build a complete, checksum-correct package from a fixture spec. */
 export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePackage> {
     const packageId = spec.packageId ?? fixtureUuid("package");
     const checkoutId = spec.checkoutId ?? fixtureUuid("checkout");
     const requestId = spec.requestId ?? fixtureUuid("request");
     const packageRevision = spec.packageRevision ?? fixtureUuid("revision");
     const contentRevision = spec.contentRevision ?? fixtureUuid("content");
-    const sessionId = spec.sessionId === undefined ? 1 : spec.sessionId;
     const pageSize = spec.pageSize ?? 250;
     const downloadedAt = spec.downloadedAt ?? "2026-08-13T00:00:00.000Z";
 
-    const pages: OfflinePackagePageV1[] = [];
+    const pages: OfflinePackagePage[] = [];
     let problemCount = 0;
     let placementCount = 0;
     let assetCount = 0;
@@ -212,11 +203,12 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
     if (chunks.length === 0) chunks.push([]);
 
     for (const [pageIndex, chunk] of chunks.entries()) {
-        const problems: OfflineProblemV1[] = [];
-        const placements: OfflinePlacementV1[] = [];
-        const assets: OfflineAssetV1[] = [];
-        const ratings: OfflineProblemRatingV1[] = [];
-        const personalStates: OfflinePersonalStateV1[] = [];
+        const problems: OfflineProblem[] = [];
+        const placements: OfflinePlacement[] = [];
+        const assets: OfflineAsset[] = [];
+        const ratings: OfflineProblemRating[] = [];
+        const personalStates: OfflinePersonalState[] = [];
+        const debriefs: ProblemDebrief[] = [];
 
         for (const fixture of chunk) {
             const own = await problemAssets({
@@ -241,6 +233,9 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
                     progress: fixture.progress,
                 });
             }
+            if (fixture.debrief) {
+                debriefs.push(fixture.debrief);
+            }
         }
 
         const records = {
@@ -253,6 +248,7 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
             placements,
             assets,
             personalStates,
+            debriefs,
             ratings,
         };
 
@@ -261,7 +257,7 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
         assetCount += assets.length;
 
         pages.push({
-            version: 1,
+            version: 2,
             packageId,
             checkoutId,
             packageRevision,
@@ -273,6 +269,7 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
                 placements: placements.length,
                 assets: assets.length,
                 personalStates: personalStates.length,
+                debriefs: debriefs.length,
                 ratings: ratings.length,
             },
             checksum: await pageChecksum({
@@ -286,21 +283,24 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
         });
     }
 
-    const base = {
+    const base: OfflinePackageBaseState = {
         playerRating: {
             rating: 1200,
             rd: 80,
             matches: 12,
             last_match_at: downloadedAt,
         },
-        session: sessionId == null ? null : fixtureSession(spec.userId, sessionId),
+        workspace: spec.workspace ?? {
+            activeSessionId: null,
+            sessions: [],
+            entries: [],
+        },
     };
-    const created: OfflinePackageCreatedV1 = {
-        version: 1,
+    const created: OfflinePackageCreated = {
+        version: 2,
         packageId,
         requestId,
         checkoutId,
-        sessionId,
         normalizedScope: spec.scope,
         contentRevision,
         packageRevision,
@@ -322,7 +322,6 @@ export async function buildFixturePackage(spec: FixtureSpec): Promise<FixturePac
     };
 }
 
-/** Install a fixture package end to end, exactly as a real download would. */
 export async function installFixturePackage(
     repository: OfflineRepository,
     fixture: FixturePackage,
@@ -348,11 +347,6 @@ export async function installFixturePackage(
 const GEOMETRY_SERIES = 10;
 const ALGEBRA_SERIES = 20;
 
-/**
- * A Geometry/AMC package with an out-of-scope Algebra neighbour, matching the
- * acceptance scenario's first three steps: a query can narrow this package but
- * cannot expand into Algebra content that was never downloaded.
- */
 export function geometryFixtureProblems(): FixtureProblem[] {
     return [
         {
@@ -381,8 +375,6 @@ export function geometryFixtureProblems(): FixtureProblem[] {
             canonicalId: 102,
             statement: "Find the area of a triangle with legs $3$ and $4$.",
             topic: "G",
-            // A one-element `choices` array is a free-response answer key, not
-            // an option list. Nothing may render it as choice A.
             choices: ["6"],
             answerIndex: 0,
             rating: { rating: 1250, rd: 70, attempts: 22 },
@@ -399,8 +391,6 @@ export function geometryFixtureProblems(): FixtureProblem[] {
                     format: "Sprint",
                     year: 2024,
                 },
-                // The same real-world problem, placed under a second test. Its
-                // canonical is one row; both placements come down.
                 {
                     placementId: 1103,
                     testId: 502,
@@ -421,7 +411,6 @@ export function geometryFixtureProblems(): FixtureProblem[] {
             choices: ["9"],
             answerIndex: 0,
             rating: { rating: 1400, rd: 90, attempts: 8 },
-            // Already attempted before the download: New mode must skip it.
             progress: {
                 times_seen: 2,
                 times_correct: 1,
@@ -430,10 +419,7 @@ export function geometryFixtureProblems(): FixtureProblem[] {
                 last_correct: true,
                 last_reviewed_at: "2026-08-01T00:00:00.000Z",
                 last_submission_at: "2026-08-01T00:00:00.000Z",
-                next_review_at: "2026-09-01T00:00:00.000Z",
                 solved: true,
-                mastery: "learning",
-                engagement: "working",
             },
             placements: [
                 {
@@ -474,11 +460,10 @@ export function geometryFixtureProblems(): FixtureProblem[] {
     ];
 }
 
-/** A second, overlapping package that also contains canonical 102. */
 export function overlappingFixtureProblems(): FixtureProblem[] {
     const geometry = geometryFixtureProblems();
     return [
-        geometry[1],
+        geometry[1]!,
         {
             canonicalId: 201,
             statement: "Solve $2x + 5 = 11$ for $x$.",

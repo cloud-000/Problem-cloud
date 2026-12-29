@@ -124,17 +124,12 @@ describe("scope normalization", () => {
 
 describe("package creation", () => {
     const request = {
-        version: 1,
+        version: 2,
         packageId: fixtureUuid("package"),
         requestId: fixtureUuid("request"),
         deviceId: fixtureUuid("device"),
         scope: { topic: [], seriesIds: [], seriesScopes: {} },
         problemLimit: 20,
-        session: {
-            sessionId: null,
-            name: "Offline practice",
-            settings: { mode: "new", format: "practice" },
-        },
     };
 
     test("accepts the explicit default download amount", () => {
@@ -280,7 +275,7 @@ describe("package pages", () => {
 describe("sync results", () => {
     test("discriminate error from success on status", () => {
         const error = parseSyncResult({
-            version: 1,
+            version: 2,
             status: "error",
             code: "auth_required",
             retryable: false,
@@ -292,7 +287,7 @@ describe("sync results", () => {
     test("reject an error code this client has never heard of", () => {
         expect(() =>
             parseSyncResult({
-                version: 1,
+                version: 2,
                 status: "error",
                 code: "vibes",
                 retryable: true,

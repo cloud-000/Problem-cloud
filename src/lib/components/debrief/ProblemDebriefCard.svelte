@@ -32,8 +32,8 @@
     };
 
     let {
-        supabase,
-        userId,
+        supabase = undefined,
+        userId = undefined,
         problem,
         attempt = null,
         debrief = null,
@@ -44,10 +44,11 @@
         advanceLabel = undefined,
         onadvance = undefined,
         onsaved,
+        saveNotes = undefined,
         class: className = "",
     }: {
-        supabase: SupabaseClient<Database>;
-        userId: string;
+        supabase?: SupabaseClient<Database>;
+        userId?: string;
         problem: ProblemRow;
         attempt?: DebriefAttempt | null;
         debrief?: ProblemDebrief | null;
@@ -62,6 +63,8 @@
         advanceLabel?: string;
         onadvance?: () => void;
         onsaved?: (saved: ProblemDebrief) => void;
+        /** Optional custom notes saver (used by PracticeView for both online and offline v2). */
+        saveNotes?: (input: { bottleneck: Bottleneck | null; takeaway: string | null }) => Promise<ProblemDebrief>;
         class?: string;
     } = $props();
 
@@ -138,20 +141,26 @@
                 },
                 delayMs: 1000,
                 write: async (draft) => {
-                    const saved = !includeSchedule
-                        ? await saveDebriefNotes(supabase, userId, {
-                              problemId: cid,
-                              bottleneck: draft.bottleneck,
-                              takeaway: draft.takeaway,
-                          })
-                        : await saveProblemDebrief(supabase, userId, {
-                              problemId: cid,
-                              bottleneck: draft.bottleneck,
-                              takeaway: draft.takeaway,
-                              requeueAfter: draft.requeueAfter,
-                              requeueReason: draft.requeueReason,
-                              markDebriefed: true,
-                          });
+                    const saved =
+                        !includeSchedule && saveNotes
+                            ? await saveNotes({
+                                  bottleneck: draft.bottleneck,
+                                  takeaway: draft.takeaway,
+                              })
+                            : !includeSchedule
+                              ? await saveDebriefNotes(supabase!, userId!, {
+                                    problemId: cid,
+                                    bottleneck: draft.bottleneck,
+                                    takeaway: draft.takeaway,
+                                })
+                              : await saveProblemDebrief(supabase!, userId!, {
+                                    problemId: cid,
+                                    bottleneck: draft.bottleneck,
+                                    takeaway: draft.takeaway,
+                                    requeueAfter: draft.requeueAfter,
+                                    requeueReason: draft.requeueReason,
+                                    markDebriefed: true,
+                                });
                     if (activeCid === cid) {
                         lastSelfSavedAt = saved.updated_at;
                     }

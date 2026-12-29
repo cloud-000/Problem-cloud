@@ -57,15 +57,6 @@ function summary(overrides: Partial<ProblemStateSummary> = {}): ProblemStateSumm
         attempted: 4,
         skipped_only: 1,
         review_due: 0,
-        unassessed: 0,
-        needs_work: 0,
-        learning: 0,
-        confident: 0,
-        no_plan: 0,
-        working: 0,
-        revisit: 0,
-        later: 0,
-        ignored: 0,
         ...overrides,
     };
 }

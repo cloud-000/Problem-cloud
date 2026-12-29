@@ -1,29 +1,27 @@
 /**
- * The offline module's public surface.
- *
- * Everything the app touches goes through here: contracts and their parsers, the
- * versioned repository, the query engine, and the connectivity state machine.
- * Fixtures are deliberately **not** re-exported — they are test/dev data and
- * importing them from app code would pull a sample corpus into the bundle.
+ * The offline module's public surface (Offline v2).
  */
 
 export * from "./types";
 export * from "./limits";
 export { OfflineParseError, tryParse, type Parser } from "./parse";
 export {
-    MASTERY_VALUES,
-    ENGAGEMENT_VALUES,
+    BOTTLENECK_VALUES,
+    REQUEUE_REASON_VALUES,
     countsAgree,
     normalizeScope,
     parseOperation,
     parsePackageCreated,
     parsePackagePage,
     parsePracticeQuery,
+    parseProblemDebrief,
+    parseProblemProgress,
     parseScope,
     parseSyncError,
     parseSyncRequest,
     parseSyncResponse,
     parseSyncResult,
+    parseWorkspaceSnapshot,
 } from "./contracts";
 export {
     assetKey,
@@ -36,11 +34,12 @@ export {
 export { assetKeysAgree, problemAssetKeys, problemAssets, problemImageUrls } from "./assets";
 export { OfflineClock, offlineClock, newUUID, type LocalEventStamp } from "./clock";
 export {
+    effectiveDebrief,
     effectiveProgress,
     groupByCanonical,
     hasPriorActivity,
+    type DebriefOverride,
     type EffectiveProgress,
-    type OrganizationOverride,
 } from "./overlay";
 export {
     candidateIsMultipleChoice,
@@ -48,9 +47,9 @@ export {
     coverageOf,
     matchesAttributes,
     missingCoverage,
-    newModeEligible,
     orderCandidates,
     placementMatchesScope,
+    practiceEligible,
     runPracticeQuery,
     seededRank,
     toPracticeProblem,

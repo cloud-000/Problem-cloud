@@ -3,7 +3,6 @@
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import OfflinePracticeRoute from "./OfflinePracticeRoute.svelte";
     import PracticeLaunchRoute from "./PracticeLaunchRoute.svelte";
 
     let { data }: { data: PageData } = $props();
@@ -16,7 +15,6 @@
                 params.has("mock_test") ||
                 (params.has("create") && params.get("create") !== "practice")),
     );
-    let offlinePackage = $derived(params.get("offlinePackage"));
     let requestedProblem = $derived.by(() => {
         const n = Number(params.get("problem"));
         return Number.isInteger(n) && n > 0 ? n : null;
@@ -49,11 +47,7 @@
     <title>Practice · ProblemCloud</title>
 </svelte:head>
 
-{#if offlinePackage != null}
-    {#key offlinePackage}
-        <OfflinePracticeRoute {data} packageId={offlinePackage} />
-    {/key}
-{:else if !redirectToTests}
+{#if !redirectToTests}
     {#key `${sessionParam ?? ""}:${requestedProblem ?? ""}:${requestedRetryProblemId ?? ""}:${startReviewQueue ? 1 : 0}`}
         <PracticeLaunchRoute {data} {sessionParam} {requestedProblem} {requestedRetryProblemId} {startReviewQueue} />
     {/key}

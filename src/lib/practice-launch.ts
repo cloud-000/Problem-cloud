@@ -76,9 +76,7 @@ export function parsePracticeLaunch(url: URL): ParsedPracticeLaunch {
 
 type DraftScope = Pick<PracticeSettings, "topic" | "tags" | "tagMatch" | "seriesIds" | "seriesScopes">;
 type DraftPace = Pick<PracticeSettings, "targetPaceMode" | "targetPaceSeconds">;
-type PracticeDraftSettings = Partial<
-    Pick<PracticeSettings, keyof typeof practiceFields | "mastery"> & DraftScope & DraftPace
->;
+type PracticeDraftSettings = Partial<Pick<PracticeSettings, keyof typeof practiceFields> & DraftScope & DraftPace>;
 type Pool = "never" | "any" | "missed" | "attempted";
 
 export type SessionDraft =
@@ -114,10 +112,8 @@ export function draftRequiresAccount(draft: SessionDraft): boolean {
         settings.timesCorrect != null ||
         settings.timesSkipped != null ||
         settings.lastSubmissionDays != null ||
-        settings.historyEngagement != null ||
         settings.historyOrder === "oldest" ||
         (settings.lastOutcome != null && settings.lastOutcome !== "any") ||
-        Boolean(settings.mastery?.length) ||
         Boolean(
             settings.difficulty &&
             (settings.difficulty[0] !== RATING_RANGE[0] || settings.difficulty[1] !== RATING_RANGE[1]),
@@ -178,7 +174,6 @@ const practiceFields = {
     timesSkipped: ["skipped", range(0, MAX_HISTORY_COUNT), null],
     lastSubmissionDays: ["days", integer(1, 365), null],
     lastSubmissionWindow: ["window", choice("within", "outside"), "outside"],
-    historyEngagement: ["status", choice("working", "revisit", "later", "ignored"), null],
     historyOrder: ["order", choice("random", "oldest"), "random"],
     lastOutcome: ["outcome", choice("any", "correct", "incorrect"), "any"],
     adaptive: ["adaptive", flag, true],
@@ -213,7 +208,6 @@ const draftOnlyKeys = new Set<string>([
     "reveal",
     "targetPace",
     "targetPaceSeconds",
-    "mastery",
     ...Object.values(practiceFields).map(([param]) => param),
 ]);
 const scopedKey = /^(?:division|format|numbers|years)\.(.+)$/;
@@ -221,7 +215,7 @@ const scopedKey = /^(?:division|format|numbers|years)\.(.+)$/;
 export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error?: string } {
     const params = url.searchParams;
     const format = params.get("create");
-    if (params.has("session") || params.has("offlinePackage")) return { draft: null };
+    if (params.has("session")) return { draft: null };
     if (format == null) {
         const { intent, hadLaunchParams, cleanedUrl } = parsePracticeLaunch(url);
         if (!intent)
@@ -296,7 +290,6 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
                 const value = read<PracticeSettings[typeof key]>(param, parse) ?? fallback;
                 Object.assign(settings, { [key]: value });
             }
-            settings.mastery = list("mastery", choice("unassessed", "needs_work", "learning", "confident"));
             draft = { kind: format, name, settings };
             break;
         }
@@ -406,7 +399,6 @@ export function writeSessionDraft(current: URL, draft: SessionDraft): URL {
                 if (value == null || JSON.stringify(value) === JSON.stringify(fallback)) continue;
                 write(param, typeof value === "object" ? value.join("..") : value);
             }
-            write("mastery", draft.settings.mastery);
             break;
         case "timed":
             writeScope(draft.scope);

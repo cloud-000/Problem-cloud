@@ -1,6 +1,6 @@
 import { buildFixturePackage, GEOMETRY_SCOPE, geometryFixtureProblems } from "../src/lib/offline/fixtures";
 import { runPracticeQuery, type QueryCandidate } from "../src/lib/offline/query";
-import type { OfflinePlacementV1, OfflineProblemV1, PracticeQueryV1 } from "../src/lib/offline/types";
+import type { OfflinePlacement, OfflineProblem, PracticeQuery } from "../src/lib/offline/types";
 
 const encoder = new TextEncoder();
 
@@ -8,10 +8,12 @@ function bytes(value: unknown): number {
     return encoder.encode(JSON.stringify(value)).byteLength;
 }
 
+const PACKAGE_ID = "00000000-0000-4000-8000-0000000000bb";
+
 function candidate(id: number): QueryCandidate {
     const topic = ["A", "C", "G", "N"][id % 4];
     const seriesId = (id % 12) + 1;
-    const problem: OfflineProblemV1 = {
+    const problem: OfflineProblem = {
         canonicalId: id,
         contentRevision: "measurement",
         statement: `Synthetic problem ${id}: solve $x_${id} + 1 = 2$.`,
@@ -31,7 +33,7 @@ function candidate(id: number): QueryCandidate {
         builtAt: "2026-08-13T00:00:00.000Z",
         assetKeys: [],
     };
-    const placement: OfflinePlacementV1 = {
+    const placement: OfflinePlacement = {
         packageRevision: "measurement",
         placementId: id,
         canonicalId: id,
@@ -51,6 +53,7 @@ function candidate(id: number): QueryCandidate {
     return {
         canonicalId: id,
         problem,
+        sourcePackageIds: [PACKAGE_ID],
         placements: [placement],
         rating:
             id % 10 === 0
@@ -71,22 +74,19 @@ function candidate(id: number): QueryCandidate {
                       last_correct: null,
                       last_reviewed_at: null,
                       last_submission_at: null,
-                      next_review_at: null,
                       solved: false,
-                      mastery: id % 10 === 0 ? "learning" : null,
-                      engagement: null,
                   }
                 : null,
+        debrief: null,
         progressIsProvisional: false,
     };
 }
 
-const base: PracticeQueryV1 = {
-    version: 1,
+const base: PracticeQuery = {
+    version: 2,
+    intent: "practice",
     userId: "00000000-0000-4000-8000-0000000000aa",
-    packageIds: ["00000000-0000-4000-8000-0000000000bb"],
-    sessionId: 1,
-    mode: "new",
+    packageIds: [PACKAGE_ID],
     filters: {
         topic: [],
         seriesIds: [],
@@ -96,7 +96,13 @@ const base: PracticeQueryV1 = {
         computational: null,
         answerAvailability: "with",
         solutionAvailability: "any",
-        mastery: [],
+        timesSeen: [0, 0],
+        timesReviewed: null,
+        timesCorrect: null,
+        timesSkipped: null,
+        lastSubmissionCutoff: null,
+        lastSubmissionWindow: "outside",
+        lastOutcome: "any",
     },
     excludeCanonicalIds: [],
     order: { kind: "nearest-rating", seed: "measurement", ratingCenter: 1200 },
@@ -107,7 +113,7 @@ function percentile(values: number[], fraction: number): number {
     return values[Math.min(values.length - 1, Math.floor(values.length * fraction))];
 }
 
-function measure(candidates: QueryCandidate[], query: PracticeQueryV1) {
+function measure(candidates: QueryCandidate[], query: PracticeQuery) {
     for (let i = 0; i < 10; i += 1) runPracticeQuery(candidates, query);
     const samples: number[] = [];
     for (let i = 0; i < 100; i += 1) {
@@ -151,7 +157,8 @@ const results = {
                     verifiedOnly: true,
                     computational: true,
                     solutionAvailability: "with",
-                    mastery: ["unassessed", "learning"],
+                    timesSeen: null,
+                    lastOutcome: "any",
                 },
             }),
         })),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fetchRequiredAsset, offlineMediaUrl, rewriteProblemMedia } from "./media";
-import type { OfflineProblemV1 } from "./types";
+import type { OfflineProblem } from "./types";
 
 describe("revision-addressed media", () => {
     test("routes a declared image through exactly one revision", () => {
@@ -30,7 +30,7 @@ describe("revision-addressed media", () => {
             notes: null,
             builtAt: "2026-08-13T00:00:00.000Z",
             assetKeys: ["a"],
-        } satisfies OfflineProblemV1;
+        } satisfies OfflineProblem;
         const rewritten = rewriteProblemMedia(problem, "revision-a", [
             {
                 key: "a",
@@ -64,7 +64,7 @@ describe("revision-addressed media", () => {
             notes: null,
             builtAt: "2026-08-13T00:00:00.000Z",
             assetKeys: ["a"],
-        } satisfies OfflineProblemV1;
+        } satisfies OfflineProblem;
         const rewritten = rewriteProblemMedia(problem, "revision-a", [
             {
                 key: "a",

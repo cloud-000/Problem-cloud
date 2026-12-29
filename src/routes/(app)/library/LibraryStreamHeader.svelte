@@ -93,8 +93,6 @@
             `Status: ${filters.reviewStatus?.map(readable).join(", ")}`,
             Boolean(filters.reviewStatus?.length),
         );
-        add("mastery", `Mastery: ${filters.mastery?.map(readable).join(", ")}`, Boolean(filters.mastery?.length));
-        add("engagement", `Plan: ${filters.engagement?.map(readable).join(", ")}`, Boolean(filters.engagement?.length));
         if (filters.isOfficial != null) add("isOfficial", filters.isOfficial ? "Official" : "Not official");
         if (filters.isComputational != null)
             add("isComputational", filters.isComputational ? "Computational" : "Not computational");

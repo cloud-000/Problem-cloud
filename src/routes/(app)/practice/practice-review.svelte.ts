@@ -9,13 +9,8 @@ import {
     REQUEUE_PRESET_DAYS,
     canonicalProblemId,
     dueReviewProblemIds,
-    fetchBookmarkedProblemIds,
-    fetchProblemDebrief,
-    fetchUserDebriefs,
-    graduateRequeuedProblem,
     requeueStateFor,
-    schedulePracticeRetry,
-    setProblemBookmark,
+    type Bottleneck,
     type ProblemDebrief,
     type RequeueReason,
 } from "#lib/debrief.js";
@@ -44,7 +39,8 @@ export type PracticeReviewDeps = {
 
 /**
  * Owns global bookmarks, problem debriefs, and the spaced-retry review queue
- * for PracticeView.
+ * for PracticeView — working identically in online and Offline v2 modes via
+ * `TrainerDataSource`.
  */
 export class PracticeReviewController {
     // Bookmarks
@@ -67,8 +63,11 @@ export class PracticeReviewController {
         this.#deps = deps;
     }
 
+    /** True whenever Review v1 (bookmarks, debrief notes, re-solve queue) is enabled. */
     get isOnlineAuth(): boolean {
-        return Boolean(this.#deps.getUser() && this.#deps.getSource().kind === "online");
+        const source = this.#deps.getSource();
+        if (!source.capabilities.review) return false;
+        return source.kind === "offline" || Boolean(this.#deps.getUser());
     }
 
     get isBookmarked(): boolean {
@@ -134,10 +133,10 @@ export class PracticeReviewController {
     }
 
     async loadServerBookmarkIds(): Promise<void> {
-        const user = this.#deps.getUser();
-        if (!user || this.#deps.getSource().kind !== "online") return;
+        const source = this.#deps.getSource();
+        if (!this.isOnlineAuth || !source.getBookmarkedProblemIds) return;
         try {
-            const ids = await fetchBookmarkedProblemIds(this.#deps.getSupabase(), user.id);
+            const ids = await source.getBookmarkedProblemIds();
             this.bookmarkedCanonicalIds.clear();
             for (const id of ids) {
                 this.bookmarkedCanonicalIds.add(id);
@@ -182,8 +181,8 @@ export class PracticeReviewController {
 
     async toggleBookmark(): Promise<void> {
         const problem = this.#deps.getProblem();
-        const user = this.#deps.getUser();
-        if (!problem || !user || this.bookmarkBusy || !this.isOnlineAuth) return;
+        const source = this.#deps.getSource();
+        if (!problem || this.bookmarkBusy || !this.isOnlineAuth || !source.setBookmark) return;
         const cid = canonicalProblemId(problem);
         const wasSaved = this.bookmarkedCanonicalIds.has(cid);
         const nextSaved = !wasSaved;
@@ -191,7 +190,7 @@ export class PracticeReviewController {
         if (nextSaved) this.bookmarkedCanonicalIds.add(cid);
         else this.bookmarkedCanonicalIds.delete(cid);
         try {
-            const updated = await setProblemBookmark(this.#deps.getSupabase(), user.id, cid, nextSaved);
+            const updated = await source.setBookmark(cid, nextSaved);
             this.upsertSavedDebrief(updated);
             toasts.info(wasSaved ? "Bookmark removed" : "Bookmarked · Find it in Problems");
         } catch (e) {
@@ -215,10 +214,10 @@ export class PracticeReviewController {
     }
 
     async refreshDebriefs(): Promise<void> {
-        const user = this.#deps.getUser();
-        if (!user || this.#deps.getSource().kind !== "online") return;
+        const source = this.#deps.getSource();
+        if (!this.isOnlineAuth || !source.getDebriefs) return;
         try {
-            const rows = await fetchUserDebriefs(this.#deps.getSupabase(), user.id);
+            const rows = await source.getDebriefs();
             this.allDebriefs = rows;
             if (rows.length === 0 || rows.some((d) => typeof d.bookmarked === "boolean")) {
                 this.bookmarkedCanonicalIds.clear();
@@ -232,15 +231,16 @@ export class PracticeReviewController {
     }
 
     syncActiveProblemDebrief(problem: ProblemRow | null): void {
-        const user = this.#deps.getUser();
-        if (!problem || !user || this.#deps.getSource().kind !== "online") {
+        const source = this.#deps.getSource();
+        if (!problem || !this.isOnlineAuth || !source.getDebrief) {
             this.currentDebrief = null;
             return;
         }
         const seq = ++this.#debriefLoadSeq;
         const cid = canonicalProblemId(problem);
         this.currentDebrief = this.allDebriefs.find((d) => d.problem_id === cid) ?? null;
-        fetchProblemDebrief(this.#deps.getSupabase(), user.id, cid)
+        source
+            .getDebrief(cid)
             .then((row) => {
                 if (seq === this.#debriefLoadSeq) this.currentDebrief = row;
             })
@@ -274,28 +274,35 @@ export class PracticeReviewController {
     }
 
     upsertSavedDebrief(saved: ProblemDebrief): void {
-        this.currentDebrief = saved;
+        const problem = this.#deps.getProblem();
+        if (problem && canonicalProblemId(problem) === saved.problem_id) {
+            this.currentDebrief = saved;
+        }
         const idx = this.allDebriefs.findIndex((d) => d.problem_id === saved.problem_id);
         this.allDebriefs =
             idx >= 0 ? this.allDebriefs.map((d, i) => (i === idx ? saved : d)) : [...this.allDebriefs, saved];
     }
 
+    async saveNotes(
+        canonicalId: number,
+        input: { bottleneck: Bottleneck | null; takeaway: string | null },
+    ): Promise<ProblemDebrief> {
+        const source = this.#deps.getSource();
+        if (!this.isOnlineAuth || !source.saveDebriefNotes) {
+            throw new Error("Debrief notes are unavailable.");
+        }
+        const saved = await source.saveDebriefNotes(canonicalId, input);
+        this.upsertSavedDebrief(saved);
+        return saved;
+    }
+
     async scheduleRetry(canonicalId: number, reason: RequeueReason | null, days = DEFAULT_REQUEUE_DAYS): Promise<void> {
-        const user = this.#deps.getUser();
-        if (!user || this.#deps.getSource().kind !== "online") return;
+        const source = this.#deps.getSource();
+        if (!this.isOnlineAuth || !source.scheduleRetry) return;
         this.reviewSaving = true;
         try {
-            const updated = await schedulePracticeRetry(this.#deps.getSupabase(), user.id, canonicalId, reason, days);
-            const problem = this.#deps.getProblem();
-            if (problem && canonicalProblemId(problem) === canonicalId) {
-                this.currentDebrief = updated;
-            }
-            const idx = this.allDebriefs.findIndex((d) => d.problem_id === canonicalId);
-            if (idx >= 0) {
-                this.allDebriefs = this.allDebriefs.map((d, i) => (i === idx ? updated : d));
-            } else {
-                this.allDebriefs = [updated, ...this.allDebriefs];
-            }
+            const updated = await source.scheduleRetry(canonicalId, reason, days);
+            this.upsertSavedDebrief(updated);
         } catch (e) {
             console.error("Failed to update review schedule:", e);
             toasts.error("Could not update review queue.");
@@ -305,9 +312,10 @@ export class PracticeReviewController {
     }
 
     graduateProblem(canonicalId: number): void {
-        const user = this.#deps.getUser();
-        if (!user || this.#deps.getSource().kind !== "online") return;
-        void graduateRequeuedProblem(this.#deps.getSupabase(), user.id, canonicalId)
+        const source = this.#deps.getSource();
+        if (!this.isOnlineAuth || !source.graduateProblem) return;
+        void source
+            .graduateProblem(canonicalId)
             .then((graduated) => {
                 if (!graduated) return;
                 if (this.currentDebrief?.problem_id === canonicalId) {

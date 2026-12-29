@@ -31,9 +31,6 @@ export function requiresExplicitProblemIds(filters: Filters): boolean {
     if (filters.reviewStatus?.length) return true;
     if (filters.quality != null) return true;
     if (filters.verified === false) return true;
-    if (filters.engagement?.length && (filters.engagement.length > 1 || filters.engagement[0] === "none")) {
-        return true;
-    }
     return false;
 }
 
@@ -87,9 +84,6 @@ export function buildLibraryPracticeLaunch(
     const tagMatch = tags.length > 0 ? (filters.tagMatch ?? "all") : "any";
     const verifiedOnly = filters.verified === true;
     const computational = filters.isComputational ?? null;
-    const mastery = filters.mastery ? [...filters.mastery] : [];
-    const engagementOnly =
-        filters.engagement?.length === 1 && filters.engagement[0] !== "none" ? filters.engagement[0] : null;
     const trimmedSearch = filters.search?.trim();
 
     const nameParts: string[] = [];
@@ -144,8 +138,6 @@ export function buildLibraryPracticeLaunch(
         adaptive,
         verifiedOnly,
         computational,
-        mastery,
-        ...(engagementOnly ? { historyEngagement: engagementOnly } : {}),
     };
 
     const handoff: Extract<PracticeHandoffInput, { kind: "custom" }> = {

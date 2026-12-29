@@ -229,8 +229,6 @@
         customForm.counterEnabled.correct = false;
         customForm.counterEnabled.skipped = false;
         customForm.lastSubmissionDays = null;
-        customForm.historyEngagement = null;
-        customForm.mastery = [];
         customForm.problemIds = null;
         if (preset === "unseen") {
             customForm.counterEnabled.seen = true;

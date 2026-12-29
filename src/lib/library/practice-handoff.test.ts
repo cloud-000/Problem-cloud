@@ -14,8 +14,6 @@ describe("buildLibraryPracticeLaunch", () => {
                 difficulty: [1200, 1800],
                 verified: true,
                 isComputational: false,
-                mastery: ["needs_work"],
-                engagement: ["revisit"],
             },
             { seriesName: "AMC 10" },
         );
@@ -40,8 +38,6 @@ describe("buildLibraryPracticeLaunch", () => {
         expect(launch.settings.adaptive).toBe(false);
         expect(launch.settings.verifiedOnly).toBe(true);
         expect(launch.settings.computational).toBe(false);
-        expect(launch.settings.mastery).toEqual(["needs_work"]);
-        expect(launch.settings.historyEngagement).toBe("revisit");
         expect(launch.handoff).toEqual({
             kind: "custom",
             name: launch.name,
@@ -101,8 +97,6 @@ describe("buildLibraryPracticeLaunch", () => {
         expect(requiresExplicitProblemIds({ tags: ["vietas-formulas"] })).toBe(false);
         expect(requiresExplicitProblemIds({ quality: [60, 100] })).toBe(true);
         expect(requiresExplicitProblemIds({ verified: false })).toBe(true);
-        expect(requiresExplicitProblemIds({ engagement: ["none"] })).toBe(true);
-        expect(requiresExplicitProblemIds({ engagement: ["working", "revisit"] })).toBe(true);
         expect(requiresExplicitProblemIds({ seriesId: 7, topic: ["A"], verified: true })).toBe(false);
     });
 

@@ -1,7 +1,7 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { parsePackagePage } from "#lib/offline/contracts.js";
-import type { OfflinePackageRecordsV1 } from "#lib/offline/types.js";
+import type { OfflinePackageRecords } from "#lib/offline/types.js";
 import { offlineErrorResponse, requireOfflineUser } from "#lib/server/offline/http.js";
 
 function cursorIndex(raw: string | null): number | null {
@@ -30,11 +30,12 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
             .eq("page_index", index)
             .single();
         if (pageError || !page?.checksum) throw new Error("OFFLINE_PACKAGE_REVISION_INVALID");
-        const records = page.records as OfflinePackageRecordsV1;
+        const records = page.records as OfflinePackageRecords;
+        const debriefs = records.debriefs ?? [];
         const lastPage = Math.ceil(checkout.problem_count / checkout.page_size) - 1;
         return json(
             parsePackagePage({
-                version: 1,
+                version: 2,
                 packageId: checkout.package_id,
                 checkoutId: params.checkoutId,
                 packageRevision: checkout.package_revision,
@@ -46,10 +47,11 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
                     placements: records.placements.length,
                     assets: records.assets.length,
                     personalStates: records.personalStates.length,
+                    debriefs: debriefs.length,
                     ratings: records.ratings.length,
                 },
                 checksum: page.checksum,
-                records,
+                records: { ...records, debriefs },
             }),
         );
     } catch (cause) {

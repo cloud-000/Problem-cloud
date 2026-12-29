@@ -360,10 +360,7 @@ select (
       'seriesIds', jsonb_build_array('-970001'),
       'seriesScopes', '{}'::jsonb,
       'problemLimit', 10
-    ),
-    null,
-    'Opt Offline Pack',
-    '{"format":"practice","mode":"new"}'::jsonb
+    )
   ) ->> 'checkoutId'
 )::uuid;
 
