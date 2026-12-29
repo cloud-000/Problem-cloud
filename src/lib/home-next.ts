@@ -13,6 +13,7 @@
  * goal, due review wins over ordinary practice.
  */
 
+import { formatLevelRd, formatPlayerLevel } from "#lib/difficulty-scale.js";
 import { playerRatingIsProvisional, type PlayerRating } from "#lib/library.js";
 import { practiceActionLabel } from "#lib/goals/practice.js";
 import type { Goal } from "#lib/goals/index.js";
@@ -208,9 +209,9 @@ export function homeProgressMetrics(input: HomeProgressInput): HomeProgressMetri
     return [
         {
             key: "rating",
-            label: "Rating",
-            value: String(Math.round(rating.rating)),
-            caption: `±${Math.round(rating.rd)}`,
+            label: "Level",
+            value: formatPlayerLevel(rating.rating),
+            caption: `±${formatLevelRd(rating.rd)}`,
         },
     ];
 }

@@ -681,6 +681,7 @@
                                     hintsUsed={ctrl.answerState.hintsUsed}
                                     elapsedMs={ctrl.answerState.elapsedMs}
                                     answerLabel={ctrl.resolvedAnswerLabel}
+                                    problemRating={ctrl.ratings.problemRating}
                                     canReview={ctrl.review.isOnlineAuth}
                                     inReview={ctrl.review.isInReview}
                                     reviewLabel={ctrl.review.currentReviewLabel}

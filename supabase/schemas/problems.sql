@@ -105,7 +105,6 @@ create table public.problems (
   coupling_kind      text check (coupling_kind in
                          ('relay', 'cycle', 'shared_context', 'whole_test_only')),
   bundle_key         text,
-  difficulty         integer default 0,
   quality            integer default 0,
   verified           boolean not null default false,
   notes              text,

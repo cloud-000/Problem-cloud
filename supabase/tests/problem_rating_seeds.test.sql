@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(19);
+select extensions.plan(26);
 
 insert into public.problems (id, n, sync_key)
 values (-910101, 0, 'rating-test:played'), (-910102, 1, 'rating-test:cold');
@@ -212,6 +212,113 @@ select extensions.is(
   (select snapshot from rating_idle_state),
   (select snapshot from rating_idle_live_state),
   'recompute_ratings matches live state identically across idle gaps'
+);
+
+-- ---------------------------------------------------------------------------
+-- Rating purity: assisted solves, multi-try solves, and non-negative clean wins
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, aud, role, email, raw_user_meta_data)
+values
+  ('00000000-0000-0000-0000-000000091103', 'authenticated', 'authenticated',
+   'purity-assisted@example.test', '{"username":"purity_assisted"}'),
+  ('00000000-0000-0000-0000-000000091104', 'authenticated', 'authenticated',
+   'purity-multitry@example.test', '{"username":"purity_multitry"}');
+
+insert into public.problems (id, n, sync_key, choices, answer_index)
+values
+  (-910105, 4, 'rating-test:mcq', array['1','2','3','4','5'], 0),
+  (-910106, 5, 'rating-test:short', null, -1),
+  (-910107, 6, 'rating-test:slow-easy', null, -1);
+
+select public.apply_problem_rating_seeds('[
+  {"sync_key":"rating-test:mcq","rating":1500,"rd":100},
+  {"sync_key":"rating-test:short","rating":1500,"rd":100},
+  {"sync_key":"rating-test:slow-easy","rating":1000,"rd":60}
+]', 'contest-v2');
+
+-- 1. Assisted (Coach or hints_used > 0) stays completely unrated.
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, assisted, hints_used, created_at)
+values
+  ('00000000-0000-0000-0000-000000091103', -910105, true, 15000, true, 0, '2028-09-01 12:00:00+00'),
+  ('00000000-0000-0000-0000-000000091103', -910106, true, 15000, false, 2, '2028-09-01 12:05:00+00');
+
+select extensions.ok(
+  not exists (
+    select 1 from public.player_ratings
+    where user_id = '00000000-0000-0000-0000-000000091103' and scope = 'overall'
+  ),
+  'assisted and hinted submissions do not create or update player ratings'
+);
+
+select extensions.is(
+  (select rating from public.problem_ratings where problem_id = -910105 and scope = 'overall'),
+  1500::real,
+  'assisted submissions do not move problem ratings'
+);
+
+-- 2. Multi-try MCQ counts as a miss for the player and zero weight for the problem.
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, tries_used, created_at)
+values ('00000000-0000-0000-0000-000000091104', -910105, true, 15000, 1, '2028-09-02 12:00:00+00');
+
+select extensions.ok(
+  (select rating < 1500 from public.player_ratings
+   where user_id = '00000000-0000-0000-0000-000000091104' and scope = 'overall'),
+  'multi-try MCQ solve is graded as a miss for the player'
+);
+
+select extensions.is(
+  (select rating from public.problem_ratings where problem_id = -910105 and scope = 'overall'),
+  1500::real,
+  'multi-try MCQ solve does not move the problem rating'
+);
+
+-- 3. Multi-try short-answer (tries_used = 1) never moves the problem rating.
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, tries_used, created_at)
+values ('00000000-0000-0000-0000-000000091104', -910106, true, 15000, 1, '2028-09-02 12:10:00+00');
+
+select extensions.is(
+  (select rating from public.problem_ratings where problem_id = -910106 and scope = 'overall'),
+  1500::real,
+  'multi-try short-answer solve does not move the problem rating'
+);
+
+-- 4. Softened time never makes a clean first-try win lose rating, even when
+--    far slower than the problem's geometric-mean solve time against an easy problem.
+insert into public.problem_rating_stats (problem_id, solve_count, ln_time_ewma)
+values (-910107, 10, ln(5000.0))
+on conflict (problem_id) do update
+  set solve_count = excluded.solve_count,
+      ln_time_ewma = excluded.ln_time_ewma;
+
+create temp table slow_win_before as
+select rating from public.player_ratings
+where user_id = '00000000-0000-0000-0000-000000091101' and scope = 'overall';
+
+insert into public.submissions (user_id, problem_id, is_correct, elapsed_ms, tries_used, created_at)
+values ('00000000-0000-0000-0000-000000091101', -910107, true, 600000, 0, '2028-09-03 12:00:00+00');
+
+select extensions.ok(
+  (select p.rating >= b.rating
+     from public.player_ratings p cross join slow_win_before b
+    where p.user_id = '00000000-0000-0000-0000-000000091101' and p.scope = 'overall'),
+  'a slow clean first-try win against an easy problem never loses player rating'
+);
+
+create temp view purity_state as
+select jsonb_build_object(
+  'problems', (select jsonb_agg(to_jsonb(r) - 'updated_at' order by problem_id)
+    from public.problem_ratings r where problem_id in (-910105, -910106)),
+  'players', (select jsonb_agg(to_jsonb(r) - 'updated_at' order by user_id)
+    from public.player_ratings r where user_id in (
+      '00000000-0000-0000-0000-000000091103', '00000000-0000-0000-0000-000000091104'))
+) as snapshot;
+create temp table purity_live_state as select snapshot from purity_state;
+
+select public.recompute_ratings();
+select extensions.is(
+  (select snapshot from purity_state),
+  (select snapshot from purity_live_state),
+  'recompute_ratings reproduces assisted and multi-try purity rules identically'
 );
 
 select * from extensions.finish();

@@ -1368,7 +1368,6 @@ function localProblemRow(row: OfflineBrowseProblem): ProblemRow {
         response_kind: p.responseKind,
         aops_id: p.aopsId,
         tags: p.tags,
-        difficulty: p.difficulty,
         quality: p.quality,
         notes: p.notes,
         source_links: null,

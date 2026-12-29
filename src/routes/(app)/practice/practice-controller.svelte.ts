@@ -1339,7 +1339,6 @@ export class PracticeController {
             onInvalidateRatings: (ids) => this.invalidateRatings(ids),
             onAdvanceOfflineShadow: (ok) => this.ratings.advanceOfflineShadow(ok),
             onRefreshPlayerRating: (after) => {
-                this.ratings.ratingDelta = null;
                 if (this.trainerSource.kind === "online") this.ratings.refreshPlayerRating(after);
             },
             onGraduateReview: (cid) => this.review.graduateProblem(cid),

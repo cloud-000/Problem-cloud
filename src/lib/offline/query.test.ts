@@ -47,7 +47,6 @@ function problem(overrides: Partial<OfflineProblem> = {}): OfflineProblem {
         responseKind: "short_answer",
         aopsId: null,
         tags: null,
-        difficulty: null,
         quality: null,
         notes: null,
         builtAt: "2026-01-01T00:00:00.000Z",

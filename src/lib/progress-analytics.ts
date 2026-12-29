@@ -4,7 +4,7 @@ import type { Database } from "#lib/types/database.types.js";
 type Supabase = SupabaseClient<Database>;
 
 /** The axis a breakdown groups by. Mirrors `progress_breakdown.p_dimension`. */
-export type ProgressDimension = "topic" | "series" | "difficulty" | "day";
+export type ProgressDimension = "topic" | "series" | "day";
 
 /**
  * Filters accepted by `progress_breakdown`. All optional; omitted = no
@@ -17,8 +17,6 @@ export type ProgressFilters = {
     tz?: string;
     topics?: string[] | null;
     seriesIds?: number[] | null;
-    difficultyMin?: number | null;
-    difficultyMax?: number | null;
     source?: string | null;
     computational?: boolean | null;
 };
@@ -63,8 +61,6 @@ export async function fetchProgressBreakdown(
         p_tz: filters.tz ?? "UTC",
         p_topics: filters.topics ?? undefined,
         p_series: filters.seriesIds ?? undefined,
-        p_difficulty_min: filters.difficultyMin ?? undefined,
-        p_difficulty_max: filters.difficultyMax ?? undefined,
         p_source: filters.source ?? undefined,
         p_computational: filters.computational ?? undefined,
     };

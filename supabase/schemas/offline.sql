@@ -370,7 +370,7 @@ begin
         'answerStatus', p.answer_status, 'officialSolutions', p.official_solutions,
         'verified', p.verified, 'isComputational', p.is_computational,
         'responseKind', p.response_kind, 'aopsId', p.aops_id, 'tags', p.tags,
-        'difficulty', p.difficulty, 'quality', p.quality, 'notes', p.notes,
+        'quality', p.quality, 'notes', p.notes,
         'standalone', p.standalone, 'couplingKind', p.coupling_kind,
         'bundleKey', p.bundle_key,
         'builtAt', p.built_at, 'assetKeys', '[]'::jsonb) order by p.id)
@@ -747,7 +747,7 @@ begin
       insert into public.submissions (
         user_id, problem_id, selected_choice, answer, is_correct, skipped,
         flagged, elapsed_ms, source, session_id, tries_used, hints_used,
-        target_ms, client_key, occurred_at, created_at
+        assisted, target_ms, client_key, occurred_at, created_at
       ) values (
         v_user, canonical, (payload->>'selectedChoice')::integer,
         payload->>'answer', (payload->>'isCorrect')::boolean,
@@ -755,6 +755,7 @@ begin
         (payload->>'elapsedMs')::integer, v_sub_source, v_resolved_sid,
         coalesce((payload->>'triesUsed')::integer, 0),
         coalesce((payload->>'hintsUsed')::integer, 0),
+        coalesce((payload->>'assisted')::boolean, coalesce((payload->>'hintsUsed')::integer, 0) > 0),
         (payload->>'targetMs')::integer,
         (payload->>'clientKey')::uuid, occurred, clock_timestamp()
       ) on conflict (user_id, client_key) where client_key is not null do nothing

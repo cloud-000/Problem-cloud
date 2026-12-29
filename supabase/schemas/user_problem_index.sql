@@ -21,11 +21,9 @@ select
   t.year,
   p.topic,
   p.tags,
-  p.difficulty,
-  -- Live Glicko difficulty: the canonical's overall-scope problem rating (the
-  -- authored `p.difficulty` column is dead -- every row is 0). NULL until the
-  -- problem earns its first graded submission. The library Difficulty slider
-  -- filters on this; see fetchProblems in src/lib/library.ts.
+  -- Live Glicko difficulty: the canonical's overall-scope problem rating
+  -- (sole difficulty source of truth; NULL until seeded or rated).
+  -- The library Difficulty slider filters on this; see fetchProblems in src/lib/library.ts.
   pr.rating,
   p.quality,
   p.verified,

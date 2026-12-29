@@ -109,13 +109,14 @@ export type SubmissionInput = {
     sessionId: number | null;
     /**
      * Wrong attempts burned before this recorded (final) outcome in multi-try
-     * practice; 0 = first-try. Preserves the first-try signal that would be lost
-     * by logging only the final outcome. Analytics-only (ratings ignore it).
+     * practice; 0 = first-try. Used by analytics and rating purity rules.
      * Defaults to 0 when omitted.
      */
     triesUsed?: number;
     /** Hint ladder rungs spent before this final outcome (0 = cold). */
     hintsUsed?: number;
+    /** True when hints or AI Coach assisted this attempt (excluded from Glicko). */
+    assisted?: boolean;
     /** Active target solve time in ms (from contest-band default or override). */
     targetMs?: number | null;
 };
@@ -147,6 +148,7 @@ export async function recordSubmission(
             session_id: input.sessionId,
             tries_used: input.triesUsed ?? 0,
             hints_used: input.hintsUsed ?? 0,
+            assisted: Boolean(input.assisted || (input.hintsUsed ?? 0) > 0),
             target_ms: input.targetMs ?? null,
         })
         .select("id")

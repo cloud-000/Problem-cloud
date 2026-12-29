@@ -27,7 +27,6 @@ select
   s.problem_id,
   -- problem dimensions
   p.topic,
-  p.difficulty,
   p.is_computational,
   p.verified,
   -- contest dimensions
@@ -76,7 +75,7 @@ grant select on public.submission_facts to authenticated;
 -- Returns raw counts; the client derives accuracy / first-accuracy / avg time
 -- (keeps division-by-zero out of SQL and the metric mix flexible per surface).
 --
--- p_dimension: 'topic' | 'series' | 'difficulty' | 'day'. For 'series' the
+-- p_dimension: 'topic' | 'series' | 'day'. For 'series' the
 -- bucket_key is the series id (stable) and bucket_label the series name; for the
 -- others key and label coincide. 'day' buckets by the user's local date (p_tz).
 create or replace function public.progress_breakdown(
@@ -86,8 +85,6 @@ create or replace function public.progress_breakdown(
   p_tz             text        default 'UTC',
   p_topics         text[]      default null,
   p_series         bigint[]    default null,
-  p_difficulty_min integer     default null,
-  p_difficulty_max integer     default null,
   p_source         text        default null,
   p_computational  boolean     default null
 )
@@ -120,7 +117,7 @@ as $$
   ), scoped_pairs as materialized (
     -- Deduplicate before joining dimensions or looking up first attempts,
     -- without relying on the planner to memoize per-submission joins.
-    select selected.*, p.topic, p.difficulty,
+    select selected.*, p.topic,
            se.id as series_id, se.name as series_name
     from (
       select user_id, problem_id,
@@ -135,8 +132,6 @@ as $$
     left join public.series se on se.id = t.series_id
     where (p_topics is null or p.topic = any(p_topics))
       and (p_series is null or se.id = any(p_series))
-      and (p_difficulty_min is null or p.difficulty >= p_difficulty_min)
-      and (p_difficulty_max is null or p.difficulty <= p_difficulty_max)
       and (p_computational is null or p.is_computational = p_computational)
   ), lifetime_first as materialized (
     -- One indexed lookup per selected graded pair, shared by both first counts.
@@ -160,7 +155,6 @@ as $$
       case p_dimension
         when 'topic'      then coalesce(p.topic, 'Untagged')
         when 'series'     then coalesce(p.series_id::text, 'none')
-        when 'difficulty' then coalesce(p.difficulty::text, '0')
         when 'day'        then to_char((s.created_at at time zone p_tz)::date, 'YYYY-MM-DD')
       end as dim_key,
       p.series_name,

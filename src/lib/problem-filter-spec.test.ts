@@ -22,7 +22,6 @@ function candidate(overrides: Partial<LocalProblemCandidate> = {}): LocalProblem
             responseKind: "mcq",
             aopsId: null,
             tags: ["algebra", "intro"],
-            difficulty: null,
             quality: 80,
             notes: null,
             builtAt: "2026-08-14T00:00:00.000Z",

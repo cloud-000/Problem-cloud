@@ -75,8 +75,8 @@
 
     const concepts = [
         {
-            term: "Rating",
-            detail: "Your overall Glicko skill rating (with ±RD uncertainty) updated as you solve graded problems.",
+            term: "Level",
+            detail: "Your overall skill level on the 0.5–10.0 difficulty scale (with ± uncertainty), updated from cold, unassisted problems.",
         },
         {
             term: "Cold accuracy",

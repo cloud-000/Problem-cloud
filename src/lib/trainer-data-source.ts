@@ -361,6 +361,7 @@ export function createOnlineTrainerDataSource(input: {
                     elapsed_ms: clampElapsedMs(entry.elapsedMs),
                     tries_used: entry.triesUsed ?? 0,
                     hints_used: entry.hintsUsed ?? 0,
+                    assisted: Boolean(entry.assisted || (entry.hintsUsed ?? 0) > 0),
                     target_ms: entry.targetMs ?? null,
                     source: "test",
                     session_id: session.id,
@@ -541,7 +542,6 @@ export function offlineProblemRow(entry: OfflinePracticeProblem): ProblemRow {
         response_kind: source.responseKind,
         aops_id: source.aopsId,
         tags: source.tags,
-        difficulty: source.difficulty,
         quality: source.quality,
         notes: source.notes,
         source_links: null,
@@ -889,6 +889,7 @@ export function createDownloadedTrainerDataSource(input: {
                 elapsedMs: clampElapsedMs(submission.elapsedMs),
                 triesUsed: submission.triesUsed ?? 0,
                 hintsUsed: submission.hintsUsed ?? 0,
+                assisted: Boolean(submission.assisted || (submission.hintsUsed ?? 0) > 0),
                 targetMs: submission.targetMs ?? null,
                 source: submission.source === "review" ? "review" : "practice",
             });

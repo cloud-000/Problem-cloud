@@ -10,7 +10,6 @@ export class TrainerRatingsController {
     playerRating = $state<PlayerRating | null>(null);
     problemRating = $state<ProblemRating | null>(null);
     ratingCenter = $state<number | null>(null);
-    ratingDelta = $state<number | null>(null);
 
     #source: () => TrainerDataSource;
     #syncVersion: string | null = null;
@@ -43,13 +42,11 @@ export class TrainerRatingsController {
 
     /** Re-fetch player rating after a graded online submission settles. */
     refreshPlayerRating(after: Promise<unknown>): void {
-        const before = this.playerRating?.rating ?? null;
         const seq = ++this.#playerRatingSeq;
         after
             .then(() => this.#source().getPlayerRating())
             .then((rating) => {
                 if (!rating || seq !== this.#playerRatingSeq) return;
-                this.ratingDelta = before != null ? rating.rating - before : null;
                 this.playerRating = rating;
                 this.ratingCenter = rating.rating;
             })

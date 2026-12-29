@@ -14,6 +14,12 @@
     import { Icon } from "#lib/components/icon/index.js";
     import { TagPill } from "#lib/components/tags/index.js";
     import { DEFAULT_REQUEUE_DAYS, REQUEUE_PRESET_DAYS } from "#lib/debrief.js";
+    import {
+        difficultyAnchorFromElo,
+        formatDifficultyBadgeFromElo,
+        formatDifficultyFromElo,
+    } from "#lib/difficulty-scale.js";
+    import { ratingIsProvisional, type ProblemRating } from "#lib/library.js";
     import { tagLabel } from "#lib/tags.js";
     import { cn, formatElapsed } from "#lib/utils.js";
 
@@ -26,6 +32,7 @@
         hintsUsed,
         elapsedMs,
         answerLabel = null,
+        problemRating = null,
         canReview,
         inReview,
         reviewLabel = null,
@@ -52,6 +59,7 @@
         hintsUsed: number;
         elapsedMs: number;
         answerLabel?: string | null;
+        problemRating?: ProblemRating | null;
         canReview: boolean;
         inReview: boolean;
         reviewLabel?: string | null;
@@ -137,6 +145,14 @@
     });
 
     let showSteer = $derived(Boolean(onSteer) && steerOptions.some((option) => option.enabled));
+    let difficultyBadge = $derived(problemRating ? formatDifficultyBadgeFromElo(problemRating.rating) : null);
+    let difficultyTooltip = $derived.by(() => {
+        if (!problemRating) return "";
+        const level = formatDifficultyFromElo(problemRating.rating);
+        const anchor = difficultyAnchorFromElo(problemRating.rating);
+        const provisional = ratingIsProvisional(problemRating);
+        return `Difficulty ${level}/10${anchor ? ` (${anchor})` : ""}${provisional ? " · provisional" : ""}`;
+    });
 </script>
 
 <svelte:window onpointerdown={handleWindowPointerdown} onkeydown={handleWindowKeydown} />
@@ -163,6 +179,10 @@
                     <span class="mx-1 text-border">·</span>
                 {/if}
                 {formatElapsed(elapsedMs)}
+                {#if difficultyBadge}
+                    <span class="mx-1 text-border">·</span>
+                    <span title={difficultyTooltip}>{difficultyBadge}</span>
+                {/if}
             </span>
         </div>
 

@@ -71,7 +71,7 @@ create table public.rating_params (
   encounter_gap  integer not null default 1800,   -- idle gap (s) that splits encounters
   attempt_decay  real    not null default 0.5,    -- extra weight decay per wrong retry
   retry_weight   real    not null default 1.1,    -- base weight of a wrong answer (>1 = a decisive miss outweighs a win)
-  score_swing    real    not null default 0.5,    -- max score deviation from a decisive 0/1
+  score_swing    real    not null default 0.15,   -- mild time-effort nudge (clean wins are also clamped non-negative)
   effort_cap     real    not null default 0.8,    -- cap on time effort (keeps wins/losses ordered)
   min_solves     integer not null default 5,      -- solves before the time signal is trusted
   time_alpha     real    not null default 0.15,   -- EWMA rate for the solve-time normalizer
@@ -231,7 +231,7 @@ begin
   select * into p from public.rating_params where id;
   if not found then
     p := row(true, 604800, 0.5, 34.6, 30, 1500, 350, 1800,
-             0.5, 1.1, 0.5, 0.8, 5, 0.15, 2000, now())::public.rating_params;
+             0.5, 1.1, 0.15, 0.8, 5, 0.15, 2000, now())::public.rating_params;
   end if;
   return p;
 end;
@@ -271,9 +271,12 @@ $$;
 
 -- Grade one submission into a weighted match (score s in [0,1], weight w).
 -- Time effort (cumulative encounter time vs the problem's running
--- geometric-mean solve time) pulls s toward a draw; attempts and plausibility
--- shape w. Cold start (few solves) or missing timing turns the time term off,
--- degrading to binary Glicko.
+-- geometric-mean solve time) gently nudges s (score_swing default 0.15);
+-- clean first-try wins are additionally clamped non-negative on the player side.
+-- Multi-try solves (`tries_used > 0`) never earn full credit: MCQ retries count
+-- as a miss (choice elimination), short-answer 1-retry gets partial credit
+-- (s = 0.5, half weight), and 2+ retries count as a miss. Cold start (few
+-- solves) or missing timing turns the time term off, degrading to binary Glicko.
 create or replace function public.rating_grade(
   correct     boolean,
   enc_ms      bigint,            -- cumulative graded time in this encounter
@@ -284,6 +287,7 @@ create or replace function public.rating_grade(
   solve_count integer,
   ln_ewma     double precision,
   par         public.rating_params,
+  tries_used  integer default 0, -- wrong tries burned before this recorded outcome
   out s       real,
   out w       real
 )
@@ -291,16 +295,30 @@ language plpgsql immutable
 set search_path = ''
 as $$
 declare
-  et double precision := 0;  -- time effort in [0, effort_cap]
-  wd double precision;
+  et    double precision := 0;  -- time effort in [0, effort_cap]
+  wd    double precision;
+  tries integer := greatest(0, coalesce(tries_used, 0));
 begin
   if solve_count >= par.min_solves and ln_ewma is not null and coalesce(enc_ms, 0) > 0 then
     et := least(par.effort_cap::double precision,
                 1.0 - power(2.0, - enc_ms::double precision / exp(ln_ewma)));
   end if;
 
-  s := (case when correct then 1.0 - par.score_swing * et
-             else               par.score_swing * et end)::real;
+  if correct then
+    if tries = 0 then
+      s := (1.0 - par.score_swing * et)::real;
+    elsif is_mcq then
+      -- MCQ choice elimination after wrong guess(es): not a cold solve.
+      s := 0.0::real;
+    elsif tries = 1 then
+      -- Short-answer 1 wrong try (e.g., typo/arithmetic slip): partial credit.
+      s := 0.5::real;
+    else
+      s := 0.0::real;
+    end if;
+  else
+    s := (par.score_swing * et)::real;
+  end if;
 
   wd := power(par.repeat_decay::double precision, k - 1);
   if not correct then
@@ -308,6 +326,12 @@ begin
     -- decisive loss (a=1): retry_weight (>= 1) makes it count at least as much as
     -- a win. attempt_decay only softens extra recorded misses in one encounter.
     wd := wd * par.retry_weight * power(par.attempt_decay::double precision, a - 1);
+  elsif tries > 0 then
+    if is_mcq or tries >= 2 then
+      wd := wd * par.retry_weight * power(par.attempt_decay::double precision, greatest(0, a - 1));
+    else
+      wd := wd * 0.5;
+    end if;
   end if;
   if is_mcq and coalesce(elapsed_ms, 0) > 0 and elapsed_ms < par.guess_floor_ms then
     -- Implausibly fast MCQ answer: low information either way (guess guard).
@@ -345,15 +369,23 @@ begin
 end;
 $$;
 
--- Only the first rated result for a solver/problem pair is independent
--- evidence about the problem. At RD <= 350 a weight of 0.1 bounds the problem
--- movement from one solver to less than 71 points, even for an extreme upset.
-create or replace function public.problem_match_weight(weight real, first_result boolean)
+-- Only the first clean (tries_used = 0) rated result for a solver/problem pair
+-- is independent evidence about the problem. At RD <= 350 a weight of 0.1 bounds
+-- the problem movement from one solver to less than 71 points, even for an extreme upset.
+create or replace function public.problem_match_weight(
+  weight real,
+  first_result boolean,
+  tries_used integer default 0
+)
 returns double precision
 language sql immutable
 set search_path = ''
 as $$
-  select case when first_result then least(weight::double precision, 1.0) * 0.1 else 0.0 end;
+  select case
+    when first_result and coalesce(tries_used, 0) = 0
+    then least(weight::double precision, 1.0) * 0.1
+    else 0.0
+  end;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -435,12 +467,15 @@ declare
   gr      record;  -- (s, w)
   pn      record;  -- new player (rating, rd)
   qn      record;  -- new problem (rating, rd)
-  p_rd    double precision;
-  q_rd    double precision;
+  p_rd            double precision;
+  q_rd            double precision;
+  v_tries         integer := greatest(0, coalesce(new.tries_used, 0));
+  v_player_rating real;
 begin
-  -- Skips and ungraded attempts (is_correct null — e.g. answerless problems)
-  -- are not matches: there is no outcome to rate.
-  if new.skipped or new.is_correct is null then
+  -- Skips, ungraded attempts (is_correct null — e.g. answerless problems), and
+  -- assisted attempts (hints / AI Coach) are not rated matches.
+  if new.skipped or new.is_correct is null
+     or coalesce(new.assisted, false) or coalesce(new.hints_used, 0) > 0 then
     return new;
   end if;
 
@@ -498,16 +533,22 @@ begin
 
   select * into gr from public.rating_grade(
     coalesce(new.is_correct, false), new.encounter_ms, new.encounter, new.attempt,
-    coalesce(mcq, false), new.elapsed_ms, st.solve_count, st.ln_time_ewma, par);
+    coalesce(mcq, false), new.elapsed_ms, st.solve_count, st.ln_time_ewma, par, v_tries);
 
   select * into pn from public.glicko_rate(pr.rating, p_rd, qr.rating, q_rd, gr.s, gr.w, par);
+  -- Softened time never causes a clean first-try win to lose player rating.
+  v_player_rating := case
+    when new.is_correct and v_tries = 0 then greatest(pr.rating, pn.new_rating)
+    else pn.new_rating
+  end;
+
   select * into qn from public.glicko_rate(
     qr.rating, q_rd, pr.rating, p_rd, 1.0 - gr.s,
-    public.problem_match_weight(gr.w, first_result), par
+    public.problem_match_weight(gr.w, first_result, v_tries), par
   );
 
   update public.player_ratings
-     set rating = pn.new_rating, rd = pn.new_rd, matches = matches + 1,
+     set rating = v_player_rating, rd = pn.new_rd, matches = matches + 1,
          last_match_at = new.created_at, updated_at = now()
    where user_id = new.user_id and scope = 'overall';
   update public.problem_ratings
@@ -516,11 +557,11 @@ begin
    where problem_id = new.problem_id and scope = 'overall';
 
   insert into public.player_rating_history (user_id, scope, at, rating, rd, submission_id)
-    values (new.user_id, 'overall', new.created_at, pn.new_rating, pn.new_rd, new.id);
+    values (new.user_id, 'overall', new.created_at, v_player_rating, pn.new_rd, new.id);
   insert into public.problem_rating_history (problem_id, scope, at, rating, rd, submission_id)
     values (new.problem_id, 'overall', new.created_at, qn.new_rating, qn.new_rd, new.id);
 
-  if first_result and new.is_correct and coalesce(new.encounter_ms, 0) > 0 then
+  if first_result and new.is_correct and v_tries = 0 and coalesce(new.encounter_ms, 0) > 0 then
     update public.problem_rating_stats
        set solve_count  = solve_count + 1,
            ln_time_ewma = case
@@ -530,7 +571,7 @@ begin
            end,
            updated_at = now()
      where problem_id = new.problem_id;
-  elsif first_result and new.is_correct then
+  elsif first_result and new.is_correct and v_tries = 0 then
     update public.problem_rating_stats
        set solve_count = solve_count + 1, updated_at = now()
      where problem_id = new.problem_id;
@@ -576,9 +617,10 @@ declare
   gr        record;
   pn        record;
   qn        record;
-  p_rd      double precision;
-  q_rd      double precision;
-  n_matches bigint := 0;
+  p_rd            double precision;
+  q_rd            double precision;
+  v_player_rating real;
+  n_matches       bigint := 0;
 begin
   -- Serialize rebuilds and seed imports with the live submission trigger.
   lock table public.submissions in share row exclusive mode;
@@ -628,13 +670,23 @@ begin
   --    not an unqualified DELETE: Supabase preloads `safeupdate` for the API
   --    roles, which rejects UPDATE/DELETE without WHERE even inside a security
   --    definer function.
+  delete from public.player_ratings
+   where scope = 'overall'
+     and not exists (
+       select 1 from public.submissions s
+        where s.user_id = player_ratings.user_id
+          and s.skipped = false and s.is_correct is not null
+          and not coalesce(s.assisted, false) and coalesce(s.hints_used, 0) = 0
+     );
   update public.player_ratings
      set rating = par.seed_rating, rd = par.seed_rd, matches = 0,
          last_match_at = null, updated_at = now()
    where scope = 'overall';
   insert into public.player_ratings (user_id, scope, rating, rd)
     select distinct user_id, 'overall', par.seed_rating, par.seed_rd
-      from public.submissions where skipped = false and is_correct is not null
+      from public.submissions
+     where skipped = false and is_correct is not null
+       and not coalesce(assisted, false) and coalesce(hints_used, 0) = 0
     on conflict (user_id, scope) do nothing;
 
   -- Aliases share their canonical's rating. Remove any legacy/seed rows left by
@@ -667,7 +719,9 @@ begin
     select distinct user_id as uid,
            par.seed_rating::real as rating, par.seed_rd::real as rd,
            0 as matches, null::timestamptz as last_at
-      from public.submissions where skipped = false and is_correct is not null;
+      from public.submissions
+     where skipped = false and is_correct is not null
+       and not coalesce(assisted, false) and coalesce(hints_used, 0) = 0;
   create unique index on ps(uid);
 
   create temp table qs on commit drop as
@@ -679,7 +733,8 @@ begin
       join public.problems p on p.id = s.problem_id
       join public.problems cp on cp.id = coalesce(p.canonical_id, p.id)
       join public.problem_ratings r on r.problem_id = cp.id and r.scope = 'overall'
-     where s.skipped = false and s.is_correct is not null;
+     where s.skipped = false and s.is_correct is not null
+       and not coalesce(s.assisted, false) and coalesce(s.hints_used, 0) = 0;
   create unique index on qs(pid);
 
   create temp table st (
@@ -691,26 +746,33 @@ begin
 
   -- 4. The fold: replay every rated match in time order — identical math and
   --    quantization to handle_submission_rating. Ungraded attempts
-  --    (is_correct null) are annotated but, like skips, never rated.
+  --    (is_correct null) and assisted attempts are never rated.
   for rec in
-    select s.id, s.user_id as uid, coalesce(p.canonical_id, s.problem_id) as pid, s.created_at,
-           s.is_correct as correct,
-           s.elapsed_ms, s.encounter as k, s.attempt as a, s.encounter_ms,
-           row_number() over (
-             partition by s.user_id, coalesce(p.canonical_id, s.problem_id) order by s.created_at, s.id
-           ) = 1 as first_result,
-           coalesce(bool_or(s.is_correct) over (
-             partition by s.user_id, coalesce(p.canonical_id, s.problem_id), s.encounter
-             order by s.created_at, s.id
-             rows between unbounded preceding and 1 preceding
-           ), false) as already_solved
-      from public.submissions s
-      join public.problems p on p.id = s.problem_id
-     where s.skipped = false and s.is_correct is not null
-     order by s.created_at, s.id
+    with annotated as (
+      select s.id, s.user_id as uid, coalesce(p.canonical_id, s.problem_id) as pid, s.created_at,
+             s.is_correct as correct,
+             s.elapsed_ms, s.encounter as k, s.attempt as a, s.encounter_ms,
+             greatest(0, coalesce(s.tries_used, 0)) as tries_used,
+             (coalesce(s.assisted, false) or coalesce(s.hints_used, 0) > 0) as is_assisted,
+             coalesce(bool_or(s.is_correct) over (
+               partition by s.user_id, coalesce(p.canonical_id, s.problem_id), s.encounter
+               order by s.created_at, s.id
+               rows between unbounded preceding and 1 preceding
+             ), false) as already_solved
+        from public.submissions s
+        join public.problems p on p.id = s.problem_id
+       where s.skipped = false and s.is_correct is not null
+    ),
+    rated as (
+      select a.*,
+             row_number() over (
+               partition by a.uid, a.pid order by a.created_at, a.id
+             ) = 1 as first_result
+        from annotated a
+       where not a.already_solved and not a.is_assisted
+    )
+    select * from rated order by created_at, id
   loop
-    continue when rec.already_solved;
-
     select * into strict psr from ps where uid = rec.uid;
     select * into strict qsr from qs where pid = rec.pid;
     select * into strict str from st where pid = rec.pid;
@@ -722,15 +784,20 @@ begin
 
     select * into gr from public.rating_grade(
       rec.correct, rec.encounter_ms, rec.k, rec.a,
-      qsr.is_mcq, rec.elapsed_ms, str.solve_count, str.ln_ewma, par);
+      qsr.is_mcq, rec.elapsed_ms, str.solve_count, str.ln_ewma, par, rec.tries_used);
 
     select * into pn from public.glicko_rate(psr.rating, p_rd, qsr.rating, q_rd, gr.s, gr.w, par);
+    v_player_rating := case
+      when rec.correct and rec.tries_used = 0 then greatest(psr.rating, pn.new_rating)
+      else pn.new_rating
+    end;
+
     select * into qn from public.glicko_rate(
       qsr.rating, q_rd, psr.rating, p_rd, 1.0 - gr.s,
-      public.problem_match_weight(gr.w, rec.first_result), par
+      public.problem_match_weight(gr.w, rec.first_result, rec.tries_used), par
     );
 
-    update ps set rating = pn.new_rating, rd = pn.new_rd,
+    update ps set rating = v_player_rating, rd = pn.new_rd,
                   matches = matches + 1, last_at = rec.created_at
      where uid = rec.uid;
     update qs set rating = qn.new_rating, rd = qn.new_rd,
@@ -738,11 +805,11 @@ begin
      where pid = rec.pid;
 
     insert into public.player_rating_history (user_id, scope, at, rating, rd, submission_id)
-      values (rec.uid, 'overall', rec.created_at, pn.new_rating, pn.new_rd, rec.id);
+      values (rec.uid, 'overall', rec.created_at, v_player_rating, pn.new_rd, rec.id);
     insert into public.problem_rating_history (problem_id, scope, at, rating, rd, submission_id)
       values (rec.pid, 'overall', rec.created_at, qn.new_rating, qn.new_rd, rec.id);
 
-    if rec.first_result and rec.correct then
+    if rec.first_result and rec.correct and rec.tries_used = 0 then
       update st
          set solve_count = solve_count + 1,
              ln_ewma = case

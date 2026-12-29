@@ -35,10 +35,47 @@ export function difficultyToElo(level: number): number {
     return Math.round(ELO_BASE + ELO_PER_LEVEL * level);
 }
 
+/** Convert a Glicko Elo rating into the exact, unclamped difficulty level (`(elo - 500) / 200`). */
+export function eloToLevel(elo: number): number {
+    return (elo - ELO_BASE) / ELO_PER_LEVEL;
+}
+
+/** Convert a Glicko rating deviation (RD) into level-scale uncertainty (`rd / 200`). */
+export function eloRdToLevelRd(rd: number): number {
+    return rd / ELO_PER_LEVEL;
+}
+
+/** Convert a Glicko Elo delta into a level-scale delta (`deltaElo / 200`). */
+export function eloDeltaToLevelDelta(deltaElo: number): number {
+    return deltaElo / ELO_PER_LEVEL;
+}
+
 /** Convert a Glicko Elo rating into the universal difficulty scale (rounded to 0.1). */
 export function eloToDifficulty(elo: number): number {
-    const raw = (elo - ELO_BASE) / ELO_PER_LEVEL;
+    const raw = eloToLevel(elo);
     return Math.round(raw * 10) / 10;
+}
+
+/** Format an unclamped player skill level on the competition scale (2 decimals, e.g. `"5.14"`). */
+export function formatPlayerLevel(elo: number | null | undefined, digits = 2): string {
+    if (elo == null || !Number.isFinite(elo)) return "—";
+    return eloToLevel(elo).toFixed(digits);
+}
+
+/** Format a Glicko RD on the competition scale (2 decimals, e.g. `"0.35"`). */
+export function formatLevelRd(rd: number | null | undefined, digits = 2): string {
+    if (rd == null || !Number.isFinite(rd)) return "—";
+    return Math.max(0, eloRdToLevelRd(rd)).toFixed(digits);
+}
+
+/** Format a signed level delta from an Elo delta (e.g. `"+0.18"`, `"-0.09"`, or `""` when zero). */
+export function formatLevelDelta(deltaElo: number | null | undefined, digits = 2): string {
+    if (deltaElo == null || !Number.isFinite(deltaElo)) return "";
+    const levelDelta = eloDeltaToLevelDelta(deltaElo);
+    const factor = 10 ** digits;
+    const rounded = Math.round(levelDelta * factor) / factor;
+    if (rounded === 0) return "";
+    return `${rounded > 0 ? "+" : ""}${rounded.toFixed(digits)}`;
 }
 
 /** Clamp an Elo rating into the displayed `[DIFFICULTY_SCALE_MIN, DIFFICULTY_SCALE_MAX]` slider domain. */

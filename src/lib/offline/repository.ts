@@ -2026,6 +2026,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                     elapsedMs: Math.max(0, Math.round(input.elapsedMs)),
                     triesUsed: input.triesUsed,
                     hintsUsed: input.hintsUsed,
+                    assisted: Boolean(input.assisted || input.hintsUsed > 0),
                     targetMs: input.targetMs,
                     source: input.source,
                 };
@@ -2056,6 +2057,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                         source: input.source,
                         triesUsed: input.triesUsed,
                         hintsUsed: input.hintsUsed,
+                        assisted: Boolean(input.assisted || input.hintsUsed > 0),
                         targetMs: input.targetMs,
                         sessionRef,
                     },

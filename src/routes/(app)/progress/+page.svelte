@@ -9,6 +9,7 @@
     import { Select } from "#lib/components/select/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import { RatingChart } from "#lib/components/rating-chart/index.js";
+    import { formatLevelDelta, formatPlayerLevel } from "#lib/difficulty-scale.js";
     import {
         fetchAllSeries,
         fetchPlayerRating,
@@ -626,13 +627,14 @@
                         </div>
                     </Page.Section>
 
-                    <Page.Section title={selectedSeries ? "Overall rating" : "Rating"}>
+                    <Page.Section title={selectedSeries ? "Overall level" : "Level"}>
                         {#snippet actions()}
+                            {const formattedDelta = $derived(formatLevelDelta(ratingDelta))}
                             <span class="type-code tabular-nums text-foreground">
-                                {latestRating == null ? "—" : Math.round(latestRating)}
-                                {#if ratingDelta != null && ratingDelta !== 0}
-                                    <span class={ratingDelta > 0 ? "text-correct" : "text-destructive"}>
-                                        {ratingDelta > 0 ? "+" : ""}{Math.round(ratingDelta)}
+                                {formatPlayerLevel(latestRating)}
+                                {#if formattedDelta}
+                                    <span class={ratingDelta != null && ratingDelta > 0 ? "text-correct" : "text-destructive"}>
+                                        {formattedDelta}
                                     </span>
                                 {/if}
                             </span>
@@ -652,7 +654,7 @@
                                     <p class="mt-2 type-caption text-muted-foreground">
                                         <span
                                             class="cursor-help underline decoration-dotted decoration-border underline-offset-4"
-                                            title="Your rating uncertainty (RD) is still high. Complete more rated problems for a stabilized rating."
+                                            title="Your level uncertainty is still high. Complete more unassisted problems for a stabilized level."
                                         >
                                             Provisional
                                         </span>

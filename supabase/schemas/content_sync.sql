@@ -515,9 +515,11 @@ begin
   -- problems: match on sync_key. Content columns are scraper-owned. Response
   -- metadata is resolved from a problem declaration, then its test default, then
   -- unambiguous source structure; verified/notes are seed-then-lock, while
-  -- difficulty/quality lock once non-zero (allowing zero/null rows to be seeded
-  -- with enriched positive values without clobbering curated values). test_id
-  -- and n are identity components (in sync_key) and so are set on insert only.
+  -- quality locks once non-zero (allowing zero/null rows to be seeded with
+  -- enriched positive values without clobbering curated values). Problem
+  -- difficulty lives solely in `problem_ratings`; `_import_problems.difficulty`
+  -- is retained only for scraper payload compatibility and ignored here.
+  -- test_id and n are identity components (in sync_key) and so are set on insert only.
   with classified as (
     select ip.sync_key, t.id as test_id, ip.n, ip.aops_id, ip.statement,
            ip.choices, ip.answer_index, ip.official_solutions, ip.topic, ip.tags,
@@ -532,7 +534,7 @@ begin
            ip.standalone,
            case when ip.standalone then null else ip.coupling_kind end as coupling_kind,
            case when ip.standalone then null else nullif(pg_catalog.btrim(ip.bundle_key), '') end as bundle_key,
-           ip.difficulty, ip.quality, ip.verified, ip.notes,
+           ip.quality, ip.verified, ip.notes,
            case
              when ip.source_links is null or pg_catalog.jsonb_array_length(ip.source_links) = 0
                then null
@@ -557,11 +559,11 @@ begin
       (sync_key, test_id, n, aops_id, statement, choices, answer_index,
        official_solutions, topic, tags, is_computational, response_kind, answer_status,
        standalone, coupling_kind, bundle_key,
-       difficulty, quality, verified, notes, source_links)
+       quality, verified, notes, source_links)
     select sync_key, test_id, n, aops_id, statement, choices, answer_index,
            official_solutions, topic, tags, is_computational, response_kind, answer_status,
            standalone, coupling_kind, bundle_key,
-           difficulty, quality, verified, notes, source_links
+           quality, verified, notes, source_links
     from src
     on conflict (sync_key) do update
       set aops_id            = excluded.aops_id,
@@ -578,12 +580,6 @@ begin
           coupling_kind      = excluded.coupling_kind,
           bundle_key         = excluded.bundle_key,
           source_links       = excluded.source_links,
-          difficulty         = case
-                                 when coalesce(problems.difficulty, 0) = 0
-                                  and coalesce(excluded.difficulty, 0) > 0
-                                   then excluded.difficulty
-                                 else problems.difficulty
-                               end,
           quality            = case
                                  when coalesce(problems.quality, 0) = 0
                                   and coalesce(excluded.quality, 0) > 0
@@ -604,7 +600,6 @@ begin
          or problems.coupling_kind      is distinct from excluded.coupling_kind
          or problems.bundle_key         is distinct from excluded.bundle_key
          or problems.source_links       is distinct from excluded.source_links
-         or (coalesce(problems.difficulty, 0) = 0 and coalesce(excluded.difficulty, 0) > 0)
          or (coalesce(problems.quality, 0) = 0 and coalesce(excluded.quality, 0) > 0)
     returning (xmax = 0) as inserted
   )

@@ -279,7 +279,7 @@ describe("Progress on Home", () => {
         ).toEqual([]);
     });
 
-    test("returns the formatted rating metric when established", () => {
+    test("returns the formatted level metric when established", () => {
         expect(
             homeProgressMetrics({
                 summary: summary({ review_due: 4 }),
@@ -288,9 +288,9 @@ describe("Progress on Home", () => {
         ).toEqual([
             {
                 key: "rating",
-                label: "Rating",
-                value: "1420",
-                caption: "±62",
+                label: "Level",
+                value: "4.60",
+                caption: "±0.31",
             },
         ]);
     });

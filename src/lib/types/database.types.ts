@@ -715,14 +715,14 @@ isOneToOne: false
                   ]
                 },problems: {
                   Row: {
-                    answer_index: number | null,answer_status: string | null,aops_id: number | null,built_at: string,bundle_key: string | null,canonical_id: number | null,choices: (string)[] | null,coupling_kind: string | null,difficulty: number | null,id: number,is_computational: boolean,n: number,notes: string | null,official_solutions: (string)[] | null,quality: number | null,response_kind: string | null,source_links: Json | null,standalone: boolean,statement: string | null,sync_key: string | null,tags: (string)[] | null,test_id: number | null,topic: string | null,verified: boolean
+                    answer_index: number | null,answer_status: string | null,aops_id: number | null,built_at: string,bundle_key: string | null,canonical_id: number | null,choices: (string)[] | null,coupling_kind: string | null,id: number,is_computational: boolean,n: number,notes: string | null,official_solutions: (string)[] | null,quality: number | null,response_kind: string | null,source_links: Json | null,standalone: boolean,statement: string | null,sync_key: string | null,tags: (string)[] | null,test_id: number | null,topic: string | null,verified: boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,difficulty?: number | null,id?: number,is_computational?: boolean,n: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
+                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,id?: number,is_computational?: boolean,n: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
                   }
                   Update: {
-                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,difficulty?: number | null,id?: number,is_computational?: boolean,n?: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
+                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,id?: number,is_computational?: boolean,n?: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
                   }
                   Relationships: [
                     {
@@ -841,14 +841,14 @@ isOneToOne: false
                   ]
                 },submissions: {
                   Row: {
-                    answer: string | null,attempt: number | null,client_key: string | null,created_at: string,elapsed_ms: number | null,encounter: number | null,encounter_ms: number | null,flagged: boolean,hints_used: number,id: number,is_correct: boolean | null,occurred_at: string | null,problem_id: number,selected_choice: number | null,session_id: number | null,skipped: boolean,source: string | null,target_ms: number | null,tries_used: number,user_id: string
+                    answer: string | null,assisted: boolean,attempt: number | null,client_key: string | null,created_at: string,elapsed_ms: number | null,encounter: number | null,encounter_ms: number | null,flagged: boolean,hints_used: number,id: number,is_correct: boolean | null,occurred_at: string | null,problem_id: number,selected_choice: number | null,session_id: number | null,skipped: boolean,source: string | null,target_ms: number | null,tries_used: number,user_id: string
                   }
                   ComputedFields: never
                   Insert: {
-                    answer?: string | null,attempt?: number | null,client_key?: string | null,created_at?: string,elapsed_ms?: number | null,encounter?: number | null,encounter_ms?: number | null,flagged?: boolean,hints_used?: number,id?: never,is_correct?: boolean | null,occurred_at?: string | null,problem_id: number,selected_choice?: number | null,session_id?: number | null,skipped?: boolean,source?: string | null,target_ms?: number | null,tries_used?: number,user_id: string
+                    answer?: string | null,assisted?: boolean,attempt?: number | null,client_key?: string | null,created_at?: string,elapsed_ms?: number | null,encounter?: number | null,encounter_ms?: number | null,flagged?: boolean,hints_used?: number,id?: never,is_correct?: boolean | null,occurred_at?: string | null,problem_id: number,selected_choice?: number | null,session_id?: number | null,skipped?: boolean,source?: string | null,target_ms?: number | null,tries_used?: number,user_id: string
                   }
                   Update: {
-                    answer?: string | null,attempt?: number | null,client_key?: string | null,created_at?: string,elapsed_ms?: number | null,encounter?: number | null,encounter_ms?: number | null,flagged?: boolean,hints_used?: number,id?: never,is_correct?: boolean | null,occurred_at?: string | null,problem_id?: number,selected_choice?: number | null,session_id?: number | null,skipped?: boolean,source?: string | null,target_ms?: number | null,tries_used?: number,user_id?: string
+                    answer?: string | null,assisted?: boolean,attempt?: number | null,client_key?: string | null,created_at?: string,elapsed_ms?: number | null,encounter?: number | null,encounter_ms?: number | null,flagged?: boolean,hints_used?: number,id?: never,is_correct?: boolean | null,occurred_at?: string | null,problem_id?: number,selected_choice?: number | null,session_id?: number | null,skipped?: boolean,source?: string | null,target_ms?: number | null,tries_used?: number,user_id?: string
                   }
                   Relationships: [
                     {
@@ -1010,7 +1010,7 @@ isOneToOne: false
                   ]
                 },submission_facts: {
                   Row: {
-                    attempt_seq: number | null,created_at: string,difficulty: number | null,elapsed_ms: number | null,flagged: boolean,graded_seq: number | null,is_computational: boolean,is_correct: boolean | null,problem_id: number,series_id: number | null,series_name: string | null,session_id: number | null,skipped: boolean,source: string | null,submission_id: number,test_id: number | null,test_name: string | null,topic: string | null,tries_used: number,user_id: string,verified: boolean
+                    attempt_seq: number | null,created_at: string,elapsed_ms: number | null,flagged: boolean,graded_seq: number | null,is_computational: boolean,is_correct: boolean | null,problem_id: number,series_id: number | null,series_name: string | null,session_id: number | null,skipped: boolean,source: string | null,submission_id: number,test_id: number | null,test_name: string | null,topic: string | null,tries_used: number,user_id: string,verified: boolean
                   }
                   ComputedFields: never
                   Relationships: [
@@ -1048,7 +1048,7 @@ isOneToOne: false
                   ]
                 },user_problem_index: {
                   Row: {
-                    answer_index: number | null,answer_status: string | null,bookmarked: boolean,bottleneck: string | null,bundle_key: string | null,canonical_id: number | null,coupling_kind: string | null,coupling_mode: string | null,difficulty: number | null,division: string | null,format: string | null,has_choices: boolean | null,has_solution: boolean | null,has_statement: boolean | null,is_computational: boolean,last_correct: boolean | null,last_reviewed_at: string | null,last_submission_at: string | null,n: number,problem_id: number,quality: number | null,rating: number | null,requeue_after: string | null,requeue_reason: string | null,response_kind: string | null,review_status: string | null,series_id: number | null,solved: boolean,standalone: boolean | null,tags: (string)[] | null,takeaway: string | null,test_id: number | null,times_correct: number,times_reviewed: number,times_seen: number,times_skipped: number,topic: string | null,total_time_ms: number,verified: boolean,year: number | null
+                    answer_index: number | null,answer_status: string | null,bookmarked: boolean,bottleneck: string | null,bundle_key: string | null,canonical_id: number | null,coupling_kind: string | null,coupling_mode: string | null,division: string | null,format: string | null,has_choices: boolean | null,has_solution: boolean | null,has_statement: boolean | null,is_computational: boolean,last_correct: boolean | null,last_reviewed_at: string | null,last_submission_at: string | null,n: number,problem_id: number,quality: number | null,rating: number | null,requeue_after: string | null,requeue_reason: string | null,response_kind: string | null,review_status: string | null,series_id: number | null,solved: boolean,standalone: boolean | null,tags: (string)[] | null,takeaway: string | null,test_id: number | null,times_correct: number,times_reviewed: number,times_seen: number,times_skipped: number,topic: string | null,total_time_ms: number,verified: boolean,year: number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -1225,7 +1225,7 @@ practice_bootstrap:
 { Args: { p_requested_session_id?: number }; Returns: Json
                            },
 problem_match_weight:
-{ Args: { first_result: boolean,weight: number }; Returns: number
+{ Args: { first_result: boolean,tries_used?: number,weight: number }; Returns: number
                            },
 problem_state_summary:
 { Args: { p_series_id?: number }; Returns: {
@@ -1233,12 +1233,12 @@ problem_state_summary:
             }[]
                            },
 progress_breakdown:
-{ Args: { p_computational?: boolean,p_difficulty_max?: number,p_difficulty_min?: number,p_dimension: string,p_from?: string,p_series?: (number)[],p_source?: string,p_to?: string,p_topics?: (string)[],p_tz?: string }; Returns: {
+{ Args: { p_computational?: boolean,p_dimension: string,p_from?: string,p_series?: (number)[],p_source?: string,p_to?: string,p_topics?: (string)[],p_tz?: string }; Returns: {
               bucket_key: string,bucket_label: string,correct: number,distinct_problems: number,first_correct: number,first_graded: number,graded: number,graded_time_ms: number,graded_timed: number,last_activity: string,seen: number,skipped: number
             }[]
                            },
 rating_grade:
-{ Args: { a: number,correct: boolean,elapsed_ms: number,enc_ms: number,is_mcq: boolean,k: number,ln_ewma: number,par: Omit<Database["public"]['Tables']["rating_params"]['Row'], Database["public"]['Tables']["rating_params"]['ComputedFields']>,solve_count: number }; Returns: Record<string, unknown>
+{ Args: { a: number,correct: boolean,elapsed_ms: number,enc_ms: number,is_mcq: boolean,k: number,ln_ewma: number,par: Omit<Database["public"]['Tables']["rating_params"]['Row'], Database["public"]['Tables']["rating_params"]['ComputedFields']>,solve_count: number,tries_used?: number }; Returns: Record<string, unknown>
                            },
 rating_params:
 { Args: Record<PropertyKey, never>; Returns: {

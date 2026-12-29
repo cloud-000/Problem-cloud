@@ -115,7 +115,6 @@ export type OfflineProblem = {
     responseKind: OfflineResponseKind | null;
     aopsId: number | null;
     tags: string[] | null;
-    difficulty: number | null;
     quality: number | null;
     notes: string | null;
     standalone?: boolean;
@@ -348,6 +347,7 @@ export type OfflineSubmissionPayload = {
     source: "practice" | "review";
     triesUsed: number;
     hintsUsed: number;
+    assisted?: boolean;
     targetMs: number | null;
     sessionRef?: OfflineSessionRef | null;
 };
@@ -471,6 +471,7 @@ export type LocalSubmission = {
     elapsedMs: number;
     triesUsed: number;
     hintsUsed: number;
+    assisted?: boolean;
     targetMs: number | null;
     source: "practice" | "review";
 };
@@ -555,6 +556,7 @@ export type OfflineSubmissionInput = {
     elapsedMs: number;
     triesUsed: number;
     hintsUsed: number;
+    assisted?: boolean;
     targetMs: number | null;
     source: "practice" | "review";
 };

@@ -3,6 +3,7 @@
     import { Button } from "#lib/components/button/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
+    import { formatLevelRd, formatPlayerLevel } from "#lib/difficulty-scale.js";
     import { fetchLeaderboard, type LeaderboardEntry } from "#lib/leaderboard.js";
     import { playerRatingIsProvisional } from "#lib/library.js";
 
@@ -91,7 +92,7 @@
 <Page.Root width="standard">
     <Page.Header
         title="Leaderboard"
-        description="Ranked by overall Glicko rating. ±RD shows rating uncertainty (smaller means more confident); players with fewer rated problems or high uncertainty are marked Provisional."
+        description="Ranked by skill level on the 0.5–10.0 difficulty scale. ± shows uncertainty (smaller means more confident); players with fewer rated problems or high uncertainty are marked Provisional."
     />
 
     <section aria-label="Ranked players">
@@ -164,8 +165,8 @@
                                 {/if}
                             </div>
                             <p class="mt-0.5 type-secondary text-muted-foreground sm:hidden">
-                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
-                                    ±{Math.round(mySummary.entry.rd)} RD
+                                <span title="Level uncertainty — narrows as you solve more unassisted problems">
+                                    ±{formatLevelRd(mySummary.entry.rd)}
                                 </span>
                                 · {mySummary.entry.matches}
                                 {mySummary.entry.matches === 1 ? "problem" : "problems"}
@@ -173,11 +174,11 @@
                         </div>
                         <div class="text-right">
                             <p class="type-code text-foreground tabular-nums">
-                                {Math.round(mySummary.entry.rating)}
+                                {formatPlayerLevel(mySummary.entry.rating)}
                             </p>
                             <p class="mt-0.5 hidden type-caption text-muted-foreground sm:block">
-                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
-                                    ±{Math.round(mySummary.entry.rd)} RD
+                                <span title="Level uncertainty — narrows as you solve more unassisted problems">
+                                    ±{formatLevelRd(mySummary.entry.rd)}
                                 </span>
                                 · {mySummary.entry.matches}
                                 {mySummary.entry.matches === 1 ? "problem" : "problems"}
@@ -219,8 +220,8 @@
                                 {/if}
                             </div>
                             <p class="mt-0.5 type-secondary text-muted-foreground sm:hidden">
-                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
-                                    ±{Math.round(entry.rd)} RD
+                                <span title="Level uncertainty — narrows as you solve more unassisted problems">
+                                    ±{formatLevelRd(entry.rd)}
                                 </span>
                                 · {entry.matches}
                                 {entry.matches === 1 ? "problem" : "problems"}
@@ -229,11 +230,11 @@
 
                         <div class="text-right">
                             <p class="type-code text-foreground tabular-nums">
-                                {Math.round(entry.rating)}
+                                {formatPlayerLevel(entry.rating)}
                             </p>
                             <p class="mt-0.5 hidden type-caption text-muted-foreground sm:block">
-                                <span title="Rating deviation (uncertainty) — narrows as you solve more problems">
-                                    ±{Math.round(entry.rd)} RD
+                                <span title="Level uncertainty — narrows as you solve more unassisted problems">
+                                    ±{formatLevelRd(entry.rd)}
                                 </span>
                                 · {entry.matches}
                                 {entry.matches === 1 ? "problem" : "problems"}

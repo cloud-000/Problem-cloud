@@ -129,6 +129,7 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
             sessionId: ctx.currentSessionNumericId,
             triesUsed: answerState.triesUsed,
             hintsUsed: submittedHintsUsed,
+            assisted: wasAssisted,
             targetMs: submittedTargetMs,
         });
         ctx.submissionWrites.set(problem.id, recorded);

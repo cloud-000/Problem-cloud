@@ -69,7 +69,6 @@ describe("declared vs. derived assets", () => {
         responseKind: null,
         aopsId: null,
         tags: null,
-        difficulty: null,
         quality: null,
         notes: null,
         builtAt: "2026-01-01T00:00:00.000Z",

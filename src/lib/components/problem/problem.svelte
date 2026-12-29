@@ -21,6 +21,7 @@
         difficultyAnchorFromElo,
         formatDifficultyBadgeFromElo,
         formatDifficultyFromElo,
+        formatLevelRd,
     } from "#lib/difficulty-scale.js";
     import { cn, formatElapsed, isMultipleChoice } from "#lib/utils.js";
     import {
@@ -198,8 +199,8 @@
     {const anchor = $derived(difficultyAnchorFromElo(r.rating))}
     <span
         title={provisional
-            ? `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · Elo ${Math.round(r.rating)} · provisional`
-            : `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · Elo ${Math.round(r.rating)} (${r.attempts} rated attempt${r.attempts === 1 ? "" : "s"})`}
+            ? `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · provisional`
+            : `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · ${r.attempts} rated attempt${r.attempts === 1 ? "" : "s"}`}
         class="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground"
     >
         {formatDifficultyBadgeFromElo(r.rating)}
@@ -403,12 +404,11 @@
                             {/if}
                             {@render detail("verified", problem.verified)}
                             {@render detail(
-                                "rating",
+                                "difficulty",
                                 problem.rating
-                                    ? `${Math.round(problem.rating.rating)} ±${Math.round(problem.rating.rd)} (${problem.rating.attempts})`
+                                    ? `${formatDifficultyFromElo(problem.rating.rating)} / 10 (±${formatLevelRd(problem.rating.rd)}, ${problem.rating.attempts})`
                                     : null,
                             )}
-                            {@render detail("difficulty", problem.difficulty)}
                             {@render detail("quality", problem.quality)}
                             {@render detail("computational", problem.is_computational)}
                             {@render detail("standalone", problem.standalone === false ? false : null)}

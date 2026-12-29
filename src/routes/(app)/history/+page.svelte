@@ -246,13 +246,12 @@
     function formatDifficultyTooltip(rating: { rating: number; rd?: number; attempts?: number }): string {
         const levelText = formatDifficultyFromElo(rating.rating);
         const anchor = difficultyAnchorFromElo(rating.rating);
-        const elo = Math.round(rating.rating);
         const attempts = rating.attempts;
         const suffix =
             typeof attempts === "number" && attempts > 0
-                ? ` (${attempts} rated ${attempts === 1 ? "attempt" : "attempts"})`
+                ? ` · ${attempts} rated ${attempts === 1 ? "attempt" : "attempts"}`
                 : "";
-        return `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""} · Elo ${elo}${suffix}`;
+        return `Difficulty ${levelText}/10${anchor ? ` (${anchor})` : ""}${suffix}`;
     }
 
     function matchesHasSolutions(problem: LogProblemRow | null | undefined): boolean {

@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(45);
+select extensions.plan(40);
 
 insert into public.series (id, name) values
   (-981001, 'test:progress:zeta'),
@@ -16,23 +16,23 @@ insert into public.tests (id, series_id, name, sync_key) values
 
 -- Null test_id and a test with null series_id exercise both left joins.
 insert into public.problems
-  (id, test_id, n, topic, difficulty, is_computational, statement, sync_key)
+  (id, test_id, n, topic, is_computational, statement, sync_key)
 values
-  (-981101, -981011, 0, 'before',    2, false, 'Before window', 'test:progress:before'),
-  (-981102, -981011, 1, 'source',   10, true,  'Other source',  'test:progress:source'),
-  (-981103, -981012, 0, 'preceded',  2, false, 'Predecessors',  'test:progress:preceded'),
-  (-981104, -981012, 1, 'tie',      10, true,  'Timestamp tie', 'test:progress:tie'),
-  (-981105, -981012, 2, 'tries',  null, true,  'UI retries',    'test:progress:tries'),
-  (-981106, -981011, 2, 'canonical', 3, false, 'Canonical',     'test:progress:canonical'),
-  (-981107, null,    0, null,    null, false, 'No test',       'test:progress:no-test'),
-  (-981108, -981013, 0, null,       0, true,  'No series',     'test:progress:no-series'),
-  (-981109, null,    1, 'ungraded', 0, false, 'Never graded',  'test:progress:ungraded'),
-  (-981111, -981012, 4, 'other-user-only', 6, false, 'Other user', 'test:progress:other');
+  (-981101, -981011, 0, 'before',          false, 'Before window', 'test:progress:before'),
+  (-981102, -981011, 1, 'source',          true,  'Other source',  'test:progress:source'),
+  (-981103, -981012, 0, 'preceded',        false, 'Predecessors',  'test:progress:preceded'),
+  (-981104, -981012, 1, 'tie',             true,  'Timestamp tie', 'test:progress:tie'),
+  (-981105, -981012, 2, 'tries',           true,  'UI retries',    'test:progress:tries'),
+  (-981106, -981011, 2, 'canonical',       false, 'Canonical',     'test:progress:canonical'),
+  (-981107, null,    0, null,              false, 'No test',       'test:progress:no-test'),
+  (-981108, -981013, 0, null,              true,  'No series',     'test:progress:no-series'),
+  (-981109, null,    1, 'ungraded',        false, 'Never graded',  'test:progress:ungraded'),
+  (-981111, -981012, 4, 'other-user-only', false, 'Other user',    'test:progress:other');
 
 insert into public.problems
-  (id, test_id, n, canonical_id, topic, difficulty, is_computational, sync_key)
+  (id, test_id, n, canonical_id, topic, is_computational, sync_key)
 values
-  (-981110, -981012, 3, -981106, 'alias-only', 9, true, 'test:progress:alias');
+  (-981110, -981012, 3, -981106, 'alias-only', true, 'test:progress:alias');
 
 insert into auth.users
   (id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -92,7 +92,6 @@ values
 create function pg_temp.facts_breakdown(
   p_dimension text, p_from timestamptz default null, p_to timestamptz default null,
   p_tz text default 'UTC', p_topics text[] default null, p_series bigint[] default null,
-  p_difficulty_min integer default null, p_difficulty_max integer default null,
   p_source text default null, p_computational boolean default null
 )
 returns table (
@@ -106,7 +105,6 @@ language sql stable security invoker set search_path = '' as $$
       case p_dimension
         when 'topic' then coalesce(f.topic, 'Untagged')
         when 'series' then coalesce(f.series_id::text, 'none')
-        when 'difficulty' then coalesce(f.difficulty::text, '0')
         when 'day' then to_char((f.created_at at time zone p_tz)::date, 'YYYY-MM-DD')
       end as dim_key,
       f.*
@@ -115,8 +113,6 @@ language sql stable security invoker set search_path = '' as $$
       and (p_to is null or f.created_at < p_to)
       and (p_topics is null or f.topic = any(p_topics))
       and (p_series is null or f.series_id = any(p_series))
-      and (p_difficulty_min is null or f.difficulty >= p_difficulty_min)
-      and (p_difficulty_max is null or f.difficulty <= p_difficulty_max)
       and (p_source is null or f.source = p_source)
       and (p_computational is null or f.is_computational = p_computational)
   )
@@ -224,12 +220,6 @@ select extensions.results_eq(
 );
 
 select extensions.results_eq(
-  $$select bucket_key, bucket_label from public.progress_breakdown('difficulty')$$,
-  $$values ('0'::text, '0'::text), ('10', '10'), ('2', '2'), ('3', '3')$$,
-  'difficulty uses the null-to-zero label and text-key ordering'
-);
-
-select extensions.results_eq(
   $$select bucket_key, bucket_label from public.progress_breakdown('series')$$,
   $$values ('-981001'::text, 'test:progress:zeta'::text),
     ('-981002', 'test:progress:alpha'), ('none', '—')$$,
@@ -278,7 +268,6 @@ select extensions.results_eq(
 from (values
   ('topic defaults', $$select * from public.progress_breakdown('topic')$$),
   ('series defaults', $$select * from public.progress_breakdown('series')$$),
-  ('difficulty defaults', $$select * from public.progress_breakdown('difficulty')$$),
   ('day defaults', $$select * from public.progress_breakdown('day')$$),
   ('from only', $$select * from public.progress_breakdown('topic', p_from => '2026-08-01 00:00:00+00')$$),
   ('to only', $$select * from public.progress_breakdown('day', p_to => '2026-08-02 00:00:00+00')$$),
@@ -287,12 +276,9 @@ from (values
   ('series array', $$select * from public.progress_breakdown('topic', p_series => array[-981001, -981002]::bigint[])$$),
   ('canonical series', $$select * from public.progress_breakdown('topic', p_series => array[-981001]::bigint[])$$),
   ('alias series', $$select * from public.progress_breakdown('topic', p_series => array[-981002]::bigint[])$$),
-  ('difficulty lower bound', $$select * from public.progress_breakdown('difficulty', p_difficulty_min => 0)$$),
-  ('difficulty upper bound', $$select * from public.progress_breakdown('topic', p_difficulty_max => 2)$$),
-  ('inclusive difficulty bounds', $$select * from public.progress_breakdown('topic', p_difficulty_min => 2, p_difficulty_max => 2)$$),
   ('computational true', $$select * from public.progress_breakdown('topic', p_computational => true)$$),
   ('computational false', $$select * from public.progress_breakdown('series', p_computational => false)$$),
-  ('all filters', $$select * from public.progress_breakdown('day', p_from => '2026-08-01 00:00:00+00', p_to => '2026-08-03 00:00:00+00', p_tz => 'America/Los_Angeles', p_topics => array['source', 'tie'], p_series => array[-981001, -981002]::bigint[], p_difficulty_min => 10, p_difficulty_max => 10, p_source => 'practice', p_computational => true)$$),
+  ('all filters', $$select * from public.progress_breakdown('day', p_from => '2026-08-01 00:00:00+00', p_to => '2026-08-03 00:00:00+00', p_tz => 'America/Los_Angeles', p_topics => array['source', 'tie'], p_series => array[-981001, -981002]::bigint[], p_source => 'practice', p_computational => true)$$),
   ('null source included by default', $$select * from public.progress_breakdown('topic', p_series => null, p_source => null)$$),
   ('empty topics', $$select * from public.progress_breakdown('topic', p_topics => array[]::text[])$$),
   ('empty series', $$select * from public.progress_breakdown('series', p_series => array[]::bigint[])$$),

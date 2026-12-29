@@ -6,14 +6,20 @@ import {
     difficultyAnchorLabel,
     difficultyRangeToElo,
     difficultyToElo,
+    eloDeltaToLevelDelta,
     eloRangeToDifficulty,
+    eloRdToLevelRd,
     eloToClampedDifficulty,
     eloToDifficulty,
+    eloToLevel,
     formatDifficultyBadgeFromElo,
     formatDifficultyBadgeRange,
     formatDifficultyFromElo,
     formatDifficultyLevel,
     formatDifficultyRange,
+    formatLevelDelta,
+    formatLevelRd,
+    formatPlayerLevel,
 } from "#lib/difficulty-scale.js";
 
 describe("difficulty scale bijection", () => {
@@ -56,5 +62,25 @@ describe("difficulty scale bijection", () => {
         expect(difficultyAnchorLabel(6.0)).toBe("AIME #6–10");
         expect(difficultyAnchorFromElo(2300)).toBe("Olympiad");
         expect(difficultyAnchorFromElo(null)).toBe("");
+    });
+
+    test("formats unclamped player levels, uncertainty, and signed deltas on the difficulty scale", () => {
+        expect(eloToLevel(1528)).toBeCloseTo(5.14, 6);
+        expect(eloToLevel(2540)).toBeCloseTo(10.2, 6);
+        expect(eloRdToLevelRd(70)).toBeCloseTo(0.35, 6);
+        expect(eloDeltaToLevelDelta(36)).toBeCloseTo(0.18, 6);
+
+        expect(formatPlayerLevel(1528)).toBe("5.14");
+        expect(formatPlayerLevel(2540)).toBe("10.20");
+        expect(formatPlayerLevel(null)).toBe("—");
+
+        expect(formatLevelRd(70)).toBe("0.35");
+        expect(formatLevelRd(100)).toBe("0.50");
+        expect(formatLevelRd(null)).toBe("—");
+
+        expect(formatLevelDelta(36)).toBe("+0.18");
+        expect(formatLevelDelta(-18)).toBe("-0.09");
+        expect(formatLevelDelta(0.4)).toBe("");
+        expect(formatLevelDelta(null)).toBe("");
     });
 });

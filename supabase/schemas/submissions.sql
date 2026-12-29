@@ -35,12 +35,13 @@ create table public.submissions (
   -- recorded (final) outcome. 0 = solved/answered on the first try. Client-sent
   -- (the trainer only logs a problem's final outcome, so intermediate wrong
   -- tries never become their own rows — this preserves the first-try signal that
-  -- would otherwise be lost). Analytics-only: the rating pipeline ignores it and
-  -- keys off `attempt`/`encounter` instead (see ratings.sql).
+  -- would otherwise be lost). Used by both analytics and rating purity rules.
   tries_used      integer not null default 0,
   -- Hint ladder rungs spent before this final outcome (0 = solved cold).
-  -- Analytics/review signal only; ratings ignore it.
   hints_used      integer not null default 0,
+  -- True when the solver used hints or AI Coach before submitting. Assisted
+  -- submissions stay in history/progress/review but are excluded from Glicko.
+  assisted        boolean not null default false,
   -- Active target solve time (ms) for this attempt, from contest-band defaults
   -- or session override. Null for legacy rows or when soft pacing is off.
   target_ms       integer,

@@ -27,7 +27,13 @@
     import { BOTTLENECK_LABELS, canonicalProblemId, fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import {
+        difficultyAnchorFromElo,
+        formatDifficultyBadgeFromElo,
+        formatDifficultyFromElo,
+    } from "#lib/difficulty-scale.js";
+    import {
         mergeProblemAndTestSourceLinks,
+        ratingIsProvisional,
         sourceLinkIcon,
         sourceLinkShortLabel,
         topicLabel,
@@ -202,6 +208,17 @@
 
     let focusedSourceLinks = $derived(focusedEntry ? mergeProblemAndTestSourceLinks(focusedEntry.problem) : []);
     let topicName = $derived(focusedEntry ? topicLabel(focusedEntry.problem.topic) : null);
+    let focusedDifficultyBadge = $derived(
+        focusedEntry?.problem.rating ? formatDifficultyBadgeFromElo(focusedEntry.problem.rating.rating) : null,
+    );
+    let focusedDifficultyTooltip = $derived.by(() => {
+        const rating = focusedEntry?.problem.rating;
+        if (!rating) return "";
+        const level = formatDifficultyFromElo(rating.rating);
+        const anchor = difficultyAnchorFromElo(rating.rating);
+        const provisional = ratingIsProvisional(rating);
+        return `Difficulty ${level}/10${anchor ? ` (${anchor})` : ""}${provisional ? " · provisional" : ""}`;
+    });
 
     const portal: Attachment<HTMLDivElement> = (node) => {
         document.body.appendChild(node);
@@ -879,6 +896,15 @@
                         class="hidden sm:inline-flex items-center rounded-full border border-border/60 bg-surface-container-lowest px-2 py-0.5 type-caption text-muted-foreground"
                     >
                         {topicName}
+                    </span>
+                {/if}
+
+                {#if focusedDifficultyBadge}
+                    <span
+                        class="hidden sm:inline-flex items-center rounded-full border border-border/60 bg-surface-container-lowest px-2 py-0.5 font-mono type-caption tabular-nums text-muted-foreground"
+                        title={focusedDifficultyTooltip}
+                    >
+                        {focusedDifficultyBadge}
                     </span>
                 {/if}
 

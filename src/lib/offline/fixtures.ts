@@ -112,7 +112,6 @@ function toProblem(fixture: FixtureProblem, contentRevision: string, assets: Off
         responseKind: (fixture.choices?.length ?? 0) > 1 ? "mcq" : "short_answer",
         aopsId: null,
         tags: fixture.tags ?? null,
-        difficulty: null,
         quality: null,
         notes: null,
         ...(fixture.standalone !== undefined ? { standalone: fixture.standalone } : {}),

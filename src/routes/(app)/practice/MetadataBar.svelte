@@ -104,13 +104,10 @@
                     {/each}
                 </div>
             {/if}
-            {#if problemRating && difficultyText}
+            {#if revealLinks && problemRating && difficultyText}
                 <p class="tabular-nums">
                     <span class="text-foreground">Difficulty</span> ·
-                    <span class="font-mono">{difficultyText} / 10</span>{#if difficultyAnchor}{" "}· {difficultyAnchor}{/if}{" "}<span
-                        class="font-mono text-muted-foreground/80"
-                        >(Elo {Math.round(problemRating.rating)} ± {Math.round(problemRating.rd)})</span
-                    >{#if isProvisional}{" "}· provisional{/if}
+                    <span class="font-mono">{difficultyText} / 10</span>{#if difficultyAnchor}{" "}· {difficultyAnchor}{/if}{#if isProvisional}{" "}· provisional{/if}
                 </p>
             {/if}
             {#if showLiveFeedback}
