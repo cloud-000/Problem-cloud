@@ -54,8 +54,17 @@ let streamGate: PromiseWithResolvers<void> | null = null;
 /** Reasoning chunks the mock stream emits before its answer delta. */
 let streamReasoning: string[] = [];
 let streamFinishReason: "stop" | "length" | "other" = "stop";
+let clientProviders: Array<{
+    id: string;
+    label: string;
+    authMethods: readonly ("custom_endpoint" | "api_key")[];
+    validateConnection: () => Promise<"connected" | "error">;
+    connectionSummary: () => Promise<Record<string, unknown>>;
+    listModels: () => Promise<unknown[]>;
+    stream: () => Promise<ReadableStream>;
+}> = [];
 mock.module("#lib/ai/providers/client-registry.js", () => ({
-    clientProviderRegistry: () => [],
+    clientProviderRegistry: () => clientProviders,
     clientProviderById: () => ({
         id: "byok",
         label: "BYOK",
@@ -155,10 +164,7 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
         workThreadCalls.push(url);
         return json({ conversation: workThread });
     }
-    if (
-        anchorConflictWinner &&
-        (url.includes("/api/ai/messages") || url.endsWith("/api/ai/conversations") || url.includes("/api/ai/chat"))
-    ) {
+    if (anchorConflictWinner && (url.includes("/api/ai/messages") || url.includes("/api/ai/chat"))) {
         const winner = anchorConflictWinner;
         anchorConflictWinner = null;
         return json(
@@ -360,8 +366,7 @@ describe("coach page presentation", () => {
         conversationListUrls = [];
     });
 
-    test("presenting /coach keeps assist tier and no work anchor", () => {
-        coach.present("page");
+    test("fresh /coach session defaults to assist tier with no work anchor", () => {
         expect(coach.tier).toBe("assist");
         expect(coach.workAnchor).toBe(null);
         expect(utilityPanel.activeView).toBe(null);
@@ -557,20 +562,19 @@ const CONNECTED_BYOK = {
 };
 
 const persistCalls = () => recorded.filter((entry) => entry.url.includes("/api/ai/messages"));
-const flushCalls = () => recorded.filter((entry) => entry.url.endsWith("/api/ai/conversations"));
 const archiveCalls = () =>
     recorded.filter((entry) => entry.url.includes("/api/ai/conversations/") && entry.body.archived === true);
 /** Releasing an anchor slot — deliberately a different write from deleting. */
 const retireCalls = () =>
     recorded.filter((entry) => entry.url.includes("/api/ai/conversations/") && entry.body.retired === true);
 const chatCalls = () => recorded.filter((entry) => entry.url.includes("/api/ai/chat"));
-/** The library's "Ask about this problem" layer, which is what scopes a quick-ask. */
+/** The library's "Ask about this problem" layer. */
 const askedProblemLayer = (id: number) =>
     problemContextLayer({
         ownerId: "test:selection",
         source: "selection",
         problem: { id, n: 0, tests: { name: "AMC 10A" } },
-        policy: "coaching",
+        policy: "solving",
     });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -580,8 +584,6 @@ describe("coach conversation identity", () => {
         wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
-        // These are the behaviors of a thread that has rows; a one-shot has none.
-        coach.present("panel");
         recorded = [];
         persistStatus = 200;
         streamGate = null;
@@ -730,13 +732,16 @@ describe("coach tiers", () => {
         wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
     });
 
-    test("a persisted thread keeps its tier across presentation changes", () => {
-        coach.present("panel");
-        coach.newConversation();
+    test("persisted reflects historyEnabled across both tiers", () => {
         expect(coach.tier).toBe("assist");
-        // No assist → work promotion.
-        coach.present("inline");
-        expect(coach.tier).toBe("assist");
+        expect(coach.persisted).toBe(true);
+        coach.tier = "work";
+        expect(coach.persisted).toBe(true);
+
+        coach.bootstrap = { ...structuredClone(CONNECTED_BYOK), historyEnabled: false } as never;
+        expect(coach.persisted).toBe(false);
+        coach.tier = "assist";
+        expect(coach.persisted).toBe(false);
     });
 
     test("saving turned off keeps threads in memory without persisting", async () => {
@@ -747,7 +752,7 @@ describe("coach tiers", () => {
         expect(coach.tier).toBe("assist");
         expect(coach.persisted).toBe(false);
         expect(coach.conversationId).toBeUndefined();
-        expect([...flushCalls(), ...persistCalls()]).toHaveLength(0);
+        expect(persistCalls()).toHaveLength(0);
     });
 
     test("bootstrapping resumes nothing", async () => {
@@ -758,7 +763,6 @@ describe("coach tiers", () => {
 
     test("navigating does not end a persisted assist thread", async () => {
         wireConnections = [];
-        coach.present("panel");
         coach.registerContext(askedProblemLayer(18));
         await coach.send("how do I start?");
         const first = coach.conversationId;
@@ -772,7 +776,6 @@ describe("coach tiers", () => {
 
     test("a persisted thread keeps its transcript when the context changes", async () => {
         wireConnections = [];
-        coach.present("panel");
         coach.registerContext(askedProblemLayer(18));
         await coach.send("how do I start?");
         coach.registerContext(askedProblemLayer(12));
@@ -844,7 +847,6 @@ describe("coach work threads", () => {
         // A panel assist thread still on screen when the trainer takes over. It has its
         // own rows, so it is not this sitting's transcript — and while it stayed up, the
         // non-empty chat made the lookup stand down and no prompt was ever offered.
-        coach.present("panel");
         coach.conversationId = "33333333-3333-4333-8333-333333333333";
         coach.messages = [
             {
@@ -962,7 +964,6 @@ describe("coach work threads", () => {
     });
 
     test("an assist turn carries no anchor", async () => {
-        coach.present("panel");
         await coach.send("what should I review?");
         expect(persistCalls()[0].body.thread).toEqual({ kind: "assist" });
     });
@@ -1070,7 +1071,7 @@ describe("coach work threads", () => {
             // An empty assist thread has nothing to preserve, so the assist→work rule
             // has nothing to protect — and leaving the tier at assist wrote a row with
             // no anchor, which the next visit's lookup could never find.
-            coach.present("panel");
+            coach.openPanel(null);
             expect(coach.tier).toBe("assist");
 
             await coach.openWorkThread(LIBRARY, OPEN);
@@ -1084,7 +1085,7 @@ describe("coach work threads", () => {
             // Both halves of the assist→work rule: the assist thread keeps its rows and its id; the
             // anchored thread that replaces it on screen is a *new* work thread, not
             // that conversation relabelled.
-            coach.present("panel");
+            coach.openPanel(null);
             await coach.send("what should I review?");
             const assist = coach.conversationId;
             recorded = [];
@@ -1132,7 +1133,6 @@ describe("coach reasoning traces", () => {
         wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
         coach.bootstrap = structuredClone(CONNECTED_BYOK) as never;
         coach.newConversation();
-        coach.present("panel");
         recorded = [];
         streamGate = null;
     });
@@ -1185,7 +1185,6 @@ describe("coach quick-win fixes", () => {
         bootstrapPayload = structuredClone(CONNECTED_BYOK);
         await coach.initialize(true);
         coach.newConversation();
-        coach.present("panel");
         recorded = [];
         streamGate = null;
     });
@@ -1221,7 +1220,7 @@ describe("coach quick-win fixes", () => {
                 ownerId: "trainer:problem",
                 source: "trainer",
                 problem: { id: 42, n: 11, tests: { name: "2024 AMC 10A" } },
-                policy: "coaching",
+                policy: "solving",
             }),
         );
         try {
@@ -1235,6 +1234,102 @@ describe("coach quick-win fixes", () => {
             unregister();
             await coach.releaseWorkAnchor({ submitted: false, skipped: false });
             chatStreamNdjson = false;
+        }
+    });
+
+    test("refreshConnections recovers a BYOK endpoint that was offline during initial bootstrap", async () => {
+        const capabilities = {
+            chat: true,
+            streaming: true,
+            tools: false,
+            vision: false,
+            structuredOutput: false,
+        };
+        let online = false;
+        wireConnections = [
+            {
+                id: "custom-local",
+                preset: "custom",
+                label: "Local LLM",
+                baseURL: "https://localhost:8444/v1",
+                apiKey: "",
+            },
+        ];
+        clientProviders = [
+            {
+                id: "custom-local",
+                label: "Local LLM",
+                authMethods: ["custom_endpoint"],
+                validateConnection: async () => (online ? "connected" : "error"),
+                connectionSummary: async () => ({
+                    id: "custom-local",
+                    label: "Local LLM",
+                    authMethods: ["custom_endpoint"],
+                    capabilities,
+                    connectionState: online ? "connected" : "error",
+                    ...(online ? {} : { blockingMessage: "Offline" }),
+                }),
+                listModels: async () =>
+                    online
+                        ? [
+                              {
+                                  reference: "custom-local:voltron-mini",
+                                  providerId: "custom-local",
+                                  providerLabel: "Local LLM",
+                                  id: "voltron-mini",
+                                  label: "voltron mini",
+                                  capabilities,
+                                  tags: [],
+                                  available: true,
+                              },
+                          ]
+                        : [],
+                stream: async () => new ReadableStream(),
+            },
+        ];
+
+        try {
+            bootstrapPayload = {
+                enabled: true,
+                connections: [
+                    {
+                        id: "hosted",
+                        label: "ProblemCloud",
+                        authMethods: ["hosted"],
+                        capabilities: { ...capabilities, tools: true, vision: true, structuredOutput: true },
+                        connectionState: "connected",
+                    },
+                ],
+                models: [
+                    {
+                        reference: "hosted:auto",
+                        providerId: "hosted",
+                        providerLabel: "ProblemCloud",
+                        id: "auto",
+                        label: "ProblemCloud",
+                        capabilities: { ...capabilities, tools: true, vision: true, structuredOutput: true },
+                        tags: [],
+                        available: true,
+                    },
+                ],
+                defaultModel: "auto",
+                historyEnabled: false,
+            };
+
+            await coach.initialize(true);
+            expect(coach.connections.map((c) => c.id)).toEqual(["hosted", "custom-local"]);
+            expect(coach.models.map((m) => m.reference)).toEqual(["hosted:auto"]);
+
+            const bootstrapCallsBefore = bootstrapCalls;
+            online = true;
+            await coach.refreshConnections();
+
+            // Re-probed BYOK without re-hitting /api/ai/bootstrap.
+            expect(bootstrapCalls).toBe(bootstrapCallsBefore);
+            expect(coach.models.map((m) => m.reference)).toEqual(["hosted:auto", "custom-local:voltron-mini"]);
+        } finally {
+            wireConnections = [];
+            clientProviders = [];
         }
     });
 });

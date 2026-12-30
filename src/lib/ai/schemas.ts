@@ -1,11 +1,11 @@
 import { AI_PRESET_IDS, presetFor } from "./presets";
+import { CONTEXT_POLICIES } from "./context/policy";
 import { HOSTED_PROVIDER_ID, MOCK_PROVIDER_ID } from "./types";
 import { COACH_THREAD_KINDS, type CoachThreadKind } from "./session/tier";
 import type {
     AIBootstrap,
     AIChatRequestBody,
     AIConnectionCredential,
-    AIConversationFlushRequest,
     AIEphemeralMessage,
     AIMessagePart,
     AIMessageStatus,
@@ -123,8 +123,17 @@ function parseFactRef(value: unknown): FactRef {
     return { kind, text: string(input.text, "selection text", 4_000) };
 }
 
-function parsePolicy(value: unknown): Policy {
-    return oneOf(value ?? "assist", "context policy", ["coaching", "test-locked", "assist"] as const);
+const LEGACY_POLICY_MAP: Record<string, Policy> = {
+    coaching: "solving",
+    "test-locked": "solving",
+};
+
+export function parsePolicy(value: unknown): Policy {
+    const raw = value ?? "assist";
+    if (typeof raw === "string" && raw in LEGACY_POLICY_MAP) {
+        return LEGACY_POLICY_MAP[raw];
+    }
+    return oneOf(raw, "context policy", CONTEXT_POLICIES);
 }
 
 function parseSnapshotFactList(value: unknown, label: string): FactRef[] {
@@ -339,49 +348,6 @@ function parseProviderMessages(value: unknown): AIProviderMessage[] {
             content,
         };
     });
-}
-
-/** A flush carries a whole transcript, so it is bounded more tightly than a turn. */
-export const FLUSH_MAX_MESSAGES = 40;
-export const FLUSH_MAX_TOTAL_CHARS = 200_000;
-
-export function parseConversationFlushRequest(value: unknown): AIConversationFlushRequest {
-    const input = record(value, "flush request");
-
-    const rawMessages = input.messages === undefined || input.messages === null ? [] : input.messages;
-    if (!Array.isArray(rawMessages)) throw new AISchemaError("messages must be an array");
-    if (rawMessages.length > FLUSH_MAX_MESSAGES) {
-        throw new AISchemaError(`a flush cannot exceed ${FLUSH_MAX_MESSAGES} messages`);
-    }
-
-    let total = 0;
-    const messages = rawMessages.map((item) => {
-        const message = parseNormalizedMessage(item);
-        // These become uuid primary keys and a timestamptz sort key. Both come from the
-        // browser's own transcript, so a malformed one is a client bug worth a 400
-        // rather than an opaque 503 from the database.
-        if (!UUID_PATTERN.test(message.id)) throw new AISchemaError("message id must be a UUID");
-        if (!Number.isFinite(Date.parse(message.createdAt))) {
-            throw new AISchemaError("message created at must be a timestamp");
-        }
-        if (message.role !== "user" && message.role !== "assistant") {
-            throw new AISchemaError("flushed messages must be user or assistant turns");
-        }
-        if (message.status === "streaming") {
-            throw new AISchemaError("an unfinished message cannot be flushed");
-        }
-        for (const part of message.parts) if (part.type === "text") total += part.text.length;
-        if (total > FLUSH_MAX_TOTAL_CHARS) {
-            throw new AISchemaError(`a flush cannot exceed ${FLUSH_MAX_TOTAL_CHARS} characters`);
-        }
-        return message;
-    });
-
-    return {
-        conversationId: optionalUuid(input.conversationId, "conversation id"),
-        messages,
-        thread: parseThreadIdentity(input.thread),
-    };
 }
 
 export function parseUsage(value: unknown): AIUsage {

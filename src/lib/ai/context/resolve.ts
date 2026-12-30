@@ -1,15 +1,33 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type { ContextSnapshot, FactRef, FactWarning, ProblemAnswerContext, ResolvedFact, ScopeRef } from "./facts";
+import type {
+    ContextDiagramImage,
+    ContextSnapshot,
+    FactRef,
+    FactWarning,
+    ProblemAnswerContext,
+    ProblemUpstreamRef,
+    ResolvedFact,
+    ScopeRef,
+} from "./facts";
 import type { NormalizedAIMessage } from "../types";
 import { hasComparableAnswer, resolveResponseKind } from "#lib/problem-response.js";
+import {
+    activeContextBlocksForProblem,
+    groupTestBundles,
+    isBundleableKey,
+    officialAnswerText,
+    parseTestContextBlocks,
+    type BundleProblemInput,
+} from "#lib/test-bundles.js";
 import { boundCoachHistory } from "../conversations";
 import {
     joinContextSections,
     MAX_CONTEXT_CHARS,
     MAX_FACT_CHARS,
-    renderFactSections,
+    renderFactSectionsWithMedia,
     SECTION_SEPARATOR,
+    type RenderedFactSectionsWithMedia,
 } from "./render";
 import { NOTICE } from "../prompt";
 
@@ -73,12 +91,39 @@ function problemAnswerContext(row: ProblemAnswerFields): ProblemAnswerContext {
     return { kind: "statement-only" };
 }
 
+type ProblemTestJoin = { name?: string | null; context_blocks?: unknown } | null;
+
 type ProblemRow = Pick<
     Database["public"]["Tables"]["problems"]["Row"],
     "id" | "statement" | "choices" | "answer_index" | "response_kind" | "answer_status"
->;
+> & {
+    test_id?: number | null;
+    n?: number | null;
+    bundle_key?: string | null;
+    coupling_kind?: string | null;
+    official_solutions?: string[] | null;
+    tests?: ProblemTestJoin | ProblemTestJoin[];
+};
 type TestRow = { id: number; name: string; series: { name: string } | null };
 type SeriesRow = Pick<Database["public"]["Tables"]["series"]["Row"], "id" | "name">;
+
+async function fetchBundleSiblings(
+    supabase: Supabase,
+    testId: number,
+    bundleKey: string,
+): Promise<BundleProblemInput[]> {
+    try {
+        const result = await supabase
+            .from("problems")
+            .select("id, n, statement, bundle_key, coupling_kind, choices, answer_index, answer_status, response_kind")
+            .eq("test_id", testId)
+            .eq("bundle_key", bundleKey);
+        if (!result || result.error || !Array.isArray(result.data)) return [];
+        return result.data as BundleProblemInput[];
+    } catch {
+        return [];
+    }
+}
 
 /** Resolves durable refs; missing rows degrade, while query failures remain retryable. */
 export async function resolveFacts(supabase: Supabase, refs: FactRef[]): Promise<ResolvedFact[]> {
@@ -110,24 +155,75 @@ export async function resolveFacts(supabase: Supabase, refs: FactRef[]): Promise
                   "the problem",
                   supabase
                       .from("problems")
-                      .select("id, statement, choices, answer_index, response_kind, answer_status")
+                      .select(
+                          "id, test_id, n, statement, choices, answer_index, response_kind, answer_status, bundle_key, coupling_kind, official_solutions, tests(name, context_blocks)",
+                      )
                       .in("id", problemIds),
               )
             : Promise.resolve<ProblemRow[]>([]),
         testIds.length > 0
-            ? contextData(
-                  "the test",
-                  supabase.from("tests").select("id, name, series(name)").in("id", testIds),
-              )
+            ? contextData("the test", supabase.from("tests").select("id, name, series(name)").in("id", testIds))
             : Promise.resolve<TestRow[]>([]),
         seriesIds.length > 0
             ? contextData("the series", supabase.from("series").select("id, name").in("id", seriesIds))
             : Promise.resolve<SeriesRow[]>([]),
     ]);
 
-    const problemsById = new Map<number, ProblemRow>(((problemRows as ProblemRow[] | null) ?? []).map((row) => [row.id, row]));
-    const testsById = new Map<number, TestRow>(((testRows as unknown as TestRow[] | null) ?? []).map((row) => [row.id, row]));
-    const seriesById = new Map<number, SeriesRow>(((seriesRows as SeriesRow[] | null) ?? []).map((row) => [row.id, row]));
+    const resolvedProblemRows = (problemRows as unknown as ProblemRow[] | null) ?? [];
+    const problemsById = new Map<number, ProblemRow>(resolvedProblemRows.map((row) => [row.id, row]));
+    const testsById = new Map<number, TestRow>(
+        ((testRows as unknown as TestRow[] | null) ?? []).map((row) => [row.id, row]),
+    );
+    const seriesById = new Map<number, SeriesRow>(
+        ((seriesRows as SeriesRow[] | null) ?? []).map((row) => [row.id, row]),
+    );
+
+    // Fetch bundle siblings only for problems that belong to a coupled/relay/shared-context bundle.
+    const bundleGroups = new Map<string, { testId: number; bundleKey: string }>();
+    for (const row of resolvedProblemRows) {
+        if (row.test_id != null && isBundleableKey(row.bundle_key, row.coupling_kind)) {
+            const bundleKey = row.bundle_key!;
+            const groupKey = `${row.test_id}:${bundleKey.trim()}`;
+            if (!bundleGroups.has(groupKey)) {
+                bundleGroups.set(groupKey, { testId: row.test_id, bundleKey });
+            }
+        }
+    }
+
+    const upstreamByProblemId = new Map<number, ProblemUpstreamRef[]>();
+    if (bundleGroups.size > 0) {
+        const fetched = await Promise.all(
+            [...bundleGroups.values()].map(async ({ testId, bundleKey }) => ({
+                bundleKey: bundleKey.trim(),
+                siblings: await fetchBundleSiblings(supabase, testId, bundleKey),
+            })),
+        );
+
+        for (const { bundleKey, siblings } of fetched) {
+            if (siblings.length < 2) continue;
+            const bundles = groupTestBundles(siblings);
+            const bundle = bundles.find((entry) => entry.key === bundleKey);
+            if (!bundle) continue;
+
+            for (const member of bundle.members) {
+                const upstreamIndices = bundle.upstreamMemberByProblemId.get(member.id) ?? [];
+                if (upstreamIndices.length === 0) continue;
+                const refsForMember: ProblemUpstreamRef[] = [];
+                for (const idx of upstreamIndices) {
+                    const up = siblings[idx];
+                    if (!up) continue;
+                    refsForMember.push({
+                        number: up.n + 1,
+                        statement: up.statement ?? NOTICE.statementUnavailable,
+                        answer: officialAnswerText(up),
+                    });
+                }
+                if (refsForMember.length > 0) {
+                    upstreamByProblemId.set(member.id, refsForMember);
+                }
+            }
+        }
+    }
 
     return refs.map((ref): ResolvedFact => {
         if (ref.kind === "selection") return ref;
@@ -142,11 +238,32 @@ export async function resolveFacts(supabase: Supabase, refs: FactRef[]): Promise
                     warnings: [missing(`Problem ${ref.id}`)],
                 };
             }
+
+            const testJoin = Array.isArray(data.tests) ? data.tests[0] : data.tests;
+            const parsedBlocks = testJoin?.context_blocks ? parseTestContextBlocks(testJoin.context_blocks) : [];
+            const activeBlocks =
+                typeof data.n === "number" && parsedBlocks.length > 0
+                    ? activeContextBlocksForProblem(parsedBlocks, data.n, data.bundle_key).allActive
+                    : [];
+            const contextBlocks = activeBlocks.map((block) => ({
+                title: block.title,
+                body: block.body,
+            }));
+            const upstreamProblems = upstreamByProblemId.get(data.id);
+            const hasOfficialSolutions =
+                Array.isArray(data.official_solutions) &&
+                data.official_solutions.some((solution) => typeof solution === "string" && solution.trim().length > 0);
+
             return {
                 kind: "problem",
                 id: data.id,
                 statement: data.statement ?? NOTICE.statementUnavailable,
                 answer: problemAnswerContext(data),
+                ...(data.response_kind !== undefined ? { responseKind: data.response_kind } : {}),
+                ...(data.answer_status !== undefined ? { answerStatus: data.answer_status } : {}),
+                ...(contextBlocks.length > 0 ? { contextBlocks } : {}),
+                ...(upstreamProblems && upstreamProblems.length > 0 ? { upstreamProblems } : {}),
+                ...(hasOfficialSolutions ? { hasOfficialSolutions: true } : {}),
                 warnings: [],
             };
         }
@@ -198,6 +315,8 @@ export interface CompiledContext {
     systemContext: string;
     /** Turn-local attachments (e.g. selected text) for the current user message. */
     renderedContext: string;
+    /** Ordered diagram images from the active scope (preamble first, then upstream, then active problem). */
+    contextImages: ContextDiagramImage[];
     /** Bounded history with turn-local attachments and any superseded earlier scopes. */
     history: NormalizedAIMessage[];
 }
@@ -206,11 +325,11 @@ export interface CompiledContext {
  * Resolves and budgets context for a turn:
  * - Active scope (`current.scope`) goes into `systemContext` so the model always sees the
  *   current problem in the system message and user turns stay pure student prose.
+ * - Ordered diagram images from the active scope are surfaced in `contextImages` with
+ *   1-based indices matching `[Diagram N]` in `systemContext`.
  * - Turn-local attachments (`selection`) stay on their owning user turn.
  * - Earlier scopes from a different problem in a multi-problem thread stay on the turn
  *   where they first appeared, sharing whatever character budget remains.
- * - The live request policy governs every fact so entering `test-locked` strips answer
- *   keys across the entire request.
  */
 export async function compileContextFrames(
     supabase: Supabase,
@@ -220,12 +339,12 @@ export async function compileContextFrames(
     const bounded = boundCoachHistory(messages);
     const policy = current.policy;
 
-    const sectionCache = new Map<string, Promise<string[]>>();
-    const renderCached = (cacheKey: string, refs: FactRef[]): Promise<string[]> => {
-        if (refs.length === 0) return Promise.resolve([]);
+    const sectionCache = new Map<string, Promise<RenderedFactSectionsWithMedia>>();
+    const renderCached = (cacheKey: string, refs: FactRef[]): Promise<RenderedFactSectionsWithMedia> => {
+        if (refs.length === 0) return Promise.resolve({ sections: [], images: [] });
         let pending = sectionCache.get(cacheKey);
         if (!pending) {
-            pending = resolveFacts(supabase, refs).then((facts) => renderFactSections(facts, policy));
+            pending = resolveFacts(supabase, refs).then((facts) => renderFactSectionsWithMedia(facts, policy));
             sectionCache.set(cacheKey, pending);
         }
         return pending;
@@ -242,24 +361,24 @@ export async function compileContextFrames(
     const currentKey = scopeKey(current.scope);
 
     // Resolve the active scope and all turn-local attachments in parallel.
-    const [activeScopeSections, currentAttachmentSections, historicalAttachments] = await Promise.all([
+    const [activeScope, currentAttachments, historicalAttachments] = await Promise.all([
         renderScope(current),
         renderAttachments(current),
         Promise.all(
             userTurns.map(async (turn) => ({
                 index: turn.index,
-                sections: await renderAttachments(turn.snapshot),
+                sections: (await renderAttachments(turn.snapshot)).sections,
             })),
         ),
     ]);
 
-    const systemContext = joinContextSections(activeScopeSections, MAX_FACT_CHARS);
+    const systemContext = joinContextSections(activeScope.sections, MAX_FACT_CHARS);
     let remaining = Math.max(0, HISTORY_CONTEXT_MAX_CHARS - systemContext.length);
 
     // Current-turn selection gets priority after active scope.
     const renderedContext =
-        currentAttachmentSections.length > 0 && remaining > 0
-            ? joinContextSections(currentAttachmentSections, remaining)
+        currentAttachments.sections.length > 0 && remaining > 0
+            ? joinContextSections(currentAttachments.sections, remaining)
             : "";
     remaining = Math.max(0, remaining - renderedContext.length);
 
@@ -290,7 +409,7 @@ export async function compileContextFrames(
         const existing = historySections.get(candidate.index) ?? [];
         const overhead = existing.length > 0 ? SECTION_SEPARATOR.length : 0;
         if (remaining <= overhead + 64) continue;
-        const sections = await renderScope(candidate.snapshot);
+        const { sections } = await renderScope(candidate.snapshot);
         const fitted = joinContextSections(sections, remaining - overhead);
         if (!fitted) continue;
         historySections.set(candidate.index, [fitted, ...existing]);
@@ -300,6 +419,7 @@ export async function compileContextFrames(
     return {
         systemContext,
         renderedContext,
+        contextImages: activeScope.images,
         history: bounded.map((message, index) => {
             const sections = historySections.get(index) ?? [];
             return {

@@ -135,7 +135,7 @@
                 ownerId: "trainer:problem",
                 source: "trainer",
                 problem: ctrl.problem,
-                policy: "coaching",
+                policy: ctrl.answerState.submitted ? "reviewing" : "solving",
                 quickActions: ctrl.answerState.submitted ? PROBLEM_REVIEW_ACTIONS : undefined,
             })}
         />
@@ -158,9 +158,7 @@
               }
             : undefined}
         onOpenProblems={ctrl.hasSessionUI ? (el) => ctrl.openProblemsModal("all", el) : undefined}
-        onOpenReview={ctrl.review.isOnlineAuth && ctrl.hasSessionUI
-            ? (el) => void ctrl.openReviewModal(el)
-            : undefined}
+        onOpenReview={ctrl.review.isOnlineAuth && ctrl.hasSessionUI ? (el) => void ctrl.openReviewModal(el) : undefined}
         onOpenMore={ctrl.hasSessionUI
             ? (el) => {
                   acknowledgePracticeSettingsOpen();

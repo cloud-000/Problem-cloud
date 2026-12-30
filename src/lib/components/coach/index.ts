@@ -3,7 +3,6 @@ import Panel from "./coach-panel.svelte";
 import ContextRegister from "./coach-context-register.svelte";
 import ContextChips from "./coach-context-chips.svelte";
 import RequestInspector from "./coach-request-inspector.svelte";
-import ModelPicker from "./coach-model-picker.svelte";
 import ConversationList from "./coach-conversation-list.svelte";
 import ConversationRow from "./coach-conversation-row.svelte";
 import Inline from "./coach-inline.svelte";
@@ -22,7 +21,6 @@ export {
     ContextRegister,
     ContextChips,
     RequestInspector,
-    ModelPicker,
     ConversationList,
     ConversationRow,
     Inline,
@@ -33,7 +31,6 @@ export {
     ContextRegister as CoachContextRegister,
     ContextChips as CoachContextChips,
     RequestInspector as CoachRequestInspector,
-    ModelPicker as CoachModelPicker,
     ConversationList as CoachConversationList,
     ConversationRow as CoachConversationRow,
     Inline as CoachInline,

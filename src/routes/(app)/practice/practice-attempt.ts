@@ -31,7 +31,6 @@ export type PracticeSubmitContext = {
     elapsedMs: number;
     hintLevel: number;
     hintsAvailable: boolean;
-    hintLadderLength: number;
     activeTargetPaceSeconds: number | null;
     targetPaceMode: string;
     hasUser: boolean;
@@ -103,7 +102,7 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
             elapsedMs: ctx.elapsedMs,
         });
         ctx.onTriggerFeedback(true);
-        if (ctx.hintsAvailable && ctx.hintLevel < ctx.hintLadderLength) {
+        if (ctx.hintsAvailable) {
             ctx.onFlashHint();
         }
         return;
@@ -230,10 +229,7 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
             cleanFirstTry && (isRetryOverlay || ctx.targetPaceMode === "off" || cls.shouldAutoGraduate);
         if (shouldGraduate) {
             ctx.onGraduateReview(submittedCanonicalId);
-        } else if (
-            problem.standalone !== false &&
-            (isCorrect === false || wasAssisted || answerState.triesUsed > 0)
-        ) {
+        } else if (problem.standalone !== false && (isCorrect === false || wasAssisted || answerState.triesUsed > 0)) {
             const reason: RequeueReason = isCorrect === false ? "missed" : wasAssisted ? "hinted" : "missed";
             ctx.onScheduleRetry(submittedCanonicalId, reason, DEFAULT_REQUEUE_DAYS);
         }

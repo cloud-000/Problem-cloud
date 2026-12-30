@@ -2,6 +2,7 @@ import type { RequestHandler } from "./$types";
 import { AISchemaError, parseChatRequest } from "#lib/ai/schemas.js";
 import { HOSTED_PROVIDER_ID, type AIEphemeralMessage, type NormalizedAIMessage } from "#lib/ai/types.js";
 import { createTurnAccumulator } from "#lib/ai/stream-events.js";
+import { coachToolsForScope } from "#lib/ai/tools.js";
 import { aiCoachEnabled } from "#lib/server/ai/config.js";
 import { hostedLimits } from "#lib/server/ai/hosted-plan.js";
 import { catalogFor } from "#lib/ai/catalog.js";
@@ -9,6 +10,7 @@ import { AIModelRoutingError, resolveModel } from "#lib/ai/router.js";
 import {
     AIWorkAnchorConflict,
     conversationHistory,
+    createServerToolExecutor,
     ensureConversation,
     preferencesFor,
     resolveTurnContext,
@@ -105,6 +107,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
                 return stableError("quota_exhausted", HOSTED_QUOTA_MESSAGE, 429);
             }
         }
+        const tools = coachToolsForScope(body.contextSnapshot.scope);
         const providerStream = await provider.stream({
             requestId: crypto.randomUUID(),
             conversationId,
@@ -113,7 +116,10 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             policy: body.contextSnapshot.policy,
             systemContext: resolved.systemContext,
             renderedContext: resolved.renderedContext,
+            contextImages: resolved.contextImages,
             history: resolved.history,
+            tools: tools.length > 0 ? tools : undefined,
+            executeTool: tools.length > 0 ? createServerToolExecutor(body.contextSnapshot.scope) : undefined,
             debug: body.debug,
             signal: request.signal,
         });

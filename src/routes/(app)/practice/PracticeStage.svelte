@@ -4,13 +4,17 @@
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
-    import { ProblemAnswer, ProblemSolution, ProblemStatement, TestContextPanel } from "#lib/components/problem/index.js";
+    import {
+        ProblemAnswer,
+        ProblemSolution,
+        ProblemStatement,
+        TestContextPanel,
+    } from "#lib/components/problem/index.js";
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { canonicalProblemId } from "#lib/debrief.js";
     import { TagPill } from "#lib/components/tags/index.js";
     import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
-    import type { HintRung } from "#lib/ai/hints.js";
     import { fetchTestContextBlocks, sourceLinkIcon, sourceLinkShortLabel } from "#lib/library.js";
     import { startSession } from "#lib/sessions.js";
     import { normalizeProblemTags } from "#lib/tags.js";
@@ -25,7 +29,6 @@
     import { defaultBundleTestSettings } from "#lib/trainer.js";
     import { cn, isMultipleChoice } from "#lib/utils.js";
     import DebugInfo from "./DebugInfo.svelte";
-    import HintRail from "./HintRail.svelte";
     import PostAnswerBar from "./PostAnswerBar.svelte";
     import PauseOverlay from "./PauseOverlay.svelte";
     import type { PracticeController } from "./practice-controller.svelte";
@@ -113,8 +116,24 @@
         hintConnectNoticeProblemId === displayedProblemId && !ctrl.answerState.submitted,
     );
 
-    async function handleHintSelect(rung: HintRung) {
+    // Briefly highlight the Hint pill after a wrong multi-try guess; clears on click or problem change.
+    let hintFlashed = $state(false);
+    $effect(() => {
+        const token = coachCtrl.hintFlashToken;
+        if (token <= 0) {
+            hintFlashed = false;
+            return;
+        }
+        hintFlashed = true;
+        const timer = setTimeout(() => {
+            hintFlashed = false;
+        }, 5000);
+        return () => clearTimeout(timer);
+    });
+
+    async function handleHintRequest() {
         if (ctrl.paused) return;
+        hintFlashed = false;
         if (!coach.initialized) {
             await coach.initialize();
         }
@@ -123,7 +142,7 @@
             return;
         }
         hintConnectNoticeProblemId = null;
-        await ctrl.coachCtrl.takeHint(rung);
+        await ctrl.coachCtrl.takeHint();
     }
 
     // Smoothly scroll the expanded solution card into view when the user toggles "See solution".
@@ -303,10 +322,7 @@
                     </div>
 
                     {#if !ctrl.answerState.submitted && tagsPeeked && problemTags.length > 0}
-                        <div
-                            class="flex flex-wrap items-center gap-1.5 pt-1"
-                            transition:slide={{ duration: 140 }}
-                        >
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1" transition:slide={{ duration: 140 }}>
                             {#each problemTags as slug (slug)}
                                 <TagPill tag={slug} size="xs" />
                             {/each}
@@ -355,7 +371,10 @@
                         <span class="inline-flex min-w-0 items-center gap-1.5">
                             <Icon name="info" fontsize={14} class="shrink-0 text-muted-foreground" />
                             <span>
-                                <strong class="font-medium text-foreground">{couplingLabel}</strong>{#if problem.bundle_key}<span class="font-mono text-[11px]"> ({problem.bundle_key})</span>{/if}
+                                <strong class="font-medium text-foreground">{couplingLabel}</strong
+                                >{#if problem.bundle_key}<span class="font-mono text-[11px]">
+                                        ({problem.bundle_key})</span
+                                    >{/if}
                                 — best solved in the full test.
                             </span>
                         </span>
@@ -581,12 +600,52 @@
 
                                     <div class="flex shrink-0 items-center gap-1.5">
                                         {#if coachCtrl.hintsAvailable}
-                                            <HintRail
-                                                level={coachCtrl.hintLevel}
+                                            <button
+                                                type="button"
                                                 disabled={ctrl.paused}
-                                                flashToken={coachCtrl.hintFlashToken}
-                                                onselect={(rung) => void handleHintSelect(rung)}
-                                            />
+                                                onclick={() => void handleHintRequest()}
+                                                aria-label={coachCtrl.hintLevel > 0
+                                                    ? `Ask AI Coach for another hint (${coachCtrl.hintLevel} taken)`
+                                                    : "Ask AI Coach for a hint"}
+                                                title={coachCtrl.hintLevel > 0
+                                                    ? "Ask Coach for another hint"
+                                                    : "Ask Coach for a hint"}
+                                                class={cn(
+                                                    "inline-flex h-9 md:h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium shadow-xs transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40",
+                                                    hintFlashed
+                                                        ? "border-primary/35 bg-primary-soft text-primary-soft-foreground ring-2 ring-primary/20 animate-pulse motion-reduce:animate-none"
+                                                        : "border-border bg-surface-container-lowest text-muted-foreground hover:border-input hover:text-foreground",
+                                                )}
+                                            >
+                                                <span
+                                                    class="inline-flex shrink-0 items-center gap-0.5"
+                                                    aria-hidden="true"
+                                                >
+                                                    <Icon
+                                                        name="lightbulb"
+                                                        fontsize={16}
+                                                        fill={coachCtrl.hintLevel > 0 || hintFlashed}
+                                                    />
+                                                    <Icon
+                                                        name="auto_awesome"
+                                                        fontsize={11}
+                                                        class="text-primary-soft-foreground opacity-85"
+                                                    />
+                                                </span>
+                                                <span>Hint</span>
+                                                {#if coachCtrl.hintLevel > 0}
+                                                    <span
+                                                        class={cn(
+                                                            "inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums leading-4",
+                                                            hintFlashed
+                                                                ? "bg-primary/15 text-primary-soft-foreground"
+                                                                : "bg-surface-container text-foreground/80",
+                                                        )}
+                                                    >
+                                                        {coachCtrl.hintLevel}
+                                                    </span>
+                                                {/if}
+                                            </button>
                                         {/if}
 
                                         <button

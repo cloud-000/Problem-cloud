@@ -336,11 +336,7 @@
                                   ? "bg-unsure"
                                   : "border border-muted-foreground/45 bg-transparent",
                         )}
-                        title={status === "solved"
-                            ? "Solved"
-                            : status === "attempted"
-                              ? "Attempted"
-                              : "Unseen"}
+                        title={status === "solved" ? "Solved" : status === "attempted" ? "Attempted" : "Unseen"}
                     ></span>
                     <span
                         class="min-w-0 truncate type-secondary font-semibold text-foreground transition-colors group-hover/compact:text-primary-soft-foreground"
@@ -649,7 +645,7 @@
             ownerId: "library:problem",
             source: "selection",
             problem: scopedProblem,
-            policy: "coaching",
+            policy: "solving",
         })}
     />
 {/if}

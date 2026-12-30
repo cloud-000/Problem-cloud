@@ -65,19 +65,11 @@
             isActive: () => true,
             open: () => {},
             focusComposer: () => composerRef?.focus(),
-            presentation: "page",
         });
 
         void (async () => {
             try {
-                // The bootstrap has to land first: `present()` only flushes a one-shot
-                // once the saving preference is known, and a null bootstrap reads as
-                // "saving is off".
                 await coach.initialize();
-                // Adopting the page as a presentation is what promotes a quick-ask that
-                // was still held in memory; a thread that already has rows keeps
-                // the tier it had.
-                coach.present("page");
                 const requested = page.url.searchParams.get(CHAT_PARAM);
                 if (requested && requested !== coach.conversationId) {
                     await coach.selectConversation(requested);

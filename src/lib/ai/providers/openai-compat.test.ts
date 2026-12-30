@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AIConnectionCredential, NormalizedAIEvent, NormalizedAIMessage, NormalizedAIRequest } from "../types";
+import { GET_OFFICIAL_SOLUTIONS_TOOL } from "../tools";
 import { OpenAICompatAdapter } from "./openai-compat";
 import { toProviderMessages } from "./messages";
 import type { FetchFunction } from "./openai-models";
@@ -431,6 +432,239 @@ describe("any-model provider adapter", () => {
         await reader.read();
         await expect(reader.read()).rejects.toMatchObject({ name: "AbortError" });
     });
+
+    test("executes multi-round tool calls, emits tool lifecycle events, and sums usage", async () => {
+        const bodies: Record<string, unknown>[] = [];
+        let callCount = 0;
+        const adapter = new OpenAICompatAdapter({
+            credential,
+            fetchImpl: async (input, init) => {
+                if (String(input).endsWith("/models")) {
+                    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+                }
+                bodies.push(JSON.parse(String(init?.body)));
+                callCount += 1;
+                if (callCount === 1) {
+                    return sse(
+                        {
+                            choices: [
+                                {
+                                    index: 0,
+                                    delta: {
+                                        tool_calls: [
+                                            {
+                                                index: 0,
+                                                id: "call_1",
+                                                type: "function",
+                                                function: { name: "get_official_solutions", arguments: '{"problem_' },
+                                            },
+                                        ],
+                                    },
+                                    finish_reason: null,
+                                },
+                            ],
+                        },
+                        {
+                            choices: [
+                                {
+                                    index: 0,
+                                    delta: {
+                                        tool_calls: [
+                                            {
+                                                index: 0,
+                                                function: { arguments: 'id":42}' },
+                                            },
+                                        ],
+                                    },
+                                    finish_reason: null,
+                                },
+                            ],
+                        },
+                        {
+                            choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+                            usage: {
+                                prompt_tokens: 100,
+                                completion_tokens: 20,
+                                prompt_tokens_details: { cached_tokens: 40 },
+                            },
+                        },
+                    );
+                }
+                return sse(delta("Try factoring by grouping."), {
+                    choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                    usage: {
+                        prompt_tokens: 150,
+                        completion_tokens: 30,
+                        prompt_tokens_details: { cached_tokens: 80 },
+                    },
+                });
+            },
+        });
+
+        const toolCalls: Array<{ toolName: string; args: Record<string, unknown> }> = [];
+        const events = await collect(
+            await adapter.stream(
+                request({
+                    tools: [GET_OFFICIAL_SOLUTIONS_TOOL],
+                    executeTool: async (call) => {
+                        toolCalls.push(call);
+                        return {
+                            result: { problem_id: 42, answer_key: "B", solutions: ["Factor cleanly."] },
+                            summary: "Checked reference solution",
+                        };
+                    },
+                }),
+            ),
+        );
+
+        expect(callCount).toBe(2);
+        expect(toolCalls).toEqual([{ toolName: "get_official_solutions", args: { problem_id: 42 } }]);
+        expect(bodies[0]).toHaveProperty("tools");
+        const secondMessages = bodies[1]?.messages as Array<Record<string, unknown>>;
+        expect(secondMessages.at(-2)).toMatchObject({
+            role: "assistant",
+            tool_calls: [
+                {
+                    id: "call_1",
+                    type: "function",
+                    function: { name: "get_official_solutions", arguments: '{"problem_id":42}' },
+                },
+            ],
+        });
+        expect(secondMessages.at(-1)).toMatchObject({
+            role: "tool",
+            tool_call_id: "call_1",
+        });
+
+        const start = events[0];
+        expect(start?.type).toBe("message.start");
+        const messageId = start?.type === "message.start" ? start.messageId : "";
+        expect(events.filter((e) => e.type.startsWith("tool."))).toEqual([
+            {
+                type: "tool.proposed",
+                messageId,
+                runId: "call_1",
+                tool: "get_official_solutions",
+                summary: "Checking reference solution…",
+            },
+            {
+                type: "tool.started",
+                messageId,
+                runId: "call_1",
+            },
+            {
+                type: "tool.result",
+                messageId,
+                runId: "call_1",
+                summary: "Checked reference solution",
+            },
+        ]);
+        expect(
+            events
+                .filter((e) => e.type === "message.delta")
+                .map((e) => e.delta)
+                .join(""),
+        ).toBe("Try factoring by grouping.");
+        expect(events.at(-2)).toMatchObject({
+            type: "usage",
+            usage: { inputTokens: 250, outputTokens: 50, cachedTokens: 120 },
+        });
+        expect(events.at(-1)).toMatchObject({ type: "message.done", status: "complete", finishReason: "stop" });
+    });
+
+    test("falls back gracefully without tools when provider rejects tools with 400", async () => {
+        const bodies: Record<string, unknown>[] = [];
+        const originalWarn = console.warn;
+        console.warn = () => {};
+        try {
+            const adapter = new OpenAICompatAdapter({
+                credential,
+                fetchImpl: async (input, init) => {
+                    if (String(input).endsWith("/models")) {
+                        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+                    }
+                    const parsed = JSON.parse(String(init?.body)) as Record<string, unknown>;
+                    bodies.push(parsed);
+                    if (parsed.tools) {
+                        return new Response(JSON.stringify({ error: { message: "tools not supported" } }), {
+                            status: 400,
+                        });
+                    }
+                    return sse(delta("Fallback answer", "stop"));
+                },
+            });
+
+            const events = await collect(
+                await adapter.stream(
+                    request({
+                        tools: [GET_OFFICIAL_SOLUTIONS_TOOL],
+                        executeTool: async () => ({ result: {}, summary: "unused" }),
+                    }),
+                ),
+            );
+
+            expect(bodies).toHaveLength(2);
+            expect(bodies[0]).toHaveProperty("tools");
+            expect(bodies[1]).not.toHaveProperty("tools");
+            expect(
+                events
+                    .filter((e) => e.type === "message.delta")
+                    .map((e) => e.delta)
+                    .join(""),
+            ).toBe("Fallback answer");
+            expect(events.at(-1)).toMatchObject({ type: "message.done", status: "complete" });
+        } finally {
+            console.warn = originalWarn;
+        }
+    });
+
+    test("attaches diagram images in order when vision is enabled and omits them when disabled", async () => {
+        const bodies: Record<string, unknown>[] = [];
+        const fetchImpl: FetchFunction = async (input, init) => {
+            if (String(input).endsWith("/models")) {
+                return new Response(JSON.stringify({ data: [] }), { status: 200 });
+            }
+            bodies.push(JSON.parse(String(init?.body)));
+            return sse(delta("Seen", "stop"));
+        };
+
+        const contextImages = [
+            { index: 1, url: "https://cdn.example.com/a.png" },
+            { index: 2, url: "https://cdn.example.com/b.png", alt: "circle O" },
+        ];
+
+        const visionAdapter = new OpenAICompatAdapter({
+            credential,
+            fetchImpl,
+            capabilitiesOverride: { vision: true },
+        });
+        await collect(await visionAdapter.stream(request({ contextImages })));
+
+        const visionMessages = bodies[0]?.messages as Array<{ role: string; content: unknown }>;
+        expect(visionMessages[1]).toEqual({
+            role: "user",
+            content: [
+                { type: "text", text: "Diagram 1:" },
+                { type: "image_url", image_url: { url: "https://cdn.example.com/a.png" } },
+                { type: "text", text: "Diagram 2 (circle O):" },
+                { type: "image_url", image_url: { url: "https://cdn.example.com/b.png" } },
+                { type: "text", text: "Explain factoring" },
+            ],
+        });
+
+        const textOnlyAdapter = new OpenAICompatAdapter({
+            credential,
+            fetchImpl,
+            capabilitiesOverride: { vision: false },
+        });
+        await collect(await textOnlyAdapter.stream(request({ contextImages })));
+
+        const textOnlyMessages = bodies[1]?.messages as Array<{ role: string; content: unknown }>;
+        expect(textOnlyMessages[1]).toEqual({
+            role: "user",
+            content: "Explain factoring",
+        });
+    });
 });
 
 describe("any-model model discovery", () => {
@@ -442,7 +676,7 @@ describe("any-model model discovery", () => {
                     new Response(
                         JSON.stringify({
                             data: [
-                                { id: "gpt-4o" },
+                                { id: "gpt-6.2-sol" },
                                 { id: "some-unreleased-model" },
                                 { id: "text-embedding-3-small" },
                                 { id: "whisper-1" },
@@ -461,7 +695,7 @@ describe("any-model model discovery", () => {
         expect(models.map((model) => model.id)).not.toContain("text-embedding-3-small");
         expect(models.map((model) => model.id)).not.toContain("whisper-1");
         // Curated ids sort first and keep their table metadata; the rest are humanized.
-        expect(models[0]).toMatchObject({ reference: "openai:gpt-4o", label: "GPT-4o", available: true });
+        expect(models[0]).toMatchObject({ reference: "openai:gpt-6.2-sol", label: "GPT-6.2 Sol", available: true });
         expect(models.at(-1)).toMatchObject({ label: "some unreleased model" });
     });
 
@@ -472,7 +706,7 @@ describe("any-model model discovery", () => {
             credential,
             fetchImpl: fakeFetch({
                 models: () =>
-                    new Response(JSON.stringify({ data: [...filler, { id: "gpt-4o" }] }), {
+                    new Response(JSON.stringify({ data: [...filler, { id: "gpt-6.3-astra" }] }), {
                         status: 200,
                     }),
             }),
@@ -481,7 +715,25 @@ describe("any-model model discovery", () => {
         const models = await adapter.listModels();
         expect(models).toHaveLength(251);
         // Curated first regardless of where the endpoint listed it.
-        expect(models[0].id).toBe("gpt-4o");
+        expect(models[0].id).toBe("gpt-6.3-astra");
+    });
+
+    test("keeps user-pinned models even when /models returns a non-empty list without them", async () => {
+        const adapter = new OpenAICompatAdapter({
+            credential: {
+                ...credential,
+                models: ["custom/pinned-preview", "gpt-6.2-sol", "bad id!"],
+            },
+            fetchImpl: fakeFetch({
+                models: () =>
+                    new Response(JSON.stringify({ data: [{ id: "gpt-6.2-sol" }, { id: "discovered-model" }] }), {
+                        status: 200,
+                    }),
+            }),
+        });
+
+        const ids = (await adapter.listModels()).map((model) => model.id);
+        expect(ids).toEqual(["gpt-6.2-sol", "discovered-model", "custom/pinned-preview"]);
     });
 
     test("every model carries the connection label so pickers can group by provider", async () => {

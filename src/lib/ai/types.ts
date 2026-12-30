@@ -1,10 +1,19 @@
 import type { WorkAnchor } from "./session/anchor";
 import type { CoachThreadKind } from "./session/tier";
-import type { CoachContextDescriptor, ContextSnapshot, FactRef } from "./context/facts";
+import type { CoachContextDescriptor, ContextDiagramImage, ContextSnapshot, FactRef } from "./context/facts";
 import type { Policy } from "./context/policy";
+import type { AICoachToolDefinition, AICoachToolExecutor } from "./tools";
 
-export type { AttachmentRef, CoachContextDescriptor, ContextSnapshot, FactRef, ScopeRef } from "./context/facts";
+export type {
+    AttachmentRef,
+    CoachContextDescriptor,
+    ContextDiagramImage,
+    ContextSnapshot,
+    FactRef,
+    ScopeRef,
+} from "./context/facts";
 export type { Policy } from "./context/policy";
+export type { AICoachToolDefinition, AICoachToolExecutionResult, AICoachToolExecutor } from "./tools";
 
 export type AICoachConnectionState = "connected" | "disconnected" | "needs_reauth" | "quota_exhausted" | "error";
 
@@ -159,7 +168,7 @@ export interface CoachQuickAction {
     prompt: string;
     /** Whether selecting the action sends immediately (`"send"`, default) or prefills the composer (`"prefill"`). */
     mode?: "send" | "prefill";
-    /** Material Symbols name, shown by the quick-ask's stacked action pills. */
+    /** Material Symbols name for the action pill. */
     icon?: string;
 }
 
@@ -202,8 +211,14 @@ export interface NormalizedAIRequest {
     systemContext?: string;
     /** Turn-local context (e.g. selected text) attached to the new user turn. */
     renderedContext: string;
+    /** Active problem diagram images, in exact document order. */
+    contextImages?: ContextDiagramImage[];
     /** Prior turns supplied to the provider, oldest first, excluding the new prompt. */
     history: NormalizedAIMessage[];
+    /** Read-only Coach tools available to the model for this turn. */
+    tools?: AICoachToolDefinition[];
+    /** Executor invoked when the model calls an available tool. */
+    executeTool?: AICoachToolExecutor;
     /** Emit the finalized application-level message list for the local debug inspector. */
     debug?: boolean;
     signal?: AbortSignal;
@@ -275,8 +290,8 @@ export interface AIEphemeralMessage {
 
 /**
  * Which thread a request is writing into, sent on every path that can create a
- * conversation row. Absent means an assist thread with no anchor — the default a panel
- * or an escalated quick-ask takes.
+ * conversation row. Absent means an assist thread with no anchor — the default for
+ * panel and `/coach` chats.
  *
  * The anchor travels on the wire rather than being derived server-side because only the
  * browser knows where the Coach was summoned; the server's job is to store it and let
@@ -322,8 +337,8 @@ export interface AIChatRequestBody {
     /** Ask the provider adapter to echo its finalized message list; never persisted. */
     debug?: boolean;
     /**
-     * Whether this turn may be written to history at all. Defaults to true; a one-shot
-     * sends false so the server streams without ever creating a conversation row.
+     * Whether this turn may be written to history at all. Defaults to true; send false
+     * when history is off so the server streams without creating a conversation row.
      * Saving preferences still override it — false never becomes true.
      */
     persist?: boolean;
@@ -333,19 +348,6 @@ export interface AIChatRequestBody {
      */
     ephemeralHistory?: AIEphemeralMessage[];
     /** Which thread this turn belongs to; applied only when the row is first created. */
-    thread?: AIThreadIdentity;
-}
-
-/**
- * A one-shot's in-memory transcript, handed over when it is escalated.
- *
- * Promotion is a flush, not an id negotiation: the browser already minted the
- * conversation id, so this creates the conversation with the turns it already has.
- * Every message carries the id the transcript uses, which makes the flush idempotent.
- */
-export interface AIConversationFlushRequest {
-    conversationId?: string;
-    messages: NormalizedAIMessage[];
     thread?: AIThreadIdentity;
 }
 

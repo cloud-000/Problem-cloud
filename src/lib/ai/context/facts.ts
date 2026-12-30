@@ -43,11 +43,36 @@ export type ProblemAnswerContext =
     | { kind: "short-value"; value: string }
     | { kind: "statement-only" };
 
+export interface ContextDiagramImage {
+    /** 1-based diagram index matching `[Diagram N]` in the formatted problem text. */
+    index: number;
+    /** Resolved absolute HTTPS image URL. */
+    url: string;
+    /** Optional caption/alt text. */
+    alt?: string;
+}
+
+export interface ProblemContextBlock {
+    title: string | null;
+    body: string;
+}
+
+export interface ProblemUpstreamRef {
+    number: number; // 1-based paper number (n + 1)
+    statement: string;
+    answer: string | null;
+}
+
 export interface ProblemFact {
     kind: "problem";
     id: number;
     statement: string;
     answer: ProblemAnswerContext;
+    responseKind?: string | null;
+    answerStatus?: string | null;
+    contextBlocks?: ProblemContextBlock[];
+    upstreamProblems?: ProblemUpstreamRef[];
+    hasOfficialSolutions?: boolean;
     warnings: FactWarning[];
 }
 

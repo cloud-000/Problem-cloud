@@ -1,4 +1,4 @@
-export const CONTEXT_POLICIES = ["coaching", "test-locked", "assist"] as const;
+export const CONTEXT_POLICIES = ["solving", "reviewing", "assist"] as const;
 
 /**
  * The surface's context stance. The prose each policy contributes to the system prompt

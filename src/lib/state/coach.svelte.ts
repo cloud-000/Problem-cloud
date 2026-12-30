@@ -16,15 +16,9 @@ import { reconstructProviderRequest } from "#lib/ai/request-snapshot.js";
 import { resolveModel } from "#lib/ai/router.js";
 import { sameAnchor, type WorkAnchor } from "#lib/ai/session/anchor.js";
 import { evaluateWorkThreadOffer, workRetirable, type WorkAnchorState } from "#lib/ai/session/lifecycle.js";
-import {
-    promoteTier,
-    threadKindFor,
-    tierForPresentation,
-    tierPersists,
-    type CoachPresentation,
-    type CoachTier,
-} from "#lib/ai/session/tier.js";
+import type { CoachTier } from "#lib/ai/session/tier.js";
 import { applyStreamEvent, createTurnAccumulator } from "#lib/ai/stream-events.js";
+import { coachToolsForScope, createCoachToolExecutor } from "#lib/ai/tools.js";
 import type {
     AIBootstrap,
     AIChatRequestBody,
@@ -54,8 +48,6 @@ interface InlineCoachTarget {
     isActive: () => boolean;
     open: () => void;
     focusComposer: () => void;
-    /** Defaults to the trainer's `inline`; `/coach` passes `page` so it stays `assist`. */
-    presentation?: CoachPresentation;
 }
 
 /**
@@ -109,6 +101,8 @@ class CoachStore {
     #inlineTarget: InlineCoachTarget | null = null;
     #abortController: AbortController | null = null;
     #initializing: Promise<void> | null = null;
+    #refreshingConnections: Promise<void> | null = null;
+    #serverCatalog: AIModelCatalog | null = null;
     #enableGate: PromiseWithResolvers<void> | null = null;
     #lastPrompt = "";
     #contextClient: SupabaseClient<Database> | null = null;
@@ -179,7 +173,7 @@ class CoachStore {
                 ownerId: "reopened:work-problem",
                 source: "route",
                 priority: 0,
-                policy: "coaching",
+                policy: "solving",
                 descriptors: [
                     {
                         id: descriptorId,
@@ -216,6 +210,10 @@ class CoachStore {
         return this.bootstrap?.models ?? [];
     }
 
+    get connections() {
+        return this.bootstrap?.connections ?? [];
+    }
+
     get selectedModel(): AIModelReference {
         return this.#selectedModel;
     }
@@ -242,7 +240,7 @@ class CoachStore {
     }
 
     get persisted(): boolean {
-        return this.historyEnabled && tierPersists(this.tier);
+        return this.historyEnabled;
     }
 
     get inlineTargetAvailable(): boolean {
@@ -293,12 +291,41 @@ class CoachStore {
         return catalogFor(clientProviderRegistry(credentials));
     }
 
+    async refreshConnections(): Promise<void> {
+        if (!this.initialized || !this.bootstrap || !this.#serverCatalog) return;
+        if (aiCredentials.wireConnections.length === 0) return;
+        if (this.#refreshingConnections) return this.#refreshingConnections;
+
+        this.#refreshingConnections = (async () => {
+            try {
+                const clientCatalog = await this.#clientCatalog();
+                if (!this.bootstrap || !this.#serverCatalog) return;
+                const merged = mergeModelCatalog(this.#serverCatalog, clientCatalog);
+                this.bootstrap = {
+                    ...this.bootstrap,
+                    connections: merged.providers,
+                    models: merged.models,
+                };
+            } catch {
+                // Best-effort re-probe; never disrupt an active transcript.
+            }
+        })();
+
+        try {
+            await this.#refreshingConnections;
+        } finally {
+            this.#refreshingConnections = null;
+        }
+    }
+
     async #loadBootstrap(): Promise<void> {
         this.loading = true;
         this.error = null;
         try {
             const [server, clientCatalog] = await Promise.all([api.fetchBootstrap(), this.#clientCatalog()]);
-            const merged = mergeModelCatalog({ providers: server.connections, models: server.models }, clientCatalog);
+            const serverCatalog: AIModelCatalog = { providers: server.connections, models: server.models };
+            this.#serverCatalog = serverCatalog;
+            const merged = mergeModelCatalog(serverCatalog, clientCatalog);
             this.bootstrap = {
                 ...server,
                 connections: merged.providers,
@@ -329,7 +356,6 @@ class CoachStore {
         }
         const opened = utilityPanel.open("coach", invoker);
         if (opened) {
-            this.present("panel");
             void this.initialize();
         }
         return opened;
@@ -357,10 +383,6 @@ class CoachStore {
         return () => {
             if (this.#inlineTarget === target) this.#inlineTarget = null;
         };
-    }
-
-    present(presentation: CoachPresentation): void {
-        this.tier = promoteTier(this.tier, tierForPresentation(presentation));
     }
 
     registerContext(layer: CoachContextLayer): () => void {
@@ -564,8 +586,9 @@ class CoachStore {
         }
         const compiled = client
             ? await compileContextFrames(client, rawHistory, turn.contextSnapshot)
-            : { history: rawHistory, systemContext: "", renderedContext: "" };
+            : { history: rawHistory, systemContext: "", renderedContext: "", contextImages: [] };
 
+        const tools = client ? coachToolsForScope(turn.contextSnapshot.scope) : [];
         const stream = await adapter.stream({
             requestId: randomUUID(),
             conversationId: turn.conversationId,
@@ -574,7 +597,11 @@ class CoachStore {
             policy: turn.contextSnapshot.policy,
             systemContext: compiled.systemContext,
             renderedContext: compiled.renderedContext,
+            contextImages: compiled.contextImages,
             history: compiled.history,
+            tools: tools.length > 0 ? tools : undefined,
+            executeTool:
+                client && tools.length > 0 ? createCoachToolExecutor(client, turn.contextSnapshot.scope) : undefined,
             debug: settings.debugMode,
             signal: turn.controller.signal,
         });
@@ -868,7 +895,7 @@ class CoachStore {
     }
 
     #threadIdentity(): AIThreadIdentity {
-        const kind = threadKindFor(this.tier);
+        const kind = this.tier;
         return kind === "work" && this.workAnchor ? { kind, anchor: this.workAnchor } : { kind };
     }
 

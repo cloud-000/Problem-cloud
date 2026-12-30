@@ -1,10 +1,18 @@
-import type { AIErrorPart, AIModelReference, NormalizedAIMessage, NormalizedAIModel } from "#lib/ai/types.js";
+import type {
+    AIErrorPart,
+    AIModelReference,
+    AIProviderSummary,
+    NormalizedAIMessage,
+    NormalizedAIModel,
+} from "#lib/ai/types.js";
 
 export interface AIChatController {
     messages: NormalizedAIMessage[];
     draft: string;
     selectedModel: AIModelReference;
     models: readonly NormalizedAIModel[];
+    connections?: readonly AIProviderSummary[];
+    refreshConnections?: () => Promise<void>;
     streaming: boolean;
     error: AIErrorPart | null;
     liveAnnouncement: string;

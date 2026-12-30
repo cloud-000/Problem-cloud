@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type { ContextSnapshot } from "./facts";
+import type { ContextSnapshot, ProblemFact } from "./facts";
 import type { Policy } from "./policy";
 import type { NormalizedAIMessage } from "../types";
 import { buildProviderMessages } from "../providers/messages";
 import { TRUNCATION_NOTE } from "../prompt";
+import { MAX_CONTEXT_IMAGES } from "./media";
 import { AIContextResolutionError, compileContextFrames, HISTORY_CONTEXT_MAX_CHARS, resolveFacts } from "./resolve";
 
 function problem(
@@ -27,7 +28,7 @@ function stubSupabase(
         from(table: string) {
             calls.push(table);
             const tableRows = extraTables[table] ?? rows;
-            let id: number | undefined;
+            const eqFilters: Array<[string, unknown]> = [];
             let columns: string[] = [];
             const project = (row: unknown) => {
                 const entry = row as Record<string, unknown>;
@@ -37,13 +38,21 @@ function stubSupabase(
                     ),
                 );
             };
+            const applyFilters = () =>
+                tableRows
+                    .filter((entry) => {
+                        const rec = entry as Record<string, unknown>;
+                        return eqFilters.every(([col, val]) => rec[col] === val);
+                    })
+                    .map(project);
+
             const chain = {
                 select: (projection: string) => {
                     columns = projection.split(", ");
                     return chain;
                 },
-                eq: (_column: string, value: number) => {
-                    id = value;
+                eq: (column: string, value: unknown) => {
+                    eqFilters.push([column, value]);
                     return chain;
                 },
                 in: (_column: string, values: number[]) => {
@@ -55,18 +64,23 @@ function stubSupabase(
                     return Promise.resolve({ data, error: null });
                 },
                 maybeSingle: () => {
-                    if (id !== undefined) requestedIds.push(id);
-                    const row = tableRows.find((entry) => (entry as { id?: number }).id === id);
-                    const data = row ? project(row) : null;
-                    return Promise.resolve({ data, error: null });
+                    const idFilter = eqFilters.find(([col]) => col === "id");
+                    if (typeof idFilter?.[1] === "number") requestedIds.push(idFilter[1]);
+                    const filtered = applyFilters();
+                    return Promise.resolve({ data: filtered[0] ?? null, error: null });
                 },
+                // Allows awaiting `.select(...).eq(...).eq(...)` directly like PostgrestFilterBuilder.
+                then: (
+                    onfulfilled?: (value: { data: unknown[]; error: null }) => unknown,
+                    onrejected?: (reason: unknown) => unknown,
+                ) => Promise.resolve({ data: applyFilters(), error: null }).then(onfulfilled, onrejected),
             };
             return chain;
         },
     } as unknown as SupabaseClient<Database>;
 }
 
-const snapshot = (id: number, policy: Policy = "coaching"): ContextSnapshot => ({
+const snapshot = (id: number, policy: Policy = "solving"): ContextSnapshot => ({
     version: 2,
     policy,
     scope: [{ kind: "problem", id }],
@@ -145,7 +159,7 @@ describe("context frame compiler", () => {
             requestId: "r-1",
             model: "auto",
             message: "Can you give me a hint?",
-            policy: "coaching",
+            policy: "solving",
             systemContext: compiled.systemContext,
             renderedContext: compiled.renderedContext,
             history: compiled.history,
@@ -153,6 +167,7 @@ describe("context frame compiler", () => {
         const text = messages.map(({ content }) => content).join("\n");
 
         expect(text).toContain("Proof statement");
+        expect(text).toContain("Format: proof (no single short answer key)");
         expect(text).toContain("A. First option");
         expect(text).toContain("B. Second option");
         expect(text).toContain("Answer key: estimate key");
@@ -168,23 +183,150 @@ describe("context frame compiler", () => {
             expect(text).not.toContain(hidden);
         }
 
-        const locked = await compileContextFrames(stubSupabase(rows), historical, snapshot(3, "test-locked"));
-        const lockedMessages = buildProviderMessages({
+        const reviewing = await compileContextFrames(stubSupabase(rows), historical, snapshot(3, "reviewing"));
+        const reviewingMessages = buildProviderMessages({
             requestId: "r-2",
             model: "auto",
-            message: "Can you give me a hint?",
-            policy: "test-locked",
-            systemContext: locked.systemContext,
-            renderedContext: locked.renderedContext,
-            history: locked.history,
+            message: "Walk me through the solution.",
+            policy: "reviewing",
+            systemContext: reviewing.systemContext,
+            renderedContext: reviewing.renderedContext,
+            history: reviewing.history,
         });
-        const lockedText = lockedMessages.map(({ content }) => content).join("\n");
-        expect(lockedText).toContain("B. Second option");
-        expect(lockedText).not.toContain("Answer key:");
-        expect(lockedText).not.toContain("estimate key");
-        expect(lockedText).not.toContain("legacy key");
-        expect(lockedMessages[0]?.content).toContain("Estimation statement");
-        expect(lockedMessages.at(-1)?.content).toEndWith("Can you give me a hint?");
+        expect(reviewingMessages[0]?.content).toContain("Mode: reviewing.");
+        expect(reviewingMessages[0]?.content).toContain("Estimation statement");
+        expect(reviewingMessages.at(-1)?.content).toEndWith("Walk me through the solution.");
+    });
+
+    test("resolves complete problem packets: round preambles, relay upstream problems, official solutions, and ordered diagrams", async () => {
+        const rows = [
+            {
+                id: 101,
+                test_id: 77,
+                n: 0,
+                statement: "Anchor problem with ![Anchor fig](relay/anchor.png). Compute $x$.",
+                choices: ["12"],
+                answer_index: 0,
+                response_kind: "short_answer",
+                answer_status: "known",
+                bundle_key: "relay-1",
+                coupling_kind: "relay",
+                official_solutions: ["   "],
+                tests: {
+                    name: "2024 Relay Round",
+                    context_blocks: [
+                        {
+                            key: "intro",
+                            title: "Relay Rules",
+                            body: "Shared diagram ![Rules fig](relay/rules.png).",
+                            applies_from_n: 0,
+                            applies_to_n: 2,
+                            bundle_key: null,
+                        },
+                        {
+                            key: "later",
+                            title: "Not Yet Active",
+                            body: "Should not appear for n=1.",
+                            applies_from_n: 5,
+                            applies_to_n: null,
+                            bundle_key: null,
+                        },
+                    ],
+                },
+            },
+            {
+                id: 102,
+                test_id: 77,
+                n: 1,
+                statement:
+                    "Let $T = \\text{TNYWR}$. Using [asy=https://cdn.example.com/step2.png]draw((0,0)--(1,1));[/asy], find $2T$.",
+                choices: ["24"],
+                answer_index: 0,
+                response_kind: "short_answer",
+                answer_status: "known",
+                bundle_key: "relay-1",
+                coupling_kind: "relay",
+                official_solutions: ["Substitute $T=12$ to get $24$."],
+                tests: {
+                    name: "2024 Relay Round",
+                    context_blocks: [
+                        {
+                            key: "intro",
+                            title: "Relay Rules",
+                            body: "Shared diagram ![Rules fig](relay/rules.png).",
+                            applies_from_n: 0,
+                            applies_to_n: 2,
+                            bundle_key: null,
+                        },
+                        {
+                            key: "later",
+                            title: "Not Yet Active",
+                            body: "Should not appear for n=1.",
+                            applies_from_n: 5,
+                            applies_to_n: null,
+                            bundle_key: null,
+                        },
+                    ],
+                },
+            },
+        ];
+
+        const [fact] = await resolveFacts(stubSupabase(rows), [{ kind: "problem", id: 102 }]);
+        expect(fact?.kind).toBe("problem");
+        const problemFact = fact as ProblemFact;
+        expect(problemFact.hasOfficialSolutions).toBe(true);
+        expect(problemFact.contextBlocks).toEqual([
+            { title: "Relay Rules", body: "Shared diagram ![Rules fig](relay/rules.png)." },
+        ]);
+        expect(problemFact.upstreamProblems).toEqual([
+            {
+                number: 1,
+                statement: "Anchor problem with ![Anchor fig](relay/anchor.png). Compute $x$.",
+                answer: "12",
+            },
+        ]);
+
+        const compiled = await compileContextFrames(stubSupabase(rows), [], snapshot(102, "solving"));
+        expect(compiled.systemContext).toContain("Problem ID: 102");
+        expect(compiled.systemContext).toContain("### Round context");
+        expect(compiled.systemContext).toContain("Shared diagram [Diagram 1: Rules fig].");
+        expect(compiled.systemContext).toContain("### Upstream problem #1");
+        expect(compiled.systemContext).toContain("Anchor problem with [Diagram 2: Anchor fig]. Compute $x$.");
+        expect(compiled.systemContext).toContain("Official answer: 12");
+        expect(compiled.systemContext).toContain("Using [Diagram 3], find $2T$.");
+        expect(compiled.systemContext).toContain("Official solutions available: yes");
+        expect(compiled.systemContext).not.toContain("get_official_solutions");
+        expect(compiled.systemContext).toContain("### Diagram source (private reference)");
+        expect(compiled.systemContext).toContain("[Diagram 3]\ndraw((0,0)--(1,1));");
+        expect(compiled.systemContext).not.toContain("Not Yet Active");
+
+        // Ordered contextImages match [Diagram 1], [Diagram 2], [Diagram 3] in exact reading order.
+        expect(compiled.contextImages).toEqual([
+            {
+                index: 1,
+                url: "https://cdn.jsdelivr.net/gh/cloud-000/Math-Images@main/relay/rules.png",
+                alt: "Rules fig",
+            },
+            {
+                index: 2,
+                url: "https://cdn.jsdelivr.net/gh/cloud-000/Math-Images@main/relay/anchor.png",
+                alt: "Anchor fig",
+            },
+            {
+                index: 3,
+                url: "https://cdn.example.com/step2.png",
+            },
+        ]);
+    });
+
+    test("caps active-scope contextImages at MAX_CONTEXT_IMAGES", async () => {
+        const statement = Array.from(
+            { length: 6 },
+            (_, i) => `![Fig ${i + 1}](https://cdn.example.com/${i + 1}.png)`,
+        ).join(" ");
+        const compiled = await compileContextFrames(stubSupabase([problem(55, statement)]), [], snapshot(55));
+        expect(compiled.contextImages).toHaveLength(MAX_CONTEXT_IMAGES);
+        expect(compiled.contextImages.map((img) => img.index)).toEqual([1, 2, 3, 4]);
     });
 
     test("distinguishes a missing row from a resolver failure", async () => {
@@ -211,21 +353,16 @@ describe("context frame compiler", () => {
     test("batches multiple refs into one query per table while preserving order and missing warnings", async () => {
         const calls: string[] = [];
         const requestedIds: number[] = [];
-        const client = stubSupabase(
-            [problem(2, "Second"), problem(1, "First")],
-            calls,
-            requestedIds,
-            {
-                tests: [
-                    { id: 10, name: "2024 AMC 10A", series: { name: "AMC 10" } },
-                    { id: 11, name: "2024 AMC 12A", series: { name: "AMC 12" } },
-                ],
-                series: [
-                    { id: 20, name: "AMC 10" },
-                    { id: 21, name: "AIME" },
-                ],
-            },
-        );
+        const client = stubSupabase([problem(2, "Second"), problem(1, "First")], calls, requestedIds, {
+            tests: [
+                { id: 10, name: "2024 AMC 10A", series: { name: "AMC 10" } },
+                { id: 11, name: "2024 AMC 12A", series: { name: "AMC 12" } },
+            ],
+            series: [
+                { id: 20, name: "AMC 10" },
+                { id: 21, name: "AIME" },
+            ],
+        });
 
         const resolved = await resolveFacts(client, [
             { kind: "problem", id: 1 },
@@ -262,12 +399,24 @@ describe("context frame compiler", () => {
 
         expect(resolved[0]).toMatchObject({ kind: "problem", id: 1, statement: "First", warnings: [] });
         expect(resolved[1]).toEqual({ kind: "selection", text: "highlighted text" });
-        expect(resolved[2]).toMatchObject({ kind: "test", id: 11, name: "2024 AMC 12A", series: "AMC 12", warnings: [] });
+        expect(resolved[2]).toMatchObject({
+            kind: "test",
+            id: 11,
+            name: "2024 AMC 12A",
+            series: "AMC 12",
+            warnings: [],
+        });
         expect(resolved[3]).toMatchObject({ kind: "problem", id: 999, warnings: [{ code: "missing" }] });
         expect(resolved[4]).toMatchObject({ kind: "series", id: 21, name: "AIME", warnings: [] });
         expect(resolved[5]).toMatchObject({ kind: "problem", id: 2, statement: "Second", warnings: [] });
         expect(resolved[6]).toMatchObject({ kind: "problem", id: 1, statement: "First", warnings: [] });
-        expect(resolved[7]).toMatchObject({ kind: "test", id: 10, name: "2024 AMC 10A", series: "AMC 10", warnings: [] });
+        expect(resolved[7]).toMatchObject({
+            kind: "test",
+            id: 10,
+            name: "2024 AMC 10A",
+            series: "AMC 10",
+            warnings: [],
+        });
         expect(resolved[8]).toMatchObject({ kind: "series", id: 20, name: "AMC 10", warnings: [] });
         expect(resolved[9]).toMatchObject({ kind: "test", id: 888, warnings: [{ code: "missing" }] });
         expect(resolved[10]).toMatchObject({ kind: "series", id: 777, warnings: [{ code: "missing" }] });
@@ -282,6 +431,7 @@ describe("context frame compiler", () => {
         );
 
         expect(result.systemContext).toContain("Statement 42");
+        expect(result.contextImages).toEqual([]);
         expect(result.history[0]?.renderedContext).toBeUndefined();
         expect(result.history[1]?.renderedContext).toBeUndefined();
         expect(result.renderedContext).toBe("");
@@ -301,7 +451,7 @@ describe("context frame compiler", () => {
             requestId: "r-1",
             model: "auto",
             message: "one",
-            policy: "coaching",
+            policy: "solving",
             systemContext: first.systemContext,
             renderedContext: first.renderedContext,
             history: first.history,
@@ -310,7 +460,7 @@ describe("context frame compiler", () => {
             requestId: "r-2",
             model: "auto",
             message: "two",
-            policy: "coaching",
+            policy: "solving",
             systemContext: second.systemContext,
             renderedContext: second.renderedContext,
             history: second.history,
@@ -417,17 +567,5 @@ describe("context frame compiler", () => {
         expect(result.history[0]?.renderedContext).toContain("Statement 42");
         expect(result.systemContext).toContain("Statement 99");
         expect(requestedIds).not.toContain(7);
-    });
-
-    test("a test lock strips the answer key from every frame, not just the newest", async () => {
-        const locked = await compileContextFrames(
-            stubSupabase([problem(42, "Statement 42", ["Alpha", "Beta", "Gamma"], 1)]),
-            [user("before-the-lock", snapshot(42, "coaching"))],
-            snapshot(42, "test-locked"),
-        );
-
-        const contexts = allContext(locked);
-        expect(contexts.some((context) => context.includes("Statement 42"))).toBe(true);
-        expect(contexts.some((context) => context.includes("Answer key:"))).toBe(false);
     });
 });

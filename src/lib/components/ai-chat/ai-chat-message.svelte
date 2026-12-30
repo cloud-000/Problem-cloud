@@ -23,7 +23,9 @@
     import { MathStatement } from "#lib/components/math-statement/index.js";
     import { cn } from "#lib/utils.js";
     import { completionNotice } from "#lib/ai/completion.js";
+    import { AI_PROVIDER_PRESETS, humanizeModelId } from "#lib/ai/presets.js";
     import { displayPromptFor } from "#lib/ai/quick-actions.js";
+    import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
     import { MATH_REGION_REGEX } from "#lib/utils/math-parser.js";
     import AIChatReasoning from "./ai-chat-reasoning.svelte";
 
@@ -51,10 +53,35 @@
             : "",
     );
     let answered = $derived(message.parts.some((part) => part.type === "text" && part.text.trim().length > 0));
+    let activeTool = $derived(
+        message.parts.some((part) => part.type === "tool" && (part.status === "proposed" || part.status === "running")),
+    );
     // Before the first delta there is nothing to render but the byline, which reads
     // as a turn that arrived empty. The thinking row stands in for the answer until
     // one exists, and is replaced by it rather than pushed along by it.
-    let awaitingFirstToken = $derived(message.status === "streaming" && !answered && !message.reasoning);
+    let awaitingFirstToken = $derived(message.status === "streaming" && !answered && !message.reasoning && !activeTool);
+
+    function formatResolvedModel(resolvedModel?: string): string | null {
+        const value = resolvedModel?.trim();
+        if (!value) return null;
+        if (value === `${HOSTED_PROVIDER_ID}:auto` || value.startsWith(`${HOSTED_PROVIDER_ID}:`)) {
+            return "ProblemCloud";
+        }
+        const sep = value.indexOf(":");
+        const providerId = sep > 0 ? value.slice(0, sep) : "";
+        const modelId = sep > 0 ? value.slice(sep + 1) : value;
+        if (!modelId) return value;
+        if (providerId in AI_PROVIDER_PRESETS) {
+            const preset = AI_PROVIDER_PRESETS[providerId as keyof typeof AI_PROVIDER_PRESETS];
+            if (preset.models[modelId]?.label) return preset.models[modelId].label;
+        }
+        for (const preset of Object.values(AI_PROVIDER_PRESETS)) {
+            if (preset.models[modelId]?.label) return preset.models[modelId].label;
+        }
+        return humanizeModelId(modelId);
+    }
+
+    let modelAttribution = $derived(message.role === "assistant" ? formatResolvedModel(message.resolvedModel) : null);
 
     const MATH_TEST = new RegExp(MATH_REGION_REGEX.source);
 
@@ -151,11 +178,24 @@
                 {/if}
             </div>
         {:else if part.type === "tool"}
+            {const active = $derived(part.status === "proposed" || part.status === "running")}
+            {const failed = $derived(part.status === "failed" || part.status === "cancelled")}
             <div
-                class="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-surface-container px-3.5 py-2 text-[13px] md:text-xs text-muted-foreground"
+                class="my-1 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-surface-container/70 px-2.5 py-0.5 text-xs text-muted-foreground"
+                role="status"
             >
+                {#if active}
+                    <Icon
+                        name="progress_activity"
+                        fontsize={13}
+                        class="shrink-0 animate-spin text-muted-foreground/80"
+                    />
+                {:else if failed}
+                    <Icon name="error" fontsize={13} class="shrink-0 text-destructive/80" />
+                {:else}
+                    <Icon name="menu_book" fontsize={13} class="shrink-0 text-muted-foreground/80" />
+                {/if}
                 <span class="truncate">{part.summary}</span>
-                <span class="shrink-0 font-medium capitalize">{part.status}</span>
             </div>
         {/if}
     {/each}
@@ -166,11 +206,16 @@
                 ></span>
             {/each}
         </div>
-    {:else if message.role === "assistant" && (message.status === "cancelled" || assistantText.length > 0)}
+    {:else if message.role === "assistant" && message.status !== "streaming" && (message.status === "cancelled" || assistantText.length > 0)}
         <div class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
             {#if message.status === "cancelled"}
                 <span class="inline-flex items-center gap-1 rounded-full bg-surface-container px-2 py-0.5 text-[11px]">
                     Response stopped
+                </span>
+            {/if}
+            {#if modelAttribution}
+                <span class="max-w-44 truncate text-[11px] text-muted-foreground/75" title={message.resolvedModel}>
+                    {modelAttribution}
                 </span>
             {/if}
             {#if assistantText.length > 0}

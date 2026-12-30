@@ -35,18 +35,14 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
-    import {
-        AIChatComposer,
-        AIChatEmptyState,
-        AIChatMessageList,
-        AIChatQuickActions,
-    } from "#lib/components/ai-chat/index.js";
+    import { AIChatComposer, AIChatMessageList, AIChatQuickActions } from "#lib/components/ai-chat/index.js";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { coach } from "#lib/state/coach.svelte.js";
     import { cn } from "#lib/utils.js";
     import CoachConnectionGate from "./coach-connection-gate.svelte";
     import CoachConversationList from "./coach-conversation-list.svelte";
+    import CoachMoreMenu from "./coach-more-menu.svelte";
     import CoachRequestInspector from "./coach-request-inspector.svelte";
     import CoachResumePrompt from "./coach-resume-prompt.svelte";
 
@@ -217,13 +213,6 @@
             <div class={cn("min-h-0 flex-1 overflow-hidden", rail)}>
                 <CoachConversationList problemId={coach.workAnchor?.problemId ?? null} class="h-full min-h-0" />
             </div>
-        {:else if !compact && coach.messages.length === 0}
-            <AIChatEmptyState
-                controller={coach}
-                title="Work through this problem"
-                description="Ask for a small hint, check an approach, or talk through the ideas without leaving the problem."
-                quickActions={[]}
-            />
         {:else if !compact}
             <AIChatMessageList
                 controller={coach}
@@ -242,27 +231,29 @@
             <div
                 bind:clientHeight={composerHeight}
                 class={cn(
-                    "z-10 mx-auto w-full max-w-[48rem]",
+                    "z-10 w-full",
                     compact
                         ? "shrink-0"
-                        : "pointer-events-none absolute inset-x-0 bottom-0 bg-background md:bg-transparent",
+                        : "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background from-70% via-background/95 to-transparent pt-5",
                     (!compact || !onClose) && mobileQuery.current && "pb-[calc(0.25rem+var(--safe-area-bottom))]",
                 )}
             >
-                <AIChatQuickActions
-                    actions={quickActions}
-                    layout="row"
-                    disabled={coach.streaming}
-                    class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-2" : "pb-1 pt-2")}
-                    onselect={handleQuickAction}
-                />
-                <AIChatComposer
-                    controller={coach}
-                    assistantLabel="Coach"
-                    placeholder={mobileQuery.current ? "Ask Coach…" : "Ask Coach about this problem…"}
-                    compact={compact || mobileQuery.current}
-                    bind:textareaRef={composerRef}
-                />
+                <div class={rail}>
+                    <AIChatQuickActions
+                        actions={quickActions}
+                        layout="row"
+                        disabled={coach.streaming}
+                        class={cn("pointer-events-auto px-4", compact ? "pb-0 pt-2" : "pb-1 pt-1")}
+                        onselect={handleQuickAction}
+                    />
+                    <AIChatComposer
+                        controller={coach}
+                        assistantLabel="Coach"
+                        placeholder={mobileQuery.current ? "Ask Coach…" : "Ask Coach about this problem…"}
+                        compact={compact || mobileQuery.current}
+                        bind:textareaRef={composerRef}
+                    />
+                </div>
             </div>
         {/if}
         <div class="sr-only" aria-live="polite">
@@ -329,7 +320,8 @@
             {:else}
                 <div class="flex items-center gap-1.5">
                     <Icon name="auto_awesome" fontsize={16} fill class="shrink-0 text-primary-soft-foreground" />
-                    <span class="text-[length:var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground"
+                    <span
+                        class="text-[length:var(--density-text-sm,0.875rem)] font-semibold tracking-tight text-foreground"
                         >Coach</span
                     >
                 </div>
@@ -366,7 +358,7 @@
         variant="ghost"
         size="icon-sm"
         class="text-muted-foreground hover:text-foreground"
-        onclick={() => coach.newConversation()}
+        onclick={() => coach.newConversation({ preserveAnchor: true })}
         aria-label="New chat"
         title="New chat"
         disabled={coach.streaming}
@@ -393,4 +385,6 @@
             <Icon name="history" fontsize={19} />
         </Button>
     {/if}
+
+    <CoachMoreMenu />
 {/snippet}

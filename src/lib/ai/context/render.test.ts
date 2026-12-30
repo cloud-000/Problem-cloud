@@ -18,17 +18,13 @@ const freeResponse: ProblemFact = {
 };
 
 describe("typed context rendering", () => {
-    test("problem scope contains the statement, choices, and answer key", () => {
+    test("problem scope contains Problem ID, statement, choices, and answer key", () => {
         const rendered = renderProblem(problem);
+        expect(rendered.startsWith("## Problem\nProblem ID: 42")).toBe(true);
         expect(rendered).toContain("What is $6\\cdot 7$?");
         expect(rendered).toContain("C. 42");
-        expect(rendered.startsWith("## Problem")).toBe(true);
-        expect(rendered).not.toContain("Problem 42");
-    });
-
-    test("a multiple-choice answer is named by its letter", () => {
-        expect(renderProblem(problem)).toContain("Answer key: C");
-        expect(renderProblem(problem)).not.toContain("Answer key: 42");
+        expect(rendered).toContain("Answer key: C");
+        expect(rendered).not.toContain("Answer key: 42");
     });
 
     test("a free-response answer is the value and never a choice", () => {
@@ -38,13 +34,30 @@ describe("typed context rendering", () => {
         expect(rendered).not.toContain("A. 9");
     });
 
-    test("an active test is never sent the answer key at all", () => {
-        for (const fact of [problem, freeResponse]) {
-            const rendered = renderProblem(fact, "test-locked");
-            expect(rendered).not.toContain("Answer key:");
-        }
-        expect(renderProblem(freeResponse, "test-locked")).toBe(`## Problem\n${freeResponse.statement}`);
-        expect(renderProblem(problem, "test-locked")).toContain("C. 42");
+    test("proof and construction problems note that there is no single short answer key", () => {
+        const proof = renderProblem({
+            ...problem,
+            answer: { kind: "statement-only" },
+            responseKind: "proof",
+        });
+        expect(proof).toContain("Format: proof (no single short answer key)");
+        expect(proof).not.toContain("Answer key:");
+
+        const construction = renderProblem({
+            ...problem,
+            answer: { kind: "statement-only" },
+            responseKind: "construction",
+        });
+        expect(construction).toContain("Format: construction (no single short answer key)");
+    });
+
+    test("advertises official solutions availability without leaking tool syntax to toolless models", () => {
+        const rendered = renderProblem({
+            ...problem,
+            hasOfficialSolutions: true,
+        });
+        expect(rendered).toContain("Official solutions available: yes");
+        expect(rendered).not.toContain("get_official_solutions");
     });
 
     test("an unknown answer renders no answer field", () => {
@@ -58,8 +71,51 @@ describe("typed context rendering", () => {
 
     test("a statement-only problem renders no options or key", () => {
         expect(renderProblem({ ...problem, answer: { kind: "statement-only" } })).toBe(
-            `## Problem\n${problem.statement}`,
+            `## Problem\nProblem ID: 42\n${problem.statement}`,
         );
+    });
+
+    test("renders round context blocks and upstream problems with continuous diagram numbering", () => {
+        const rendered = renderProblem({
+            ...freeResponse,
+            contextBlocks: [{ title: "Power Round Rules", body: "Refer to ![Setup](power/setup.png)." }],
+            upstreamProblems: [
+                {
+                    number: 1,
+                    statement: "Let $T$ be the area of [asy]draw((0,0)--(1,1));[/asy].",
+                    answer: "5",
+                },
+            ],
+            statement: "Using $T$ from problem 1, inspect [asy=https://cdn.example.com/p2.png]dot((0,0));[/asy].",
+        });
+
+        expect(rendered).toContain("### Round context");
+        expect(rendered).toContain("**Power Round Rules**");
+        expect(rendered).toContain("Refer to [Diagram 1: Setup].");
+        expect(rendered).toContain("### Upstream problem #1");
+        expect(rendered).toContain("Let $T$ be the area of [Diagram 2].");
+        expect(rendered).toContain("Official answer: 5");
+        expect(rendered).toContain("Using $T$ from problem 1, inspect [Diagram 3].");
+        expect(rendered).toContain("### Diagram source (private reference)");
+        expect(rendered).toContain("[Diagram 2]\ndraw((0,0)--(1,1));");
+        expect(rendered).toContain("[Diagram 3]\ndot((0,0));");
+    });
+
+    test("oversized [asy] blocks never truncate statement prose or MCQ choices", () => {
+        const hugeAsy = "draw((0,0)--(1,1));\n".repeat(400);
+        const rendered = renderProblem({
+            ...problem,
+            statement: `[asy=https://cdn.example.com/big.png]\n${hugeAsy}[/asy]\nFind the area of triangle $ABC$.`,
+            hasOfficialSolutions: true,
+        });
+
+        expect(rendered).toContain("[Diagram 1]\nFind the area of triangle $ABC$.");
+        expect(rendered).toContain("A. 40");
+        expect(rendered).toContain("D. 43");
+        expect(rendered).toContain("Answer key: C");
+        expect(rendered).toContain("Official solutions available: yes");
+        expect(rendered).toContain("### Diagram source (private reference)");
+        expect(rendered).toContain(TRUNCATION_NOTE);
     });
 
     test("oversized choices stay identifiable and truncate visibly", () => {

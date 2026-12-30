@@ -28,6 +28,15 @@ describe("isChatModelId", () => {
             "BAAI/bge-reranker-v2-m3",
             "stability/stable-diffusion-xl",
             "black-forest-labs/flux-1.1-pro",
+            "openai/gpt-6.2-sol:batch",
+            "google/lyria-3-pro",
+            "openai/gpt-image-1.5",
+            "google/nano-banana-pro",
+            "gpt-4o-realtime-preview",
+            "openai/gpt-realtime",
+            "openai/gpt-4o-transcribe",
+            "meta-llama/llama-prompt-guard-2-86m",
+            "meta-llama/llama-guard-4-12b",
         ]) {
             expect(isChatModelId(id)).toBe(false);
         }
@@ -38,5 +47,7 @@ describe("isChatModelId", () => {
         // failure that removing the curated allowlist was meant to end.
         expect(isChatModelId("embed-labs/chat-model-v1")).toBe(true);
         expect(isChatModelId("whisper-ai/conversational-7b")).toBe(true);
+        expect(isChatModelId("realtime-labs/chat-v2")).toBe(true);
+        expect(isChatModelId("lyria-ai/reasoning-8b")).toBe(true);
     });
 });

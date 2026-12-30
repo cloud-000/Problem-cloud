@@ -107,9 +107,11 @@
     {/if}
     <div
         bind:clientHeight={composerHeight}
-        class={cn("pointer-events-none absolute inset-x-0 bottom-0 z-10", composerClass)}
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-background from-70% via-background/95 to-transparent pt-4"
     >
-        <AIChatComposer {controller} {placeholder} {assistantLabel} bind:textareaRef={composerRef} />
+        <div class={composerClass}>
+            <AIChatComposer {controller} {placeholder} {assistantLabel} bind:textareaRef={composerRef} />
+        </div>
     </div>
     <div class="sr-only" aria-live="polite">
         {controller.liveAnnouncement}

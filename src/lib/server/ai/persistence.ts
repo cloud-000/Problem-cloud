@@ -10,6 +10,7 @@ import type {
     ContextSnapshot,
     ConversationSummary,
     NormalizedAIMessage,
+    ScopeRef,
     WorkThreadSummary,
 } from "#lib/ai/types.js";
 import type { WorkAnchor } from "#lib/ai/session/anchor.js";
@@ -17,6 +18,7 @@ import type { CoachThreadKind } from "#lib/ai/session/tier.js";
 import type { Database, Json } from "#lib/types/database.types.js";
 import { messageText, PREVIEW_MAX_CHARS } from "#lib/ai/conversations.js";
 import { compileContextFrames } from "#lib/ai/context/resolve.js";
+import { createCoachToolExecutor } from "#lib/ai/tools.js";
 import { displayPromptFor } from "#lib/ai/quick-actions.js";
 import { problemLabel } from "#lib/utils.js";
 import { encodeCursor, type ConversationCursor, CONVERSATION_PAGE_DEFAULT } from "./conversation-cursor";
@@ -292,6 +294,11 @@ export async function resolveTurnContext(contextSnapshot: ContextSnapshot, histo
     return compileContextFrames(client, history, contextSnapshot);
 }
 
+/** Server-side read-only Coach tool executor scoped strictly to `scope`. */
+export function createServerToolExecutor(scope: readonly ScopeRef[]) {
+    return createCoachToolExecutor(admin(), scope);
+}
+
 /**
  * Retires a work thread from its anchor, freeing the unique-index slot.
  *
@@ -497,36 +504,6 @@ export async function saveUserMessage(
         );
     if (error) throw error;
     return id;
-}
-
-/**
- * Writes a one-shot's in-memory transcript when it is escalated.
- *
- * The whole thread lands in one statement, keyed on the ids the browser's transcript
- * already uses, so a re-flush resolves to the same rows instead of duplicating turns.
- * `created_at` is taken from the transcript rather than left to default: every row
- * would otherwise share this instant and the thread would come back in an arbitrary
- * order. The values describe the caller's own conversation, so a skewed clock can
- * only reorder their own turns.
- */
-export async function saveTranscript(conversationId: string, messages: NormalizedAIMessage[]): Promise<void> {
-    if (messages.length === 0) return;
-    const { error } = await admin()
-        .from("ai_messages")
-        .upsert(
-            messages.map((message) => ({
-                id: message.id,
-                conversation_id: conversationId,
-                role: message.role,
-                content_parts: message.parts as unknown as NonNullable<Json>,
-                status: message.status,
-                resolved_model: message.resolvedModel ?? null,
-                context_snapshot: (message.contextSnapshot ?? []) as unknown as NonNullable<Json>,
-                created_at: new Date(message.createdAt).toISOString(),
-            })),
-            { onConflict: "id", ignoreDuplicates: true },
-        );
-    if (error) throw error;
 }
 
 /** Last-write-wins review back-pointer for a concluded work sitting. */

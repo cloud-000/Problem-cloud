@@ -38,6 +38,14 @@ const NON_CHAT_PATTERNS = [
     /rerank/,
     /stable[-_]diffusion/,
     /^flux[-_]/,
+    /:batch$/,
+    /^lyria[-_]/,
+    /gpt[-_]image/,
+    /nano[-_]banana/,
+    /(^|[-_])realtime/,
+    /(^|[-_])transcribe/,
+    /prompt[-_]guard/,
+    /llama[-_]guard/,
 ];
 
 /**

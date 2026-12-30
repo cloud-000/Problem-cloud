@@ -11,7 +11,7 @@ describe("problem context layer", () => {
             ownerId: "trainer:problem",
             source: "trainer",
             problem: alias,
-            policy: "coaching",
+            policy: "solving",
         });
 
         expect(layer.descriptors[0].ref).toEqual({ kind: "problem", id: 42 });
@@ -28,13 +28,13 @@ describe("problem context layer", () => {
                 ownerId: "trainer:problem",
                 source: "trainer",
                 problem: alias,
-                policy: "coaching",
+                policy: "solving",
             }),
             problemContextLayer({
                 ownerId: "library:problem",
                 source: "selection",
                 problem: canonical,
-                policy: "coaching",
+                policy: "solving",
             }),
         ]);
 
@@ -46,17 +46,17 @@ describe("problem context layer", () => {
             ownerId: "trainer:problem",
             source: "trainer",
             problem: canonical,
-            policy: "test-locked",
+            policy: "solving",
         });
         const selection = problemContextLayer({
             ownerId: "library:problem",
             source: "selection",
             problem: canonical,
-            policy: "coaching",
+            policy: "reviewing",
         });
 
         expect(selection.priority).toBeGreaterThan(trainer.priority);
         expect(trainer.priority).toBe(CONTEXT_PRIORITY.trainer);
-        expect(activeContextSnapshot([trainer, selection]).policy).toBe("coaching");
+        expect(activeContextSnapshot([trainer, selection]).policy).toBe("reviewing");
     });
 });

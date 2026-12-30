@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
 import { HostedProviderAdapter } from "./hosted";
 import type { FetchFunction } from "#lib/ai/providers/openai-models.js";
-import type { HostedConnectionConfig } from "../hosted-plan";
+import { HOSTED_PLAN, type HostedConnectionConfig } from "../hosted-plan";
 
 function sseResponse(...chunks: unknown[]): Response {
     const body = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
@@ -24,7 +24,7 @@ const offer = {
     description: "Picks a model and falls back if one is unavailable.",
 };
 
-const hosted = (fetchImpl?: FetchFunction, route: string[] = ["gpt-4o-mini", "gpt-4.1-mini"]) =>
+const hosted = (fetchImpl?: FetchFunction, route: string[] = ["gpt-4o-mini", "gpt-4.1-mini"], visionRoute?: string[]) =>
     new HostedProviderAdapter({
         preset: "openai",
         label: "ProblemCloud",
@@ -32,6 +32,7 @@ const hosted = (fetchImpl?: FetchFunction, route: string[] = ["gpt-4o-mini", "gp
         apiKey: "sk-hosted",
         offer,
         route,
+        visionRoute,
         fetchImpl,
     } satisfies HostedConnectionConfig & { fetchImpl?: FetchFunction });
 
@@ -43,12 +44,27 @@ describe("hosted provider", () => {
         expect(provider.id).toBe(HOSTED_PROVIDER_ID);
         expect(provider.authMethods).toEqual(["hosted"]);
         expect(await provider.validateConnection()).toBe("connected");
+        const summary = await provider.connectionSummary();
+        expect(summary.capabilities).toEqual({
+            chat: true,
+            streaming: true,
+            tools: true,
+            vision: true,
+            structuredOutput: true,
+        });
         const models = await provider.listModels();
         expect(models.map((model) => model.reference)).toEqual(["hosted:auto"]);
         expect(models[0]).toMatchObject({
             id: "auto",
             label: "Auto",
             available: true,
+            capabilities: {
+                chat: true,
+                streaming: true,
+                tools: true,
+                vision: true,
+                structuredOutput: true,
+            },
         });
     });
 
@@ -83,6 +99,7 @@ describe("hosted provider", () => {
         expect(body).toMatchObject({
             model: "gpt-4o-mini",
             models: ["gpt-4.1-mini"],
+            reasoning: { effort: "medium" },
         });
         expect(body).not.toHaveProperty("route");
         expect(headers?.get("X-Title")).toBe("ProblemCloud");
@@ -115,6 +132,7 @@ describe("hosted provider", () => {
             events.push(event);
         }
         expect(body?.model).toBe("gpt-4o-mini");
+        expect(body?.reasoning).toEqual({ effort: "medium" });
         expect(body).not.toHaveProperty("models");
         expect(body).not.toHaveProperty("route");
         expect(events[0]).toMatchObject({ type: "message.start", model: "hosted:auto" });
@@ -142,5 +160,68 @@ describe("hosted provider", () => {
         }
         expect(body?.model).toBe("a/one");
         expect(body?.models).toEqual(["b/two", "c/three", "d/four"]);
+        expect(body?.reasoning).toEqual({ effort: "medium" });
+    });
+
+    test("routes diagram-bearing requests through visionRoute and attaches images", async () => {
+        let body: Record<string, unknown> | undefined;
+        const provider = hosted(
+            hostedFetch(async (init) => {
+                body = JSON.parse(String(init?.body));
+                return sseResponse({
+                    choices: [{ index: 0, delta: { content: "I see the diagram." }, finish_reason: "stop" }],
+                });
+            }),
+            ["text/primary", "text/fallback"],
+            ["vision/primary", "vision/fallback-1", "vision/fallback-2"],
+        );
+        for await (const _event of await provider.stream({
+            requestId: "request-vision",
+            conversationId: "conversation-1",
+            model: "hosted:auto",
+            message: "What is angle A?",
+            policy: "assist",
+            renderedContext: "",
+            contextImages: [{ index: 1, url: "https://cdn.example.com/diagram.png" }],
+            history: [],
+        })) {
+            /* drain */
+        }
+        expect(body?.model).toBe("vision/primary");
+        expect(body?.models).toEqual(["vision/fallback-1", "vision/fallback-2"]);
+        const messages = body?.messages as Array<{ role: string; content: unknown }>;
+        expect(messages[1]).toEqual({
+            role: "user",
+            content: [
+                { type: "text", text: "Diagram 1:" },
+                { type: "image_url", image_url: { url: "https://cdn.example.com/diagram.png" } },
+                { type: "text", text: "What is angle A?" },
+            ],
+        });
+    });
+
+    test("defaults visionRoute to HOSTED_PLAN.visionRoute when omitted from config", async () => {
+        let body: Record<string, unknown> | undefined;
+        const provider = hosted(
+            hostedFetch(async (init) => {
+                body = JSON.parse(String(init?.body));
+                return sseResponse({ choices: [{ index: 0, delta: { content: "Ok" }, finish_reason: "stop" }] });
+            }),
+            ["text/primary"],
+        );
+        for await (const _event of await provider.stream({
+            requestId: "request-vision-default",
+            conversationId: "conversation-1",
+            model: "hosted:auto",
+            message: "Look at the figure",
+            policy: "assist",
+            renderedContext: "",
+            contextImages: [{ index: 1, url: "https://cdn.example.com/fig.png" }],
+            history: [],
+        })) {
+            /* drain */
+        }
+        expect(body?.model).toBe(HOSTED_PLAN.visionRoute[0]);
+        expect(body?.models).toEqual(HOSTED_PLAN.visionRoute.slice(1, 4));
     });
 });

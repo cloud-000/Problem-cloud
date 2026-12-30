@@ -32,7 +32,6 @@ import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
 import { settings } from "#lib/state/settings.svelte.js";
 import { coach } from "#lib/state/coach.svelte.js";
 import { shell } from "#lib/state/shell.svelte.js";
-import { HINT_LADDER_LENGTH } from "#lib/ai/hints.js";
 import { identifyPreset, type BuiltInPresetId, type SeriesOption } from "#lib/practice/presets.js";
 import { createPracticeQueue } from "#lib/practice/queue.js";
 import {
@@ -1310,7 +1309,6 @@ export class PracticeController {
             elapsedMs: Math.max(0, Date.now() - this.clock.startedAt),
             hintLevel: this.coachCtrl.hintLevel,
             hintsAvailable: this.coachCtrl.hintsAvailable,
-            hintLadderLength: HINT_LADDER_LENGTH,
             activeTargetPaceSeconds: this.activeTargetPace?.seconds ?? null,
             targetPaceMode: this.settingsForm.targetPaceMode,
             hasUser: Boolean(this.user),
@@ -1331,7 +1329,7 @@ export class PracticeController {
                 this.error = message;
             },
             onAttemptFinalized: ({ isCorrect, attempt }) => {
-                this.coachCtrl.closeMode();
+                this.coachCtrl.closeIfEmpty();
                 this.solutionOpen = isCorrect === false;
                 this.attempts = [...this.attempts, attempt];
             },
@@ -1393,7 +1391,7 @@ export class PracticeController {
         this.answerState.hintsUsed = this.coachCtrl.hintLevel;
         this.answerState.gaveUp = true;
         this.answerState.submitted = true;
-        this.coachCtrl.closeMode();
+        this.coachCtrl.closeIfEmpty();
         this.solutionOpen = true;
         finalizeStageAttempt(this.stageContext(), {
             status: "revealed",

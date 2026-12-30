@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { MOCK_PROVIDER_ID, type AIProviderSummary, type NormalizedAIModel } from "./types";
+import { HOSTED_PROVIDER_ID, MOCK_PROVIDER_ID, type AIProviderSummary, type NormalizedAIModel } from "./types";
 import { catalogFor, mergeModelCatalog } from "./catalog";
+import { resolveModel } from "./router";
 import type { AIProviderAdapter } from "./providers/types";
 
 const capabilities = {
@@ -115,12 +116,62 @@ describe("model catalog", () => {
 
         const withHosted = mergeModelCatalog(
             {
-                providers: [provider(MOCK_PROVIDER_ID), provider("hosted")],
-                models: [entry(MOCK_PROVIDER_ID, "std"), entry("hosted", "auto")],
+                providers: [provider(MOCK_PROVIDER_ID), provider(HOSTED_PROVIDER_ID)],
+                models: [entry(MOCK_PROVIDER_ID, "std"), entry(HOSTED_PROVIDER_ID, "auto")],
             },
             { providers: [], models: [] },
         );
-        expect(withHosted.providers.map((p) => p.id)).toEqual(["hosted"]);
-        expect(withHosted.models.map((m) => m.reference)).toEqual(["hosted:auto"]);
+        expect(withHosted.providers.map((p) => p.id)).toEqual([HOSTED_PROVIDER_ID]);
+        expect(withHosted.models.map((m) => m.reference)).toEqual([`${HOSTED_PROVIDER_ID}:auto`]);
+    });
+
+    test("merged hosted + BYOK catalog routes auto to available BYOK and falls back to hosted", () => {
+        const provider = (
+            id: string,
+            connectionState: AIProviderSummary["connectionState"] = "connected",
+        ): AIProviderSummary => ({
+            id,
+            label: id,
+            authMethods: [id === HOSTED_PROVIDER_ID ? "hosted" : "api_key"],
+            capabilities,
+            connectionState,
+        });
+        const entry = (providerId: string, id: string, available = true): NormalizedAIModel => ({
+            reference: `${providerId}:${id}`,
+            providerId,
+            id,
+            label: id,
+            capabilities,
+            tags: [],
+            available,
+        });
+
+        const mergedAvailable = mergeModelCatalog(
+            {
+                providers: [provider(MOCK_PROVIDER_ID), provider(HOSTED_PROVIDER_ID)],
+                models: [entry(MOCK_PROVIDER_ID, "std"), entry(HOSTED_PROVIDER_ID, "auto")],
+            },
+            {
+                providers: [provider("openai")],
+                models: [entry("openai", "gpt-4.1")],
+            },
+        );
+        expect(mergedAvailable.models.map((m) => m.reference)).toEqual([
+            `${HOSTED_PROVIDER_ID}:auto`,
+            "openai:gpt-4.1",
+        ]);
+        expect(resolveModel("auto", mergedAvailable.models).reference).toBe("openai:gpt-4.1");
+
+        const mergedUnavailableByok = mergeModelCatalog(
+            {
+                providers: [provider(HOSTED_PROVIDER_ID)],
+                models: [entry(HOSTED_PROVIDER_ID, "auto")],
+            },
+            {
+                providers: [provider("openai", "error")],
+                models: [entry("openai", "gpt-4.1", false)],
+            },
+        );
+        expect(resolveModel("auto", mergedUnavailableByok.models).reference).toBe(`${HOSTED_PROVIDER_ID}:auto`);
     });
 });

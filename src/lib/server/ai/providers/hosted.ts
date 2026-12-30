@@ -1,20 +1,32 @@
 import { isModelReference } from "#lib/ai/schemas.js";
-import { HOSTED_PROVIDER_ID, type NormalizedAIEvent, type NormalizedAIModel } from "#lib/ai/types.js";
+import {
+    HOSTED_PROVIDER_ID,
+    type AIProviderCapabilities,
+    type NormalizedAIEvent,
+    type NormalizedAIModel,
+} from "#lib/ai/types.js";
 import { isChatModelId, type FetchFunction } from "#lib/ai/providers/openai-models.js";
 import { OpenAICompatAdapter } from "#lib/ai/providers/openai-compat.js";
 import type { AIProviderAdapter } from "#lib/ai/providers/types.js";
-import { hostedFallbackOptions, type HostedConnectionConfig, type HostedOffer } from "../hosted-plan";
-import { presetFor } from "#lib/ai/presets.js";
+import { HOSTED_PLAN, hostedProviderOptions, type HostedConnectionConfig, type HostedOffer } from "../hosted-plan";
+
+const HOSTED_CAPABILITIES: AIProviderCapabilities = {
+    chat: true,
+    streaming: true,
+    tools: true,
+    vision: true,
+    structuredOutput: true,
+};
 
 /**
  * Server-owned OpenAI-compatible connection. The catalog is the one public offer
  * in `#lib/server/ai/hosted-plan.js`, not upstream discovery and not the OpenRouter
  * fallback list: we pay for every token, so the client picks "Auto", not a slug.
  *
- * The inner adapter is the same any-model class BYOK uses. Fallbacks ride on
- * `providerOptions.models` (OpenRouter extra-body), which openai-compat
- * spreads into the chat body. Attribution headers are added here — OpenRouter
- * asks for them, and some `:free` endpoints refuse requests without them.
+ * The inner adapter is the same any-model class BYOK uses. Fallbacks and the
+ * reasoning effort cap ride on `providerOptions` (OpenRouter extra-body), which
+ * openai-compat spreads into the chat body. Attribution headers are added here —
+ * OpenRouter asks for them, and some `:free` endpoints refuse requests without them.
  */
 export class HostedProviderAdapter implements AIProviderAdapter {
     readonly id = HOSTED_PROVIDER_ID;
@@ -22,16 +34,18 @@ export class HostedProviderAdapter implements AIProviderAdapter {
     readonly label: string;
     readonly #offer: HostedOffer;
     readonly #route: string[];
-    readonly #preset: HostedConnectionConfig["preset"];
+    readonly #visionRoute: string[];
     readonly #inner: OpenAICompatAdapter;
 
     constructor(config: HostedConnectionConfig & { fetchImpl?: FetchFunction }) {
         const primary = config.route[0];
         if (!primary) throw new TypeError("hosted route must include a primary model");
+        const visionRoute =
+            config.visionRoute && config.visionRoute.length > 0 ? config.visionRoute : HOSTED_PLAN.visionRoute;
         this.label = config.label;
         this.#offer = config.offer;
         this.#route = config.route;
-        this.#preset = config.preset;
+        this.#visionRoute = visionRoute;
         this.#inner = new OpenAICompatAdapter({
             credential: {
                 id: HOSTED_PROVIDER_ID,
@@ -41,6 +55,7 @@ export class HostedProviderAdapter implements AIProviderAdapter {
                 apiKey: config.apiKey,
             },
             fetchImpl: withOpenRouterAttribution(config.fetchImpl ?? fetch, config.label),
+            capabilitiesOverride: HOSTED_CAPABILITIES,
         });
     }
 
@@ -49,19 +64,17 @@ export class HostedProviderAdapter implements AIProviderAdapter {
     }
 
     async connectionSummary() {
-        const preset = presetFor(this.#preset);
         return {
             id: this.id,
             label: this.label,
             authMethods: this.authMethods,
-            capabilities: preset.defaultCapabilities,
+            capabilities: HOSTED_CAPABILITIES,
             connectionState: "connected" as const,
             displayLabel: this.label,
         };
     }
 
     async listModels(): Promise<NormalizedAIModel[]> {
-        const preset = presetFor(this.#preset);
         const id = this.#offer.id;
         if (!isModelReference(`${this.id}:${id}`) || !isChatModelId(id)) return [];
         return [
@@ -72,7 +85,7 @@ export class HostedProviderAdapter implements AIProviderAdapter {
                 id,
                 label: this.#offer.label,
                 description: this.#offer.description,
-                capabilities: preset.defaultCapabilities,
+                capabilities: HOSTED_CAPABILITIES,
                 tags: [],
                 available: true,
             },
@@ -80,14 +93,15 @@ export class HostedProviderAdapter implements AIProviderAdapter {
     }
 
     async stream(request: Parameters<AIProviderAdapter["stream"]>[0]) {
-        const primary = this.#route[0];
+        const activeRoute = (request.contextImages?.length ?? 0) > 0 ? this.#visionRoute : this.#route;
+        const primary = activeRoute[0];
         if (!primary) throw new TypeError("hosted route must include a primary model");
         const offerRef = `${this.id}:${this.#offer.id}` as const;
-        const extras = hostedFallbackOptions(this.#route);
+        const extras = hostedProviderOptions(activeRoute);
         const inner = await this.#inner.stream({
             ...request,
             model: `${this.id}:${primary}` as const,
-            ...(extras ? { providerOptions: { [this.id]: extras } } : {}),
+            providerOptions: { [this.id]: extras },
         });
         return remapOfferEvents(inner, offerRef);
     }

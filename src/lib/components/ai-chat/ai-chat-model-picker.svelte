@@ -13,42 +13,141 @@
 </script>
 
 <script lang="ts">
+    import { resolveModel } from "#lib/ai/router.js";
+    import { HOSTED_PROVIDER_ID, MOCK_PROVIDER_ID } from "#lib/ai/types.js";
     import { Select } from "#lib/components/select/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import { cn } from "#lib/utils.js";
 
     let { controller, compact = false }: AIChatModelPickerProps = $props();
+
+    let refreshing = $state(false);
+
+    let connections = $derived(controller.connections ?? []);
+    let hasByokConnection = $derived(
+        connections.some((connection) => connection.id !== HOSTED_PROVIDER_ID && connection.id !== MOCK_PROVIDER_ID),
+    );
+    // Any BYOK connection that currently has no discovered models (e.g. a local server
+    // that was offline during initial bootstrap) is surfaced in the dropdown so users
+    // can see its status and re-probe it without reloading the page.
+    let emptyByokConnections = $derived(
+        connections.filter(
+            (connection) =>
+                connection.id !== HOSTED_PROVIDER_ID &&
+                connection.id !== MOCK_PROVIDER_ID &&
+                !controller.models.some((model) => model.providerId === connection.id),
+        ),
+    );
+
+    // Only collapse to a static badge when there is literally one hosted/mock model and
+    // zero BYOK connections configured. As soon as any BYOK connection exists (even if
+    // temporarily offline), keep the picker interactive so the user can re-probe & choose.
+    let singleStaticModel = $derived(
+        controller.models.length === 1 && !hasByokConnection ? controller.models[0] : null,
+    );
+
+    let resolvedAutoLabel = $derived.by<string | null>(() => {
+        try {
+            return resolveModel("auto", controller.models).label;
+        } catch {
+            return null;
+        }
+    });
+
     let options = $derived([
-        { value: "auto", label: "Auto · Recommended" },
+        {
+            value: "auto",
+            label: resolvedAutoLabel ? `Auto · ${resolvedAutoLabel}` : "Auto · Recommended",
+        },
         ...controller.models.map((model) => ({
             value: model.reference,
             label: model.label,
             disabled: !model.available,
             group: model.providerLabel ?? model.providerId,
         })),
+        ...emptyByokConnections.map((connection) => ({
+            value: `__offline:${connection.id}`,
+            label: refreshing
+                ? "Checking connection…"
+                : connection.connectionState === "connected"
+                  ? "No models found"
+                  : "Offline — open to retry",
+            disabled: true,
+            group: connection.label,
+        })),
     ]);
+
+    let selectedModelEntry = $derived(
+        controller.selectedModel === "auto"
+            ? null
+            : (controller.models.find((model) => model.reference === controller.selectedModel) ?? null),
+    );
+
+    let activeLabel = $derived(
+        controller.selectedModel === "auto"
+            ? resolvedAutoLabel
+                ? `Auto (${resolvedAutoLabel})`
+                : "Auto"
+            : (selectedModelEntry?.label ?? controller.selectedModel),
+    );
+
+    let triggerTitle = $derived(compact ? `Model: ${activeLabel}` : activeLabel);
+
+    function handleTriggerInteract() {
+        if (!hasByokConnection || !controller.refreshConnections || refreshing) return;
+        const shouldRefresh =
+            emptyByokConnections.length > 0 ||
+            connections.some(
+                (connection) => connection.id.startsWith("custom-") || connection.connectionState !== "connected",
+            );
+        if (!shouldRefresh) return;
+        refreshing = true;
+        void controller.refreshConnections().finally(() => {
+            refreshing = false;
+        });
+    }
 </script>
 
-<Select
-    bind:value={controller.selectedModel}
-    {options}
-    searchable
-    searchPlaceholder="Search models..."
-    aria-label="Conversation model"
-    data-slot="ai-chat-model-picker"
-    data-compact={compact ? "" : undefined}
-    class="w-auto max-w-40"
->
-    {#snippet triggerContent(option)}
-        <span class="flex min-w-0 items-center gap-1.5">
-            <Icon name="tune" fontsize={18} class="shrink-0 text-muted-foreground" />
-            {#if !compact}
-                <span class="truncate text-[13px] md:text-xs font-medium">
+{#if singleStaticModel}
+    <span
+        data-slot="ai-chat-model-badge"
+        data-compact={compact ? "" : undefined}
+        class={cn(
+            "inline-flex min-w-0 max-w-40 select-none items-center gap-1.5 rounded-lg px-1.5 text-muted-foreground",
+            compact ? "hidden h-8 sm:inline-flex" : "h-7",
+            !singleStaticModel.available && "opacity-60",
+        )}
+        title={singleStaticModel.available
+            ? `Model: ${singleStaticModel.label}`
+            : `Model: ${singleStaticModel.label} (unavailable)`}
+    >
+        <Icon name="auto_awesome" fontsize={14} class="shrink-0 text-muted-foreground/75" aria-hidden="true" />
+        <span class="truncate text-[13px] md:text-xs font-medium">{singleStaticModel.label}</span>
+    </span>
+{:else if controller.models.length > 0 || emptyByokConnections.length > 0}
+    <Select
+        bind:value={controller.selectedModel}
+        {options}
+        searchable={options.length > 6}
+        searchPlaceholder="Search models..."
+        aria-label={`Model: ${activeLabel}`}
+        title={triggerTitle}
+        data-slot="ai-chat-model-picker"
+        data-compact={compact ? "" : undefined}
+        class={compact ? "w-auto max-w-36" : "w-auto max-w-40"}
+        onpointerdown={handleTriggerInteract}
+        onfocus={handleTriggerInteract}
+    >
+        {#snippet triggerContent(option)}
+            <span class="flex min-w-0 items-center gap-1.5">
+                <Icon name="tune" fontsize={18} class="shrink-0 text-muted-foreground" />
+                <span class={cn("truncate text-[13px] md:text-xs font-medium", compact && "hidden max-w-24 sm:inline")}>
                     {option.value === "auto" ? "Auto" : option.label}
                 </span>
-            {/if}
-        </span>
-    {/snippet}
-</Select>
+            </span>
+        {/snippet}
+    </Select>
+{/if}
 
 <style>
     :global([data-slot="ai-chat-model-picker"]) {

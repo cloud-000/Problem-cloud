@@ -136,8 +136,8 @@
     <div>
         <h2 id="ai-coach-admin-heading" class="type-section-title text-foreground">AI Coach Usage Management</h2>
         <p class="mt-1 type-secondary text-muted-foreground">
-            Reset hosted AI Coach usage allowances (turns and spent credits) for users. Ordinary limits are 5,000 turns
-            and 230,000 credits per monthly billing period. Resetting clears recorded usage so users can immediately
+            Reset hosted AI Coach usage allowances (turns and spent credits) for users. Ordinary limits are 1,000 turns
+            and 500,000 credits per monthly billing period. Resetting clears recorded usage so users can immediately
             continue using the hosted AI Coach.
         </p>
     </div>

@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
 import { isModelReference } from "#lib/ai/schemas.js";
 import { presetFor } from "#lib/ai/presets.js";
-import { HOSTED_PLAN, hostedFallbackOptions, hostedLimits, hostedOfferReference } from "./hosted-plan";
+import {
+    HOSTED_PLAN,
+    OPENROUTER_MAX_FALLBACKS,
+    hostedFallbackOptions,
+    hostedLimits,
+    hostedOfferReference,
+    hostedProviderOptions,
+} from "./hosted-plan";
 
 describe("hosted plan", () => {
     test("calls OpenRouter with one public offer and a private fallback route", () => {
@@ -11,8 +18,14 @@ describe("hosted plan", () => {
         expect(hostedOfferReference()).toBe(`${HOSTED_PROVIDER_ID}:${HOSTED_PLAN.offer.id}`);
         expect(isModelReference(hostedOfferReference())).toBe(true);
         expect(HOSTED_PLAN.route.length).toBeGreaterThan(0);
+        expect(HOSTED_PLAN.route.length).toBeLessThanOrEqual(1 + OPENROUTER_MAX_FALLBACKS);
         expect(HOSTED_PLAN.route[0]).not.toBe(HOSTED_PLAN.offer.id);
         for (const id of HOSTED_PLAN.route) {
+            expect(id).toContain("/");
+        }
+        expect(HOSTED_PLAN.visionRoute.length).toBeGreaterThan(0);
+        expect(HOSTED_PLAN.visionRoute.length).toBeLessThanOrEqual(1 + OPENROUTER_MAX_FALLBACKS);
+        for (const id of HOSTED_PLAN.visionRoute) {
             expect(id).toContain("/");
         }
     });
@@ -31,10 +44,25 @@ describe("hosted plan", () => {
         });
     });
 
+    test("provider options always cap reasoning effort and attach up to three fallbacks", () => {
+        expect(hostedProviderOptions(["a"])).toEqual({
+            reasoning: { effort: "medium" },
+        });
+        expect(hostedProviderOptions(["a"])).not.toHaveProperty("models");
+        expect(hostedProviderOptions(["a", "b", "c", "d", "e"])).toEqual({
+            reasoning: { effort: "medium" },
+            models: ["b", "c", "d"],
+        });
+    });
+
     test("allowance is a monthly credit and turn cap", () => {
         const limits = hostedLimits();
-        expect(limits.period).toBe("month");
-        expect(limits.creditLimit).toBeGreaterThan(0);
-        expect(limits.turnLimit).toBeGreaterThan(0);
+        expect(limits).toEqual({
+            period: "month",
+            creditLimit: 500_000,
+            turnLimit: 1_000,
+            inputWeight: 1,
+            outputWeight: 4,
+        });
     });
 });

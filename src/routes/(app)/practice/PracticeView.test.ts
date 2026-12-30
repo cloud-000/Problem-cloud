@@ -23,6 +23,7 @@ function setup(
         kind?: "online" | "offline" | "guest";
         hasAnswer?: boolean;
         hints?: number;
+        hintsAvailable?: boolean;
         assisted?: boolean;
         standalone?: boolean;
         persistence?: Promise<TrainerSubmissionResult>;
@@ -35,6 +36,7 @@ function setup(
     );
     const warning = mock(() => {});
     const trigger = mock(() => {});
+    const flashHint = mock(() => {});
     const problem = {
         id: 7,
         choices: isProblemMcq ? ["A", "B"] : ["10"],
@@ -86,8 +88,7 @@ function setup(
             triesPerProblem: 3,
             elapsedMs: 1000,
             hintLevel: options.hints ?? 0,
-            hintsAvailable: false,
-            hintLadderLength: 4,
+            hintsAvailable: options.hintsAvailable ?? false,
             activeTargetPaceSeconds: null,
             targetPaceMode: "auto",
             hasUser: true,
@@ -123,7 +124,7 @@ function setup(
             attemptCount: 0,
             onTriggerFeedback: trigger,
             onDuplicateGuessToast: warning,
-            onFlashHint: () => {},
+            onFlashHint: flashHint,
             onSubmissionPendingChange: () => {},
             onPersistError: () => {},
             onAttemptFinalized: () => {},
@@ -160,6 +161,7 @@ function setup(
         recordSubmission,
         warning,
         trigger,
+        flashHint,
         scheduleRetry,
         graduateRequeuedProblem,
     };
@@ -272,6 +274,14 @@ describe("PracticeView submission retries", () => {
         await submit();
         expect(answerState.correct).toBe(true);
         expect(recordSubmission).toHaveBeenCalledTimes(1);
+    });
+
+    test("wrong multi-try guess flashes hint whenever hints are available, without a fixed ladder cap", async () => {
+        const { answerState, submit, flashHint } = setup(false, { hints: 5, hintsAvailable: true });
+        answerState.answer = "9";
+        await submit();
+        expect(answerState.submitted).toBe(false);
+        expect(flashHint).toHaveBeenCalledTimes(1);
     });
 });
 

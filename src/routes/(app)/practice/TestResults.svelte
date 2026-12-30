@@ -355,8 +355,7 @@
         processedHistory
             .filter(
                 (item) =>
-                    (item.state === "incorrect" || item.state === "skipped") &&
-                    item.entry.problem.standalone !== false,
+                    (item.state === "incorrect" || item.state === "skipped") && item.entry.problem.standalone !== false,
             )
             .map((item) => item.entry.problem.id),
     );
@@ -762,7 +761,8 @@
                             <Icon name="route" fontsize={14} class="shrink-0 text-primary-soft-foreground" />
                             <span>
                                 {#each cascadeUpstreams as up, i (up.problemId)}
-                                    {#if i > 0}; {/if}Upstream Problem #{up.problemNumber} was
+                                    {#if i > 0};
+                                    {/if}Upstream Problem #{up.problemNumber} was
                                     {up.status === "missed" ? "missed" : "skipped"}{#if up.officialAnswer}
                                         {const ans = $derived(formattedAnswer(up.officialAnswer))}
                                         (official answer:
@@ -991,7 +991,7 @@
                 ownerId: "test-results.focused",
                 source: "route",
                 problem: focusedEntry.problem,
-                policy: "coaching",
+                policy: "reviewing",
                 quickActions: PROBLEM_REVIEW_ACTIONS,
             })}
         />
@@ -1029,7 +1029,8 @@
                                 <Icon name="route" fontsize={16} class="mt-0.5 shrink-0 text-primary-soft-foreground" />
                                 <div class="leading-relaxed">
                                     {#each focusedCascade as up, i (up.problemId)}
-                                        {#if i > 0}; {/if}Upstream
+                                        {#if i > 0};
+                                        {/if}Upstream
                                         <button
                                             type="button"
                                             onclick={() => showProblem(up.historyIndex)}

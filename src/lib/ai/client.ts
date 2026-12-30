@@ -4,7 +4,6 @@ import type { WorkAnchor } from "./session/anchor";
 import type {
     AIBootstrap,
     AIChatRequestBody,
-    AIConversationFlushRequest,
     AIErrorPart,
     AIModelReference,
     AIPersistTurnRequest,
@@ -150,22 +149,6 @@ export async function fetchWorkThread(anchor: WorkAnchor): Promise<WorkThreadSum
     });
     if (!response.ok) throw await readResponseError(response);
     return parseWorkThreadResponse(await response.json()).conversation;
-}
-
-export async function flushTranscript(
-    payload: AIConversationFlushRequest,
-    onAdoptWinner: (winnerId: string) => boolean,
-): Promise<void> {
-    await withAnchorConflictRetry(
-        (conversationId) =>
-            fetch("/api/ai/conversations", {
-                method: "POST",
-                headers: JSON_HEADERS,
-                body: JSON.stringify({ ...payload, conversationId }),
-            }),
-        payload.conversationId,
-        onAdoptWinner,
-    );
 }
 
 export async function persistTurn(

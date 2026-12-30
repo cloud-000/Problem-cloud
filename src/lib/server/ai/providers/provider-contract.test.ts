@@ -6,6 +6,7 @@ import type {
     NormalizedAIRequest,
 } from "#lib/ai/types.js";
 import { OpenAICompatAdapter } from "#lib/ai/providers/openai-compat.js";
+import { HostedProviderAdapter } from "./hosted";
 import { MockProviderAdapter } from "./mock";
 import type { FetchFunction } from "#lib/ai/providers/openai-models.js";
 import type { AIProviderAdapter } from "#lib/ai/providers/types.js";
@@ -165,6 +166,44 @@ providerContract("any-model", {
             fetchImpl: anyModelFetch(pendingUntilAborted),
         }),
     modelReference: "openai:gpt-4o",
+});
+
+const hostedContractConfig = {
+    preset: "openrouter" as const,
+    label: "ProblemCloud",
+    baseURL: "https://openrouter.ai/api/v1",
+    apiKey: "sk-or-contract",
+    offer: { id: "auto", label: "ProblemCloud" },
+    route: ["deepseek/deepseek-v4.1-flash-1214"],
+};
+
+providerContract("hosted", {
+    create: () =>
+        new HostedProviderAdapter({
+            ...hostedContractConfig,
+            fetchImpl: anyModelFetch(async () =>
+                sseResponse(
+                    { choices: [{ index: 0, delta: { content: "Hello" }, finish_reason: null }] },
+                    {
+                        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                        usage: { prompt_tokens: 4, completion_tokens: 2 },
+                    },
+                ),
+            ),
+        }),
+    createMidStreamError: () =>
+        new HostedProviderAdapter({
+            ...hostedContractConfig,
+            fetchImpl: anyModelFetch(
+                async () => new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }),
+            ),
+        }),
+    createSlow: () =>
+        new HostedProviderAdapter({
+            ...hostedContractConfig,
+            fetchImpl: anyModelFetch(pendingUntilAborted),
+        }),
+    modelReference: "hosted:auto",
 });
 
 function historyMessage(role: "user" | "assistant", text: string): NormalizedAIMessage {

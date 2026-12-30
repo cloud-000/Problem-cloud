@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AIProviderMessage, NormalizedAIMessage } from "../types";
-import { buildProviderMessages, toProviderMessages } from "./messages";
+import { buildProviderMessages, toModelMessages, toProviderMessages } from "./messages";
 
 const user = (text: string, renderedContext?: string): NormalizedAIMessage => ({
     id: text,
@@ -27,7 +27,7 @@ describe("provider message assembly", () => {
             requestId: "r-1",
             model: "auto",
             message: "what now?",
-            policy: "coaching",
+            policy: "solving",
             systemContext: "## Problem\nFind $x$.",
             renderedContext: "",
             history: [
@@ -80,5 +80,74 @@ describe("provider message assembly", () => {
             "SYSTEM",
         );
         expect(shape(messages)).toEqual(["system: SYSTEM", "assistant: hi", "user: go on"]);
+    });
+
+    test("attaches diagram images in exact document order on the first user message", () => {
+        const base: AIProviderMessage[] = [
+            { role: "system", content: "SYSTEM" },
+            { role: "user", content: "First question" },
+            { role: "assistant", content: "First answer" },
+            { role: "user", content: "Follow-up" },
+        ];
+
+        const modelMessages = toModelMessages(base, [
+            { index: 1, url: "https://cdn.example.com/fig1.png" },
+            { index: 2, url: "https://cdn.example.com/fig2.png", alt: "triangle ABC" },
+        ]);
+
+        expect(modelMessages).toEqual([
+            { role: "system", content: "SYSTEM" },
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: "Diagram 1:" },
+                    { type: "image", image: "https://cdn.example.com/fig1.png" },
+                    { type: "text", text: "Diagram 2 (triangle ABC):" },
+                    { type: "image", image: "https://cdn.example.com/fig2.png" },
+                    { type: "text", text: "First question" },
+                ],
+            },
+            { role: "assistant", content: "First answer" },
+            { role: "user", content: "Follow-up" },
+        ]);
+    });
+
+    test("omits tool guidance when tools are not enabled and includes it when enabled", () => {
+        const withoutTools = buildProviderMessages(
+            {
+                requestId: "r-2",
+                model: "auto",
+                message: "hint?",
+                policy: "solving",
+                systemContext: "## Problem\nProblem ID: 1\nFind $x$.\nOfficial solutions available: yes",
+                renderedContext: "",
+                history: [],
+            },
+            { toolsEnabled: false },
+        );
+        expect(withoutTools[0]?.content).not.toContain("get_official_solutions");
+
+        const withTools = buildProviderMessages(
+            {
+                requestId: "r-3",
+                model: "auto",
+                message: "hint?",
+                policy: "solving",
+                systemContext: "## Problem\nProblem ID: 1\nFind $x$.\nOfficial solutions available: yes",
+                renderedContext: "",
+                history: [],
+            },
+            { toolsEnabled: true },
+        );
+        expect(withTools[0]?.content).toContain("get_official_solutions");
+    });
+
+    test("returns plain text model messages when no diagram images are present", () => {
+        const base: AIProviderMessage[] = [
+            { role: "system", content: "SYSTEM" },
+            { role: "user", content: "Hello" },
+        ];
+        expect(toModelMessages(base, [])).toEqual(base);
+        expect(toModelMessages(base)).toEqual(base);
     });
 });

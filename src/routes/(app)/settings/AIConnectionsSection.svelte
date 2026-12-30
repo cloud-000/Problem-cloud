@@ -42,7 +42,7 @@
         delete next[id];
         testResults = next;
         toasts.success(`Removed ${label}.`);
-        await coach.initialize(true);
+        if (coach.enabled) await coach.initialize(true);
     }
 
     async function test(id: string) {

@@ -38,7 +38,7 @@ const TEXT_ONLY: AIProviderCapabilities = {
     structuredOutput: false,
 };
 
-const TEXT_AND_JSON: AIProviderCapabilities = { ...TEXT_ONLY, structuredOutput: true };
+const TEXT_AND_JSON: AIProviderCapabilities = { ...TEXT_ONLY, tools: true, structuredOutput: true };
 const MULTIMODAL: AIProviderCapabilities = { ...TEXT_AND_JSON, vision: true };
 
 export const AI_PROVIDER_PRESETS: Record<AIPresetId, AIProviderPreset> = {
@@ -51,39 +51,28 @@ export const AI_PROVIDER_PRESETS: Record<AIPresetId, AIProviderPreset> = {
         requiresKey: true,
         defaultCapabilities: TEXT_AND_JSON,
         models: {
-            "gpt-4.1": {
-                label: "GPT-4.1",
-                description: "Strong general reasoning with a large context window.",
-                tags: ["general"],
-                capabilities: MULTIMODAL,
-            },
-            "gpt-4.1-mini": {
-                label: "GPT-4.1 mini",
-                description: "Faster and cheaper; good for routine hints.",
-                tags: ["fast"],
-                capabilities: MULTIMODAL,
-            },
-            "gpt-4o": {
-                label: "GPT-4o",
-                description: "Multimodal, reads diagrams and images.",
-                tags: ["general", "vision"],
-                capabilities: MULTIMODAL,
-            },
-            "gpt-4o-mini": {
-                label: "GPT-4o mini",
-                tags: ["fast", "vision"],
-                capabilities: MULTIMODAL,
-            },
-            o3: {
-                label: "o3",
-                description: "Deliberate reasoning; strongest on hard math.",
+            "gpt-6.3-astra": {
+                label: "GPT-6.3 Astra",
+                description: "Flagship reasoning model; strongest on hard math.",
                 tags: ["reasoning", "math"],
                 capabilities: MULTIMODAL,
             },
-            "o4-mini": {
-                label: "o4-mini",
-                description: "Reasoning model tuned for speed and cost.",
-                tags: ["reasoning", "fast"],
+            "gpt-6.2-sol": {
+                label: "GPT-6.2 Sol",
+                description: "Balanced workhorse for everyday reasoning and coaching.",
+                tags: ["general"],
+                capabilities: MULTIMODAL,
+            },
+            "gpt-6.1-terra": {
+                label: "GPT-6.1 Terra",
+                description: "Fast visual reasoning; reads diagrams and images.",
+                tags: ["fast", "vision"],
+                capabilities: MULTIMODAL,
+            },
+            "gpt-6-luna": {
+                label: "GPT-6 Luna",
+                description: "Fast and lightweight; good for routine hints.",
+                tags: ["fast"],
                 capabilities: MULTIMODAL,
             },
         },
@@ -97,22 +86,29 @@ export const AI_PROVIDER_PRESETS: Record<AIPresetId, AIProviderPreset> = {
         requiresKey: true,
         defaultCapabilities: TEXT_ONLY,
         models: {
+            "openai/gpt-oss-120b": {
+                label: "GPT-OSS 120B",
+                description: "Open-weight reasoning model; strong math at low latency.",
+                tags: ["reasoning", "math"],
+                capabilities: TEXT_AND_JSON,
+            },
+            "openai/gpt-oss-20b": {
+                label: "GPT-OSS 20B",
+                description: "Lightweight open-weight model for fast hints.",
+                tags: ["fast"],
+                capabilities: TEXT_AND_JSON,
+            },
+            "qwen/qwen3.8-27b": {
+                label: "Qwen 3.8 27B",
+                description: "Fast general chat and problem solving.",
+                tags: ["general", "fast"],
+                capabilities: TEXT_AND_JSON,
+            },
             "llama-3.3-70b-versatile": {
                 label: "Llama 3.3 70B",
                 description: "Very fast general chat.",
                 tags: ["general", "fast"],
                 capabilities: TEXT_AND_JSON,
-            },
-            "llama-3.1-8b-instant": {
-                label: "Llama 3.1 8B",
-                tags: ["fast"],
-                capabilities: TEXT_AND_JSON,
-            },
-            "deepseek-r1-distill-llama-70b": {
-                label: "DeepSeek R1 Distill 70B",
-                description: "Reasoning distillation; good math for the latency.",
-                tags: ["reasoning", "math"],
-                capabilities: TEXT_ONLY,
             },
         },
     },
@@ -127,12 +123,13 @@ export const AI_PROVIDER_PRESETS: Record<AIPresetId, AIProviderPreset> = {
         models: {
             "deepseek-chat": {
                 label: "DeepSeek Chat",
+                description: "Fast general-purpose chat model.",
                 tags: ["general"],
                 capabilities: TEXT_AND_JSON,
             },
             "deepseek-reasoner": {
                 label: "DeepSeek Reasoner",
-                description: "Chain-of-thought model; strong on competition math.",
+                description: "Chain-of-thought reasoning model; strong on competition math.",
                 tags: ["reasoning", "math"],
                 capabilities: TEXT_ONLY,
             },
@@ -147,21 +144,29 @@ export const AI_PROVIDER_PRESETS: Record<AIPresetId, AIProviderPreset> = {
         requiresKey: true,
         defaultCapabilities: TEXT_ONLY,
         models: {
-            "meta-llama/Llama-3.3-70B-Instruct-Turbo": {
-                label: "Llama 3.3 70B Turbo",
-                tags: ["general"],
+            "Qwen/Qwen4-Max": {
+                label: "Qwen 4 Max",
+                description: "Strong multimodal reasoning and math.",
+                tags: ["general", "math"],
+                capabilities: MULTIMODAL,
+            },
+            "deepseek-ai/DeepSeek-V4.1-Flash": {
+                label: "DeepSeek V4.1 Flash",
+                description: "Fast reasoning model for step-by-step math.",
+                tags: ["reasoning", "fast"],
                 capabilities: TEXT_AND_JSON,
             },
-            "Qwen/Qwen2.5-72B-Instruct-Turbo": {
-                label: "Qwen 2.5 72B Turbo",
-                tags: ["general"],
-                capabilities: TEXT_AND_JSON,
-            },
-            "deepseek-ai/DeepSeek-R1": {
-                label: "DeepSeek R1",
-                description: "Reasoning model; strong on competition math.",
+            "zai-org/GLM-5.3": {
+                label: "GLM 5.3",
+                description: "Strong reasoning model for competition math.",
                 tags: ["reasoning", "math"],
-                capabilities: TEXT_ONLY,
+                capabilities: TEXT_AND_JSON,
+            },
+            "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8": {
+                label: "Llama 4 Maverick",
+                description: "Multimodal general chat.",
+                tags: ["general"],
+                capabilities: MULTIMODAL,
             },
         },
     },
@@ -174,37 +179,59 @@ export const AI_PROVIDER_PRESETS: Record<AIPresetId, AIProviderPreset> = {
         requiresKey: true,
         defaultCapabilities: TEXT_ONLY,
         models: {
-            "anthropic/claude-sonnet-4.5": {
-                label: "Claude Sonnet 4.5",
+            "anthropic/claude-sonnet-5.6": {
+                label: "Claude Sonnet 5.6",
                 description: "Strong reasoning and explanation quality.",
                 tags: ["general", "math"],
                 capabilities: MULTIMODAL,
             },
-            "openai/gpt-4.1": {
-                label: "GPT-4.1",
+            "anthropic/claude-opus-5.6": {
+                label: "Claude Opus 5.6",
+                description: "Flagship reasoning for hard competition proofs.",
+                tags: ["reasoning", "math"],
+                capabilities: MULTIMODAL,
+            },
+            "openai/gpt-6.3-astra": {
+                label: "GPT-6.3 Astra",
+                description: "Flagship reasoning model; strongest on hard math.",
+                tags: ["reasoning", "math"],
+                capabilities: MULTIMODAL,
+            },
+            "openai/gpt-6.2-sol": {
+                label: "GPT-6.2 Sol",
+                description: "Balanced workhorse for everyday coaching.",
                 tags: ["general"],
                 capabilities: MULTIMODAL,
             },
-            "openai/gpt-4o-mini": {
-                label: "GPT-4o mini",
-                tags: ["fast"],
+            "google/gemini-4-neon": {
+                label: "Gemini 4 Neon",
+                description: "Deep multimodal reasoning for diagrams and hard math.",
+                tags: ["reasoning", "math", "vision"],
                 capabilities: MULTIMODAL,
             },
-            "openai/o3": {
-                label: "o3",
-                description: "Deliberate reasoning; strongest on hard math.",
-                tags: ["reasoning", "math"],
+            "google/gemini-helium": {
+                label: "Gemini Helium",
+                description: "Fast multimodal model for quick hints and diagrams.",
+                tags: ["fast", "vision"],
                 capabilities: MULTIMODAL,
             },
-            "google/gemini-2.5-pro": {
-                label: "Gemini 2.5 Pro",
-                tags: ["general", "vision"],
-                capabilities: MULTIMODAL,
+            "deepseek/deepseek-v4.1-flash-1214": {
+                label: "DeepSeek V4.1 Flash",
+                description: "Fast, low-cost reasoning model for math.",
+                tags: ["reasoning", "fast", "math"],
+                capabilities: TEXT_AND_JSON,
             },
-            "deepseek/deepseek-r1": {
-                label: "DeepSeek R1",
-                tags: ["reasoning", "math"],
-                capabilities: TEXT_ONLY,
+            "z-ai/glm-5.3:free": {
+                label: "GLM 5.3 (Free)",
+                description: "Free-tier reasoning model with a 1M context window.",
+                tags: ["reasoning", "free"],
+                capabilities: TEXT_AND_JSON,
+            },
+            "nvidia/nemotron-3-ultra-550b-a55b:free": {
+                label: "Nemotron 3 Ultra (Free)",
+                description: "Free-tier reasoning model strong on math.",
+                tags: ["reasoning", "math", "free"],
+                capabilities: TEXT_AND_JSON,
             },
         },
     },

@@ -3,13 +3,7 @@ import type { ProblemRow } from "#lib/library.js";
 import type { AIChatQuickAction } from "#lib/components/ai-chat/index.js";
 import { anchorFor } from "#lib/ai/session/anchor.js";
 import { PROBLEM_REVIEW_ACTIONS, PROBLEM_SUPPORT_ACTIONS } from "#lib/ai/quick-actions.js";
-import {
-    HINT_LADDER,
-    HINT_LADDER_LENGTH,
-    hintQuickAction,
-    hintRungFromActionId,
-    type HintRung,
-} from "#lib/ai/hints.js";
+import { FIRST_HINT_PROMPT, NEXT_HINT_PROMPT, adaptiveHintAction, isHintActionId } from "#lib/ai/hints.js";
 import { coach } from "#lib/state/coach.svelte.js";
 import { utilityPanel } from "#lib/state/utility-panel.svelte.js";
 import {
@@ -37,7 +31,7 @@ export type PracticeCoachDeps = {
 };
 
 /**
- * Owns inline Coach mode, work-thread anchor lifecycle, hint ladder progression,
+ * Owns inline Coach mode, work-thread anchor lifecycle, adaptive hint tracking,
  * and statement-shelf height calculations when Coach expands below the problem.
  */
 export class PracticeCoachController {
@@ -104,8 +98,8 @@ export class PracticeCoachController {
         if (this.#deps.getSubmitted()) {
             return [...PROBLEM_REVIEW_ACTIONS];
         }
-        const nextHint = hintQuickAction(this.hintLevel);
-        return [...(nextHint ? [nextHint] : []), ...PROBLEM_SUPPORT_ACTIONS];
+        const hasAssistantReply = coach.messages.some((m) => m.role === "assistant");
+        return [adaptiveHintAction(hasAssistantReply), ...PROBLEM_SUPPORT_ACTIONS];
     }
 
     get emptyCoachFootprint(): number {
@@ -173,6 +167,12 @@ export class PracticeCoachController {
 
     closeMode(): void {
         this.coachModeProblemId = null;
+    }
+
+    closeIfEmpty(): void {
+        if (!this.expanded) {
+            this.coachModeProblemId = null;
+        }
     }
 
     flashHint(): void {
@@ -245,9 +245,8 @@ export class PracticeCoachController {
     }
 
     selectQuickAction(action: AIChatQuickAction): void {
-        const rung = hintRungFromActionId(action.id);
-        if (rung) {
-            void this.takeHint(rung);
+        if (isHintActionId(action.id)) {
+            void this.takeHint();
             return;
         }
         if (action.mode === "prefill") {
@@ -263,17 +262,17 @@ export class PracticeCoachController {
         void coach.send(action.prompt);
     }
 
-    async takeHint(rung?: HintRung): Promise<void> {
+    async takeHint(): Promise<void> {
         const problem = this.#deps.getProblem();
         if (!problem || !this.hintsAvailable) return;
-        const targetRung = rung ?? HINT_LADDER[Math.min(this.hintLevel, HINT_LADDER.length - 1)];
-        if (!targetRung) return;
         if (!this.active) await this.setMode(true);
         await coach.initialize();
         if (coach.connectionBlocked) return;
         if (coach.resumePrompt) await coach.resumeWorkThread();
-        this.hintLevel = Math.min(HINT_LADDER_LENGTH, this.hintLevel + 1);
+        const hasAssistantReply = coach.messages.some((m) => m.role === "assistant");
+        const prompt = hasAssistantReply ? NEXT_HINT_PROMPT : FIRST_HINT_PROMPT;
+        this.hintLevel += 1;
         this.#deps.onHintTaken(this.hintLevel);
-        void coach.send(targetRung.prompt);
+        void coach.send(prompt);
     }
 }

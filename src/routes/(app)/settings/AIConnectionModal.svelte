@@ -5,6 +5,7 @@
     import { Input } from "#lib/components/input/index.js";
     import { Select } from "#lib/components/select/index.js";
     import { AI_PRESET_IDS, presetFor } from "#lib/ai/presets.js";
+    import { isModelReference } from "#lib/ai/schemas.js";
     import type { AIPresetId } from "#lib/ai/types.js";
     import { aiCredentials } from "#lib/state/ai-credentials.svelte.js";
     import { coach } from "#lib/state/coach.svelte.js";
@@ -25,6 +26,8 @@
     // Left blank when editing: the stored key is never written back into the DOM, so a
     // blank field means "keep the existing key" rather than "clear it".
     let apiKey = $state("");
+    let pinnedModelsText = $state(existing?.models?.join(", ") ?? "");
+    let showPinnedModels = $state(Boolean(existing?.models && existing.models.length > 0));
     let testing = $state(false);
     let testStatus = $state<"idle" | "ok" | "fail">("idle");
 
@@ -44,8 +47,32 @@
             return "Enter a valid URL starting with http:// or https://.";
         }
     });
+    let parsedPinnedModels = $derived.by<string[]>(() => {
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const raw of pinnedModelsText.split(/[,\n]+/)) {
+            const id = raw.trim();
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            result.push(id);
+        }
+        return result;
+    });
+    let pinnedModelsError = $derived.by<string | null>(() => {
+        if (parsedPinnedModels.length > 100) {
+            return "Enter at most 100 pinned model IDs.";
+        }
+        const invalid = parsedPinnedModels.find((id) => id.length > 160 || !isModelReference(`probe:${id}`));
+        if (invalid) {
+            return `Invalid model ID "${invalid}". Use letters, numbers, or . _ - / : ~ @.`;
+        }
+        return null;
+    });
     let canSave = $derived(
-        label.trim().length > 0 && baseURLError === null && (!keyRequired || apiKey.trim().length > 0),
+        label.trim().length > 0 &&
+            baseURLError === null &&
+            pinnedModelsError === null &&
+            (!keyRequired || apiKey.trim().length > 0),
     );
 
     const presetOptions = AI_PRESET_IDS.map((id) => ({ value: id, label: presetFor(id).label }));
@@ -67,7 +94,7 @@
             label: label.trim(),
             baseURL: baseURL.trim().replace(/\/$/, ""),
             apiKey: apiKey.trim() || existing?.apiKey || "",
-            models: existing?.models,
+            models: parsedPinnedModels.length > 0 ? parsedPinnedModels : undefined,
         };
     }
 
@@ -98,7 +125,7 @@
             toasts.success("Connection added.");
         }
         modal.close();
-        await coach.initialize(true);
+        if (coach.enabled) await coach.initialize(true);
     }
 </script>
 
@@ -172,6 +199,65 @@
             </p>
         {/if}
     </div>
+
+    {#if isCustom}
+        <div class="space-y-1.5">
+            <label for="ai-connection-models" class="block type-caption text-muted-foreground">
+                Pinned model IDs <span class="text-muted-foreground/75">(optional)</span>
+            </label>
+            <textarea
+                id="ai-connection-models"
+                rows="2"
+                bind:value={pinnedModelsText}
+                aria-invalid={Boolean(pinnedModelsError)}
+                oninput={() => (testStatus = "idle")}
+                placeholder="llama3.2, qwen2.5:14b"
+                class="border-input bg-surface-container-lowest text-foreground focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive w-full min-w-0 resize-y rounded-md border px-3 py-2 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground focus-visible:ring-3 aria-invalid:ring-3 md:px-2.5 md:text-[length:var(--density-text-sm,0.875rem)]"
+            ></textarea>
+            {#if pinnedModelsError}
+                <p role="alert" class="type-caption text-destructive">{pinnedModelsError}</p>
+            {:else}
+                <p class="type-caption text-muted-foreground">
+                    Comma- or newline-separated model IDs. Used when the endpoint does not expose
+                    <code class="font-mono text-[0.95em]">/models</code>.
+                </p>
+            {/if}
+        </div>
+    {:else}
+        <div class="space-y-1.5">
+            <button
+                type="button"
+                class="inline-flex items-center gap-1 type-caption text-muted-foreground transition-colors hover:text-foreground"
+                aria-expanded={showPinnedModels}
+                onclick={() => (showPinnedModels = !showPinnedModels)}
+            >
+                <Icon
+                    name="keyboard_arrow_down"
+                    fontsize="16px"
+                    class={showPinnedModels ? "rotate-180 transition-transform" : "transition-transform"}
+                />
+                <span>Pinned model IDs (optional)</span>
+            </button>
+            {#if showPinnedModels}
+                <textarea
+                    id="ai-connection-models"
+                    rows="2"
+                    bind:value={pinnedModelsText}
+                    aria-invalid={Boolean(pinnedModelsError)}
+                    oninput={() => (testStatus = "idle")}
+                    placeholder="gpt-4.1, o4-mini"
+                    class="border-input bg-surface-container-lowest text-foreground focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 aria-invalid:border-destructive w-full min-w-0 resize-y rounded-md border px-3 py-2 text-base shadow-xs transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground focus-visible:ring-3 aria-invalid:ring-3 md:px-2.5 md:text-[length:var(--density-text-sm,0.875rem)]"
+                ></textarea>
+                {#if pinnedModelsError}
+                    <p role="alert" class="type-caption text-destructive">{pinnedModelsError}</p>
+                {:else}
+                    <p class="type-caption text-muted-foreground">
+                        Comma- or newline-separated model IDs to fall back on if discovery does not list them.
+                    </p>
+                {/if}
+            {/if}
+        </div>
+    {/if}
 
     {#if testStatus === "ok"}
         <p role="status" class="flex items-center gap-1.5 type-caption text-correct">
