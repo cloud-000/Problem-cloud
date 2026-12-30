@@ -136,6 +136,28 @@ describe("session preset URLs", () => {
         });
     });
 
+    test("generated mock drafts round-trip template, pool, time, pause, and reserveRecent", () => {
+        const { draft } = roundTrip(
+            "create=generated&v=1&template=mock_amc12&problemPool=missed&minutes=75&pause=1&reserveRecent=0&name=Sunday+Mock",
+        );
+        expect(draft).toMatchObject({
+            kind: "generated",
+            name: "Sunday Mock",
+            templateId: "mock_amc12",
+            pool: "missed",
+            minutes: 75,
+            allowPause: true,
+            excludeReservedMockYears: false,
+        });
+        expect(roundTrip("create=generated&minutes=unlimited").draft).toMatchObject({
+            kind: "generated",
+            templateId: "mock_aime",
+            pool: "never",
+            minutes: "unlimited",
+            excludeReservedMockYears: true,
+        });
+    });
+
     test("invalid presets never become a broader session draft", () => {
         for (const query of [
             "create=mock&test=42",
@@ -181,6 +203,9 @@ describe("session preset URLs", () => {
         expect(needsAccount("create=timed&count=8")).toBe(false);
         expect(needsAccount("create=timed&count=8&problemPool=missed")).toBe(true);
         expect(needsAccount("create=timed&count=8&problemPool=attempted")).toBe(true);
+        expect(needsAccount("create=generated&template=mock_aime")).toBe(false);
+        expect(needsAccount("create=generated&template=mock_aime&problemPool=missed")).toBe(true);
+        expect(needsAccount("create=generated&template=ladder_5&problemPool=attempted")).toBe(true);
         expect(needsAccount("create=mock&series=7&test=42")).toBe(false);
     });
 });

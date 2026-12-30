@@ -33,6 +33,9 @@ export type PracticeMode = "new" | "review" | "skipped" | "list" | "mixed";
  */
 export type SessionFormat = "practice" | "test";
 
+/** Curved mock template identifier persisted on generated-mock test sessions. */
+export type MockTemplateId = "mock_aime" | "mock_amc12" | "mock_amc10" | "ladder_5";
+
 export type Range = [number, number];
 
 /** PostgreSQL integer counter ceiling, also used as an open upper bound. */
@@ -61,6 +64,10 @@ export type PracticeSettings = {
     // Test-format custom Timed Set: explicit ordered problem IDs drawn at creation
     // time when `testId` is null. Uses the exact same pooled test UI & results.
     problemIds?: number[] | null;
+    // Test-format generated mock: identifies the curved mock template used to draw
+    // `problemIds` so Past Results and official scoring can distinguish generated
+    // mocks from ad-hoc custom timed sets. Optional for older snapshots.
+    mockTemplateId?: MockTemplateId | null;
     timeLimitSeconds: number | null;
     // Test-format only: how the test's time is spent. `pooled` (or absent) is the
     // historical single-clock behavior; `segmented` splits the test into
@@ -389,6 +396,7 @@ export function defaultTimedSetSettings(
         allowPause?: boolean;
         targetPaceMode?: TargetPaceMode;
         targetPaceSeconds?: number | null;
+        mockTemplateId?: MockTemplateId | null;
         scope?: Pick<PracticeSettings, "seriesIds" | "seriesScopes" | "topic" | "tags" | "tagMatch">;
     } = {},
 ): PracticeSettings {
@@ -398,6 +406,7 @@ export function defaultTimedSetSettings(
         format: "test",
         testId: null,
         problemIds: [...problemIds],
+        ...(options.mockTemplateId ? { mockTemplateId: options.mockTemplateId } : {}),
         timeLimitSeconds,
         pacing: { kind: "pooled", totalSeconds: timeLimitSeconds },
         strictTiming: true,

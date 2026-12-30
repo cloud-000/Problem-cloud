@@ -8,6 +8,7 @@ import {
     ADAPTIVE_RANGE_DEFAULT,
     RATING_RANGE,
     normalizePracticeHistory,
+    type MockTemplateId,
     type PracticeMode,
     type PracticeSettings,
     type Range,
@@ -102,6 +103,7 @@ export type PracticeSettingsForm = {
     bundleKey: string | null;
     allowUpstreamReveal: boolean;
     problemIds: number[] | null;
+    mockTemplateId: MockTemplateId | null;
     timeLimitSeconds: number | null;
     pacing: Pacing | null;
     strictTiming: boolean;
@@ -195,6 +197,7 @@ export function createPracticeSettingsForm(raw: Partial<PracticeSettings> = {}):
         bundleKey: typeof settings.bundleKey === "string" && settings.bundleKey.trim() ? settings.bundleKey.trim() : null,
         allowUpstreamReveal: settings.allowUpstreamReveal ?? false,
         problemIds: settings.problemIds ? [...settings.problemIds] : null,
+        mockTemplateId: settings.mockTemplateId ?? null,
         timeLimitSeconds: settings.timeLimitSeconds ?? null,
         pacing: settings.pacing ?? null,
         strictTiming: settings.strictTiming ?? true,
@@ -239,6 +242,7 @@ export function practiceSettingsFromForm(form: PracticeSettingsForm): PracticeSe
         ...(form.bundleKey ? { bundleKey: form.bundleKey } : {}),
         ...(form.allowUpstreamReveal ? { allowUpstreamReveal: true } : {}),
         problemIds: form.problemIds ? [...form.problemIds] : null,
+        ...(form.mockTemplateId ? { mockTemplateId: form.mockTemplateId } : {}),
         timeLimitSeconds: form.timeLimitSeconds,
         pacing: form.pacing,
         strictTiming: form.strictTiming,

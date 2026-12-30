@@ -63,6 +63,7 @@
         elapsedMs,
         sessionId = null,
         isCustomSet = false,
+        mockTemplateId = null,
         targetPaceMode = "auto",
         targetPaceSeconds = null,
         supabase = null,
@@ -82,6 +83,7 @@
         elapsedMs: number;
         sessionId?: number | null;
         isCustomSet?: boolean;
+        mockTemplateId?: import("#lib/trainer.js").MockTemplateId | null;
         targetPaceMode?: TargetPaceMode;
         targetPaceSeconds?: number | null;
         supabase?: SupabaseClient<Database> | null;
@@ -106,6 +108,7 @@
             seriesName: history[0]?.problem.tests?.series?.name ?? null,
             testName: history[0]?.problem.tests?.name ?? null,
             isCustomSet,
+            mockTemplateId,
         }),
     );
 

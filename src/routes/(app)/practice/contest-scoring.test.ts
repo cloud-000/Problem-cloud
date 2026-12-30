@@ -3,8 +3,10 @@ import {
     AMC_10_12_RULE_SUMMARY,
     AMC_8_RULE_SUMMARY,
     AIME_RULE_SUMMARY,
+    classifyTestSessionKind,
     computeContestScore,
     computePastSessionScore,
+    contestScoringRuleForMockTemplate,
     contestScoringRuleForSeries,
     detectContestScoringKind,
     formatMockTestName,
@@ -208,5 +210,64 @@ describe("contest-scoring", () => {
         });
 
         expect(summarizeInProgressDraft(null, 900)).toBeNull();
+    });
+
+    test("scores full-length generated AMC/AIME mocks with official contest formulas and classifies session kinds", () => {
+        expect(contestScoringRuleForMockTemplate("mock_amc12", 25)).toBe(AMC_10_12_RULE_SUMMARY);
+        expect(contestScoringRuleForMockTemplate("mock_amc10", 20)).toBeNull();
+        expect(contestScoringRuleForMockTemplate("mock_aime", 15)).toBe(AIME_RULE_SUMMARY);
+        expect(contestScoringRuleForMockTemplate("ladder_5", 5)).toBeNull();
+
+        const generatedAmcPast = computePastSessionScore({
+            name: "Friday Mock AMC 12",
+            settings: {
+                format: "test",
+                testId: null,
+                mockTemplateId: "mock_amc12",
+                problemIds: Array.from({ length: 25 }, (_, i) => i + 1),
+            } as never,
+            times_correct: 15,
+            times_reviewed: 21,
+            times_seen: 25,
+        });
+        expect(generatedAmcPast.kind).toBe("amc10_12");
+        expect(generatedAmcPast.formatted).toBe("96 / 150");
+        expect(generatedAmcPast.isOfficialFormula).toBe(true);
+
+        const generatedAimeLive = computeContestScore({
+            correct: 10,
+            incorrect: 3,
+            skipped: 2,
+            total: 15,
+            isCustomSet: true,
+            mockTemplateId: "mock_aime",
+        });
+        expect(generatedAimeLive.kind).toBe("aime");
+        expect(generatedAimeLive.formatted).toBe("10 / 15");
+
+        expect(
+            classifyTestSessionKind({
+                name: "2024 AIME I",
+                settings: { format: "test", testId: 42 } as never,
+            }),
+        ).toBe("official");
+        expect(
+            classifyTestSessionKind({
+                name: "Custom Named Mock",
+                settings: { format: "test", testId: null, mockTemplateId: "mock_aime", problemIds: [1] } as never,
+            }),
+        ).toBe("generated");
+        expect(
+            classifyTestSessionKind({
+                name: "Generated Mock AMC 10",
+                settings: { format: "test", testId: null, problemIds: [1] } as never,
+            }),
+        ).toBe("generated");
+        expect(
+            classifyTestSessionKind({
+                name: "AMC 10 #18–25 Drill",
+                settings: { format: "test", testId: null, problemIds: [1] } as never,
+            }),
+        ).toBe("set");
     });
 });

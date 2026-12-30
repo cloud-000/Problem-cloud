@@ -1065,6 +1065,7 @@
                     elapsedMs={testElapsedTotalMs}
                     sessionId={currentSessionId}
                     {isCustomSet}
+                    mockTemplateId={settingsForm.mockTemplateId}
                     targetPaceMode={settingsForm.targetPaceMode}
                     targetPaceSeconds={settingsForm.targetPaceSeconds}
                     {supabase}

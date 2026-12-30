@@ -310,4 +310,38 @@ describe("generateCurvedMock", () => {
         expect(result.shortfall).toBe(0);
         expect(result.problems).toHaveLength(5);
     });
+
+    test("respects excludeReservedMockYears override when disabled", async () => {
+        const ladder = getMockGeneratorTemplate("ladder_5");
+        const fakeSupabase = {} as SupabaseClient<Database>;
+        let id = 900;
+
+        const result = await generateCurvedMock(fakeSupabase, ladder, {
+            playerRating: 1500,
+            currentYear: 2026,
+            excludeReservedMockYears: false,
+            random: () => 0.5,
+            drawBand: async (settings) => {
+                const target = Math.round((settings.difficulty[0] + settings.difficulty[1]) / 2);
+                return [
+                    makeProblem(id++, {
+                        topic: "A",
+                        rating: target,
+                        quality: 5,
+                        seriesName: "AMC 12",
+                        testName: "2025 AMC 12A",
+                    }),
+                    makeProblem(id++, {
+                        topic: "C",
+                        rating: target + 90,
+                        quality: 2,
+                        seriesName: "AMC 12",
+                        testName: "2015 AMC 12A",
+                    }),
+                ];
+            },
+        });
+
+        expect(result.problems.some((p) => p.tests?.name.includes("2025"))).toBe(true);
+    });
 });

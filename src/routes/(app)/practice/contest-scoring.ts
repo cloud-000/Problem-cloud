@@ -1,7 +1,8 @@
 import type { PracticeSessionRow } from "#lib/sessions.js";
-import type { PracticeSettings } from "#lib/trainer.js";
+import type { MockTemplateId, PracticeSettings } from "#lib/trainer.js";
 import type { TestDraft } from "./test-state";
 
+export type TestSessionKind = "official" | "generated" | "set";
 export type ContestScoringKind = "amc10_12" | "amc8" | "aime" | "plain";
 
 export type ContestScore = {
@@ -31,6 +32,7 @@ export const PROOF_CONTEST_MAX_MINUTES = 360;
 const AMC_10_12_RE = /\bamc\s*(10|12)(?:\b|[ab]\b)/i;
 const AMC_8_RE = /\bamc\s*8\b/i;
 const AIME_RE = /\baime\b/i;
+const LEGACY_GENERATED_MOCK_NAME_RE = /^(?:generated mock (?:aime|amc\s*10|amc\s*12)|5-problem ladder)$/i;
 const OLYMPIAD_PROOF_CONTEST_RE =
     /\b(usamo|usajmo|usamts|mpfg\s+olympiad|hmic|imo|elmo|tstst|tst|rmm|egmo|apmo|putnam|olympiad)\b/i;
 const PROOF_CONTEST_RE =
@@ -43,15 +45,65 @@ export function formatScoreNumber(value: number): string {
 }
 
 /**
+ * Classify a test-format session into one of the three user-facing modes:
+ * - `"official"` — pinned to a historical contest paper (`testId != null`)
+ * - `"generated"` — curved mock built from a generator template (`mockTemplateId`
+ *   or legacy default template title)
+ * - `"set"` — custom timed set / drill
+ */
+export function classifyTestSessionKind(
+    session: Pick<PracticeSessionRow, "name" | "settings">,
+): TestSessionKind {
+    const rawSettings =
+        typeof session.settings === "object" && session.settings !== null && !Array.isArray(session.settings)
+            ? (session.settings as Partial<PracticeSettings>)
+            : null;
+    if (rawSettings?.testId != null) return "official";
+    if (rawSettings?.mockTemplateId) return "generated";
+    const name = session.name?.trim() ?? "";
+    if (name && LEGACY_GENERATED_MOCK_NAME_RE.test(name)) return "generated";
+    return "set";
+}
+
+/**
+ * Official scoring rule description for a generated mock template, or null when
+ * plain count scoring applies (e.g. 5-Problem Ladder or shortened pool).
+ */
+export function contestScoringRuleForMockTemplate(
+    templateId: MockTemplateId | null | undefined,
+    problemCount?: number | null,
+): string | null {
+    if (!templateId) return null;
+    if ((templateId === "mock_amc10" || templateId === "mock_amc12") && (problemCount == null || problemCount === 25)) {
+        return AMC_10_12_RULE_SUMMARY;
+    }
+    if (templateId === "mock_aime" && (problemCount == null || problemCount === 15)) {
+        return AIME_RULE_SUMMARY;
+    }
+    return null;
+}
+
+/**
  * Identify whether a mock exam uses official AMC 10/12, AMC 8, AIME, or plain
- * correct/total scoring. Custom timed sets always use plain correct/total.
+ * correct/total scoring. Custom timed sets always use plain correct/total, while
+ * full-length generated AMC/AIME mocks inherit their matching contest formula.
  */
 export function detectContestScoringKind(input: {
     seriesName?: string | null;
     testName?: string | null;
     problemCount: number;
     isCustomSet?: boolean;
+    mockTemplateId?: MockTemplateId | null;
 }): ContestScoringKind {
+    if (input.mockTemplateId) {
+        if ((input.mockTemplateId === "mock_amc10" || input.mockTemplateId === "mock_amc12") && input.problemCount === 25) {
+            return "amc10_12";
+        }
+        if (input.mockTemplateId === "mock_aime" && input.problemCount === 15) {
+            return "aime";
+        }
+        return "plain";
+    }
     if (input.isCustomSet) return "plain";
     const label = `${input.seriesName ?? ""} ${input.testName ?? ""}`.trim();
     if (!label) return "plain";
@@ -98,6 +150,7 @@ export function computeContestScore(input: {
     seriesName?: string | null;
     testName?: string | null;
     isCustomSet?: boolean;
+    mockTemplateId?: MockTemplateId | null;
 }): ContestScore {
     const correct = Math.max(0, Math.round(input.correct));
     const skipped = Math.max(0, Math.round(input.skipped));
@@ -107,6 +160,7 @@ export function computeContestScore(input: {
         testName: input.testName,
         problemCount: total,
         isCustomSet: input.isCustomSet,
+        mockTemplateId: input.mockTemplateId,
     });
 
     if (kind === "amc10_12") {
@@ -206,6 +260,7 @@ export function computePastSessionScore(
         total,
         testName: name,
         isCustomSet,
+        mockTemplateId: rawSettings?.mockTemplateId ?? null,
     });
 }
 

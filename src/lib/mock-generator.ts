@@ -18,12 +18,13 @@ import {
     defaultPracticeSettings,
     drawGuestProblemSet,
     drawProblemSet,
+    type MockTemplateId,
     type PracticeSettings,
 } from "#lib/trainer.js";
 
 type Supabase = SupabaseClient<Database>;
 
-export type MockTemplateId = "mock_aime" | "mock_amc12" | "mock_amc10" | "ladder_5";
+export type { MockTemplateId };
 
 export type CoreTopic = "A" | "C" | "G" | "N";
 export const CORE_TOPICS: readonly CoreTopic[] = ["A", "C", "G", "N"];
@@ -536,6 +537,8 @@ export function selectCurvedProblemSet(
 export type GenerateCurvedMockOptions = {
     playerRating?: number | null;
     pool?: "never" | "any" | "missed" | "attempted";
+    /** Override whether recent official AMC/AIME papers are avoided; defaults to `template.excludeReservedMockYears`. */
+    excludeReservedMockYears?: boolean;
     currentYear?: number;
     /** When true, uses public catalog draws instead of authenticated RPCs. */
     isGuest?: boolean;
@@ -638,7 +641,7 @@ export async function generateCurvedMock(
     return selectCurvedProblemSet(slots, candidatesBySlot, {
         topicQuotas: template.topicQuotas,
         preferDistinctTopics: template.preferDistinctTopics,
-        excludeReservedMockYears: template.excludeReservedMockYears,
+        excludeReservedMockYears: options.excludeReservedMockYears ?? template.excludeReservedMockYears,
         currentYear: options.currentYear,
         random: options.random,
     });

@@ -6,6 +6,7 @@ import {
     ADAPTIVE_RANGE_DEFAULT,
     MAX_HISTORY_COUNT,
     RATING_RANGE,
+    type MockTemplateId,
     type PracticeSettings,
 } from "#lib/trainer.js";
 
@@ -92,6 +93,16 @@ export type SessionDraft =
           pace: DraftPace;
       }
     | {
+          kind: "generated";
+          name?: string;
+          templateId: MockTemplateId;
+          pool: Pool;
+          minutes?: number | "unlimited";
+          allowPause: boolean;
+          excludeReservedMockYears: boolean;
+          pace: DraftPace;
+      }
+    | {
           kind: "mock";
           name?: string;
           seriesId?: number;
@@ -105,7 +116,7 @@ export type SessionDraft =
 
 export function draftRequiresAccount(draft: SessionDraft): boolean {
     if (draft.kind === "mock") return false;
-    if (draft.kind === "timed") {
+    if (draft.kind === "timed" || draft.kind === "generated") {
         return draft.pool === "missed" || draft.pool === "attempted";
     }
     const settings = draft.settings;
@@ -209,6 +220,8 @@ const draftOnlyKeys = new Set<string>([
     "pause",
     "strict",
     "reveal",
+    "template",
+    "reserveRecent",
     "targetPace",
     "targetPaceSeconds",
     ...Object.values(practiceFields).map(([param]) => param),
@@ -306,6 +319,19 @@ export function parseSessionDraft(url: URL): { draft: SessionDraft | null; error
                 pool: read("problemPool", choice("never", "any", "missed", "attempted")) ?? "never",
                 minutes: read("minutes", clock(5, 240)),
                 allowPause: read("pause", flag) ?? false,
+            };
+            break;
+        case "generated":
+            draft = {
+                kind: format,
+                name,
+                templateId:
+                    read("template", choice("mock_aime", "mock_amc12", "mock_amc10", "ladder_5")) ?? "mock_aime",
+                pool: read("problemPool", choice("never", "any", "missed", "attempted")) ?? "never",
+                minutes: read("minutes", clock(5, 360)),
+                allowPause: read("pause", flag) ?? false,
+                excludeReservedMockYears: read("reserveRecent", flag) ?? true,
+                pace,
             };
             break;
         case "mock": {
@@ -409,6 +435,13 @@ export function writeSessionDraft(current: URL, draft: SessionDraft): URL {
             if (draft.pool !== "never") write("problemPool", draft.pool);
             write("minutes", draft.minutes);
             if (draft.allowPause) write("pause", true);
+            break;
+        case "generated":
+            if (draft.templateId !== "mock_aime") write("template", draft.templateId);
+            if (draft.pool !== "never") write("problemPool", draft.pool);
+            write("minutes", draft.minutes);
+            if (draft.allowPause) write("pause", true);
+            if (!draft.excludeReservedMockYears) write("reserveRecent", false);
             break;
         case "mock":
             write("series", draft.seriesId);
