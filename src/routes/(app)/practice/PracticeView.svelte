@@ -17,6 +17,7 @@
     import PracticeFooter from "./PracticeFooter.svelte";
     import PracticeStage from "./PracticeStage.svelte";
     import PracticeModals from "./PracticeModals.svelte";
+    import ReviewCompleteState from "./ReviewCompleteState.svelte";
     import { PracticeController } from "./practice-controller.svelte";
 
     let {
@@ -151,14 +152,18 @@
                   ctrl.openSessionsModal("list", el);
               }
             : undefined}
-        onOpenSessionSettings={ctrl.hasSessionUI && ctrl.activeSession
+        onOpenSessionSettings={!ctrl.isReviewSession && ctrl.hasSessionUI && ctrl.activeSession
             ? (el) => {
                   acknowledgePracticeSettingsOpen();
                   ctrl.openSessionsModal("activeEditor", el);
               }
             : undefined}
-        onOpenProblems={ctrl.hasSessionUI ? (el) => ctrl.openProblemsModal("all", el) : undefined}
-        onOpenReview={ctrl.review.isOnlineAuth && ctrl.hasSessionUI ? (el) => void ctrl.openReviewModal(el) : undefined}
+        onOpenProblems={ctrl.hasSessionUI
+            ? (el) => (ctrl.isReviewSession ? void ctrl.openReviewModal(el) : ctrl.openProblemsModal("all", el))
+            : undefined}
+        onOpenReview={ctrl.review.isOnlineAuth && ctrl.hasSessionUI && !ctrl.isReviewSession
+            ? (el) => void ctrl.openReviewModal(el)
+            : undefined}
         onOpenMore={ctrl.hasSessionUI
             ? (el) => {
                   acknowledgePracticeSettingsOpen();
@@ -166,7 +171,7 @@
                   ctrl.moreSheetOpen = true;
               }
             : undefined}
-        dueCount={ctrl.review.topbarDueCount}
+        dueCount={ctrl.isReviewSession ? 0 : ctrl.review.topbarDueCount}
         overlayMode={ctrl.overlayHeader}
         {backHref}
         showWhiteboard={ctrl.showWhiteboard}
@@ -252,6 +257,13 @@
                     </div>
                     <Button size="sm" onclick={() => void ctrl.drawAndAppendNext()}>Retry</Button>
                 </div>
+            {:else if ctrl.isReviewSessionComplete && ctrl.reviewSessionSummary}
+                <ReviewCompleteState
+                    summary={ctrl.reviewSessionSummary}
+                    onReviewRemaining={(ids) => void ctrl.startReviewQueuePass(ids)}
+                    onOpenUpcoming={() => void ctrl.openReviewModal(null, "upcoming")}
+                    onExit={() => void ctrl.exitReviewSession()}
+                />
             {:else if !ctrl.problem}
                 <div class="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
                     <div
@@ -305,7 +317,9 @@
                     canGoBack={ctrl.canBack}
                     canGoForward={ctrl.canForward}
                     showSkip={ctrl.showSkip && !ctrl.skipInHeader}
-                    hideNavigation={Boolean(ctrl.transientOverlay)}
+                    skipTitle={ctrl.skipTitle}
+                    skipAriaLabel={ctrl.skipAriaLabel}
+                    hideNavigation={ctrl.hideFooterNavigation}
                     drawingNext={ctrl.drawingNext}
                     cannotSubmit={ctrl.cannotSubmit}
                     answerContributionAvailable={ctrl.capabilities.problemReports && ctrl.answerContributionAvailable}

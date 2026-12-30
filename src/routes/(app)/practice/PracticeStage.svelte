@@ -106,7 +106,7 @@
     let tagsPeeked = $derived(ctrl.tagsPeekedForId === displayedProblemId);
     let coachCtrl = $derived(ctrl.coachCtrl);
     let answerKey = $derived(ctrl.mountedStageKey ?? problem.id);
-    let isFixedLengthSession = $derived(Boolean(ctrl.activeSession?.settings.problemIds?.length));
+    let isFixedLengthSession = $derived(Boolean(ctrl.activeSession?.settings.problemIds?.length) || ctrl.isReviewSession);
 
     // Non-disruptive inline prompt if a student clicks a hint while AI Coach is not connected.
     let hintConnectNoticeProblemId = $state<number | null>(null);
@@ -163,20 +163,20 @@
 </script>
 
 <div class="mx-auto flex min-h-0 w-full flex-1 flex-col animate-fade-in">
-    {#if ctrl.transientOverlay?.kind === "retry" || !ctrl.focusModeActive}
+    {#if ctrl.isBlindRetry || !ctrl.focusModeActive}
         <div class={["flex shrink-0 justify-center px-4 pt-3 pb-1 sm:px-6", { invisible: ctrl.paused }]}>
             <div class="flex w-full max-w-[48rem] flex-col gap-1">
-                {#if ctrl.transientOverlay?.kind === "retry"}
+                {#if ctrl.isBlindRetry}
                     <div class="flex items-center gap-1.5 text-xs font-semibold text-primary-soft-foreground">
                         <Icon name="schedule" fontsize={14} class="shrink-0" />
                         <span>
                             {ctrl.answerState.submitted
                                 ? "Retry"
-                                : ctrl.transientOverlay.state.assisted || coachCtrl.hintLevel > 0
+                                : ctrl.isAssisted || coachCtrl.hintLevel > 0
                                   ? "Retry with help"
                                   : "Independent retry"}
-                            {#if ctrl.transientOverlay.queueIds.length > 1}
-                                · {ctrl.transientOverlay.queueIndex + 1} / {ctrl.transientOverlay.queueIds.length}
+                            {#if ctrl.focusModeActive && ctrl.displayPosition && ctrl.displayPosition.total > 1}
+                                · {ctrl.displayPosition.index} / {ctrl.displayPosition.total}
                             {/if}
                         </span>
                     </div>
@@ -255,7 +255,7 @@
                                 </button>
                             {/if}
 
-                            {#if !ctrl.atLatest && !ctrl.transientOverlay}
+                            {#if !ctrl.atLatest && !ctrl.transientOverlay && !ctrl.isReviewSession}
                                 <button
                                     type="button"
                                     disabled={ctrl.drawingNext}
@@ -293,8 +293,8 @@
                                     type="button"
                                     disabled={ctrl.paused || ctrl.drawingNext}
                                     onclick={() => void ctrl.handleSkip()}
-                                    aria-label="Skip and keep work"
-                                    title="Skip and keep in Unfinished"
+                                    aria-label={ctrl.skipAriaLabel}
+                                    title={ctrl.skipTitle}
                                     class="h-9 min-w-11 shrink-0 rounded-md px-2 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
                                 >
                                     Skip
@@ -482,7 +482,7 @@
                         class="solver-panel bottom-5 flex w-full max-w-[48rem] shrink-0 flex-col gap-3 [&[inert]]:w-[calc(100%-2rem)] sm:[&[inert]]:w-[calc(100%-3rem)]"
                     >
                         <div bind:clientHeight={null, coachCtrl.measureAnswerBox} class="flex w-full flex-col gap-3">
-                            {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && ctrl.transientOverlay?.kind !== "retry"}
+                            {#if !ctrl.answerState.submitted && ctrl.review.currentDebrief?.takeaway && !ctrl.isBlindRetry}
                                 <div class="flex items-center justify-between gap-2 text-xs">
                                     {#if ctrl.notePeekedForId === displayedProblemId}
                                         <div
@@ -547,16 +547,18 @@
                                                 Coach
                                             </Button>
                                         {/if}
-                                        <Button
-                                            variant="ghost"
-                                            size="xs"
-                                            onclick={() => {
-                                                ctrl.checkpointDismissedForId = displayedProblemId;
-                                                void ctrl.handleSkip();
-                                            }}
-                                        >
-                                            Skip
-                                        </Button>
+                                        {#if ctrl.showSkip}
+                                            <Button
+                                                variant="ghost"
+                                                size="xs"
+                                                onclick={() => {
+                                                    ctrl.checkpointDismissedForId = displayedProblemId;
+                                                    void ctrl.handleSkip();
+                                                }}
+                                            >
+                                                Skip
+                                            </Button>
+                                        {/if}
                                         <Button
                                             variant="ghost"
                                             size="xs"
@@ -732,7 +734,7 @@
                                 <PostAnswerBar
                                     correct={ctrl.answerState.correct}
                                     gaveUp={ctrl.answerState.gaveUp}
-                                    isRetry={ctrl.transientOverlay?.kind === "retry"}
+                                    isRetry={ctrl.isBlindRetry}
                                     assisted={ctrl.isAssisted}
                                     triesUsed={ctrl.answerState.triesUsed}
                                     hintsUsed={ctrl.answerState.hintsUsed}

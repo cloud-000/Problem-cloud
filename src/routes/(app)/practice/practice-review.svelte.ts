@@ -249,23 +249,34 @@ export class PracticeReviewController {
             });
     }
 
-    async hydrateReviewQueueLabels(): Promise<void> {
+    resolveProblemLabel(problemId: number, canonicalId?: number | null): string {
+        const cid = canonicalId ?? problemId;
+        const entryMatch = this.findEntryByCanonicalAnywhere(cid);
+        if (entryMatch?.sourceLabel) return entryMatch.sourceLabel;
+        return this.reviewProblemLabels.get(problemId) ?? this.reviewProblemLabels.get(cid) ?? `Problem #${problemId}`;
+    }
+
+    async hydrateReviewQueueLabels(extraProblemIds: readonly number[] = []): Promise<void> {
         if (!this.isOnlineAuth) return;
         this.reviewQueueLoading = true;
         try {
             await this.refreshDebriefs();
-            const missingIds = this.allDebriefs
-                .filter(
-                    (d) =>
-                        d.requeue_after != null &&
-                        !this.findEntryByCanonicalAnywhere(d.problem_id) &&
-                        !this.reviewProblemLabels.has(d.problem_id),
-                )
-                .map((d) => d.problem_id);
+            const candidateIds = new Set<number>();
+            for (const d of this.allDebriefs) {
+                if (d.requeue_after != null) candidateIds.add(d.problem_id);
+            }
+            for (const id of extraProblemIds) {
+                if (Number.isInteger(id) && id > 0) candidateIds.add(id);
+            }
+            const missingIds = Array.from(candidateIds).filter(
+                (id) => !this.findEntryByCanonicalAnywhere(id) && !this.reviewProblemLabels.has(id),
+            );
             if (missingIds.length > 0) {
                 const rows = await this.#deps.getSource().getProblemsByIds(missingIds.slice(0, 60));
                 for (const p of rows) {
-                    this.reviewProblemLabels.set(canonicalProblemId(p), formatProblemSourceLabel(p));
+                    const label = formatProblemSourceLabel(p);
+                    this.reviewProblemLabels.set(p.id, label);
+                    this.reviewProblemLabels.set(canonicalProblemId(p), label);
                 }
             }
         } finally {

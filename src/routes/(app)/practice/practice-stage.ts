@@ -1,9 +1,16 @@
 import {
     applyDraftPatch,
+    clampSessionPosition,
+    createPracticeSessionModel,
+    createSessionEntry,
     finalizeSessionEntry,
+    hasOpenDraftWork,
+    nextAppendPosition,
+    recomputeSessionCounts,
     type PracticeSessionModel,
     type SessionEntry,
 } from "#lib/practice/session-model.js";
+import { defaultPracticeSettings } from "#lib/trainer.js";
 import type { PracticeSessionStore } from "#lib/practice/session-store.js";
 import type { PracticeAnswerState } from "./practice-state";
 
@@ -35,12 +42,184 @@ export type TransientOverlay =
           kind: "retry";
           problemId: number;
           canonicalId: number;
-          queueIds: number[];
-          queueIndex: number;
           scratchKey: string;
           backLabel: string;
           state: OverlayAttemptState;
       };
+
+export const VIRTUAL_REVIEW_SESSION_ID = "review";
+const VIRTUAL_REVIEW_STORAGE_PREFIX = "problemcloud:practice:review-session:v1:";
+
+export type VirtualReviewSnapshot = {
+    active: boolean;
+    completed: boolean;
+    currentPosition: number;
+    entries: SessionEntry[];
+};
+
+type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+function defaultSessionStorage(): StorageLike | null {
+    try {
+        return typeof globalThis !== "undefined" && "sessionStorage" in globalThis ? globalThis.sessionStorage : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Build an ephemeral, in-memory PracticeSessionModel for a Review pass so
+ * navigation, drafts, hints, wrong tries, scratchpad keys, and problem-list
+ * status all reuse the standard session machinery without DB persistence.
+ */
+export function createVirtualReviewSession(
+    problemIds: readonly number[],
+    options?: {
+        startProblemId?: number;
+        resolveLabel?: (problemId: number) => string;
+    },
+): PracticeSessionModel {
+    const uniqueIds = Array.from(new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0)));
+    const entries = uniqueIds.map((problemId, idx) =>
+        createSessionEntry({
+            sessionId: VIRTUAL_REVIEW_SESSION_ID,
+            position: idx + 1,
+            problemId,
+            canonicalId: problemId,
+            sourceLabel: options?.resolveLabel?.(problemId) ?? `Problem #${problemId}`,
+        }),
+    );
+    const startIdx = options?.startProblemId != null ? uniqueIds.indexOf(options.startProblemId) : 0;
+    return createPracticeSessionModel({
+        id: VIRTUAL_REVIEW_SESSION_ID,
+        isEphemeral: true,
+        name: "Review",
+        settings: defaultPracticeSettings(),
+        entries,
+        entriesLoaded: true,
+        currentPosition: entries.length > 0 ? (startIdx >= 0 ? startIdx + 1 : 1) : 0,
+    });
+}
+
+/**
+ * Reconcile a preserved virtual Review session against the latest due queue:
+ * keep every completed or in-progress entry, prune untouched open entries that
+ * are no longer due, and append any newly-due problems at the end.
+ */
+export function syncVirtualReviewSessionWithDue(
+    session: PracticeSessionModel,
+    dueIds: readonly number[],
+    resolveLabel?: (problemId: number) => string,
+): void {
+    const dueSet = new Set(dueIds.filter((id) => Number.isInteger(id) && id > 0));
+    session.entries = session.entries.filter((entry) => {
+        if (entry.status !== "open" || hasOpenDraftWork(entry)) return true;
+        return dueSet.has(entry.canonicalId) || dueSet.has(entry.problemId);
+    });
+    const present = new Set<number>();
+    for (const entry of session.entries) {
+        present.add(entry.canonicalId);
+        present.add(entry.problemId);
+    }
+    for (const id of dueSet) {
+        if (present.has(id)) continue;
+        session.entries.push(
+            createSessionEntry({
+                sessionId: VIRTUAL_REVIEW_SESSION_ID,
+                position: nextAppendPosition(session),
+                problemId: id,
+                canonicalId: id,
+                sourceLabel: resolveLabel?.(id) ?? `Problem #${id}`,
+            }),
+        );
+        present.add(id);
+    }
+    recomputeSessionCounts(session);
+    clampSessionPosition(session);
+}
+
+export function saveVirtualReviewSnapshot(
+    scopeKey: string,
+    snapshot: VirtualReviewSnapshot | null,
+    storage: StorageLike | null = defaultSessionStorage(),
+): void {
+    const key = `${VIRTUAL_REVIEW_STORAGE_PREFIX}${scopeKey}`;
+    try {
+        if (!snapshot) {
+            storage?.removeItem(key);
+            return;
+        }
+        storage?.setItem(key, JSON.stringify(snapshot));
+    } catch {
+        // Ignore storage errors under SSR or quota limits.
+    }
+}
+
+export function loadVirtualReviewSnapshot(
+    scopeKey: string,
+    storage: StorageLike | null = defaultSessionStorage(),
+): { session: PracticeSessionModel; active: boolean; completed: boolean } | null {
+    const key = `${VIRTUAL_REVIEW_STORAGE_PREFIX}${scopeKey}`;
+    try {
+        const raw = storage?.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<VirtualReviewSnapshot>;
+        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.entries)) return null;
+        const entries = parsed.entries
+            .filter(
+                (e): e is SessionEntry =>
+                    Boolean(e) && typeof e === "object" && typeof e.problemId === "number" && e.problemId > 0,
+            )
+            .map((e, idx) =>
+                createSessionEntry({
+                    ...e,
+                    sessionId: VIRTUAL_REVIEW_SESSION_ID,
+                    position: typeof e.position === "number" && e.position > 0 ? e.position : idx + 1,
+                }),
+            );
+        const session = createPracticeSessionModel({
+            id: VIRTUAL_REVIEW_SESSION_ID,
+            isEphemeral: true,
+            name: "Review",
+            settings: defaultPracticeSettings(),
+            entries,
+            entriesLoaded: true,
+            currentPosition: typeof parsed.currentPosition === "number" ? parsed.currentPosition : 1,
+        });
+        return {
+            session,
+            active: Boolean(parsed.active),
+            completed: Boolean(parsed.completed),
+        };
+    } catch {
+        return null;
+    }
+}
+
+export const SKIP_CONFIRM_MIN_ELAPSED_MS = 3000;
+
+/**
+ * Only ask for confirmation before skipping a practice or review problem when
+ * the student has spent meaningful time (>= 3s) or entered work (answer/choice/
+ * eliminations/wrong tries/hints/scratchpad ink).
+ */
+export function shouldConfirmPracticeSkip(input: {
+    elapsedMs: number;
+    hasDraftOrChoice: boolean;
+    eliminatedCount: number;
+    triesUsed: number;
+    hintsUsed: number;
+    hasScratchInk: boolean;
+}): boolean {
+    if (input.elapsedMs >= SKIP_CONFIRM_MIN_ELAPSED_MS) return true;
+    return (
+        input.hasDraftOrChoice ||
+        input.eliminatedCount > 0 ||
+        input.triesUsed > 0 ||
+        input.hintsUsed > 0 ||
+        input.hasScratchInk
+    );
+}
 
 export type StageContext = {
     overlay: TransientOverlay | null;

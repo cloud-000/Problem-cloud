@@ -3,21 +3,40 @@ import type { ProblemRating, ProblemRow } from "#lib/library.js";
 import type { TrainerSubmissionResult } from "#lib/trainer-data-source.js";
 import type { PracticeSessionStore } from "#lib/practice/session-store.js";
 import { createPracticeAnswerState, createPracticeHistoryEntry } from "./practice-state";
-import { appendSessionEntry, createPracticeSessionModel, createSessionEntry } from "#lib/practice/session-model.js";
+import {
+    appendSessionEntry,
+    canGoBack,
+    canGoForward,
+    createPracticeSessionModel,
+    createSessionEntry,
+    entryDetailSubtitle,
+    entryStatusCategory,
+    getCurrentEntry,
+    stepBackPosition,
+    stepForwardPosition,
+    summarizeSessionEntries,
+} from "#lib/practice/session-model.js";
 import { defaultPracticeSettings } from "#lib/trainer.js";
 import { executePracticeSubmit } from "./practice-attempt";
 import { invalidateCachedProblemRatings, syncProblemRating, type RatingCapableProblem } from "./trainer-ratings";
 import {
+    SKIP_CONFIRM_MIN_ELAPSED_MS,
+    createVirtualReviewSession,
     finalizeStageAttempt,
     flushStageDraft,
     isStageTargetMounted,
+    loadVirtualReviewSnapshot,
     makeOverlayAttemptState,
     markStageAssisted,
     recordStageHint,
+    saveVirtualReviewSnapshot,
+    shouldConfirmPracticeSkip,
     stageTargetKey,
     syncStageDraft,
+    syncVirtualReviewSessionWithDue,
     type TransientOverlay,
 } from "./practice-stage";
+import { deriveNextButtonLabel, deriveOverlayHeader } from "./practice-fallback-menu";
 
 function setup(
     isProblemMcq = false,
@@ -466,8 +485,6 @@ describe("Practice stage unified overlay/entry mutations", () => {
             kind: "retry",
             problemId: 9,
             canonicalId: 9,
-            queueIds: [9],
-            queueIndex: 0,
             scratchKey: "retry-1",
             backLabel: "Back to AIME",
             state: makeOverlayAttemptState(),
@@ -612,8 +629,6 @@ describe("Practice stage unified overlay/entry mutations", () => {
             kind: "retry",
             problemId: 202,
             canonicalId: 202,
-            queueIds: [202],
-            queueIndex: 0,
             scratchKey: "retry-202",
             backLabel: "Back to AIME 10+",
             state: makeOverlayAttemptState(),
@@ -643,5 +658,143 @@ describe("Practice stage unified overlay/entry mutations", () => {
         expect(leakedFromOverlay).toBeNull();
         expect(entryC.draftAnswer).toBe("");
         expect(entryC.selectedChoice).toBeNull();
+    });
+
+    test("virtual review session reuses PracticeSessionModel navigation and per-entry state without DB writes", () => {
+        const review = createVirtualReviewSession([101, 202, 303, 202], {
+            resolveLabel: (id) => `2025 AIME #${id}`,
+        });
+        expect(review.entries.map((e) => e.problemId)).toEqual([101, 202, 303]);
+        expect(canGoBack(review)).toBe(false);
+        expect(canGoForward(review)).toBe(true);
+        expect(deriveOverlayHeader(null, () => {})).toBeNull();
+        expect(deriveNextButtonLabel(null, { isReviewSession: true, atLatest: false })).toBe("Next");
+        expect(deriveNextButtonLabel(null, { isReviewSession: true, atLatest: true })).toBe("Finish");
+
+        // Record hint + draft on entry 1 (with store: null — no persistence), then step forward
+        const first = getCurrentEntry(review)!;
+        recordStageHint({ overlay: null, session: review, entry: first, store: null }, 1);
+        flushStageDraft(
+            { overlay: null, session: review, entry: first, store: null },
+            {
+                draftAnswer: "17",
+                selectedChoice: null,
+                eliminatedChoices: [0],
+                elapsedMs: 4200,
+                hintsUsed: 1,
+            },
+            true,
+        );
+
+        const second = stepForwardPosition(review)!;
+        expect(second.problemId).toBe(202);
+        expect(canGoBack(review)).toBe(true);
+        expect(canGoForward(review)).toBe(true);
+
+        finalizeStageAttempt(
+            { overlay: null, session: review, entry: second, store: null },
+            { status: "solved", correct: true, gaveUp: false, elapsedMs: 9000, hintsUsed: 0 },
+        );
+
+        const third = stepForwardPosition(review)!;
+        expect(third.problemId).toBe(303);
+        expect(canGoForward(review)).toBe(false);
+
+        // Stepping back preserves entry 1's open draft and entry 2's solved outcome
+        expect(stepBackPosition(review)?.problemId).toBe(202);
+        expect(stepBackPosition(review)?.problemId).toBe(101);
+        expect(entryStatusCategory(first)).toBe("in_progress");
+        expect(entryDetailSubtitle(first)).toBe("Draft saved · Used a hint");
+        expect(entryStatusCategory(second)).toBe("solved");
+        expect(summarizeSessionEntries(review.entries)).toMatchObject({
+            total: 3,
+            solved: 1,
+            inProgress: 1,
+            unanswered: 1,
+        });
+
+        // startProblemId positions directly on the requested due item
+        const targeted = createVirtualReviewSession([101, 202, 303], { startProblemId: 202 });
+        expect(getCurrentEntry(targeted)?.problemId).toBe(202);
+
+        // Single-problem retry detour keeps back header + Return button
+        const detour: TransientOverlay = {
+            kind: "retry",
+            problemId: 101,
+            canonicalId: 101,
+            scratchKey: "single",
+            backLabel: "Back to Practice",
+            state: makeOverlayAttemptState(),
+        };
+        expect(deriveOverlayHeader(detour, () => {})?.backLabel).toBe("Back to Practice");
+        expect(deriveNextButtonLabel(detour)).toBe("Return");
+    });
+
+    test("virtual review session persists across switches/navigation and reconciles with updated due queue", () => {
+        const mem = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => mem.get(k) ?? null,
+            setItem: (k: string, v: string) => {
+                mem.set(k, v);
+            },
+            removeItem: (k: string) => {
+                mem.delete(k);
+            },
+        };
+
+        const review = createVirtualReviewSession([101, 202, 303]);
+        const first = getCurrentEntry(review)!;
+        flushStageDraft(
+            { overlay: null, session: review, entry: first, store: null },
+            { draftAnswer: "42", selectedChoice: null, eliminatedChoices: [], elapsedMs: 5000, hintsUsed: 0 },
+            true,
+        );
+        stepForwardPosition(review); // position 2 (problem 202)
+        finalizeStageAttempt(
+            { overlay: null, session: review, entry: getCurrentEntry(review)!, store: null },
+            { status: "solved", correct: true, gaveUp: false, elapsedMs: 7000, hintsUsed: 0 },
+        );
+
+        saveVirtualReviewSnapshot(
+            "user-1",
+            {
+                active: false,
+                completed: false,
+                currentPosition: review.currentPosition,
+                entries: review.entries,
+            },
+            storage,
+        );
+
+        const loaded = loadVirtualReviewSnapshot("user-1", storage)!;
+        expect(loaded.active).toBe(false);
+        expect(loaded.completed).toBe(false);
+        expect(loaded.session.currentPosition).toBe(2);
+        expect(loaded.session.entries[0]!.draftAnswer).toBe("42");
+        expect(loaded.session.entries[1]!.status).toBe("solved");
+
+        // Reconcile when 303 was graduated elsewhere, 101 still has a draft, 202 is already solved, and 404 is newly due
+        syncVirtualReviewSessionWithDue(loaded.session, [101, 404], (id) => `Problem #${id}`);
+        expect(loaded.session.entries.map((e) => e.problemId)).toEqual([101, 202, 404]);
+        expect(loaded.session.currentPosition).toBe(2);
+    });
+
+    test("shouldConfirmPracticeSkip only confirms after meaningful time or entered work", () => {
+        const clean = {
+            elapsedMs: 0,
+            hasDraftOrChoice: false,
+            eliminatedCount: 0,
+            triesUsed: 0,
+            hintsUsed: 0,
+            hasScratchInk: false,
+        };
+        expect(shouldConfirmPracticeSkip(clean)).toBe(false);
+        expect(shouldConfirmPracticeSkip({ ...clean, elapsedMs: SKIP_CONFIRM_MIN_ELAPSED_MS - 1 })).toBe(false);
+        expect(shouldConfirmPracticeSkip({ ...clean, elapsedMs: SKIP_CONFIRM_MIN_ELAPSED_MS })).toBe(true);
+        expect(shouldConfirmPracticeSkip({ ...clean, hasDraftOrChoice: true })).toBe(true);
+        expect(shouldConfirmPracticeSkip({ ...clean, eliminatedCount: 1 })).toBe(true);
+        expect(shouldConfirmPracticeSkip({ ...clean, triesUsed: 1 })).toBe(true);
+        expect(shouldConfirmPracticeSkip({ ...clean, hintsUsed: 1 })).toBe(true);
+        expect(shouldConfirmPracticeSkip({ ...clean, hasScratchInk: true })).toBe(true);
     });
 });

@@ -66,6 +66,7 @@ import {
     skipOpenEntry,
     stepBackPosition,
     stepForwardPosition,
+    summarizeSessionEntries,
     updateSessionFilters,
     whiteboardKeyForEntry,
     type PracticeSessionModel,
@@ -87,16 +88,22 @@ import { openProblemReportModal } from "./trainer-report";
 import { PracticeReviewController } from "./practice-review.svelte";
 import { PracticeCoachController } from "./practice-coach.svelte";
 import {
+    SKIP_CONFIRM_MIN_ELAPSED_MS,
+    createVirtualReviewSession,
     finalizeStageAttempt,
     flushStageDraft,
     isStageAssisted,
     isStageTargetMounted,
+    loadVirtualReviewSnapshot,
     makeOverlayAttemptState,
     markStageAssisted,
     recordStageHint,
+    saveVirtualReviewSnapshot,
+    shouldConfirmPracticeSkip,
     stageTargetKey,
     stageWrongLabels,
     syncStageDraft,
+    syncVirtualReviewSessionWithDue,
     type StageContext,
     type TransientOverlay,
 } from "./practice-stage";
@@ -129,32 +136,7 @@ export type PracticeControllerParams = {
     getStartReviewQueue: () => boolean;
 };
 
-export const SKIP_CONFIRM_MIN_ELAPSED_MS = 3000;
-
-/**
- * Only ask for confirmation before skipping a practice problem when the student
- * has spent meaningful time (>= 3s) or entered work (answer/choice/eliminations/
- * wrong tries/hints/scratchpad ink), or when skipping a transient overlay.
- */
-export function shouldConfirmPracticeSkip(input: {
-    isTransient: boolean;
-    elapsedMs: number;
-    hasDraftOrChoice: boolean;
-    eliminatedCount: number;
-    triesUsed: number;
-    hintsUsed: number;
-    hasScratchInk: boolean;
-}): boolean {
-    if (input.isTransient) return true;
-    if (input.elapsedMs >= SKIP_CONFIRM_MIN_ELAPSED_MS) return true;
-    return (
-        input.hasDraftOrChoice ||
-        input.eliminatedCount > 0 ||
-        input.triesUsed > 0 ||
-        input.hintsUsed > 0 ||
-        input.hasScratchInk
-    );
-}
+export { SKIP_CONFIRM_MIN_ELAPSED_MS, shouldConfirmPracticeSkip };
 
 /**
  * Main reactive state coordinator for PracticeView. Composes ratings, clock,
@@ -170,6 +152,9 @@ export class PracticeController {
 
     storeState = $state<PracticeStoreState>({ activeSessionId: null, sessions: [] });
     sessionStore = $state<PracticeSessionStore | null>(null);
+    reviewSession = $state<PracticeSessionModel | null>(null);
+    reviewSessionActive = $state(false);
+    reviewSessionCompleted = $state(false);
     transientOverlay = $state<TransientOverlay | null>(null);
     transientOverlayHasInk = $state(false);
     drawingNext = $state(false);
@@ -201,6 +186,7 @@ export class PracticeController {
     problemsInitialTab = $state<"all" | "unfinished" | "savedTab">("all");
     reviewModalOpen = $state(false);
     reviewAnchorEl = $state<HTMLElement | null>(null);
+    reviewInitialTab = $state<"due" | "upcoming" | null>(null);
     moreSheetOpen = $state(false);
     moreAnchorEl = $state<HTMLElement | null>(null);
     preferencesOpen = $state(false);
@@ -301,8 +287,30 @@ export class PracticeController {
     get activeSession(): PracticeSessionModel | null {
         return getActiveSession(this.storeState);
     }
+    get isReviewSession(): boolean {
+        return this.reviewSessionActive && this.reviewSession != null;
+    }
+    get activeReviewSession(): PracticeSessionModel | null {
+        return this.isReviewSession ? this.reviewSession : null;
+    }
+    get isReviewSessionComplete(): boolean {
+        return this.isReviewSession && this.reviewSessionCompleted;
+    }
+    get isBlindRetry(): boolean {
+        return this.transientOverlay?.kind === "retry" || (this.isReviewSession && !this.transientOverlay);
+    }
+    get stageSession(): PracticeSessionModel | null {
+        return this.transientOverlay ? null : (this.activeReviewSession ?? this.activeSession);
+    }
+    get stageStore(): PracticeSessionStore | null {
+        return this.isReviewSession ? null : this.sessionStore;
+    }
     get currentEntry(): SessionEntry | null {
-        return this.transientOverlay ? null : this.activeSession ? getCurrentEntry(this.activeSession) : null;
+        return this.transientOverlay || this.isReviewSessionComplete
+            ? null
+            : this.stageSession
+              ? getCurrentEntry(this.stageSession)
+              : null;
     }
     get activeStageKey(): string | null {
         return stageTargetKey(this.transientOverlay, this.currentEntry);
@@ -316,12 +324,13 @@ export class PracticeController {
         });
     }
     get headerSessionName(): string {
+        if (this.isReviewSession) return "Review";
         return this.hasSessionUI
             ? this.activeSession?.name?.trim() || "For You"
             : this.fallbackRouteSession?.name?.trim() || "Practice";
     }
     get currentSessionNumericId(): number | null {
-        return this.transientOverlay
+        return this.transientOverlay || this.isReviewSession
             ? null
             : this.activeSession
               ? numericSessionId(this.activeSession.id)
@@ -353,25 +362,45 @@ export class PracticeController {
         return Math.max(0, this.settingsForm.triesPerProblem - this.answerState.triesUsed);
     }
     get atLatest(): boolean {
-        return this.transientOverlay ? true : this.activeSession ? isAtLatest(this.activeSession) : true;
+        return this.transientOverlay ? true : this.stageSession ? isAtLatest(this.stageSession) : true;
     }
     get isLatest(): boolean {
         return this.transientOverlay
             ? true
-            : this.activeSession
-              ? isAtLatest(this.activeSession) && !this.answerState.submitted
+            : this.stageSession
+              ? isAtLatest(this.stageSession) && !this.answerState.submitted
               : true;
     }
     get canBack(): boolean {
-        return !this.transientOverlay && this.activeSession ? canGoBack(this.activeSession) : false;
+        return !this.transientOverlay && !this.isReviewSessionComplete && this.stageSession
+            ? canGoBack(this.stageSession)
+            : false;
     }
     get canForward(): boolean {
-        return !this.transientOverlay && this.activeSession ? canGoForward(this.activeSession) : false;
+        return !this.transientOverlay && !this.isReviewSessionComplete && this.stageSession
+            ? canGoForward(this.stageSession)
+            : false;
+    }
+    get hideFooterNavigation(): boolean {
+        return (
+            Boolean(this.transientOverlay) ||
+            this.isReviewSessionComplete ||
+            (this.isReviewSession && (this.reviewSession?.entries.length ?? 0) <= 1)
+        );
     }
     get displayPosition() {
-        return !this.transientOverlay && this.activeSession && this.currentEntry
-            ? getEntryDisplayPosition(this.activeSession, this.currentEntry)
+        return !this.transientOverlay && !this.isReviewSessionComplete && this.stageSession && this.currentEntry
+            ? getEntryDisplayPosition(this.stageSession, this.currentEntry)
             : null;
+    }
+    get reviewSessionSummary() {
+        if (!this.activeReviewSession) return null;
+        return {
+            ...summarizeSessionEntries(this.activeReviewSession.entries),
+            remainingDueIds: this.review.reviewDueIds,
+            upcomingCount: this.review.reviewQueueItems.filter((i) => !i.isDue).length,
+            returnLabel: this.activeSession?.name?.trim() || "Practice",
+        };
     }
     get activeWrongLabels(): readonly string[] {
         return stageWrongLabels(this.transientOverlay, this.currentEntry);
@@ -480,7 +509,8 @@ export class PracticeController {
         return Boolean(this.problem) && isReferenceAnswerMissing(this.problem!);
     }
     get isViewingPastAttempt(): boolean {
-        if (this.transientOverlay || !this.activeSession || !this.currentEntry || !this.problem) return false;
+        if (this.transientOverlay || this.isReviewSession || !this.activeSession || !this.currentEntry || !this.problem)
+            return false;
         const cid = canonicalProblemId(this.problem);
         return this.activeSession.entries.some(
             (e) => e.id !== this.currentEntry!.id && e.canonicalId === cid && e.position > this.currentEntry!.position,
@@ -506,7 +536,7 @@ export class PracticeController {
     }
     get steerOptions() {
         const current = this.problem;
-        if (!current || this.transientOverlay || !this.atLatest) return [];
+        if (!current || this.transientOverlay || this.isReviewSession || !this.atLatest) return [];
         return STEERING_DIRECTIONS.map((dir) => ({
             id: dir.id,
             label: dir.label,
@@ -522,10 +552,17 @@ export class PracticeController {
         return deriveOverlayHeader(this.transientOverlay, () => void this.exitTransientOverlay());
     }
     get footerCaption(): string {
-        return deriveFooterCaption(this.transientOverlay, this.headerSessionName);
+        return deriveFooterCaption(
+            this.transientOverlay,
+            this.headerSessionName,
+            this.isReviewSession ? this.displayPosition : null,
+        );
     }
     get nextButtonLabel(): string {
-        return deriveNextButtonLabel(this.transientOverlay);
+        return deriveNextButtonLabel(this.transientOverlay, {
+            isReviewSession: this.isReviewSession,
+            atLatest: this.atLatest,
+        });
     }
     get sourceHidden(): boolean {
         return (
@@ -534,8 +571,22 @@ export class PracticeController {
             this.sourcePeekedForId !== this.problem?.id
         );
     }
+    get canSkipCurrent(): boolean {
+        if (this.answerState.submitted || this.transientOverlay || this.isReviewSessionComplete) return false;
+        if (this.isReviewSession) return this.canForward;
+        return true;
+    }
     get showSkip(): boolean {
-        return !this.answerState.submitted && !this.coachCtrl.active && this.transientOverlay?.kind !== "problem";
+        return this.canSkipCurrent && !this.coachCtrl.active;
+    }
+    get showSkipInFocus(): boolean {
+        return Boolean(!this.loading && this.problem && this.settingsForm.focusMode && this.canSkipCurrent);
+    }
+    get skipTitle(): string {
+        return this.isReviewSession ? "Skip for now — stays due in Review" : "Skip and keep in Unfinished";
+    }
+    get skipAriaLabel(): string {
+        return this.isReviewSession ? "Skip for now" : "Skip and keep work";
     }
     get skipInHeader(): boolean {
         return this.showSkip && this.coachCtrl.isMobile && !this.focusModeActive;
@@ -550,13 +601,7 @@ export class PracticeController {
             hideSourceUntilSolved: this.solverPrefs.hideSourceUntilSolved,
             focusMode: this.settingsForm.focusMode,
             problemReportsEnabled: this.capabilities.problemReports,
-            showSkipInFocus: Boolean(
-                !this.loading &&
-                !this.answerState.submitted &&
-                this.problem &&
-                this.settingsForm.focusMode &&
-                this.transientOverlay?.kind !== "problem",
-            ),
+            showSkipInFocus: this.showSkipInFocus,
             showDebugOption: settings.debugMode,
             debugActive: this.debugMode,
             onOpenPreferences: () => {
@@ -627,18 +672,22 @@ export class PracticeController {
         if (!dirty || !this.problem) return;
 
         if (this.#draftSaveTimer) clearTimeout(this.#draftSaveTimer);
-        const store = this.sessionStore;
+        const store = this.stageStore;
         const problemId = this.problem.id;
         this.#draftSaveTimer = setTimeout(() => {
             this.#draftSaveTimer = null;
             const liveElapsedMs =
                 this.currentEntry?.id === dirty.entryId ? this.currentEntry.elapsedMs : dirty.elapsedMs;
-            void store?.updateEntry(dirty.entryId, {
-                draftAnswer: dirty.draftAnswer,
-                selectedChoice: dirty.selectedChoice,
-                eliminatedChoices: dirty.eliminatedChoices,
-                elapsedMs: liveElapsedMs,
-            });
+            if (this.isReviewSession) {
+                this.#persistReviewSession();
+            } else {
+                void store?.updateEntry(dirty.entryId, {
+                    draftAnswer: dirty.draftAnswer,
+                    selectedChoice: dirty.selectedChoice,
+                    eliminatedChoices: dirty.eliminatedChoices,
+                    elapsedMs: liveElapsedMs,
+                });
+            }
             if (this.trainerSource.kind === "guest") {
                 void this.trainerSource.saveAnswerDraft?.({
                     problemId,
@@ -658,14 +707,15 @@ export class PracticeController {
     startPeriodicElapsedSave(): () => void {
         const entry = this.currentEntry;
         const expectedStageKey = this.activeStageKey;
-        const store = this.sessionStore;
+        const store = this.stageStore;
         const timer = setInterval(() => {
             if (!this.isStageMounted || this.mountedStageKey !== expectedStageKey) return;
             const elapsed = this.clock.liveElapsed();
             if (this.transientOverlay) this.transientOverlay.state.elapsedMs = elapsed;
             else if (entry && entry.status === "open") {
                 entry.elapsedMs = elapsed;
-                void store?.updateEntry(entry.id, { elapsedMs: elapsed });
+                if (this.isReviewSession) this.#persistReviewSession();
+                else void store?.updateEntry(entry.id, { elapsedMs: elapsed });
             }
         }, 5000);
         return () => clearInterval(timer);
@@ -731,10 +781,20 @@ export class PracticeController {
         }
     }
 
-    async openReviewModal(anchor?: HTMLElement | null): Promise<void> {
+    async openReviewModal(anchor?: HTMLElement | null, initialTab: "due" | "upcoming" | null = null): Promise<void> {
         if (anchor !== undefined) this.reviewAnchorEl = anchor;
+        this.reviewInitialTab = initialTab;
         this.reviewModalOpen = true;
-        await this.review.hydrateReviewQueueLabels();
+        const extraIds = this.reviewSession ? this.reviewSession.entries.map((e) => e.problemId) : [];
+        await this.review.hydrateReviewQueueLabels(extraIds);
+        if (this.reviewSession) {
+            for (const entry of this.reviewSession.entries) {
+                if (entry.sourceLabel.startsWith("Problem #")) {
+                    const resolved = this.review.resolveProblemLabel(entry.problemId, entry.canonicalId);
+                    if (resolved !== entry.sourceLabel) entry.sourceLabel = resolved;
+                }
+            }
+        }
     }
 
     async finishSession(): Promise<void> {
@@ -752,15 +812,32 @@ export class PracticeController {
     stageContext(): StageContext {
         return {
             overlay: this.transientOverlay,
-            session: this.activeSession,
+            session: this.stageSession,
             entry: this.currentEntry,
-            store: this.sessionStore,
+            store: this.stageStore,
         };
     }
 
     async submissionDependencies(problemId: number): Promise<string[] | undefined> {
         const result = await this.submissionWrites.get(problemId);
         return result?.operationId ? [result.operationId] : undefined;
+    }
+
+    #reviewStorageScope(): string {
+        return this.user?.id ?? this.trainerSource.kind;
+    }
+
+    #persistReviewSession(): void {
+        if (!this.reviewSession || (this.reviewSessionCompleted && !this.reviewSessionActive)) {
+            saveVirtualReviewSnapshot(this.#reviewStorageScope(), null);
+            return;
+        }
+        saveVirtualReviewSnapshot(this.#reviewStorageScope(), {
+            active: this.reviewSessionActive,
+            completed: this.reviewSessionCompleted,
+            currentPosition: this.reviewSession.currentPosition,
+            entries: this.reviewSession.entries,
+        });
     }
 
     flushCurrentEntrySync(persistNow = false): void {
@@ -780,6 +857,7 @@ export class PracticeController {
             },
             persistNow,
         );
+        if (this.isReviewSession) this.#persistReviewSession();
     }
 
     flushAllPending = (): void => {
@@ -804,6 +882,7 @@ export class PracticeController {
             stageKey: string;
             source: PracticeHistoryEntry["source"];
             status: "open" | "solved" | "incorrect" | "revealed";
+            correct?: boolean | null;
             draftAnswer: string;
             selectedChoice: number | null;
             eliminatedChoices: readonly number[];
@@ -827,12 +906,20 @@ export class PracticeController {
         this.coachCtrl.resetForProblem(state.hintsUsed);
 
         const isFinal = state.status !== "open";
+        const resolvedCorrect =
+            state.correct !== undefined
+                ? state.correct
+                : state.status === "solved"
+                  ? true
+                  : state.status === "incorrect"
+                    ? false
+                    : null;
         this.answerState = createPracticeAnswerState({
             answer: state.draftAnswer,
             selectedChoice: state.selectedChoice,
             eliminatedChoices: [...state.eliminatedChoices],
             submitted: isFinal,
-            correct: state.status === "solved" ? true : state.status === "incorrect" ? false : null,
+            correct: resolvedCorrect,
             gaveUp: state.status === "revealed",
             elapsedMs: state.elapsedMs,
             triesUsed: state.wrongAnswers.length,
@@ -845,10 +932,15 @@ export class PracticeController {
         this.paused = false;
     }
 
-    mountSessionEntry(entry: SessionEntry, p: ProblemRow, progress: ProblemProgress | null): void {
+    mountSessionEntry(
+        entry: SessionEntry,
+        p: ProblemRow,
+        progress: ProblemProgress | null,
+        source: PracticeHistoryEntry["source"] = "practice",
+    ): void {
         this.mountStageFromState(p, progress, {
             stageKey: `entry:${entry.id}`,
-            source: "practice",
+            source,
             status: entry.status,
             draftAnswer: entry.draftAnswer,
             selectedChoice: entry.selectedChoice,
@@ -898,16 +990,20 @@ export class PracticeController {
     }
 
     async mountSessionCurrentEntry(target: PracticeSessionModel): Promise<void> {
+        const isReview = target === this.reviewSession;
         const entry = getCurrentEntry(target);
         if (!entry) {
-            await this.drawAndAppendNext();
+            if (!isReview) await this.drawAndAppendNext();
             return;
         }
         const token = ++this.#loadToken;
         const cached = this.#problemCache.get(entry.problemId);
-        if (!cached && !this.problem) {
-            this.loading = true;
-            this.error = null;
+        if (!cached) {
+            if (this.problem) this.drawingNext = true;
+            else {
+                this.loading = true;
+                this.error = null;
+            }
         }
         try {
             const loaded = cached ?? (await this.fetchProblemCached(entry.problemId));
@@ -918,20 +1014,30 @@ export class PracticeController {
                 this.loading = false;
                 return;
             }
-            if (this.activeSession) {
+            if (isReview) {
+                entry.problemId = loaded.problem.id;
+                entry.canonicalId = canonicalProblemId(loaded.problem);
+                entry.sourceLabel = formatProblemSourceLabel(loaded.problem);
+            } else if (this.activeSession) {
                 this.applySettings({
                     ...this.activeSession.settings,
                     triesPerProblem: this.solverPrefs.triesPerProblem,
                 });
             }
-            this.mountSessionEntry(entry, loaded.problem, loaded.progress);
-            this.syncDrawStateToSession(target);
-            void this.practiceQueue.warm();
+            this.mountSessionEntry(entry, loaded.problem, loaded.progress, isReview ? "review" : "practice");
+            if (!isReview) {
+                this.syncDrawStateToSession(target);
+                void this.practiceQueue.warm();
+            }
         } catch (e) {
             if (token !== this.#loadToken) return;
             this.mountedStageKey = null;
             this.error = (e as Error | null)?.message ?? "Could not load problem.";
             this.loading = false;
+        } finally {
+            if (token === this.#loadToken) {
+                this.drawingNext = false;
+            }
         }
     }
 
@@ -1023,7 +1129,7 @@ export class PracticeController {
             seriesOptions: this.seriesOptions,
             focusMode: this.settingsForm.focusMode,
             hasProblem: this.problem != null,
-            hasOverlay: this.transientOverlay != null,
+            hasOverlay: this.transientOverlay != null || this.isReviewSession,
             hasCurrentEntry: this.currentEntry != null,
             flushCurrent: () => this.flushCurrentEntrySync(true),
             activateSession: (target, opts) => this.activateSessionModel(target, opts),
@@ -1034,13 +1140,19 @@ export class PracticeController {
     async activateSessionModel(target: PracticeSessionModel, options?: { forceReloadQueue?: boolean }): Promise<void> {
         if (!this.sessionStore) return;
         const token = ++this.#loadToken;
-        if (this.storeState.activeSessionId !== target.id || this.transientOverlay) {
+        if (this.storeState.activeSessionId !== target.id || this.transientOverlay || this.isReviewSession) {
             this.flushCurrentEntrySync(true);
         }
         await ensureSessionEntriesLoaded(target, this.sessionStore);
         if (token !== this.#loadToken) return;
         this.transientOverlay = null;
         this.transientOverlayHasInk = false;
+        this.reviewSessionActive = false;
+        if (this.reviewSessionCompleted) {
+            this.reviewSession = null;
+            this.reviewSessionCompleted = false;
+        }
+        this.#persistReviewSession();
         this.storeState.activeSessionId = target.id;
         cacheActiveSessionName(this.user?.id ?? null, target.name);
         void this.sessionStore.setActiveSession(target.id);
@@ -1057,7 +1169,8 @@ export class PracticeController {
     async selectExistingSession(sessionId: string): Promise<void> {
         const target = this.storeState.sessions.find((s) => s.id === sessionId);
         if (!target) return;
-        if (!this.transientOverlay && target.id === this.storeState.activeSessionId && this.problem != null) return;
+        if (!this.transientOverlay && !this.isReviewSession && target.id === this.storeState.activeSessionId && this.problem != null)
+            return;
         await this.activateSessionModel(target);
     }
 
@@ -1088,18 +1201,34 @@ export class PracticeController {
     }
 
     // ── Navigation & Overlays ─────────────────────────────────────────────────
-    #moveSessionPosition(move: (s: PracticeSessionModel) => SessionEntry | null, clearOverlay = false): void {
-        if (this.loading || this.drawingNext || !this.activeSession) return;
+    #moveSessionPosition(
+        move: (s: PracticeSessionModel) => SessionEntry | null,
+        options?: { clearOverlay?: boolean; target?: PracticeSessionModel | null },
+    ): void {
+        const target = options?.target ?? this.stageSession ?? this.activeSession;
+        if (this.loading || this.drawingNext || !target) return;
         this.flushCurrentEntrySync(true);
-        if (!move(this.activeSession)) return;
-        if (clearOverlay) {
+        if (!move(target)) return;
+        if (options?.clearOverlay) {
             this.transientOverlay = null;
             this.transientOverlayHasInk = false;
         }
-        void this.sessionStore?.updateSession(this.activeSession.id, {
-            currentPosition: this.activeSession.currentPosition,
-        });
-        void this.mountSessionCurrentEntry(this.activeSession);
+        if (target === this.reviewSession) {
+            this.reviewSessionActive = true;
+            this.reviewSessionCompleted = false;
+            this.#persistReviewSession();
+        } else {
+            this.reviewSessionActive = false;
+            if (this.reviewSessionCompleted) {
+                this.reviewSession = null;
+                this.reviewSessionCompleted = false;
+            }
+            this.#persistReviewSession();
+            void this.sessionStore?.updateSession(target.id, {
+                currentPosition: target.currentPosition,
+            });
+        }
+        void this.mountSessionCurrentEntry(target);
     }
 
     goBack = (): void => {
@@ -1108,8 +1237,11 @@ export class PracticeController {
     goForward = (): void => {
         if (this.canForward) this.#moveSessionPosition(stepForwardPosition);
     };
-    jumpToEntryPosition = (pos: number): void => this.#moveSessionPosition((s) => jumpToPosition(s, pos), true);
-    jumpToLatest = (): void => this.#moveSessionPosition(jumpToLatestPosition, true);
+    jumpToEntryPosition = (pos: number): void =>
+        this.#moveSessionPosition((s) => jumpToPosition(s, pos), { clearOverlay: true, target: this.activeSession });
+    jumpToReviewPosition = (pos: number): void =>
+        this.#moveSessionPosition((s) => jumpToPosition(s, pos), { clearOverlay: true, target: this.reviewSession });
+    jumpToLatest = (): void => this.#moveSessionPosition(jumpToLatestPosition, { clearOverlay: true });
 
     handleDismissEntry = (entryId: string): void => {
         if (!this.activeSession || !this.sessionStore) return;
@@ -1127,23 +1259,6 @@ export class PracticeController {
         }
     };
 
-    async #advanceTransientOverlay(): Promise<boolean> {
-        if (!this.transientOverlay) return false;
-        if (this.transientOverlay.kind === "retry") {
-            const { queueIds, queueIndex } = this.transientOverlay;
-            if (queueIndex + 1 < queueIds.length) {
-                await this.startBlindRetry(queueIds[queueIndex + 1]!, {
-                    queueIds,
-                    queueIndex: queueIndex + 1,
-                    silentToast: true,
-                });
-                return true;
-            }
-        }
-        await this.exitTransientOverlay();
-        return true;
-    }
-
     async handleSkip(): Promise<void> {
         if (
             this.loading ||
@@ -1151,16 +1266,14 @@ export class PracticeController {
             this.paused ||
             !this.isStageMounted ||
             !this.problem ||
-            this.answerState.submitted
+            !this.canSkipCurrent
         )
             return;
         const beforeStageKey = this.mountedStageKey;
-        const isTransient = this.transientOverlay != null;
         const hasDraftOrChoice = this.isProblemMcq
             ? this.answerState.selectedChoice != null
             : Boolean(this.answerState.answer.trim());
         const needsConfirm = shouldConfirmPracticeSkip({
-            isTransient,
             elapsedMs: this.clock.liveElapsed(),
             hasDraftOrChoice,
             eliminatedCount: this.answerState.eliminatedChoices.length,
@@ -1171,8 +1284,8 @@ export class PracticeController {
         if (needsConfirm) {
             const confirmed = await modal.confirm({
                 title: "Skip this problem?",
-                message: isTransient
-                    ? "This closes the current problem and returns you to your session."
+                message: this.isReviewSession
+                    ? "Your work stays saved while this review is open so you can go back to it, and this problem stays due in your review queue."
                     : "Your progress, draft, and time stay saved in Unfinished so you can come back to it later.",
                 confirmLabel: "Skip problem",
                 cancelLabel: "Keep trying",
@@ -1185,19 +1298,17 @@ export class PracticeController {
                 !this.isStageMounted ||
                 this.mountedStageKey !== beforeStageKey ||
                 !this.problem ||
-                this.answerState.submitted
+                !this.canSkipCurrent
             )
                 return;
         }
         this.flushCurrentEntrySync(true);
-        if (await this.#advanceTransientOverlay()) return;
-        if (!this.activeSession || !this.currentEntry) return;
-        const activeSession = this.activeSession;
+        const session = this.stageSession;
+        if (!session || !this.currentEntry) return;
         const token = ++this.#loadToken;
-
-        const { entry, nextEntry } = skipOpenEntry(activeSession, this.currentEntry.id);
+        const { entry, nextEntry } = skipOpenEntry(session, this.currentEntry.id);
         if (!entry) return;
-        await this.sessionStore?.updateEntry(entry.id, {
+        await this.stageStore?.updateEntry(entry.id, {
             dismissed: false,
             draftAnswer: entry.draftAnswer,
             selectedChoice: entry.selectedChoice,
@@ -1208,20 +1319,42 @@ export class PracticeController {
         });
         if (token !== this.#loadToken) return;
         if (nextEntry) {
-            await this.sessionStore?.updateSession(activeSession.id, { currentPosition: nextEntry.position });
+            await this.stageStore?.updateSession(session.id, { currentPosition: nextEntry.position });
+            if (this.isReviewSession) this.#persistReviewSession();
             if (token !== this.#loadToken) return;
-            await this.mountSessionCurrentEntry(activeSession);
-        } else {
+            await this.mountSessionCurrentEntry(session);
+        } else if (!this.isReviewSession) {
             await this.drawAndAppendNext();
         }
     }
 
     async handleNextAfterSubmit(): Promise<void> {
         if (this.loading || this.drawingNext) return;
-        if (await this.#advanceTransientOverlay()) return;
+        if (this.transientOverlay) {
+            await this.exitTransientOverlay();
+            return;
+        }
+        if (this.isReviewSession) {
+            if (!this.atLatest) {
+                this.goForward();
+            } else {
+                this.flushCurrentEntrySync(true);
+                this.reviewSessionCompleted = true;
+                this.problem = null;
+                this.mountedStageKey = null;
+                this.paused = false;
+                this.#persistReviewSession();
+            }
+            return;
+        }
         if (!this.activeSession) return;
         if (!this.atLatest) this.goForward();
         else await this.drawAndAppendNext();
+    }
+
+    #overlayBackLabel(): string {
+        if (this.isReviewSession) return "Back to Review";
+        return this.activeSession ? `Back to ${this.activeSession.name}` : "Back to Practice";
     }
 
     async openTransientProblem(problemId: number): Promise<void> {
@@ -1244,7 +1377,7 @@ export class PracticeController {
                 problemId: loaded.problem.id,
                 canonicalId: canonicalProblemId(loaded.problem),
                 scratchKey,
-                backLabel: this.activeSession ? `Back to ${this.activeSession.name}` : "Back to Practice",
+                backLabel: this.#overlayBackLabel(),
                 state: makeOverlayAttemptState(),
             };
             this.mountStageFromState(loaded.problem, loaded.progress, {
@@ -1266,10 +1399,7 @@ export class PracticeController {
         }
     }
 
-    async startBlindRetry(
-        problemId: number,
-        options?: { queueIds?: number[]; queueIndex?: number; silentToast?: boolean },
-    ): Promise<void> {
+    async startBlindRetry(problemId: number): Promise<void> {
         const token = ++this.#loadToken;
         this.flushCurrentEntrySync(true);
         this.loading = true;
@@ -1288,10 +1418,8 @@ export class PracticeController {
                 kind: "retry",
                 problemId: loaded.problem.id,
                 canonicalId: canonicalProblemId(loaded.problem),
-                queueIds: options?.queueIds ?? [problemId],
-                queueIndex: options?.queueIndex ?? 0,
                 scratchKey,
-                backLabel: this.activeSession ? `Back to ${this.activeSession.name}` : "Back to Practice",
+                backLabel: this.#overlayBackLabel(),
                 state: makeOverlayAttemptState(),
             };
             this.mountStageFromState(loaded.problem, loaded.progress, {
@@ -1305,7 +1433,7 @@ export class PracticeController {
                 hintsUsed: 0,
                 elapsedMs: 0,
             });
-            if (!options?.silentToast) toasts.info("Blind retry · Previous work hidden");
+            toasts.info("Blind retry · Previous work hidden");
         } catch (e) {
             if (token !== this.#loadToken) return;
             this.mountedStageKey = null;
@@ -1314,34 +1442,153 @@ export class PracticeController {
         }
     }
 
-    async startReviewQueuePass(problemIds: readonly number[]): Promise<void> {
-        const uniqueIds = Array.from(new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0)));
-        if (uniqueIds.length > 0) await this.startBlindRetry(uniqueIds[0]!, { queueIds: uniqueIds, queueIndex: 0 });
-    }
+    #resolveReviewLabel = (id: number): string => {
+        const cached = this.#problemCache.get(id);
+        return cached ? formatProblemSourceLabel(cached.problem) : this.review.resolveProblemLabel(id);
+    };
 
-    async startDueReviewPass(): Promise<void> {
-        if (!this.review.isOnlineAuth) return;
-        const due = this.review.reviewDueIds;
-        if (due.length > 0) {
-            await this.startReviewQueuePass(due);
-        } else {
-            await this.openReviewModal(this.sessionsAnchorEl);
-        }
-    }
-
-    async exitTransientOverlay(): Promise<void> {
+    async startReviewQueuePass(
+        problemIds: readonly number[],
+        options?: { startProblemId?: number },
+    ): Promise<void> {
         this.flushCurrentEntrySync(true);
         this.transientOverlay = null;
         this.transientOverlayHasInk = false;
+        const session = createVirtualReviewSession(problemIds, {
+            startProblemId: options?.startProblemId,
+            resolveLabel: this.#resolveReviewLabel,
+        });
+        this.reviewSession = session;
+        this.reviewSessionActive = true;
+        if (session.entries.length === 0) {
+            ++this.#loadToken;
+            this.reviewSessionCompleted = true;
+            this.problem = null;
+            this.mountedStageKey = null;
+            this.error = null;
+            this.loading = false;
+            this.paused = false;
+            this.#persistReviewSession();
+            return;
+        }
+        this.reviewSessionCompleted = false;
+        this.problem = null;
+        this.mountedStageKey = null;
+        this.#persistReviewSession();
+        await this.mountSessionCurrentEntry(session);
+        if (this.reviewSession === session && this.reviewSessionActive && !this.error) {
+            toasts.info("Blind retry · Previous work hidden");
+        }
+    }
+
+    async startDueReviewPass(startProblemId?: number): Promise<void> {
+        if (!this.review.isOnlineAuth) return;
+        const due = this.review.reviewDueIds;
+        if (this.reviewSession && !this.reviewSessionCompleted && this.reviewSession.entries.length > 0) {
+            syncVirtualReviewSessionWithDue(this.reviewSession, due, this.#resolveReviewLabel);
+            if (this.reviewSession.entries.length > 0) {
+                if (startProblemId != null) {
+                    const existing = this.reviewSession.entries.find(
+                        (e) => e.problemId === startProblemId || e.canonicalId === startProblemId,
+                    );
+                    if (existing) {
+                        this.jumpToReviewPosition(existing.position);
+                        return;
+                    }
+                } else {
+                    if (this.isReviewSession && !this.transientOverlay) return;
+                    this.flushCurrentEntrySync(true);
+                    this.transientOverlay = null;
+                    this.transientOverlayHasInk = false;
+                    this.reviewSessionActive = true;
+                    this.#persistReviewSession();
+                    await this.mountSessionCurrentEntry(this.reviewSession);
+                    toasts.info("Resumed Review");
+                    return;
+                }
+            }
+        }
+        await this.startReviewQueuePass(due, { startProblemId });
+    }
+
+    async restoreSavedReviewSession(allowActivate: boolean): Promise<boolean> {
+        if (!this.review.isOnlineAuth) return false;
+        const saved = loadVirtualReviewSnapshot(this.#reviewStorageScope());
+        if (!saved) return false;
+        if (saved.completed && !saved.active) {
+            saveVirtualReviewSnapshot(this.#reviewStorageScope(), null);
+            return false;
+        }
+        const due = this.review.reviewDueIds;
+        if (!saved.completed) {
+            syncVirtualReviewSessionWithDue(saved.session, due, this.#resolveReviewLabel);
+        }
+        if (saved.session.entries.length === 0 && !saved.active) {
+            saveVirtualReviewSnapshot(this.#reviewStorageScope(), null);
+            return false;
+        }
+        this.reviewSession = saved.session;
+        this.reviewSessionCompleted = saved.completed || saved.session.entries.length === 0;
+        if (!allowActivate || !saved.active) {
+            this.reviewSessionActive = false;
+            return false;
+        }
+        this.reviewSessionActive = true;
+        this.transientOverlay = null;
+        this.transientOverlayHasInk = false;
+        if (this.reviewSessionCompleted) {
+            this.problem = null;
+            this.mountedStageKey = null;
+            this.loading = false;
+            this.paused = false;
+            return true;
+        }
+        await this.mountSessionCurrentEntry(saved.session);
+        return true;
+    }
+
+    async exitTransientOverlay(): Promise<void> {
+        ++this.#loadToken;
+        this.flushCurrentEntrySync(true);
+        this.transientOverlay = null;
+        this.transientOverlayHasInk = false;
+        if (this.isReviewSession && this.reviewSession) {
+            if (!this.reviewSessionCompleted) await this.mountSessionCurrentEntry(this.reviewSession);
+            else {
+                this.problem = null;
+                this.mountedStageKey = null;
+                this.loading = false;
+            }
+            return;
+        }
+        if (this.activeSession) await this.mountSessionCurrentEntry(this.activeSession);
+    }
+
+    async exitReviewSession(): Promise<void> {
+        ++this.#loadToken;
+        this.flushCurrentEntrySync(true);
+        this.transientOverlay = null;
+        this.transientOverlayHasInk = false;
+        this.reviewSessionActive = false;
+        if (this.reviewSessionCompleted) {
+            this.reviewSession = null;
+            this.reviewSessionCompleted = false;
+        }
+        this.#persistReviewSession();
         if (this.activeSession) await this.mountSessionCurrentEntry(this.activeSession);
     }
 
     handleViewFromReviewModal = (problemId: number): void => {
-        const openEntry = this.activeSession?.entries.find(
-            (e) => e.status === "open" && (e.problemId === problemId || e.canonicalId === problemId),
-        );
-        if (openEntry) this.jumpToEntryPosition(openEntry.position);
-        else void this.openTransientProblem(problemId);
+        if (!this.isReviewSession) {
+            const openEntry = this.activeSession?.entries.find(
+                (e) => e.status === "open" && (e.problemId === problemId || e.canonicalId === problemId),
+            );
+            if (openEntry) {
+                this.jumpToEntryPosition(openEntry.position);
+                return;
+            }
+        }
+        void this.openTransientProblem(problemId);
     };
 
     // ── Grading, Reveal, Give Up, Pause & Steering ────────────────────────────
@@ -1383,6 +1630,9 @@ export class PracticeController {
                 this.coachCtrl.closeIfEmpty();
                 this.solutionOpen = isCorrect === false;
                 this.attempts = [...this.attempts, attempt];
+                if (this.isReviewSession) {
+                    queueMicrotask(() => this.#persistReviewSession());
+                }
             },
             onRecordCoachConclusion: (p, cid) => coach.recordWorkConclusion(p, cid),
             onInvalidateRatings: (ids) => this.invalidateRatings(ids),
@@ -1451,6 +1701,7 @@ export class PracticeController {
             elapsedMs: elapsed,
             hintsUsed: this.coachCtrl.hintLevel,
         });
+        if (this.isReviewSession) this.#persistReviewSession();
         if (this.review.isOnlineAuth && this.problem.standalone !== false) {
             void this.review.scheduleRetry(cid, "skipped", DEFAULT_REQUEUE_DAYS);
         }
@@ -1602,6 +1853,8 @@ export class PracticeController {
                 openTransientProblem: (id) => this.openTransientProblem(id),
                 startBlindRetry: (id) => this.startBlindRetry(id),
                 startReviewQueuePass: (ids) => this.startReviewQueuePass(ids),
+                startDueReviewPass: () => this.startDueReviewPass(),
+                restoreSavedReviewSession: (allowActivate) => this.restoreSavedReviewSession(allowActivate),
                 openHandoffSession: (h) => openHandoffSession(this.#sessionOpsHost(), h),
                 onError: (msg) => {
                     this.error = msg;

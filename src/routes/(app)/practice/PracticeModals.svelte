@@ -103,7 +103,7 @@
     adaptiveAvailable={ctrl.capabilities.adaptive}
     showReview={ctrl.review.isOnlineAuth}
     reviewDueCount={ctrl.review.reviewDueIds.length}
-    reviewActive={ctrl.transientOverlay?.kind === "retry"}
+    reviewActive={ctrl.isReviewSession}
     onStartReviewQueue={() => void ctrl.startDueReviewPass()}
     onSelectPreset={(presetKey) => void ctrl.selectPresetSession(presetKey)}
     onSelectSession={(sessionId) => void ctrl.selectExistingSession(sessionId)}
@@ -132,9 +132,14 @@
 <ReviewQueueModal
     bind:open={ctrl.reviewModalOpen}
     anchorEl={ctrl.reviewAnchorEl}
+    title={ctrl.isReviewSession ? "Problems" : "Review"}
+    initialTab={ctrl.reviewInitialTab}
     items={ctrl.review.reviewQueueItems}
+    reviewEntries={ctrl.activeReviewSession?.entries ?? []}
+    currentPosition={ctrl.isReviewSessionComplete ? null : (ctrl.activeReviewSession?.currentPosition ?? null)}
     loading={ctrl.review.reviewQueueLoading}
-    onRetryProblem={(pid) => void ctrl.startBlindRetry(pid)}
+    onRetryProblem={(pid) => void ctrl.startDueReviewPass(pid)}
+    onJumpToPosition={ctrl.jumpToReviewPosition}
     onViewProblem={ctrl.handleViewFromReviewModal}
 />
 
@@ -142,17 +147,11 @@
     bind:open={ctrl.moreSheetOpen}
     anchorEl={ctrl.moreAnchorEl}
     showTests={ctrl.trainerSource.kind === "online"}
-    showReview={Boolean(ctrl.review.isOnlineAuth && ctrl.hasSessionUI)}
+    showReview={Boolean(ctrl.review.isOnlineAuth && ctrl.hasSessionUI && !ctrl.isReviewSession)}
     dueCount={ctrl.review.reviewDueIds.length}
     showTimer={ctrl.solverPrefs.showTimer}
     focusMode={ctrl.settingsForm.focusMode}
-    showSkipInFocus={Boolean(
-        !ctrl.loading &&
-        !ctrl.answerState.submitted &&
-        ctrl.problem &&
-        ctrl.settingsForm.focusMode &&
-        ctrl.transientOverlay?.kind !== "problem",
-    )}
+    showSkipInFocus={ctrl.showSkipInFocus}
     canBookmark={Boolean(ctrl.review.isOnlineAuth && ctrl.problem)}
     bookmarked={ctrl.review.isBookmarked}
     bookmarkBusy={ctrl.review.bookmarkBusy}
@@ -164,9 +163,12 @@
         void goto(resolve("tests"));
     }}
     onOpenReview={() => void ctrl.openReviewModal(ctrl.moreAnchorEl)}
-    onOpenProblems={() => ctrl.openProblemsModal("all", ctrl.problemsAnchorEl ?? ctrl.moreAnchorEl)}
+    onOpenProblems={() =>
+        ctrl.isReviewSession
+            ? void ctrl.openReviewModal(ctrl.moreAnchorEl)
+            : ctrl.openProblemsModal("all", ctrl.problemsAnchorEl ?? ctrl.moreAnchorEl)}
     onToggleBookmark={() => void ctrl.review.toggleBookmark()}
-    onOpenSessionSettings={ctrl.hasSessionUI && ctrl.activeSession
+    onOpenSessionSettings={!ctrl.isReviewSession && ctrl.hasSessionUI && ctrl.activeSession
         ? () => {
               acknowledgePracticeSettingsOpen();
               ctrl.openSessionsModal("activeEditor", ctrl.moreAnchorEl);

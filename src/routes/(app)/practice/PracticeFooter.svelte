@@ -16,6 +16,8 @@
         canGoBack,
         canGoForward = false,
         showSkip = false,
+        skipTitle = "Skip and keep in Unfinished",
+        skipAriaLabel = "Skip and keep work",
         hideNavigation = false,
         drawingNext = false,
         cannotSubmit,
@@ -40,6 +42,8 @@
         canGoBack: boolean;
         canGoForward?: boolean;
         showSkip?: boolean;
+        skipTitle?: string;
+        skipAriaLabel?: string;
         hideNavigation?: boolean;
         drawingNext?: boolean;
         cannotSubmit: boolean;
@@ -219,8 +223,8 @@
                     variant="ghost"
                     disabled={paused || drawingNext}
                     onclick={onSkip}
-                    aria-label="Skip and keep work"
-                    title="Skip and keep in Unfinished"
+                    aria-label={skipAriaLabel}
+                    title={skipTitle}
                     class="h-10 min-w-11 md:h-[var(--density-control-h,2.25rem)] shrink-0 gap-1 rounded-md px-2 md:px-3 text-sm md:text-[13px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-30"
                 >
                     <Icon name="skip_next" fontsize={18} class="hidden md:inline-flex" />

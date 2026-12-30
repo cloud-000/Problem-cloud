@@ -2,7 +2,14 @@
     import { resolve } from "$app/paths";
     import { Icon } from "#lib/components/icon/index.js";
     import { Subtabs } from "#lib/components/subtabs/index.js";
+    import {
+        entryDetailSubtitle,
+        entryStatusCategory,
+        entryStatusLabel,
+        type SessionEntry,
+    } from "#lib/practice/session-model.js";
     import { cn } from "#lib/utils.js";
+    import { ENTRY_STATUS_VISUAL } from "./entry-status";
     import PracticeSheet from "./PracticeSheet.svelte";
 
     export type ReviewQueueItem = {
@@ -18,28 +25,45 @@
     let {
         open = $bindable(false),
         anchorEl = null,
+        title = "Review",
+        initialTab = null,
         items,
+        reviewEntries = [],
+        currentPosition = null,
         loading = false,
         onRetryProblem,
+        onJumpToPosition,
         onViewProblem,
     }: {
         open?: boolean;
         anchorEl?: HTMLElement | null;
+        title?: string;
+        initialTab?: ReviewTab | null;
         items: readonly ReviewQueueItem[];
+        reviewEntries?: readonly SessionEntry[];
+        currentPosition?: number | null;
         loading?: boolean;
         onRetryProblem: (problemId: number) => void;
+        onJumpToPosition?: (position: number) => void;
         onViewProblem: (problemId: number) => void;
     } = $props();
 
+    let hasPass = $derived(reviewEntries.length > 0 && Boolean(onJumpToPosition));
     let dueItems = $derived(items.filter((i) => i.isDue));
     let upcomingItems = $derived(items.filter((i) => !i.isDue));
+    let primaryTabCount = $derived(hasPass ? reviewEntries.length : dueItems.length);
+    let primaryTabLabel = $derived(hasPass ? "Current" : "Due");
 
     let activeTab = $state<ReviewTab>("due");
 
     let wasOpen = false;
     $effect(() => {
         if (open && !wasOpen) {
-            activeTab = dueItems.length === 0 && upcomingItems.length > 0 ? "upcoming" : "due";
+            if (initialTab) {
+                activeTab = initialTab;
+            } else {
+                activeTab = primaryTabCount === 0 && upcomingItems.length > 0 ? "upcoming" : "due";
+            }
         }
         wasOpen = open;
     });
@@ -54,7 +78,7 @@
 {#snippet sheetSubheader()}
     <Subtabs variant="pill" size="sm" bind:value={activeTab}>
         <Subtabs.List class="grid w-full grid-cols-2" aria-label="Review queue views">
-            {#each [{ id: "due" as const, label: "Due", count: dueItems.length }, { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length }] as tab (tab.id)}
+            {#each [{ id: "due" as const, label: primaryTabLabel, count: primaryTabCount }, { id: "upcoming" as const, label: "Upcoming", count: upcomingItems.length }] as tab (tab.id)}
                 {const selected = $derived(activeTab === tab.id)}
                 <Subtabs.Trigger value={tab.id} class="min-w-0 gap-1.5 px-2">
                     <span class="truncate">{tab.label}</span>
@@ -89,7 +113,7 @@
 
 <PracticeSheet
     bind:open
-    title="Review"
+    {title}
     align="right"
     {anchorEl}
     widthPx={368}
@@ -97,10 +121,65 @@
     subheader={sheetSubheader}
     footer={sheetFooter}
 >
-    {#if loading && items.length === 0}
+    {#if loading && items.length === 0 && reviewEntries.length === 0}
         <p class="py-8 text-center text-xs text-muted-foreground">Loading…</p>
     {:else if activeTab === "due"}
-        {#if dueItems.length === 0}
+        {#if hasPass}
+            <div class="flex flex-col gap-0.5">
+                {#each reviewEntries as entry, idx (entry.id)}
+                    {const isCurrent = $derived(currentPosition === entry.position)}
+                    {const visual = $derived(ENTRY_STATUS_VISUAL[entryStatusCategory(entry)])}
+                    {const subtitle = $derived(
+                        entry.status === "open" ? entryDetailSubtitle(entry) : entryStatusLabel(entry),
+                    )}
+                    <button
+                        type="button"
+                        aria-current={isCurrent ? "true" : undefined}
+                        onclick={() => {
+                            open = false;
+                            onJumpToPosition?.(entry.position);
+                        }}
+                        class={cn(
+                            "group flex min-h-10 md:min-h-9 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                            isCurrent
+                                ? "bg-primary-soft text-primary-soft-foreground"
+                                : "text-foreground hover:bg-muted/70",
+                        )}
+                    >
+                        <Icon
+                            name={visual.icon}
+                            fontsize={16}
+                            fill={visual.fill}
+                            class={cn("shrink-0", isCurrent ? visual.activeIconClass : visual.iconClass)}
+                            aria-hidden="true"
+                        />
+                        <span
+                            class={cn(
+                                "w-5 shrink-0 font-mono text-xs tabular-nums",
+                                isCurrent ? "text-primary-soft-foreground/80" : "text-muted-foreground/70",
+                            )}
+                        >
+                            {idx + 1}
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="truncate text-sm font-medium">
+                                {entry.sourceLabel}
+                            </div>
+                            {#if subtitle}
+                                <div
+                                    class={cn(
+                                        "truncate text-xs",
+                                        isCurrent ? "text-primary-soft-foreground/75" : "text-muted-foreground/80",
+                                    )}
+                                >
+                                    {subtitle}
+                                </div>
+                            {/if}
+                        </div>
+                    </button>
+                {/each}
+            </div>
+        {:else if dueItems.length === 0}
             <p class="py-8 text-center text-xs text-muted-foreground">No reviews due.</p>
         {:else}
             <div class="flex flex-col gap-0.5">

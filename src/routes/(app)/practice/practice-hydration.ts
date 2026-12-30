@@ -78,6 +78,8 @@ export async function hydratePracticeOnlineWorkspace(input: {
     openTransientProblem: (problemId: number) => Promise<void>;
     startBlindRetry: (problemId: number) => Promise<void>;
     startReviewQueuePass: (ids: readonly number[]) => Promise<void>;
+    startDueReviewPass?: () => Promise<void>;
+    restoreSavedReviewSession?: (allowActivate: boolean) => Promise<boolean>;
     openHandoffSession: (handoff: NonNullable<ReturnType<typeof consumePracticeHandoff>>) => Promise<void>;
     onError: (message: string) => void;
 }): Promise<void> {
@@ -150,14 +152,16 @@ export async function hydratePracticeOnlineWorkspace(input: {
             if (!bootstrap) {
                 await input.refreshDebriefs();
             }
-            const due = dueReviewProblemIds(input.getAllDebriefs());
-            if (due.length > 0) {
-                const current = getActiveSession(input.getStoreState());
-                if (current) input.syncDrawStateToSession(current);
+            const current = getActiveSession(input.getStoreState());
+            if (current) input.syncDrawStateToSession(current);
+            await input.restoreSavedReviewSession?.(false);
+            if (input.startDueReviewPass) {
+                await input.startDueReviewPass();
+            } else {
+                const due = dueReviewProblemIds(input.getAllDebriefs());
                 await input.startReviewQueuePass(due);
-                return;
             }
-            toasts.info("No reviews due right now.");
+            return;
         }
 
         const handoff = consumePracticeHandoff();
@@ -167,6 +171,16 @@ export async function hydratePracticeOnlineWorkspace(input: {
         }
 
         const current = getActiveSession(input.getStoreState());
+        if (input.restoreSavedReviewSession) {
+            if (!bootstrap && (input.user || input.trainerSource.capabilities.review)) {
+                await input.refreshDebriefs();
+            }
+            const resumedReview = await input.restoreSavedReviewSession(input.requestedSessionId == null);
+            if (resumedReview) {
+                if (current) input.syncDrawStateToSession(current);
+                return;
+            }
+        }
         if (current) await input.activateSession(current);
         else await input.selectPresetSession("core_mix");
     } catch (e) {

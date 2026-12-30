@@ -111,7 +111,7 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
     const submittedCanonicalId = problem.canonical_id ?? problem.id;
     const submittedTargetMs = ctx.activeTargetPaceSeconds != null ? ctx.activeTargetPaceSeconds * 1000 : null;
     const submittedHintsUsed = ctx.hintLevel;
-    const isRetryOverlay = ctx.stage.overlay?.kind === "retry";
+    const isBlindRetry = ctx.currentSource === "review" || ctx.stage.overlay?.kind === "retry";
     const wasAssisted = Boolean(isStageAssisted(ctx.stage.overlay, ctx.stage.entry) || submittedHintsUsed > 0);
 
     let recorded: Promise<TrainerSubmissionResult> | null = null;
@@ -226,7 +226,7 @@ export async function executePracticeSubmit(ctx: PracticeSubmitContext): Promise
         );
         const cleanFirstTry = isCorrect === true && answerState.triesUsed === 0 && !wasAssisted;
         const shouldGraduate =
-            cleanFirstTry && (isRetryOverlay || ctx.targetPaceMode === "off" || cls.shouldAutoGraduate);
+            cleanFirstTry && (isBlindRetry || ctx.targetPaceMode === "off" || cls.shouldAutoGraduate);
         if (shouldGraduate) {
             ctx.onGraduateReview(submittedCanonicalId);
         } else if (problem.standalone !== false && (isCorrect === false || wasAssisted || answerState.triesUsed > 0)) {

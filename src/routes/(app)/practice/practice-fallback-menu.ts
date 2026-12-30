@@ -11,32 +11,31 @@ export function deriveOverlayHeader(
     if (!overlay) return null;
     return {
         title: overlay.kind === "retry" ? "Review" : "Problem",
-        badge:
-            overlay.kind === "retry"
-                ? overlay.queueIds.length > 1
-                    ? `Review · ${overlay.queueIndex + 1} / ${overlay.queueIds.length}`
-                    : "Review"
-                : null,
+        badge: overlay.kind === "retry" ? "Review" : null,
         backLabel: overlay.backLabel,
         onBack: onExit,
     };
 }
 
-export function deriveFooterCaption(overlay: TransientOverlay | null, headerSessionName: string): string {
-    if (overlay?.kind === "retry") {
-        return overlay.queueIds.length > 1
-            ? `Review · ${overlay.queueIndex + 1} / ${overlay.queueIds.length}`
-            : "Review";
-    }
+export function deriveFooterCaption(
+    overlay: TransientOverlay | null,
+    headerSessionName: string,
+    reviewPosition?: { index: number; total: number } | null,
+): string {
+    if (overlay?.kind === "retry") return "Review";
     if (overlay?.kind === "problem") return "Standalone problem";
+    if (reviewPosition && reviewPosition.total > 1) {
+        return `Review · ${reviewPosition.index} / ${reviewPosition.total}`;
+    }
     return headerSessionName;
 }
 
-export function deriveNextButtonLabel(overlay: TransientOverlay | null): string {
-    if (overlay?.kind === "retry") {
-        return overlay.queueIndex + 1 < overlay.queueIds.length ? "Next" : "Return";
-    }
-    if (overlay?.kind === "problem") return "Return";
+export function deriveNextButtonLabel(
+    overlay: TransientOverlay | null,
+    options?: { isReviewSession?: boolean; atLatest?: boolean },
+): string {
+    if (overlay) return "Return";
+    if (options?.isReviewSession) return options.atLatest ? "Finish" : "Next";
     return "Next";
 }
 
