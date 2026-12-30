@@ -414,16 +414,16 @@
             </button>
         {:else}
             {#if isFocused && answer.trim()}
-                <!-- Floating live rendered preview popover positioned below the input so it never covers HintRail above -->
-                <div class="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-30 pointer-events-none select-none">
+                <!-- Floating live rendered preview popover positioned above the input so it never extends scroll height or clips at the bottom -->
+                <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-30 pointer-events-none select-none">
                     <div
                         class="relative bg-surface-container-lowest border border-border rounded-lg shadow-xl px-3 py-2 min-h-8 min-w-[70px] flex items-center justify-center"
                     >
+                        <LaTeX class="text-center">${answer}$</LaTeX>
                         <!-- Small pointer arrow -->
                         <div
-                            class="absolute bottom-full left-1/2 -translate-x-1/2 -mb-1.5 w-3 h-3 bg-surface-container-lowest border-l border-t border-border rotate-45"
+                            class="absolute top-full left-1/2 -translate-x-1/2 -mt-1.5 w-3 h-3 bg-surface-container-lowest border-r border-b border-border rotate-45"
                         ></div>
-                        <LaTeX class="text-center">${answer}$</LaTeX>
                     </div>
                 </div>
             {/if}
