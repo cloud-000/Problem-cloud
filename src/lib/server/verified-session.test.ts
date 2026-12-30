@@ -130,4 +130,70 @@ describe("server session verification", () => {
         );
         expect(fetchFn).not.toHaveBeenCalled();
     });
+
+    test("survives synchronous edgeCache.delete / waitUntil throws on JWKS kid rotation", async () => {
+        const keyV1: JWK = {
+            kty: "EC",
+            alg: "ES256",
+            kid: "kid-v1",
+            use: "sig",
+            crv: "P-256",
+            x: "a",
+            y: "b",
+            key_ops: ["verify"],
+            ext: true,
+        };
+        const fetchFn = (async () =>
+            new Response(JSON.stringify({ keys: [keyV1] }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+            })) as unknown as typeof fetch;
+
+        const origCaches = (globalThis as unknown as Record<string, unknown>).caches;
+        (globalThis as unknown as Record<string, unknown>).caches = {
+            default: {
+                match: async () => undefined,
+                put: async () => undefined,
+                delete: () => {
+                    throw new Error("edge cache unavailable");
+                },
+            },
+        };
+
+        try {
+            const result = await readVerifiedSession(
+                {
+                    getClaims: async () => ({
+                        data: {
+                            claims: {
+                                iss: "https://example.test/auth/v1",
+                                sub: "user-1",
+                                aud: ["authenticated"],
+                                exp: 1700003600,
+                                iat: 1700000000,
+                                role: "authenticated",
+                                aal: "aal1",
+                                session_id: "s-1",
+                            },
+                            header: { alg: "ES256" as const, kid: "kid-rotated", typ: "JWT" },
+                            signature: new Uint8Array(),
+                        },
+                        error: null,
+                    }),
+                    getSession: async () => ({ data: { session: null }, error: null }),
+                },
+                {
+                    supabaseUrl: "https://example.test",
+                    hasAuthCookie: true,
+                    fetchFn,
+                    waitUntil: () => {
+                        throw new Error("waitUntil failed");
+                    },
+                },
+            );
+            expect(result.user?.id).toBe("user-1");
+        } finally {
+            (globalThis as unknown as Record<string, unknown>).caches = origCaches;
+        }
+    });
 });

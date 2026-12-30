@@ -1,8 +1,27 @@
-<script lang="ts">
+<script module lang="ts">
     import type { SupabaseClient } from "@supabase/supabase-js";
     import type { Database } from "#lib/types/database.types.js";
+    import type { SeriesDimensionRow, SeriesYearSpan } from "#lib/series-review.js";
+
+    const dimCacheByClient = new WeakMap<SupabaseClient<Database>, Map<number, SeriesDimensionRow[]>>();
+    const numLineCacheByClient = new WeakMap<SupabaseClient<Database>, Map<string, number>>();
+    const yearSpanCacheByClient = new WeakMap<SupabaseClient<Database>, Map<string, SeriesYearSpan | null>>();
+
+    function cacheFor<K, V>(weak: WeakMap<SupabaseClient<Database>, Map<K, V>>, client: SupabaseClient<Database>) {
+        let map = weak.get(client);
+        if (!map) {
+            map = new Map<K, V>();
+            weak.set(client, map);
+        }
+        return map;
+    }
+</script>
+
+<script lang="ts">
     import { Combobox } from "#lib/components/combobox/index.js";
     import { RangeSlider } from "#lib/components/range-slider/index.js";
+    import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
+    import { offlineMode } from "#lib/state/offline-mode.svelte.js";
     import {
         clampProblemNumbers,
         clampYearRange,
@@ -13,8 +32,6 @@
         problemNumberRange,
         yearRange as storedYearRange,
         type DimensionOption,
-        type SeriesDimensionRow,
-        type SeriesYearSpan,
     } from "#lib/series-review.js";
     import { untrack } from "svelte";
 
@@ -77,6 +94,7 @@
 
     $effect(() => {
         const id = seriesId;
+        const readMode = offlineMode.effective;
         const token = ++dimensionToken;
         if (!showDivisionFormat) {
             divisionOptions = [];
@@ -89,7 +107,16 @@
                 if (loadSeriesDimensions) {
                     rows = await loadSeriesDimensions(id);
                 } else if (supabase) {
-                    rows = await fetchSeriesDimensions(supabase, id);
+                    const cache = readMode === "online" ? cacheFor(dimCacheByClient, supabase) : null;
+                    const cached = cache?.get(id);
+                    if (cached) {
+                        rows = cached;
+                    } else {
+                        rows = await fetchSeriesDimensions(supabase, id);
+                        if (cache && catalogReadRuntime.effective === "online") {
+                            cache.set(id, rows);
+                        }
+                    }
                 }
             } catch (e) {
                 console.error("Failed to fetch series dimensions:", e);
@@ -107,6 +134,7 @@
         }
         const id = seriesId;
         const lockedTest = testId;
+        const readMode = offlineMode.effective;
         const selectedDivisions = [...divisions];
         const selectedFormats = [...formats];
         const token = ++numberLineToken;
@@ -121,7 +149,17 @@
                 if (loadSeriesNumberLine) {
                     length = await loadSeriesNumberLine(id, scope);
                 } else if (supabase) {
-                    length = await fetchSeriesNumberLine(supabase, id, scope);
+                    const key = `${id}:${lockedTest ?? ""}:${selectedDivisions.join(",")}:${selectedFormats.join(",")}`;
+                    const cache = readMode === "online" ? cacheFor(numLineCacheByClient, supabase) : null;
+                    const cached = cache?.get(key);
+                    if (cached !== undefined) {
+                        length = cached;
+                    } else {
+                        length = await fetchSeriesNumberLine(supabase, id, scope);
+                        if (cache && catalogReadRuntime.effective === "online") {
+                            cache.set(key, length);
+                        }
+                    }
                 }
             } catch (e) {
                 console.error("Failed to fetch series number line:", e);
@@ -145,6 +183,7 @@
         }
         const id = seriesId;
         const lockedTest = testId;
+        const readMode = offlineMode.effective;
         const selectedDivisions = [...divisions];
         const selectedFormats = [...formats];
         const token = ++yearSpanToken;
@@ -159,7 +198,16 @@
                 if (loadSeriesYearSpan) {
                     span = await loadSeriesYearSpan(id, scope);
                 } else if (supabase) {
-                    span = await fetchSeriesYearSpan(supabase, id, scope);
+                    const key = `${id}:${lockedTest ?? ""}:${selectedDivisions.join(",")}:${selectedFormats.join(",")}`;
+                    const cache = readMode === "online" ? cacheFor(yearSpanCacheByClient, supabase) : null;
+                    if (cache?.has(key)) {
+                        span = cache.get(key) ?? null;
+                    } else {
+                        span = await fetchSeriesYearSpan(supabase, id, scope);
+                        if (cache && catalogReadRuntime.effective === "online") {
+                            cache.set(key, span);
+                        }
+                    }
                 }
             } catch (e) {
                 console.error("Failed to fetch series year span:", e);

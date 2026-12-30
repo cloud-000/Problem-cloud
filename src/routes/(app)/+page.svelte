@@ -6,6 +6,7 @@
     import { Button } from "#lib/components/button/index.js";
     import { Checklist } from "#lib/components/checklist/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import * as Page from "#lib/components/page/index.js";
     import { toasts } from "#lib/state/toast.svelte.js";
     import { fetchAllSeries, fetchPlayerRating, type PlayerRating } from "#lib/library.js";
@@ -97,8 +98,8 @@
 
     let rating = $state<PlayerRating | null>(initialSnapshot?.rating ?? null);
     let summary = $state<ProblemStateSummary | null>(initialSnapshot?.summary ?? null);
-    let paceSubmissions = $state<PaceSubmissionRow[]>(initialSnapshot?.paceSubmissions ?? []);
-    let userDebriefs = $state<ProblemDebrief[]>(initialSnapshot?.userDebriefs ?? []);
+    let paceSubmissions = $state.raw<PaceSubmissionRow[]>(initialSnapshot?.paceSubmissions ?? []);
+    let userDebriefs = $state.raw<ProblemDebrief[]>(initialSnapshot?.userDebriefs ?? []);
     let activeSession = $state<PracticeSessionRow | null>(initialSnapshot?.activeSession ?? null);
     let loading = $state(initialSnapshot === null);
     let onboarding = $state<OnboardingState>(initialSnapshot?.onboarding ?? emptyOnboarding());
@@ -107,6 +108,8 @@
     let hasCoachConversation = $state(initialSnapshot?.hasCoachConversation ?? false);
     let whiteboardHasContent = $state(false);
     let TourViewComponent = $state<Component<ComponentProps<typeof TourViewType>> | null>(null);
+    let tourLoadError = $state(false);
+    let tourRetry = $state(0);
 
     // Goals are loaded on their own, not inside `loadHome`: they are the one
     // section that can fail without costing the student anything else on the
@@ -565,10 +568,15 @@
     }
 
     $effect(() => {
-        if (presentation !== "introduction" || TourViewComponent) return;
-        void import("./TourView.svelte").then((mod) => {
-            TourViewComponent = mod.default;
-        });
+        void tourRetry;
+        if (presentation !== "introduction" || TourViewComponent || tourLoadError) return;
+        void import("./TourView.svelte")
+            .then((mod) => {
+                TourViewComponent = mod.default;
+            })
+            .catch(() => {
+                tourLoadError = true;
+            });
     });
 
     onMount(() => {
@@ -638,6 +646,17 @@
             onadvance={advanceTour}
             onfinish={finishTour}
             onstartpractice={startPracticeFromTour}
+        />
+    {:else if tourLoadError}
+        <LazyLoadError
+            title="Couldn't load introduction"
+            fullHeight
+            onRetry={() => {
+                tourLoadError = false;
+                tourRetry += 1;
+            }}
+            onClose={skipOnboarding}
+            closeLabel="Skip"
         />
     {/if}
 {:else}

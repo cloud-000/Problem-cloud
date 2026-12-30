@@ -1,5 +1,6 @@
 /** Only current rendering assets enter a new deployment's offline cache. */
 export function shouldPrecacheRenderAsset(path: string): boolean {
+    if (path === "/vendor/katex/auto-render.min.js") return false;
     if (path.startsWith("/vendor/")) return true;
     return (
         path === "/fonts/text.css" ||

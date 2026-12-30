@@ -7,14 +7,14 @@
     import { createSettingsAutosave } from "./settings-autosave";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
     import { ProblemAnswer, ProblemSolution, ProblemStatement, TestContextPanel } from "#lib/components/problem/index.js";
     import { Modal } from "#lib/components/modal/index.js";
     import { ProblemGrid, type ProblemGridCell } from "#lib/components/problem-grid/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import { UtilityPanelRegister } from "#lib/components/utility-panel/index.js";
-    import { WhiteboardPanel } from "#lib/components/whiteboard/index.js";
-    import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
+    import type { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
     import DebugInfo from "./DebugInfo.svelte";
     import type { ProblemRow } from "#lib/library.js";
     import {
@@ -107,8 +107,31 @@
 
     let showWhiteboard = $derived(utilityPanel.activeView === "whiteboard");
     const whiteboardPersistKey = "whiteboard:scratch";
-    const restoredWhiteboard = WhiteboardStore.restore(whiteboardPersistKey);
-    const whiteboardStore = restoredWhiteboard ? new WhiteboardStore(restoredWhiteboard) : new WhiteboardStore();
+    let whiteboardStore = $state<WhiteboardStore | null>(null);
+    let whiteboardLoadError = $state(false);
+    let whiteboardRetry = $state(0);
+    $effect(() => {
+        void whiteboardRetry;
+        if (!showWhiteboard) {
+            whiteboardLoadError = false;
+            return;
+        }
+        if (whiteboardStore || whiteboardLoadError) return;
+        void import("#lib/state/whiteboard.svelte.js")
+            .then(({ WhiteboardStore: WbStore }) => {
+                if (whiteboardStore) return;
+                const restored = WbStore.restore(whiteboardPersistKey);
+                whiteboardStore = restored ? new WbStore(restored) : new WbStore();
+            })
+            .catch(() => {
+                whiteboardLoadError = true;
+            });
+    });
+
+    function retryWhiteboard() {
+        whiteboardLoadError = false;
+        whiteboardRetry += 1;
+    }
 
     let paused = $state(false);
     let sessionBusy = $state(false);
@@ -1345,7 +1368,29 @@
                 },
             }}
         >
-            <WhiteboardPanel store={whiteboardStore} persistKey={whiteboardPersistKey} />
+            {#if showWhiteboard}
+                {#if whiteboardLoadError}
+                    <LazyLoadError
+                        title="Couldn't load scratch paper"
+                        fullHeight
+                        onRetry={retryWhiteboard}
+                        onClose={() => utilityPanel.close()}
+                    />
+                {:else if whiteboardStore}
+                    {#key whiteboardRetry}
+                        {#await import("#lib/components/whiteboard/index.js") then { WhiteboardPanel }}
+                            <WhiteboardPanel store={whiteboardStore} persistKey={whiteboardPersistKey} />
+                        {:catch}
+                            <LazyLoadError
+                                title="Couldn't load scratch paper"
+                                fullHeight
+                                onRetry={retryWhiteboard}
+                                onClose={() => utilityPanel.close()}
+                            />
+                        {/await}
+                    {/key}
+                {/if}
+            {/if}
         </UtilityPanelRegister>
 
         <Modal

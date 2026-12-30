@@ -260,7 +260,10 @@
         errorMsg = null;
         try {
             await archiveGoal(supabase, goal.id, archived);
-            await load();
+            const archivedAt = archived ? new Date().toISOString() : null;
+            goals = goals.map((g) =>
+                g.id === goal.id ? { ...g, archivedAt, ...(archived ? { isPrimary: false } : {}) } : g,
+            );
         } catch (error) {
             errorMsg = (error as Error).message || "Failed to archive the goal";
         } finally {
@@ -274,7 +277,7 @@
         errorMsg = null;
         try {
             await setPrimaryGoal(supabase, goal.id);
-            await load();
+            goals = goals.map((g) => ({ ...g, isPrimary: g.id === goal.id }));
         } catch (error) {
             errorMsg = (error as Error).message || "Failed to set your main goal";
         } finally {
@@ -299,8 +302,8 @@
         errorMsg = null;
         try {
             await deleteGoal(supabase, goal.id);
+            goals = goals.filter((g) => g.id !== goal.id);
             if (selectedId === goal.id) await goto(resolve("goals"));
-            await load();
         } catch (error) {
             errorMsg = (error as Error).message || "Failed to delete the goal";
         } finally {

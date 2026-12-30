@@ -44,6 +44,7 @@
         classifyAttempt,
         fetchFullProblemForLog,
         fetchReviewWorkspace,
+        fetchReviewWorkspaceCursorPage,
         groupSubmissionsByProblem,
         type LogProblemRow,
         type ProblemDebrief,
@@ -74,11 +75,13 @@
     let endDate = $state("");
     let difficultyRange = $state<[number, number]>([DIFFICULTY_SCALE_MIN, DIFFICULTY_SCALE_MAX]);
     let hasSolutionsFilter = $state<TriState>("neutral");
-    let limit = $state(200);
+    const PAGE_SIZE = 200;
+    let hasMoreHistory = $state(false);
+    let loadingMoreHistory = $state(false);
 
     // Data state
-    let submissions = $state<SubmissionWithPace[]>([]);
-    let debriefs = $state<ProblemDebrief[]>([]);
+    let submissions = $state.raw<SubmissionWithPace[]>([]);
+    let debriefs = $state.raw<ProblemDebrief[]>([]);
     let extraProblems = $state<Map<number, ProblemLogItem["problem"]>>(new Map());
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
@@ -136,8 +139,9 @@
         }
         loading = true;
         try {
-            const ws = await fetchReviewWorkspace(supabase, user.id, limit);
+            const ws = await fetchReviewWorkspace(supabase, user.id, PAGE_SIZE);
             submissions = ws.submissions;
+            hasMoreHistory = ws.submissions.length >= PAGE_SIZE;
             debriefs = ws.debriefs;
             const extras = new Map<number, ProblemLogItem["problem"]>();
             for (const item of ws.items) {
@@ -149,6 +153,35 @@
             errorMsg = (e as Error).message || "Failed to load problem log";
         } finally {
             loading = false;
+        }
+    }
+
+    async function loadMoreHistory() {
+        if (!user || loadingMoreHistory || !hasMoreHistory) return;
+        const last = submissions[submissions.length - 1];
+        if (!last) return;
+        loadingMoreHistory = true;
+        try {
+            const nextPage = await fetchReviewWorkspaceCursorPage(supabase, user.id, PAGE_SIZE, {
+                beforeCreatedAt: last.created_at,
+                beforeId: last.id,
+            });
+            if (nextPage) {
+                const seen = new Set(submissions.map((s) => s.id));
+                const appended = nextPage.filter((s) => !seen.has(s.id));
+                submissions = [...submissions, ...appended];
+                hasMoreHistory = nextPage.length >= PAGE_SIZE;
+                return;
+            }
+            // Fallback when cursor RPC is unavailable.
+            const nextLimit = submissions.length + PAGE_SIZE;
+            const ws = await fetchReviewWorkspace(supabase, user.id, nextLimit);
+            submissions = ws.submissions;
+            hasMoreHistory = ws.submissions.length >= nextLimit;
+        } catch (e) {
+            toasts.error((e as Error).message || "Failed to load more history");
+        } finally {
+            loadingMoreHistory = false;
         }
     }
 
@@ -628,9 +661,9 @@
                     </div>
                 </div>
             </div>
-            {#if submissions.length >= limit}
+            {#if hasMoreHistory}
                 <p class="mt-2 type-caption text-muted-foreground">
-                    Showing most recent {limit} attempts.
+                    Showing most recent {submissions.length} attempts.
                 </p>
             {/if}
         </Page.Section>
@@ -1085,10 +1118,12 @@
             </div>
         {/if}
 
-        {#if submissions.length >= limit}
+        {#if hasMoreHistory}
             <div class="mt-6 flex flex-col items-center gap-2">
-                <p class="type-caption text-muted-foreground">Showing most recent {limit} attempts</p>
-                <Button variant="outline" onclick={() => (limit += 200)}>Load more history</Button>
+                <p class="type-caption text-muted-foreground">Showing most recent {submissions.length} attempts</p>
+                <Button variant="outline" disabled={loadingMoreHistory} onclick={() => void loadMoreHistory()}>
+                    {loadingMoreHistory ? "Loading…" : "Load more history"}
+                </Button>
             </div>
         {/if}
     {/if}

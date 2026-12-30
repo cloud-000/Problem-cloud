@@ -525,4 +525,119 @@ describe("SupabasePracticeSessionStore", () => {
             expect(await fetchPracticeBootstrap(missingSupabase, null)).toBeNull();
         }
     });
+
+    test("appendEntry uses 1-RTT practice_append_entry RPC, throws real errors without duplicate INSERT, and recovers 23505 by client_key", async () => {
+        const fakeRow = (position = 1, clientKey = "entry:k1") => ({
+            id: 501,
+            user_id: "u1",
+            session_id: 12,
+            position,
+            problem_id: 77,
+            canonical_id: 77,
+            source_label: "2024 AMC 10A #1",
+            status: "open",
+            dismissed: false,
+            draft_answer: "",
+            selected_choice: null,
+            eliminated_choices: [],
+            wrong_answers: [],
+            wrong_labels: [],
+            hints_used: 0,
+            assisted: false,
+            elapsed_ms: 0,
+            submission_id: null,
+            client_key: clientKey,
+            created_at: "2026-01-01T00:00:00.000Z",
+            completed_at: null,
+            updated_at: "2026-01-01T00:00:00.000Z",
+        });
+
+        // 1. Happy path: 1 RTT RPC, zero REST `.from(...)` calls.
+        let fromCalls = 0;
+        const okStore = createSupabasePracticeSessionStore({
+            supabase: {
+                rpc: async (name: string) => {
+                    expect(name).toBe("practice_append_entry");
+                    return { data: fakeRow(1), error: null };
+                },
+                from: () => {
+                    fromCalls += 1;
+                    throw new Error("should not call REST on RPC success");
+                },
+            } as unknown as SupabaseClient<Database>,
+            userId: "u1",
+            storage: createMemoryStorage(),
+        });
+        const created = await okStore.appendEntry("12", {
+            position: 1,
+            problemId: 77,
+            canonicalId: 77,
+            sourceLabel: "2024 AMC 10A #1",
+            clientKey: "entry:k1",
+        });
+        expect(created.id).toBe("501");
+        expect(fromCalls).toBe(0);
+
+        // 2. Non-23505 / non-missing RPC error throws directly without duplicate REST INSERT.
+        let restInsertCalls = 0;
+        const errStore = createSupabasePracticeSessionStore({
+            supabase: {
+                rpc: async () => ({ data: null, error: { code: "42501", message: "permission denied" } }),
+                from: () => {
+                    restInsertCalls += 1;
+                    throw new Error("must not issue fallback REST INSERT on real RPC error");
+                },
+            } as unknown as SupabaseClient<Database>,
+            userId: "u1",
+            storage: createMemoryStorage(),
+        });
+        await expect(
+            errStore.appendEntry("12", {
+                position: 1,
+                problemId: 77,
+                canonicalId: 77,
+                sourceLabel: "2024 AMC 10A #1",
+                clientKey: "entry:k2",
+            }),
+        ).rejects.toMatchObject({ code: "42501" });
+        expect(restInsertCalls).toBe(0);
+
+        // 3. 23505 conflict with matching existing client_key returns existing row without extra INSERT.
+        let retryInsertCalls = 0;
+        const conflictStore = createSupabasePracticeSessionStore({
+            supabase: {
+                rpc: async () => ({ data: null, error: { code: "23505", message: "duplicate key" } }),
+                from: (table: string) => {
+                    if (table === "practice_session_entries") {
+                        const q = {
+                            select: () => q,
+                            eq: () => q,
+                            maybeSingle: async () => ({ data: fakeRow(1, "entry:dup"), error: null }),
+                            insert: () => {
+                                retryInsertCalls += 1;
+                                return q;
+                            },
+                        };
+                        return q;
+                    }
+                    const uq = {
+                        update: () => uq,
+                        eq: () => Promise.resolve({ error: null }),
+                    };
+                    return uq;
+                },
+            } as unknown as SupabaseClient<Database>,
+            userId: "u1",
+            storage: createMemoryStorage(),
+        });
+        const recovered = await conflictStore.appendEntry("12", {
+            position: 1,
+            problemId: 77,
+            canonicalId: 77,
+            sourceLabel: "2024 AMC 10A #1",
+            clientKey: "entry:dup",
+        });
+        expect(recovered.id).toBe("501");
+        expect(retryInsertCalls).toBe(0);
+    });
 });

@@ -12,17 +12,22 @@
     import WelcomeTrainer from "./WelcomeTrainer.svelte";
     import type { PageData } from "./$types";
     import { loadWelcomeCatalog, type WelcomeCatalog } from "./welcome-catalog";
+    import { seedCatalogSeries } from "#lib/catalog-cache.js";
 
     let { data }: { data: PageData } = $props();
     const emptyCatalog: WelcomeCatalog = { problemCount: null, series: [], problems: [] };
     let catalogState = $state<
         { status: "loading" } | { status: "ready"; value: WelcomeCatalog } | { status: "unavailable" }
-    >({ status: "loading" });
+    >(untrack(() => (data.welcomeCatalog ? { status: "ready", value: data.welcomeCatalog } : { status: "loading" })));
     let catalog = $derived(catalogState.status === "ready" ? catalogState.value : emptyCatalog);
 
     onMount(() => {
+        if (catalogState.status === "ready") {
+            if (catalogState.value.series.length > 0) seedCatalogSeries(catalogState.value.series);
+            return;
+        }
         let current = true;
-        loadWelcomeCatalog(data.supabase)
+        loadWelcomeCatalog()
             .then((value) => {
                 if (current) catalogState = { status: "ready", value };
             })

@@ -315,3 +315,58 @@ create policy "Users can delete their own practice user state."
 
 grant select, insert, update, delete on public.practice_user_state to authenticated;
 grant all on public.practice_user_state to service_role;
+
+create or replace function public.practice_append_entry(
+  p_session_id bigint,
+  p_position integer,
+  p_problem_id bigint,
+  p_canonical_id bigint,
+  p_source_label text,
+  p_client_key text default null
+) returns jsonb
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_entry public.practice_session_entries;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated';
+  end if;
+
+  insert into public.practice_session_entries (
+    user_id,
+    session_id,
+    position,
+    problem_id,
+    canonical_id,
+    source_label,
+    client_key
+  ) values (
+    v_uid,
+    p_session_id,
+    p_position,
+    p_problem_id,
+    p_canonical_id,
+    p_source_label,
+    p_client_key
+  )
+  returning * into v_entry;
+
+  update public.practice_sessions
+  set
+    current_position = p_position,
+    last_active_at = now(),
+    updated_at = now()
+  where id = p_session_id
+    and user_id = v_uid;
+
+  return to_jsonb(v_entry);
+end;
+$$;
+
+revoke all on function public.practice_append_entry(bigint, integer, bigint, bigint, text, text) from public, anon;
+grant execute on function public.practice_append_entry(bigint, integer, bigint, bigint, text, text) to authenticated;

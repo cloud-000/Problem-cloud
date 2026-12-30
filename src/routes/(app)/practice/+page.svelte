@@ -1,9 +1,15 @@
 <script lang="ts">
     import type { PageData } from "./$types";
+    import { onMount } from "svelte";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
+    import { ensureKaTeX } from "#lib/utils/katex-loader.js";
     import PracticeLaunchRoute from "./PracticeLaunchRoute.svelte";
+
+    onMount(() => {
+        void ensureKaTeX().catch(() => undefined);
+    });
 
     let { data }: { data: PageData } = $props();
 

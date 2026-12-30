@@ -4,6 +4,7 @@
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import {
         ProblemAnswer,
         ProblemSolution,
@@ -13,7 +14,6 @@
     import { ProblemDebriefCard } from "#lib/components/debrief/index.js";
     import { canonicalProblemId } from "#lib/debrief.js";
     import { TagPill } from "#lib/components/tags/index.js";
-    import { CoachInline } from "#lib/components/coach/index.js";
     import LaTeX from "#lib/components/LaTeX.svelte";
     import { fetchTestContextBlocks, sourceLinkIcon, sourceLinkShortLabel } from "#lib/library.js";
     import { startSession } from "#lib/sessions.js";
@@ -34,6 +34,7 @@
     import type { PracticeController } from "./practice-controller.svelte";
 
     let { ctrl = $bindable() }: { ctrl: PracticeController } = $props();
+    let coachInlineRetry = $state(0);
 
     let problem = $derived(ctrl.problem!);
     let displayedProblemId = $derived(problem.id);
@@ -853,18 +854,30 @@
                     coachCtrl.expanded ? "min-h-0 flex-1" : "shrink-0 justify-end",
                 )}
             >
-                <CoachInline
-                    compact={!coachCtrl.expanded}
-                    quickActions={coachCtrl.quickActions}
-                    onQuickAction={(action) => coachCtrl.selectQuickAction(action)}
-                    bind:composerRef={ctrl.coachCtrl.coachComposer}
-                    bind:chromeHeight={ctrl.coachCtrl.coachChromeHeight}
-                    statementCollapsed={coachCtrl.statementCollapsed}
-                    onToggleStatement={() => (ctrl.coachCtrl.statementCollapsed = !ctrl.coachCtrl.statementCollapsed)}
-                    onSetStatementCollapsed={(collapsed) => (ctrl.coachCtrl.statementCollapsed = collapsed)}
-                    closeLabel={ctrl.answerState.submitted ? "Problem" : "Answer"}
-                    onClose={() => void coachCtrl.setMode(false)}
-                />
+                {#key coachInlineRetry}
+                    {#await import("#lib/components/coach/coach-inline.svelte") then { default: CoachInline }}
+                        <CoachInline
+                            compact={!coachCtrl.expanded}
+                            quickActions={coachCtrl.quickActions}
+                            onQuickAction={(action) => coachCtrl.selectQuickAction(action)}
+                            bind:composerRef={ctrl.coachCtrl.coachComposer}
+                            bind:chromeHeight={ctrl.coachCtrl.coachChromeHeight}
+                            statementCollapsed={coachCtrl.statementCollapsed}
+                            onToggleStatement={() =>
+                                (ctrl.coachCtrl.statementCollapsed = !ctrl.coachCtrl.statementCollapsed)}
+                            onSetStatementCollapsed={(collapsed) => (ctrl.coachCtrl.statementCollapsed = collapsed)}
+                            closeLabel={ctrl.answerState.submitted ? "Problem" : "Answer"}
+                            onClose={() => void coachCtrl.setMode(false)}
+                        />
+                    {:catch}
+                        <LazyLoadError
+                            title="Couldn't load AI Coach"
+                            compact
+                            onRetry={() => (coachInlineRetry += 1)}
+                            onClose={() => void coachCtrl.setMode(false)}
+                        />
+                    {/await}
+                {/key}
             </div>
         {/if}
 

@@ -28,9 +28,11 @@
     let {
         supabase,
         userId,
+        onDueCountChange,
     }: {
         supabase: SupabaseClient<Database>;
         userId: string;
+        onDueCountChange?: (count: number) => void;
     } = $props();
 
     let loading = $state(true);
@@ -44,6 +46,12 @@
 
     let items = $derived(groupSubmissionsByProblem(submissions, debriefs, extraProblems));
     let queues = $derived(deriveReviewQueues(items));
+
+    $effect(() => {
+        if (!loading) {
+            onDueCountChange?.(queues.dueResolve.length);
+        }
+    });
 
     async function load() {
         loading = true;

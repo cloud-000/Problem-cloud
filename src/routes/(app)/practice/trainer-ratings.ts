@@ -50,7 +50,14 @@ export function syncProblemRating(
     let current = true;
     getProblem(id)
         .then((result) => {
-            if (current) onRating(result?.rating ?? null);
+            if (!current) return;
+            const resolved = result?.rating ?? null;
+            // Cache back onto the problem object (including `null` for known unrated
+            // problems) so navigating back and forth in TestView/Practice never
+            // re-fetches the same problem row again. Skip caching when `result == null`
+            // (transient missing/unloaded row).
+            if (problem && result != null) problem.rating = resolved;
+            onRating(resolved);
         })
         .catch((err) => {
             if (current) onError(err);

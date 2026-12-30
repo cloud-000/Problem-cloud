@@ -3,6 +3,7 @@
     import { page } from "$app/state";
     import type { PageData } from "./$types";
     import { Modal } from "#lib/components/modal/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import { Skeleton } from "#lib/components/skeleton/index.js";
     import {
         hasSharedPresetParams,
@@ -15,9 +16,7 @@
     import type { PracticeSessionRow } from "#lib/sessions.js";
     import type { PracticeSettings } from "#lib/trainer.js";
     import { createOnlineTrainerDataSource } from "#lib/trainer-data-source.js";
-    import TourView from "../TourView.svelte";
     import PracticeView from "./PracticeView.svelte";
-    import TestView from "./TestView.svelte";
 
     let {
         data,
@@ -48,6 +47,8 @@
     let startingQuickSetup = $state(false);
     let practiceMountKey = $state(0);
     let testSession = $state<PracticeSessionRow | null>(null);
+    let testViewRetry = $state(0);
+    let tourRetry = $state(0);
 
     onMount(async () => {
         if (needsGuestSetupCheck) {
@@ -132,7 +133,25 @@
         </div>
     </div>
 {:else if testSession}
-    <TestView {data} {sessionParam} trainerSource={source} initialSession={testSession} backHref="tests" />
+    {#key testViewRetry}
+        {#await import("./TestView.svelte")}
+            <div
+                class="flex h-full w-full flex-col items-center justify-center px-4 sm:px-6"
+                role="status"
+                aria-label="Loading test..."
+            >
+                <div class="w-full max-w-[48rem] space-y-3 py-4">
+                    <Skeleton class="h-4 w-11/12 rounded-sm" />
+                    <Skeleton class="h-4 w-full rounded-sm" />
+                    <Skeleton class="h-4 w-4/5 rounded-sm" />
+                </div>
+            </div>
+        {:then { default: TestView }}
+            <TestView {data} {sessionParam} trainerSource={source} initialSession={testSession} backHref="tests" />
+        {:catch}
+            <LazyLoadError title="Couldn't load test view" fullHeight onRetry={() => (testViewRetry += 1)} />
+        {/await}
+    {/key}
 {:else}
     {#key practiceMountKey}
         <PracticeView
@@ -158,16 +177,27 @@
         <div
             class="w-full max-w-[48rem] rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xl md:p-6"
         >
-            <TourView
-                layout="dialog"
-                username={null}
-                aiCoachEnabled={Boolean(data.aiCoachEnabled)}
-                busy={startingQuickSetup}
-                onskip={dismissQuickSetup}
-                onadvance={() => {}}
-                onfinish={finishQuickSetup}
-                onstartpractice={startPracticeFromQuickSetup}
-            />
+            {#key tourRetry}
+                {#await import("../TourView.svelte") then { default: TourView }}
+                    <TourView
+                        layout="dialog"
+                        username={null}
+                        aiCoachEnabled={Boolean(data.aiCoachEnabled)}
+                        busy={startingQuickSetup}
+                        onskip={dismissQuickSetup}
+                        onadvance={() => {}}
+                        onfinish={finishQuickSetup}
+                        onstartpractice={startPracticeFromQuickSetup}
+                    />
+                {:catch}
+                    <LazyLoadError
+                        title="Couldn't load quick setup"
+                        onRetry={() => (tourRetry += 1)}
+                        onClose={dismissQuickSetup}
+                        closeLabel="Skip"
+                    />
+                {/await}
+            {/key}
         </div>
     {/if}
 </Modal>

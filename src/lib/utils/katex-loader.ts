@@ -14,16 +14,66 @@ const KATEX_CSS_HREF = "/vendor/katex/katex.min.css";
 const KATEX_JS_SRC = "/vendor/katex/katex.min.js";
 
 let loadPromise: Promise<void> | null = null;
+let stylesheetPromise: Promise<void> | null = null;
+let stylesheetReady = false;
 
-function ensureStylesheet(): void {
-    if (typeof document === "undefined") return;
-    if (document.querySelector(`link[rel="stylesheet"][href="${KATEX_CSS_HREF}"]`)) {
-        return;
+function hasLoadedStylesheet(): boolean {
+    if (stylesheetReady) return true;
+    if (typeof document === "undefined") return true;
+    const existing = document.querySelector<HTMLLinkElement>(`link[rel="stylesheet"][href="${KATEX_CSS_HREF}"]`);
+    if (existing && (existing.sheet || existing.dataset.loaded === "true")) {
+        stylesheetReady = true;
+        return true;
     }
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = KATEX_CSS_HREF;
-    document.head.appendChild(link);
+    return false;
+}
+
+function ensureStylesheet(): Promise<void> {
+    if (typeof document === "undefined") return Promise.resolve();
+    if (hasLoadedStylesheet()) return Promise.resolve();
+    const existing = document.querySelector<HTMLLinkElement>(`link[rel="stylesheet"][href="${KATEX_CSS_HREF}"]`);
+    if (stylesheetPromise) return stylesheetPromise;
+
+    stylesheetPromise = new Promise<void>((resolve) => {
+        const link = existing ?? document.createElement("link");
+        let settled = false;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+        };
+        // Never hang math rendering if stylesheet stalls; do NOT mark
+        // `stylesheetReady = true` on timeout so a late error can still retry.
+        const timer = window.setTimeout(finish, 1500);
+        link.addEventListener(
+            "load",
+            () => {
+                window.clearTimeout(timer);
+                stylesheetReady = true;
+                link.dataset.loaded = "true";
+                finish();
+            },
+            { once: true },
+        );
+        link.addEventListener(
+            "error",
+            () => {
+                window.clearTimeout(timer);
+                stylesheetReady = false;
+                stylesheetPromise = null;
+                loadPromise = null;
+                link.remove();
+                finish();
+            },
+            { once: true },
+        );
+        if (!existing) {
+            link.rel = "stylesheet";
+            link.href = KATEX_CSS_HREF;
+            document.head.appendChild(link);
+        }
+    });
+    return stylesheetPromise;
 }
 
 function loadScript(src: string): Promise<void> {
@@ -70,23 +120,30 @@ export function getKaTeX(): KaTeXRenderer | null {
 }
 
 export function isKaTeXReady(): boolean {
-    return getKaTeX() !== null;
+    return getKaTeX() !== null && hasLoadedStylesheet();
 }
 
 export function ensureKaTeX(): Promise<void> {
     if (typeof window === "undefined") return Promise.resolve();
-    ensureStylesheet();
+    const cssReady = ensureStylesheet();
     if (isKaTeXReady()) return Promise.resolve();
     if (loadPromise) return loadPromise;
 
-    loadPromise = (async () => {
-        if (!isKaTeXReady()) {
-            await loadScript(KATEX_JS_SRC);
-        }
-    })().catch((err) => {
-        loadPromise = null;
-        throw err;
-    });
+    const pending = (async () => {
+        await Promise.all([cssReady, getKaTeX() !== null ? Promise.resolve() : loadScript(KATEX_JS_SRC)]);
+    })();
+    loadPromise = pending;
+    pending.then(
+        () => {
+            // If CSS failed or timed out before loading, allow a future call to retry.
+            if (loadPromise === pending && !isKaTeXReady()) {
+                loadPromise = null;
+            }
+        },
+        () => {
+            if (loadPromise === pending) loadPromise = null;
+        },
+    );
 
-    return loadPromise;
+    return pending;
 }

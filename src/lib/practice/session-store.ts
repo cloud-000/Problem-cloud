@@ -171,7 +171,8 @@ export type PracticeBootstrapPayload = {
     debriefs: ProblemDebrief[];
 };
 
-function isMissingPracticeBootstrapRpcError(
+function isMissingRpcError(
+    rpcName: string,
     error: { code?: string; message?: string; status?: number } | null | undefined,
 ): boolean {
     if (!error) return false;
@@ -179,8 +180,14 @@ function isMissingPracticeBootstrapRpcError(
         error.code === "PGRST202" ||
         error.code === "42883" ||
         error.status === 404 ||
-        /practice_bootstrap/i.test(error.message ?? "")
+        new RegExp(rpcName, "i").test(error.message ?? "")
     );
+}
+
+function isMissingPracticeBootstrapRpcError(
+    error: { code?: string; message?: string; status?: number } | null | undefined,
+): boolean {
+    return isMissingRpcError("practice_bootstrap", error);
 }
 
 /**
@@ -375,12 +382,13 @@ export function createSupabasePracticeSessionStore(input: {
         const sid = numericSessionId(sessionId);
         if (sid == null) return;
         const now = new Date().toISOString();
-        const { error: stateErr } = await supabase
-            .from("practice_user_state")
-            .upsert({ user_id: userId, active_session_id: sid, updated_at: now }, { onConflict: "user_id" });
-        if (stateErr) throw stateErr;
-
-        await supabase.from("practice_sessions").update({ last_active_at: now, updated_at: now }).eq("id", sid);
+        const [stateRes] = await Promise.all([
+            supabase
+                .from("practice_user_state")
+                .upsert({ user_id: userId, active_session_id: sid, updated_at: now }, { onConflict: "user_id" }),
+            supabase.from("practice_sessions").update({ last_active_at: now, updated_at: now }).eq("id", sid),
+        ]);
+        if (stateRes.error) throw stateRes.error;
     }
 
     async function insertOrReuseSession(spec: CreateSessionInput): Promise<PracticeSessionDbRow> {
@@ -469,7 +477,9 @@ export function createSupabasePracticeSessionStore(input: {
     async function createSession(input: CreateSessionInput): Promise<PracticeSessionModel> {
         const row = await insertOrReuseSession(input);
         const model = mapDbSession(row);
-        const entries = await loadSessionEntries(model.id);
+        // Brand-new sessions have 0 entries; skip the redundant SELECT RTT unless
+        // we reused an existing active preset/goal session with entries.
+        const entries = (row.entry_count ?? 0) > 0 ? await loadSessionEntries(model.id) : [];
         model.entries = entries;
         model.entriesLoaded = true;
         recomputeSessionCounts(model);
@@ -525,6 +535,50 @@ export function createSupabasePracticeSessionStore(input: {
         const now = entryInput.createdAt ?? new Date().toISOString();
         const clientKey = entryInput.clientKey ?? generateClientKey("entry");
 
+        // Fast 1-RTT atomic path for standard open entries (INSERT entry + UPDATE session in 1 RPC).
+        const isPlainOpenEntry =
+            (entryInput.status ?? "open") === "open" &&
+            !entryInput.dismissed &&
+            !entryInput.draftAnswer &&
+            entryInput.selectedChoice == null &&
+            !(entryInput.eliminatedChoices?.length) &&
+            !(entryInput.wrongAnswers?.length) &&
+            !(entryInput.wrongLabels?.length) &&
+            !(entryInput.hintsUsed) &&
+            !entryInput.assisted &&
+            !(entryInput.elapsedMs) &&
+            entryInput.submissionId == null &&
+            !entryInput.createdAt &&
+            !entryInput.completedAt;
+
+        let rpcConflict = false;
+        if (isPlainOpenEntry && typeof supabase.rpc === "function") {
+            const rpcRes = await supabase.rpc("practice_append_entry", {
+                p_session_id: sid,
+                p_position: Math.max(1, Math.round(entryInput.position)),
+                p_problem_id: entryInput.problemId,
+                p_canonical_id: entryInput.canonicalId,
+                p_source_label: entryInput.sourceLabel,
+                p_client_key: clientKey,
+            });
+            if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === "object" && !Array.isArray(rpcRes.data)) {
+                const mapped = mapDbEntry(rpcRes.data as unknown as PracticeSessionEntryDbRow, storage);
+                if (entryInput.hasInk) mapped.hasInk = true;
+                return mapped;
+            }
+            if (rpcRes.error?.code === "23505") {
+                rpcConflict = true;
+            } else if (
+                rpcRes.error &&
+                !isMissingRpcError(
+                    "practice_append_entry",
+                    rpcRes.error as { code?: string; message?: string; status?: number },
+                )
+            ) {
+                throw rpcRes.error;
+            }
+        }
+
         const buildPayload = (position: number) => ({
             user_id: userId,
             session_id: sid,
@@ -550,30 +604,42 @@ export function createSupabasePracticeSessionStore(input: {
         });
 
         let inserted: PracticeSessionEntryDbRow | null = null;
-        const firstTry = await supabase
-            .from("practice_session_entries")
-            .insert(buildPayload(entryInput.position))
-            .select("*")
-            .single();
+        const firstTry = rpcConflict
+            ? { data: null, error: { code: "23505" } }
+            : await supabase
+                  .from("practice_session_entries")
+                  .insert(buildPayload(entryInput.position))
+                  .select("*")
+                  .single();
 
         if (!firstTry.error && firstTry.data) {
             inserted = firstTry.data as PracticeSessionEntryDbRow;
         } else if (firstTry.error?.code === "23505") {
-            const { data: maxRows, error: maxErr } = await supabase
+            const { data: existingByKey } = await supabase
                 .from("practice_session_entries")
-                .select("position")
-                .eq("session_id", sid)
-                .order("position", { ascending: false })
-                .limit(1);
-            if (maxErr) throw maxErr;
-            const nextPos = ((maxRows?.[0]?.position as number | undefined) ?? 0) + 1;
-            const retry = await supabase
-                .from("practice_session_entries")
-                .insert(buildPayload(nextPos))
                 .select("*")
-                .single();
-            if (retry.error || !retry.data) throw retry.error;
-            inserted = retry.data as PracticeSessionEntryDbRow;
+                .eq("session_id", sid)
+                .eq("client_key", clientKey)
+                .maybeSingle();
+            if (existingByKey) {
+                inserted = existingByKey as PracticeSessionEntryDbRow;
+            } else {
+                const { data: maxRows, error: maxErr } = await supabase
+                    .from("practice_session_entries")
+                    .select("position")
+                    .eq("session_id", sid)
+                    .order("position", { ascending: false })
+                    .limit(1);
+                if (maxErr) throw maxErr;
+                const nextPos = ((maxRows?.[0]?.position as number | undefined) ?? 0) + 1;
+                const retry = await supabase
+                    .from("practice_session_entries")
+                    .insert(buildPayload(nextPos))
+                    .select("*")
+                    .single();
+                if (retry.error || !retry.data) throw retry.error;
+                inserted = retry.data as PracticeSessionEntryDbRow;
+            }
         } else {
             throw firstTry.error;
         }

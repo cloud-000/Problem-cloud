@@ -574,6 +574,31 @@ export async function graduateRequeuedProblem(supabase: Supabase, userId: string
     return Array.isArray(data) && data.length > 0;
 }
 
+/**
+ * Batch-clear active re-solve queue entries for multiple cleanly solved problems
+ * (e.g. on Test submission) in 1 single UPDATE instead of N per-problem PATCHes.
+ */
+export async function graduateMultipleRequeuedProblems(
+    supabase: Supabase,
+    userId: string,
+    problemIds: readonly number[],
+): Promise<number> {
+    const unique = [...new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0))];
+    if (unique.length === 0) return 0;
+    const { data, error } = await debriefsTable(supabase)
+        .update({
+            requeue_after: null,
+            requeue_reason: null,
+            updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .in("problem_id", unique)
+        .not("requeue_after", "is", null)
+        .select("problem_id");
+    if (error) throw error;
+    return Array.isArray(data) ? data.length : 0;
+}
+
 type ReviewWorkspaceSummarySubmission = {
     id: number;
     problem_id: number;
@@ -713,6 +738,33 @@ function summaryToSubmission(
         session_id: null,
         problems: problem,
     };
+}
+
+/**
+ * Cursor-paginated slice of older submissions for `/history` "Load more" so
+ * expanding history appends only the next page instead of re-fetching 0..N.
+ */
+export async function fetchReviewWorkspaceCursorPage(
+    supabase: Supabase,
+    userId: string,
+    limit: number,
+    cursor: { beforeCreatedAt: string; beforeId: number },
+): Promise<SubmissionWithPace[] | null> {
+    if (typeof supabase.rpc !== "function") return null;
+    const { data, error } = await supabase.rpc("review_workspace_summary_page", {
+        p_limit: limit,
+        p_before_created_at: cursor.beforeCreatedAt,
+        p_before_id: cursor.beforeId,
+    });
+    if (error || !data || typeof data !== "object" || Array.isArray(data)) return null;
+    const payload = data as unknown as ReviewWorkspaceSummaryPayload;
+    const problemById = new Map<number, LogProblemRow>();
+    for (const rawProblem of payload.problems ?? []) {
+        problemById.set(rawProblem.id, summaryToProblemRow(rawProblem));
+    }
+    return (payload.submissions ?? []).map((rawSub) =>
+        summaryToSubmission(rawSub, userId, problemById.get(rawSub.problem_id) ?? null),
+    );
 }
 
 async function fetchReviewWorkspaceRpc(

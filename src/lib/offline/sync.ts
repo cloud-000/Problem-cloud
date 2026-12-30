@@ -24,6 +24,8 @@ let current: OfflineSyncStatus = { state: "idle", pending: 0 };
 const listeners = new Set<(status: OfflineSyncStatus) => void>();
 let channel: BroadcastChannel | null = null;
 let remoteLeaseUntil = 0;
+const ackedReadyCheckouts = new Set<string>();
+const FOREGROUND_SYNC_COOLDOWN_MS = 10_000;
 
 export function offlineSyncStatus() {
     return {
@@ -87,8 +89,12 @@ async function executeOfflineSyncPass(input: {
 
     await withLease(async () => {
         for (const manifest of await repository.listPackages(input.userId)) {
-            if (manifest.state !== "incompatible") {
-                await checkoutAction(manifest.checkoutId, "ready").catch(() => undefined);
+            if (manifest.state !== "incompatible" && !ackedReadyCheckouts.has(manifest.checkoutId)) {
+                await checkoutAction(manifest.checkoutId, "ready")
+                    .then(() => {
+                        ackedReadyCheckouts.add(manifest.checkoutId);
+                    })
+                    .catch(() => undefined);
             }
         }
         // Drain all pending windows (not just the first 100 ops) so large
@@ -210,23 +216,34 @@ export function startForegroundOfflineSync(input: {
         }
     };
 
-    const online = () => void sync();
+    let lastForegroundRun = 0;
+    const syncForeground = (force = false) => {
+        const now = Date.now();
+        if (!force && now - lastForegroundRun < FOREGROUND_SYNC_COOLDOWN_MS) return;
+        lastForegroundRun = now;
+        void sync();
+    };
+    const online = () => syncForeground(true);
+    const focus = () => syncForeground(false);
     const visible = () => {
-        if (document.visibilityState === "visible") void sync();
+        if (document.visibilityState === "visible") syncForeground(false);
     };
     window.addEventListener("online", online);
-    window.addEventListener("focus", online);
+    window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", visible);
     const { data: auth } = input.supabase.auth.onAuthStateChange((event) => {
-        if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") void sync();
-        if (event === "SIGNED_OUT") void offlineRepository().then((repository) => repository.setActiveUser(null));
+        if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") syncForeground(true);
+        if (event === "SIGNED_OUT") {
+            ackedReadyCheckouts.clear();
+            void offlineRepository().then((repository) => repository.setActiveUser(null));
+        }
     });
-    void sync();
+    syncForeground(true);
     return () => {
         stopped = true;
         if (retry) clearTimeout(retry);
         window.removeEventListener("online", online);
-        window.removeEventListener("focus", online);
+        window.removeEventListener("focus", focus);
         document.removeEventListener("visibilitychange", visible);
         auth.subscription.unsubscribe();
     };

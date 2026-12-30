@@ -8,6 +8,7 @@ import {
     DEFAULT_REQUEUE_DAYS,
     canonicalProblemId,
     classifyAttempt,
+    graduateMultipleRequeuedProblems,
     graduateRequeuedProblem,
     scheduleMultipleRetries,
     type RequeueReason,
@@ -211,9 +212,11 @@ export async function executeTestSubmission(input: {
     );
 
     if (trainerSource.kind === "online" && user) {
+        const toGraduate: number[] = [];
         const toQueue: { problemId: number; reason: RequeueReason }[] = [];
+        const historyById = new Map(history.map((e) => [e.problem.id, e]));
         for (const row of rows) {
-            const entry = history.find((e) => e.problem.id === row.problemId);
+            const entry = historyById.get(row.problemId);
             if (!entry) continue;
             const cid = canonicalProblemId(entry.problem);
             const cls = classifyAttempt(
@@ -227,12 +230,21 @@ export async function executeTestSubmission(input: {
                 entry.problem,
             );
             if (cls.shouldAutoGraduate) {
-                void graduate(supabase, user.id, cid).catch(() => undefined);
+                toGraduate.push(cid);
             } else if (cls.shouldAutoQueue && entry.problem.standalone !== false) {
                 toQueue.push({
                     problemId: cid,
                     reason: cls.isMissed ? "missed" : "skipped",
                 });
+            }
+        }
+        if (toGraduate.length > 0) {
+            if (input.graduateProblem) {
+                for (const cid of toGraduate) {
+                    void graduate(supabase, user.id, cid).catch(() => undefined);
+                }
+            } else {
+                void graduateMultipleRequeuedProblems(supabase, user.id, toGraduate).catch(() => undefined);
             }
         }
         if (toQueue.length > 0) {

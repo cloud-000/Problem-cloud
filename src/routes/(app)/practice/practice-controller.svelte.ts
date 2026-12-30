@@ -6,7 +6,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type { Database } from "#lib/types/database.types.js";
 import type { DropdownOption } from "#lib/components/dropdown-menu/index.js";
 import type { ProblemAnswer } from "#lib/components/problem/index.js";
-import { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
+import type { WhiteboardStore } from "#lib/state/whiteboard.svelte.js";
 import { fetchAllTags, mergeProblemAndTestSourceLinks, type ProblemRow, type SourceLink } from "#lib/library.js";
 import {
     createSession,
@@ -199,7 +199,9 @@ export class PracticeController {
     debriefExpandedForId = $state<number | null>(null);
     checkpointDismissedForId = $state<number | null>(null);
 
-    whiteboardStore = $state<WhiteboardStore>(new WhiteboardStore());
+    whiteboardStore = $state<WhiteboardStore | null>(null);
+    #whiteboardMod: typeof import("#lib/state/whiteboard.svelte.js") | null = null;
+    #whiteboardLoadPromise: Promise<WhiteboardStore> | null = null;
 
     readonly ratings: TrainerRatingsController;
     readonly clock: TrainerClockController;
@@ -624,17 +626,75 @@ export class PracticeController {
     }
 
     // ── Reactive Sync Helpers ─────────────────────────────────────────────────
+    static #hasStoredWhiteboardInk(key: string): boolean {
+        if (typeof localStorage === "undefined") return false;
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return false;
+            const parsed = JSON.parse(raw) as { items?: unknown } | null;
+            return Array.isArray(parsed?.items) && parsed.items.length > 0;
+        } catch {
+            return false;
+        }
+    }
+
+    async ensureWhiteboardLoaded(): Promise<WhiteboardStore> {
+        const key = this.whiteboardPersistKey;
+        if (this.whiteboardStore && this.#lastWhiteboardKey === key) {
+            return this.whiteboardStore;
+        }
+        if (!this.#whiteboardMod) {
+            this.#whiteboardLoadPromise ??= import("#lib/state/whiteboard.svelte.js")
+                .then((mod) => {
+                    this.#whiteboardMod = mod;
+                    const currentKey = this.whiteboardPersistKey;
+                    this.#lastWhiteboardKey = currentKey;
+                    const restored = mod.WhiteboardStore.restore(currentKey);
+                    const store = restored ? new mod.WhiteboardStore(restored) : new mod.WhiteboardStore();
+                    this.whiteboardStore = store;
+                    return store;
+                })
+                .catch((err) => {
+                    this.#whiteboardLoadPromise = null;
+                    throw err;
+                });
+            return this.#whiteboardLoadPromise;
+        }
+        const { WhiteboardStore: WbStore } = this.#whiteboardMod;
+        if (this.#lastWhiteboardKey && this.whiteboardStore) {
+            this.whiteboardStore.persist(this.#lastWhiteboardKey);
+        }
+        this.#lastWhiteboardKey = key;
+        const restored = WbStore.restore(key);
+        const store = restored ? new WbStore(restored) : new WbStore();
+        this.whiteboardStore = store;
+        return store;
+    }
+
     syncWhiteboardKey(): void {
         const key = this.whiteboardPersistKey;
         if (key === this.#lastWhiteboardKey) return;
-        if (this.#lastWhiteboardKey) this.whiteboardStore.persist(this.#lastWhiteboardKey);
+        if (this.#lastWhiteboardKey && this.whiteboardStore) {
+            this.whiteboardStore.persist(this.#lastWhiteboardKey);
+        }
         this.#lastWhiteboardKey = key;
-        const restored = WhiteboardStore.restore(key);
-        this.whiteboardStore = restored ? new WhiteboardStore(restored) : new WhiteboardStore();
+        if (this.#whiteboardMod) {
+            const { WhiteboardStore: WbStore } = this.#whiteboardMod;
+            const restored = WbStore.restore(key);
+            this.whiteboardStore = restored ? new WbStore(restored) : new WbStore();
+        } else {
+            // Avoid importing the ~218 KB Whiteboard/Asymptote engine until the user opens Scratchpad.
+            const hasInk = PracticeController.#hasStoredWhiteboardInk(key);
+            if (this.transientOverlay) {
+                this.transientOverlayHasInk = hasInk;
+            } else if (this.currentEntry && this.currentEntry.hasInk !== hasInk) {
+                this.currentEntry.hasInk = hasInk;
+            }
+        }
     }
 
     syncWhiteboardInk(): void {
-        if (this.#lastWhiteboardKey !== this.whiteboardPersistKey) return;
+        if (!this.whiteboardStore || this.#lastWhiteboardKey !== this.whiteboardPersistKey) return;
         const nextHasInk = this.whiteboardStore.document.items.length > 0;
         if (this.transientOverlay) {
             this.transientOverlayHasInk = nextHasInk;
@@ -660,7 +720,7 @@ export class PracticeController {
         if (this.problemRemainingMs === 0) this.handleTimeExpired();
     }
 
-    syncDraftDebounced(): (() => void) | undefined {
+    syncDraftDebounced(): void {
         const dirty = syncStageDraft(this.stageContext(), {
             hasProblem: this.problem != null,
             mountedStageKey: this.mountedStageKey,
@@ -674,10 +734,17 @@ export class PracticeController {
         if (this.#draftSaveTimer) clearTimeout(this.#draftSaveTimer);
         const store = this.stageStore;
         const problemId = this.problem.id;
+        // Do NOT return an `$effect` cleanup that cancels `#draftSaveTimer`: unrelated
+        // reactive updates (like periodic `entry.elapsedMs` writes) re-run the effect,
+        // where `syncStageDraft()` returns `null` because `entry` was already patched,
+        // which would silently drop the pending draft write. Switching/unmounting stages
+        // cancels or flushes `#draftSaveTimer` explicitly via `flushCurrentEntrySync` and `dispose`.
         this.#draftSaveTimer = setTimeout(() => {
             this.#draftSaveTimer = null;
             const liveElapsedMs =
-                this.currentEntry?.id === dirty.entryId ? this.currentEntry.elapsedMs : dirty.elapsedMs;
+                this.currentEntry?.id === dirty.entryId && this.isStageMounted
+                    ? this.clock.liveElapsed()
+                    : dirty.elapsedMs;
             if (this.isReviewSession) {
                 this.#persistReviewSession();
             } else {
@@ -695,13 +762,7 @@ export class PracticeController {
                     selectedChoice: dirty.selectedChoice,
                 });
             }
-        }, 250);
-        return () => {
-            if (this.#draftSaveTimer) {
-                clearTimeout(this.#draftSaveTimer);
-                this.#draftSaveTimer = null;
-            }
-        };
+        }, 1500);
     }
 
     startPeriodicElapsedSave(): () => void {
@@ -717,7 +778,7 @@ export class PracticeController {
                 if (this.isReviewSession) this.#persistReviewSession();
                 else void store?.updateEntry(entry.id, { elapsedMs: elapsed });
             }
-        }, 5000);
+        }, 30_000);
         return () => clearInterval(timer);
     }
 
@@ -728,7 +789,9 @@ export class PracticeController {
         }
         this.flushAllPending();
         this.settingsAutosave?.dispose();
-        if (this.#lastWhiteboardKey) this.whiteboardStore.persist(this.#lastWhiteboardKey);
+        if (this.#lastWhiteboardKey && this.whiteboardStore) {
+            this.whiteboardStore.persist(this.#lastWhiteboardKey);
+        }
         this.practiceQueue.clear();
         this.coachCtrl.releaseOnDestroy();
     }
@@ -858,6 +921,13 @@ export class PracticeController {
             persistNow,
         );
         if (this.isReviewSession) this.#persistReviewSession();
+        if (persistNow && this.trainerSource.kind === "guest" && this.problem && !this.answerState.submitted) {
+            void this.trainerSource.saveAnswerDraft?.({
+                problemId: this.problem.id,
+                answer: this.answerState.answer,
+                selectedChoice: this.answerState.selectedChoice,
+            });
+        }
     }
 
     flushAllPending = (): void => {
@@ -868,8 +938,16 @@ export class PracticeController {
     };
 
     invalidateRatings(canonicalIds: number[]): void {
+        // Avoid mutating the currently displayed reactive `this.problem.rating` to
+        // `undefined` right on submit (which triggers an immediate redundant full
+        // problem refetch). Evict `currentId` from `#problemCache` and clear cached
+        // ratings on other entries so revisiting fetches the fresh server rating.
+        const currentId = this.problem?.id ?? null;
+        if (currentId != null && canonicalIds.includes(this.problem?.canonical_id ?? currentId)) {
+            this.#problemCache.delete(currentId);
+        }
         this.ratings.invalidate(
-            [this.problem, ...Array.from(this.#problemCache.values(), (entry) => entry.problem)],
+            Array.from(this.#problemCache.values(), (entry) => entry.problem).filter((p) => p.id !== currentId),
             canonicalIds,
         );
     }
@@ -1028,6 +1106,15 @@ export class PracticeController {
             if (!isReview) {
                 this.syncDrawStateToSession(target);
                 void this.practiceQueue.warm();
+            } else {
+                // Prefetch the next Review Queue problem in the background so Next is instant.
+                // Index by array position (not 1-based `currentPosition`) because
+                // `syncVirtualReviewSessionWithDue` can prune entries without renumbering.
+                const currentIdx = target.entries.indexOf(entry);
+                const nextEntry = currentIdx >= 0 ? target.entries[currentIdx + 1] : undefined;
+                if (nextEntry && !this.#problemCache.has(nextEntry.problemId)) {
+                    void this.fetchProblemCached(nextEntry.problemId).catch(() => undefined);
+                }
             }
         } catch (e) {
             if (token !== this.#loadToken) return;

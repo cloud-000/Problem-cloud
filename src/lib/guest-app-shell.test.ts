@@ -3,6 +3,7 @@ import {
     GUEST_APP_SHELL_COOKIE,
     GUEST_APP_SHELL_MAX_AGE,
     GUEST_QUICK_SETUP_STORAGE_KEY,
+    evaluateGuestAppNavigation,
     hasGuestCompletedQuickSetup,
     hasGuestSavedPracticeHistory,
     hasGuestSeenAppShell,
@@ -184,5 +185,24 @@ describe("guest quick setup auto-open", () => {
                 storage: handoffStorage,
             }),
         ).toBe(false);
+    });
+
+    test("evaluateGuestAppNavigation allows shared presets, ?guest=1, and cookied sessions without bouncing", () => {
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/tests?mock_test=12"), false)).toBe(
+            "allow-and-mark",
+        );
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/practice?create=preset"), false)).toBe(
+            "allow-and-mark",
+        );
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/library?guest=1"), false)).toBe(
+            "allow-and-mark",
+        );
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/practice?session=guest:1"), true)).toBe(
+            "allow",
+        );
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/library"), false)).toBe("redirect-welcome");
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/welcome"), false)).toBe("allow");
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/auth/login"), false)).toBe("allow");
+        expect(evaluateGuestAppNavigation(new URL("https://problemcloud.org/offline"), false)).toBe("allow");
     });
 });

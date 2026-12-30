@@ -88,7 +88,11 @@
 
     $effect(() => {
         let cancelled = false;
-        Promise.all([fetchAllSeries(supabase), fetchProgressBreakdown(supabase, "series").catch(() => [])])
+        // Skip the expensive `progress_breakdown` RPC when `?series=` is already in the URL.
+        const activityPromise = requestedSeriesId
+            ? Promise.resolve([])
+            : fetchProgressBreakdown(supabase, "series").catch(() => []);
+        Promise.all([fetchAllSeries(supabase), activityPromise])
             .then(([series, activity]) => {
                 if (cancelled) return;
 

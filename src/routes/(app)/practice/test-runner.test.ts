@@ -106,4 +106,70 @@ describe("executeTestSubmission for guest and offline tests", () => {
             expect(scheduled).toBe(false);
         });
     }
+
+    test("batches online requeue graduation into a single UPDATE with deduplicated canonical IDs", async () => {
+        const storage = memoryStorage();
+        const inCalls: Array<{ column: string; values: unknown[] }> = [];
+        let updateCount = 0;
+
+        const query = {
+            update() {
+                updateCount += 1;
+                return query;
+            },
+            eq: () => query,
+            not: () => query,
+            in(column: string, values: unknown[]) {
+                inCalls.push({ column, values });
+                return query;
+            },
+            select: () => Promise.resolve({ data: [{ problem_id: 201 }, { problem_id: 202 }], error: null }),
+        };
+        const supabase = { from: () => query } as never;
+
+        const p1 = makeProblem(201, "2");
+        const p2 = makeProblem(202, "3");
+        const p2Alias = { ...makeProblem(302, "3"), canonical_id: 202 };
+
+        const h1 = createPracticeHistoryEntry({
+            problem: p1,
+            source: "practice",
+            progress: null,
+            answer: "2",
+            elapsedMs: 10_000,
+        });
+        const h2 = createPracticeHistoryEntry({
+            problem: p2,
+            source: "practice",
+            progress: null,
+            answer: "3",
+            elapsedMs: 10_000,
+        });
+        const h3 = createPracticeHistoryEntry({
+            problem: p2Alias,
+            source: "practice",
+            progress: null,
+            answer: "3",
+            elapsedMs: 10_000,
+        });
+
+        await executeTestSubmission({
+            history: [h1, h2, h3],
+            user: { id: "user-1" } as never,
+            sessionId: 99,
+            supabase,
+            targetPaceMode: "auto",
+            targetPaceSeconds: null,
+            trainerSource: {
+                kind: "online",
+                async recordTestSubmissions() {},
+                async finishSession() {},
+            },
+            storage,
+            scheduleRetries: async () => [],
+        });
+
+        expect(updateCount).toBe(1);
+        expect(inCalls).toEqual([{ column: "problem_id", values: [201, 202] }]);
+    });
 });

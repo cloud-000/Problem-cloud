@@ -24,6 +24,8 @@ export interface VerifiedSessionOptions {
     supabaseUrl?: string;
     /** Skip prefetching JWKS when the incoming request carries no auth cookie. */
     hasAuthCookie?: boolean;
+    /** Optional Cloudflare Workers `ctx.waitUntil` so edge cache writes/deletes aren't cancelled. */
+    waitUntil?: (promise: Promise<unknown>) => void;
     fetchFn?: typeof fetch;
     now?: () => number;
 }
@@ -56,6 +58,7 @@ async function loadCachedJwks(
     supabaseUrl: string,
     fetchFn: typeof fetch,
     now: () => number,
+    waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<JwksPayload | null> {
     const url = jwksUrlFor(supabaseUrl);
     const currentTime = now();
@@ -103,7 +106,9 @@ async function loadCachedJwks(
                         "cache-control": `public, max-age=${Math.floor(JWKS_TTL_MS / 1000)}`,
                     },
                 });
-                await edgeCache.put(url, cacheable).catch(() => undefined);
+                const putPromise = edgeCache.put(url, cacheable).catch(() => undefined);
+                if (waitUntil) waitUntil(putPromise);
+                else await putPromise;
             }
 
             return parsed;
@@ -122,9 +127,18 @@ export async function readVerifiedSession(
     auth: SessionAuth,
     options?: VerifiedSessionOptions,
 ): Promise<{ session: Session | null; user: User | null }> {
+    if (options?.hasAuthCookie === false) {
+        return { session: null, user: null };
+    }
+
     let cachedJwks: JwksPayload | null = null;
-    if (options?.supabaseUrl && options.hasAuthCookie !== false) {
-        cachedJwks = await loadCachedJwks(options.supabaseUrl, options.fetchFn ?? fetch, options.now ?? Date.now);
+    if (options?.supabaseUrl) {
+        cachedJwks = await loadCachedJwks(
+            options.supabaseUrl,
+            options.fetchFn ?? fetch,
+            options.now ?? Date.now,
+            options.waitUntil,
+        );
     }
 
     const { data: claimsData, error } = cachedJwks
@@ -135,10 +149,21 @@ export async function readVerifiedSession(
     }
 
     // If Supabase rotated signing keys and GoTrueClient fetched a newer kid
-    // internally, drop the stale cached keyset so subsequent requests refresh.
+    // internally, drop the stale cached keyset from both memory and edge cache.
     const verifiedKid = claimsData.header?.kid;
     if (options?.supabaseUrl && cachedJwks && verifiedKid && !cachedJwks.keys.some((key) => key.kid === verifiedKid)) {
-        jwksMemoryCache.delete(jwksUrlFor(options.supabaseUrl));
+        const jwksUrl = jwksUrlFor(options.supabaseUrl);
+        jwksMemoryCache.delete(jwksUrl);
+        const edgeCache = getEdgeCache();
+        if (edgeCache) {
+            try {
+                const delPromise = edgeCache.delete(jwksUrl).catch(() => undefined);
+                if (options.waitUntil) options.waitUntil(delPromise);
+                else await delPromise;
+            } catch {
+                // Edge cache deletion is best-effort; never fail a verified session.
+            }
+        }
     }
 
     const {

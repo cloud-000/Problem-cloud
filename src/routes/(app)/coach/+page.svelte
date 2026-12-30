@@ -69,12 +69,17 @@
 
         void (async () => {
             try {
+                // `initialize()` populates `coach.bootstrap` (including `historyEnabled`),
+                // which `ensureConversations()` and `selectConversation()` rely on; once
+                // initialized, run conversation load and sidebar history list in parallel.
                 await coach.initialize();
                 const requested = page.url.searchParams.get(CHAT_PARAM);
-                if (requested && requested !== coach.conversationId) {
-                    await coach.selectConversation(requested);
-                }
-                await coach.ensureConversations();
+                await Promise.all([
+                    requested && requested !== coach.conversationId
+                        ? coach.selectConversation(requested)
+                        : Promise.resolve(),
+                    coach.ensureConversations(),
+                ]);
             } finally {
                 adopted = true;
             }

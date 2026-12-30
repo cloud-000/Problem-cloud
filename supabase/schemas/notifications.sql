@@ -68,3 +68,28 @@ grant all on public.notification_reads to service_role;
 
 -- Enable Realtime replication for notifications
 alter publication supabase_realtime add table public.notifications;
+
+create index notifications_created_at_idx
+  on public.notifications(created_at desc, id desc);
+
+create or replace function public.unread_notifications(p_limit integer default 50)
+returns setof public.notifications
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select n.*
+  from public.notifications n
+  where not exists (
+    select 1
+    from public.notification_reads nr
+    where nr.user_id = (select auth.uid())
+      and nr.notification_id = n.id
+  )
+  order by n.created_at desc, n.id desc
+  limit least(200, greatest(1, coalesce(p_limit, 50)));
+$$;
+
+revoke all on function public.unread_notifications(integer) from public, anon;
+grant execute on function public.unread_notifications(integer) to authenticated;

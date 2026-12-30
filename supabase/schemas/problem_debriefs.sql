@@ -40,6 +40,9 @@ create index problem_debriefs_user_bookmarked_idx
   on public.problem_debriefs(user_id)
   where bookmarked;
 
+create index problem_debriefs_user_updated_idx
+  on public.problem_debriefs(user_id, updated_at desc);
+
 -- Keep debrief rows anchored to the canonical problem when an alias id is sent.
 create or replace function public.canonicalize_problem_debrief_problem()
 returns trigger

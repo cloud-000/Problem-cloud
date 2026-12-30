@@ -25,7 +25,11 @@ export const GET: RequestHandler = async ({ url, fetch, platform }) => {
     }
 
     try {
-        const response = await assetResponse(validatedUrl, MEDIA_CACHE_CONTROL, fetch, { useMemoryCache: true });
+        // Avoid duplicating up to 8 MB of ArrayBuffers in Worker isolate RAM when
+        // Cloudflare's PoP-wide edge cache (`caches.default`) is available.
+        const response = await assetResponse(validatedUrl, MEDIA_CACHE_CONTROL, fetch, {
+            useMemoryCache: !edgeCache,
+        });
         putInEdgeCache(edgeCache, cacheKey, response, platform);
         return response;
     } catch (err) {

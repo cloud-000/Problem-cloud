@@ -58,6 +58,7 @@ export class PracticeReviewController {
 
     #deps: PracticeReviewDeps;
     #debriefLoadSeq = 0;
+    #debriefsSeeded = false;
 
     constructor(deps: PracticeReviewDeps) {
         this.#deps = deps;
@@ -146,6 +147,31 @@ export class PracticeReviewController {
         }
     }
 
+    /**
+     * Fetch only `(id, canonical_id, n, tests(name))` for bookmark & review-queue
+     * label hydration on online sources, avoiding downloading 60 full problem
+     * statements + official_solutions (~300 KB -> ~3 KB).
+     */
+    async #fetchSlimProblemLabels(ids: number[]): Promise<Pick<ProblemRow, "id" | "canonical_id" | "n" | "tests">[]> {
+        const sliced = ids.slice(0, 60);
+        if (sliced.length === 0) return [];
+        const source = this.#deps.getSource();
+        if (source.kind === "online") {
+            const supabase = this.#deps.getSupabase();
+            const { data, error } = await supabase
+                .from("problems")
+                .select("id, canonical_id, n, tests(name)")
+                .in("id", sliced);
+            if (!error && Array.isArray(data)) {
+                const order = new Map(sliced.map((id, i) => [id, i]));
+                return (data as unknown as Pick<ProblemRow, "id" | "canonical_id" | "n" | "tests">[]).sort(
+                    (a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+                );
+            }
+        }
+        return source.getProblemsByIds(sliced);
+    }
+
     async hydrateExtraBookmarks(): Promise<void> {
         if (!this.isOnlineAuth) return;
         const activeSession = this.#deps.getActiveSession();
@@ -161,14 +187,14 @@ export class PracticeReviewController {
         }
         this.bookmarksLoading = true;
         try {
-            const rows = await this.#deps.getSource().getProblemsByIds(missing.slice(0, 60));
+            const rows = await this.#fetchSlimProblemLabels(missing);
             this.extraBookmarks = rows.map((p) => {
                 const cid = canonicalProblemId(p);
                 const otherEntry = this.findEntryByCanonicalAnywhere(cid);
                 return {
                     problemId: otherEntry?.problemId ?? p.id,
                     canonicalId: cid,
-                    sourceLabel: formatProblemSourceLabel(p),
+                    sourceLabel: formatProblemSourceLabel(p as ProblemRow),
                     subtitle: otherEntry ? "From another session" : "Saved in Library",
                 };
             });
@@ -204,6 +230,7 @@ export class PracticeReviewController {
     }
 
     seedDebriefs(debriefs: ProblemDebrief[]): void {
+        this.#debriefsSeeded = true;
         this.allDebriefs = debriefs;
         this.bookmarkedCanonicalIds.clear();
         for (const d of debriefs) {
@@ -218,6 +245,7 @@ export class PracticeReviewController {
         if (!this.isOnlineAuth || !source.getDebriefs) return;
         try {
             const rows = await source.getDebriefs();
+            this.#debriefsSeeded = true;
             this.allDebriefs = rows;
             if (rows.length === 0 || rows.some((d) => typeof d.bookmarked === "boolean")) {
                 this.bookmarkedCanonicalIds.clear();
@@ -239,6 +267,9 @@ export class PracticeReviewController {
         const seq = ++this.#debriefLoadSeq;
         const cid = canonicalProblemId(problem);
         this.currentDebrief = this.allDebriefs.find((d) => d.problem_id === cid) ?? null;
+        // Once all user debriefs are seeded (via practice_bootstrap or refreshDebriefs)
+        // and kept current by local mutations, avoid firing a redundant per-problem RTT.
+        if (this.#debriefsSeeded) return;
         source
             .getDebrief(cid)
             .then((row) => {
@@ -272,9 +303,9 @@ export class PracticeReviewController {
                 (id) => !this.findEntryByCanonicalAnywhere(id) && !this.reviewProblemLabels.has(id),
             );
             if (missingIds.length > 0) {
-                const rows = await this.#deps.getSource().getProblemsByIds(missingIds.slice(0, 60));
+                const rows = await this.#fetchSlimProblemLabels(missingIds);
                 for (const p of rows) {
-                    const label = formatProblemSourceLabel(p);
+                    const label = formatProblemSourceLabel(p as ProblemRow);
                     this.reviewProblemLabels.set(p.id, label);
                     this.reviewProblemLabels.set(canonicalProblemId(p), label);
                 }

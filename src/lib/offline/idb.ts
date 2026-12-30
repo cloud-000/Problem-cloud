@@ -133,7 +133,7 @@ class IdbTx implements OfflineTx {
             source instanceof IDBIndex ? source.getAllKeys(range) : source.getAllKeys(range),
         )) as IDBValidKey[];
         const objectStore = this.#store(store);
-        for (const key of keys) await request(objectStore.delete(key));
+        await Promise.all(keys.map((key) => request(objectStore.delete(key))));
         return keys.length;
     }
 

@@ -843,18 +843,19 @@
     async function loadTests() {
         loading = true;
         try {
-            await loadOfflineState();
             if (isLocalMode) {
+                await loadOfflineState();
                 sessions = localOfflineTests.map((item) => item.record.row);
                 errorMsg = null;
                 void loadSeries();
                 return;
             }
             if (user) {
-                sessions = await fetchSessions(supabase);
+                const [, fetched] = await Promise.all([loadOfflineState(), fetchSessions(supabase)]);
+                sessions = fetched;
                 errorMsg = null;
             } else {
-                const repo = await guestPracticeRepository();
+                const [, repo] = await Promise.all([loadOfflineState(), guestPracticeRepository()]);
                 const guestRows = await repo.testSessions();
                 sessions = guestRows.map(guestToSessionRow);
                 errorMsg = null;

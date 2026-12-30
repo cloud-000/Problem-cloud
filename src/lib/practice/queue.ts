@@ -42,7 +42,8 @@ export type CandidateScoringContext = {
     random?: () => number;
 };
 
-export const CANDIDATE_POOL_SIZE = 10;
+export /** Number of candidate problems fetched per slot draw for diversity & quality ranking. */
+const CANDIDATE_POOL_SIZE = 4;
 
 const MAX_RECENT_SLOTS = 8;
 const MAX_RECENT_TOPICS = 4;

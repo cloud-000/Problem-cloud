@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
+import { seedCatalogSeries } from "#lib/catalog-cache.js";
 import { WELCOME_PREFERRED_SERIES, loadWelcomeProblems, type WelcomeProblem } from "./welcome-trainer";
 
 export type WelcomeCatalog = {
@@ -28,7 +29,7 @@ export async function loadWelcomeCatalogDirect(supabase: SupabaseClient<Database
     };
 }
 
-function parseWelcomeCatalogPayload(payload: unknown): WelcomeCatalog | null {
+export function parseWelcomeCatalogPayload(payload: unknown): WelcomeCatalog | null {
     if (payload === null || typeof payload !== "object") return null;
     const obj = payload as Record<string, unknown>;
     if (!Array.isArray(obj.series) || !Array.isArray(obj.welcomeProblems)) return null;
@@ -50,7 +51,7 @@ function parseWelcomeCatalogPayload(payload: unknown): WelcomeCatalog | null {
 }
 
 export async function loadWelcomeCatalog(
-    supabase: SupabaseClient<Database>,
+    supabase?: SupabaseClient<Database>,
     fetcher: typeof fetch = globalThis.fetch,
 ): Promise<WelcomeCatalog> {
     if (typeof window !== "undefined" && typeof fetcher === "function") {
@@ -60,12 +61,36 @@ export async function loadWelcomeCatalog(
             });
             if (response.ok) {
                 const parsed = parseWelcomeCatalogPayload(await response.json());
-                if (parsed) return parsed;
+                if (parsed) {
+                    if (parsed.series.length > 0) seedCatalogSeries(parsed.series);
+                    return parsed;
+                }
             }
         } catch {
             // Fall back to direct Supabase queries below.
         }
     }
 
-    return loadWelcomeCatalogDirect(supabase);
+    if (supabase) {
+        const direct = await loadWelcomeCatalogDirect(supabase);
+        if (direct.series.length > 0) seedCatalogSeries(direct.series);
+        return direct;
+    }
+
+    const [{ createClient }, { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY }] = await Promise.all([
+        import("@supabase/supabase-js"),
+        import("$app/env/public"),
+    ]);
+    const fallbackClient = createClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+        global: { fetch: fetcher },
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+            detectSessionInUrl: false,
+            storageKey: "pc-public-anon",
+        },
+    });
+    const direct = await loadWelcomeCatalogDirect(fallbackClient);
+    if (direct.series.length > 0) seedCatalogSeries(direct.series);
+    return direct;
 }

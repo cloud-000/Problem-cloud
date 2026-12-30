@@ -30,9 +30,17 @@ export function toToast(row: NotificationRow): Toast {
 
 /**
  * Fetch notifications visible to the user (RLS filters `targets`) that they have not
- * yet marked read. Read filtering is done client-side against the user's own read rows.
+ * yet marked read. Prefers the single-RTT `unread_notifications` RPC (indexed
+ * NOT EXISTS) and falls back to the 2-query path if unavailable.
  */
 export async function fetchUnread(supabase: Supabase, userId: string, limit = 50): Promise<NotificationRow[]> {
+    if (typeof supabase.rpc === "function") {
+        const { data, error } = await supabase.rpc("unread_notifications", { p_limit: limit });
+        if (!error && Array.isArray(data)) {
+            return data as NotificationRow[];
+        }
+    }
+
     const [{ data: notifications }, { data: reads }] = await Promise.all([
         supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(limit),
         supabase.from("notification_reads").select("notification_id").eq("user_id", userId),

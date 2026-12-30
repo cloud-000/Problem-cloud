@@ -9,7 +9,6 @@
 import { redirect } from "@sveltejs/kit";
 import { SUPABASE_DEV_SECRET_KEY, SUPABASE_SECRET_KEY } from "$app/env/private";
 import type { LayoutServerLoad } from "./$types";
-import { resolveGuestAppShellAccess } from "#lib/guest-app-shell.js";
 import { withSessionPresetReturn } from "#lib/practice-launch.js";
 import { aiCoachEnabled } from "#lib/server/ai/config.js";
 import {
@@ -23,36 +22,41 @@ function profileCacheSecret(): string {
     return SUPABASE_SECRET_KEY || SUPABASE_DEV_SECRET_KEY || "";
 }
 
-export const load: LayoutServerLoad = async ({ locals: { session, user, supabase }, cookies, route, url }) => {
-    const sharedSession =
-        (route.id === "/(app)/practice" || route.id === "/(app)/tests") &&
-        (url.searchParams.has("create") || url.searchParams.has("mock_test"));
-    if (!user && !sharedSession && !resolveGuestAppShellAccess(cookies, url)) redirect(303, "/welcome");
+/**
+ * Deliberately avoids reading `route` or `url` so SvelteKit does NOT re-run
+ * this server layout load (nor fetch `/__data.json`) on client-side navigations
+ * between `(app)` routes. Guest shell redirects and `/settings`/`/admin` cache
+ * bypasses are handled once per server request in `src/hooks.server.ts`.
+ */
+export const load: LayoutServerLoad = async ({
+    locals: { session, user, supabase, isSecure, bypassProfileCache, preloadedProfile, completeProfileNext },
+    cookies,
+    depends,
+}) => {
+    depends("supabase:auth");
 
-    let profile = null;
+    let profile = preloadedProfile ?? null;
+    let cacheHit = false;
     if (user) {
         const secret = profileCacheSecret();
-        // Always read live from Postgres on settings/admin so profile edits and
-        // privilege badges reflect immediately; serve verified cache elsewhere.
-        const bypassCache = route.id === "/(app)/settings" || route.id === "/(app)/admin";
 
-        if (!bypassCache && secret) {
+        if (!profile && !bypassProfileCache && secret) {
             profile = await readCachedProfile(cookies, user.id, secret);
+            cacheHit = profile !== null;
         }
 
         if (!profile) {
             const { data: profileData } = await supabase.from("profiles").select("*").eq("id", user.id).single();
             profile = profileData;
+        }
 
-            if (profile?.username && secret) {
-                await writeCachedProfile(cookies, profile, secret, url.protocol === "https:");
-            }
+        if (profile?.username && secret && (bypassProfileCache || !cacheHit)) {
+            await writeCachedProfile(cookies, profile, secret, Boolean(isSecure));
         }
 
         if (!profile?.username) {
             clearCachedProfile(cookies);
-            const next = sharedSession ? `${url.pathname}${url.search}` : null;
-            redirect(303, withSessionPresetReturn("/auth/complete-profile", next));
+            redirect(303, withSessionPresetReturn("/auth/complete-profile", completeProfileNext ?? null));
         }
     } else if (cookies.get(PROFILE_CACHE_COOKIE)) {
         clearCachedProfile(cookies);
@@ -62,8 +66,6 @@ export const load: LayoutServerLoad = async ({ locals: { session, user, supabase
         session,
         user,
         profile,
-        // Never serialize the HttpOnly profile cache cookie into client payload.
-        cookies: cookies.getAll().filter(({ name }) => name !== PROFILE_CACHE_COOKIE),
         // Guests may use browser-local BYOK connections. The Coach bootstrap keeps
         // server-owned providers (including the hosted offer) behind authentication.
         aiCoachEnabled: aiCoachEnabled(),

@@ -10,14 +10,16 @@
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
 
-    let limit = $state(50);
-    let entries = $state<LeaderboardEntry[]>([]);
+    const PAGE_SIZE = 50;
+    let entries = $state.raw<LeaderboardEntry[]>([]);
+    let hasMore = $state(false);
+    let loadingMore = $state(false);
     let mySummary = $state<{ rank: number; entry: LeaderboardEntry } | null>(null);
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let loadSeq = 0;
 
-    async function loadMyRank(userId: string, rows: LeaderboardEntry[], seq: number) {
+    async function loadMyRankFallback(userId: string, rows: LeaderboardEntry[], seq: number) {
         if (rows.some((e) => e.user_id === userId)) {
             if (seq === loadSeq) mySummary = null;
             return;
@@ -35,8 +37,9 @@
             }
             const { count: aheadCount, error: countError } = await supabase
                 .from("player_ratings")
-                .select("user_id, profiles!inner(username)", { count: "exact", head: true })
+                .select("user_id", { count: "exact", head: true })
                 .eq("scope", "overall")
+                .gt("matches", 0)
                 .or(`rating.gt.${myRow.rating},and(rating.eq.${myRow.rating},matches.gt.${myRow.matches})`);
             if (seq !== loadSeq) return;
             if (countError || aheadCount === null) {
@@ -59,16 +62,73 @@
         }
     }
 
-    async function loadData() {
+    async function fetchPageViaRpc(offset: number): Promise<{
+        entries: LeaderboardEntry[];
+        hasMore: boolean;
+        mySummary: { rank: number; entry: LeaderboardEntry } | null;
+    } | null> {
+        if (typeof supabase.rpc !== "function") return null;
+        const { data: rpcData, error } = await supabase.rpc("leaderboard_page", {
+            p_limit: PAGE_SIZE,
+            p_offset: offset,
+        });
+        if (error || !rpcData || typeof rpcData !== "object") return null;
+        const payload = rpcData as {
+            entries?: Array<{
+                user_id: string;
+                rating: number;
+                rd: number;
+                matches: number;
+                profiles?: { username?: string | null } | null;
+            }>;
+            hasMore?: boolean;
+            mySummary?: { rating: number; rd: number; matches: number; rank: number } | null;
+        };
+        const mapped: LeaderboardEntry[] = (payload.entries ?? []).map((row) => ({
+            user_id: row.user_id,
+            username: row.profiles?.username ?? null,
+            rating: row.rating,
+            rd: row.rd,
+            matches: row.matches,
+            last_match_at: null,
+        }));
+        let summary: { rank: number; entry: LeaderboardEntry } | null = null;
+        if (user && payload.mySummary && !mapped.some((e) => e.user_id === user.id)) {
+            summary = {
+                rank: Number(payload.mySummary.rank),
+                entry: {
+                    user_id: user.id,
+                    username: data.profile?.username ?? null,
+                    rating: payload.mySummary.rating,
+                    rd: payload.mySummary.rd,
+                    matches: payload.mySummary.matches,
+                    last_match_at: null,
+                },
+            };
+        }
+        return { entries: mapped, hasMore: Boolean(payload.hasMore), mySummary: summary };
+    }
+
+    async function loadInitial() {
         const seq = ++loadSeq;
         loading = true;
         try {
-            const rows = await fetchLeaderboard(supabase, limit);
+            const rpc = await fetchPageViaRpc(0);
+            if (seq !== loadSeq) return;
+            if (rpc) {
+                entries = rpc.entries;
+                hasMore = rpc.hasMore;
+                mySummary = rpc.mySummary;
+                errorMsg = null;
+                return;
+            }
+            const rows = await fetchLeaderboard(supabase, PAGE_SIZE);
             if (seq !== loadSeq) return;
             entries = rows;
+            hasMore = rows.length >= PAGE_SIZE;
             errorMsg = null;
             if (user) {
-                void loadMyRank(user.id, rows, seq);
+                void loadMyRankFallback(user.id, rows, seq);
             } else {
                 mySummary = null;
             }
@@ -80,8 +140,40 @@
         }
     }
 
+    async function loadMore() {
+        if (loadingMore || !hasMore) return;
+        const seq = loadSeq;
+        loadingMore = true;
+        try {
+            const rpc = await fetchPageViaRpc(entries.length);
+            if (seq !== loadSeq) return;
+            if (rpc) {
+                const seen = new Set(entries.map((e) => e.user_id));
+                const next = [...entries, ...rpc.entries.filter((e) => !seen.has(e.user_id))];
+                entries = next;
+                hasMore = rpc.hasMore;
+                if (user && next.some((e) => e.user_id === user.id)) {
+                    mySummary = null;
+                }
+                return;
+            }
+            const nextLimit = entries.length + PAGE_SIZE;
+            const rows = await fetchLeaderboard(supabase, nextLimit);
+            if (seq !== loadSeq) return;
+            entries = rows;
+            hasMore = rows.length >= nextLimit;
+            if (user && rows.some((e) => e.user_id === user.id)) {
+                mySummary = null;
+            }
+        } catch (e) {
+            if (seq === loadSeq) errorMsg = (e as Error).message || "Failed to load more players";
+        } finally {
+            if (seq === loadSeq) loadingMore = false;
+        }
+    }
+
     $effect(() => {
-        void loadData();
+        void loadInitial();
     });
 </script>
 
@@ -125,7 +217,7 @@
                 role="alert"
             >
                 <p class="type-secondary text-destructive">{errorMsg}</p>
-                <Button variant="outline" onclick={loadData} class="shrink-0">Try again</Button>
+                <Button variant="outline" onclick={() => void loadInitial()} class="shrink-0">Try again</Button>
             </div>
         {:else if entries.length === 0}
             <div class="flex flex-col items-start gap-4 border-y border-border/60 py-8">
@@ -244,9 +336,11 @@
                 {/each}
             </ol>
 
-            {#if entries.length >= limit}
+            {#if hasMore}
                 <div class="flex justify-center pt-2">
-                    <Button variant="outline" onclick={() => (limit += 50)}>Load more players</Button>
+                    <Button variant="outline" disabled={loadingMore} onclick={() => void loadMore()}>
+                        {loadingMore ? "Loading…" : "Load more players"}
+                    </Button>
                 </div>
             {/if}
         {/if}

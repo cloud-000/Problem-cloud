@@ -1,20 +1,33 @@
 <script lang="ts">
     import { invalidate } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { untrack } from "svelte";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { hostedPeriodLabel } from "#lib/ai/hosted-allowance.js";
     import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
+    import { hostedAllowanceStore } from "#lib/state/hosted-allowance.svelte.js";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
     let { session } = $derived(data);
     type AllowanceState =
         { status: "pending" } | { status: "ready"; value: HostedAllowance | null } | { status: "unavailable" };
-    let allowanceState = $state<AllowanceState>({ status: "pending" });
+    let allowanceState = $state<AllowanceState>(
+        untrack(() =>
+            data.serverAllowance !== undefined
+                ? { status: "ready", value: data.serverAllowance ?? null }
+                : { status: "pending" },
+        ),
+    );
     let allowance = $derived(allowanceState.status === "ready" ? allowanceState.value : null);
     $effect(() => {
+        if (data.serverAllowance !== undefined) {
+            allowanceState = { status: "ready", value: data.serverAllowance ?? null };
+            if (data.user) hostedAllowanceStore.seed(data.user.id, data.serverAllowance ?? null);
+            return;
+        }
         const pending = data.hostedAllowance;
         let current = true;
         allowanceState = { status: "pending" };
@@ -72,6 +85,7 @@
 
     async function retry() {
         allowanceState = { status: "pending" };
+        hostedAllowanceStore.invalidate();
         await invalidate("ai:hosted-usage");
     }
 </script>

@@ -14,6 +14,10 @@ declare global {
             }>;
             session: Session | null;
             user: User | null;
+            isSecure?: boolean;
+            bypassProfileCache?: boolean;
+            preloadedProfile?: Database["public"]["Tables"]["profiles"]["Row"] | null;
+            completeProfileNext?: string | null;
         }
         /**
          * Every field here is supplied by the `(app)` layout load and is

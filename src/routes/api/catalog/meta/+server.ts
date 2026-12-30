@@ -52,6 +52,12 @@ export const GET: RequestHandler = async ({ url, fetch, platform }) => {
         let payload: CatalogMetaResponse;
         if (includeWelcome) {
             const welcome = await loadWelcomeCatalogDirect(supabase);
+            if (welcome.series.length === 0 || welcome.problems.length === 0) {
+                return json(
+                    { error: "Welcome catalog unavailable" },
+                    { status: 503, headers: { "cache-control": "no-store" } },
+                );
+            }
             payload = {
                 series: welcome.series,
                 problemCount: welcome.problemCount,

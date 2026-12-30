@@ -6,6 +6,7 @@ import {
     PROGRESS_SELECT,
     RATING_SELECT,
     CANONICAL_STATE_SELECT,
+    PUBLIC_CANONICAL_STATE_SELECT,
     normalizeEmbeds,
     type ProblemRow,
 } from "#lib/library.js";
@@ -1263,12 +1264,14 @@ export async function nextPracticeProblem(
 export async function fetchTestProblems(supabase: Supabase, testId: number): Promise<ProblemRow[]> {
     const { data, error } = await supabase
         .from("problems")
-        .select(PROBLEM_SELECT)
+        .select(`${PROBLEM_SELECT}, ${RATING_SELECT}, ${PUBLIC_CANONICAL_STATE_SELECT}`)
         .eq("test_id", testId)
         .order("n")
         .order("id");
     if (error) throw error;
-    return ((data ?? []) as unknown as ProblemRow[]).filter((p) => Boolean(p.statement?.trim()));
+    return ((data ?? []) as unknown as Array<ProblemRow & Parameters<typeof normalizeEmbeds>[0]>)
+        .map((row) => normalizeEmbeds(row) as ProblemRow)
+        .filter((p) => Boolean(p.statement?.trim()));
 }
 
 /**
@@ -1278,10 +1281,16 @@ export async function fetchTestProblems(supabase: Supabase, testId: number): Pro
 export async function fetchProblemsByIds(supabase: Supabase, problemIds: number[]): Promise<ProblemRow[]> {
     const uniqueIds = [...new Set(problemIds.filter((id) => Number.isInteger(id) && id > 0))];
     if (uniqueIds.length === 0) return [];
-    const { data, error } = await supabase.from("problems").select(PROBLEM_SELECT).in("id", uniqueIds);
+    const { data, error } = await supabase
+        .from("problems")
+        .select(`${PROBLEM_SELECT}, ${RATING_SELECT}, ${PUBLIC_CANONICAL_STATE_SELECT}`)
+        .in("id", uniqueIds);
     if (error) throw error;
     const byId = new Map<number, ProblemRow>(
-        ((data ?? []) as unknown as ProblemRow[]).filter((p) => Boolean(p.statement?.trim())).map((p) => [p.id, p]),
+        ((data ?? []) as unknown as Array<ProblemRow & Parameters<typeof normalizeEmbeds>[0]>)
+            .map((row) => normalizeEmbeds(row) as ProblemRow)
+            .filter((p) => Boolean(p.statement?.trim()))
+            .map((p) => [p.id, p]),
     );
     return problemIds.map((id) => byId.get(id)).filter((row): row is ProblemRow => Boolean(row));
 }

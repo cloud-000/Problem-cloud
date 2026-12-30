@@ -105,7 +105,7 @@ create table public.player_ratings (
 );
 
 -- Leaderboard: top ratings within a scope.
-create index player_ratings_scope_rating_idx on public.player_ratings(scope, rating desc);
+create index player_ratings_scope_rating_idx on public.player_ratings(scope, rating desc, matches desc);
 
 -- Current problem rating, one row per (problem, scope). For problems the
 -- non-'overall' scope equals the problem's own topic.
@@ -132,7 +132,7 @@ create table public.problem_ratings (
 );
 
 -- Matchmaking: "unseen problems within +/- X of my rating" scans by (scope, rating).
-create index problem_ratings_scope_rating_idx on public.problem_ratings(scope, rating);
+create index problem_ratings_scope_rating_idx on public.problem_ratings(scope, rating, problem_id);
 
 -- Per-match rating snapshots, for climb/convergence charts. Appended live by
 -- the rating trigger; the recompute rewrites the whole series on a rebuild.
@@ -492,26 +492,41 @@ begin
 
   par := public.rating_params();
 
-  insert into public.player_ratings (user_id, scope, rating, rd)
-    values (new.user_id, 'overall', par.seed_rating, par.seed_rd)
-    on conflict (user_id, scope) do nothing;
-  select * into strict pr from public.player_ratings
+  select * into pr from public.player_ratings
    where user_id = new.user_id and scope = 'overall'
    for update;
+  if not found then
+    insert into public.player_ratings (user_id, scope, rating, rd)
+      values (new.user_id, 'overall', par.seed_rating, par.seed_rd)
+      on conflict (user_id, scope) do nothing;
+    select * into strict pr from public.player_ratings
+     where user_id = new.user_id and scope = 'overall'
+     for update;
+  end if;
 
-  insert into public.problem_ratings (problem_id, scope, rating, rd)
-    values (new.problem_id, 'overall', par.seed_rating, par.seed_rd)
-    on conflict (problem_id, scope) do nothing;
-  select * into strict qr from public.problem_ratings
+  select * into qr from public.problem_ratings
    where problem_id = new.problem_id and scope = 'overall'
    for update;
+  if not found then
+    insert into public.problem_ratings (problem_id, scope, rating, rd)
+      values (new.problem_id, 'overall', par.seed_rating, par.seed_rd)
+      on conflict (problem_id, scope) do nothing;
+    select * into strict qr from public.problem_ratings
+     where problem_id = new.problem_id and scope = 'overall'
+     for update;
+  end if;
 
-  insert into public.problem_rating_stats (problem_id)
-    values (new.problem_id)
-    on conflict (problem_id) do nothing;
-  select * into strict st from public.problem_rating_stats
+  select * into st from public.problem_rating_stats
    where problem_id = new.problem_id
    for update;
+  if not found then
+    insert into public.problem_rating_stats (problem_id)
+      values (new.problem_id)
+      on conflict (problem_id) do nothing;
+    select * into strict st from public.problem_rating_stats
+     where problem_id = new.problem_id
+     for update;
+  end if;
 
   select (choices is not null) into mcq from public.problems where id = new.problem_id;
 

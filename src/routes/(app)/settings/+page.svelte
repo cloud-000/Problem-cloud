@@ -11,8 +11,9 @@
     import { Select } from "#lib/components/select/index.js";
     import { StatusTag } from "#lib/components/status-tag/index.js";
     import { Switch } from "#lib/components/toggle/index.js";
-    import { getAppScrollViewport } from "#lib/components/virtual-list/index.js";
-    import { hostedPeriodLabel, type HostedAllowance } from "#lib/ai/hosted-allowance.js";
+    import { getAppScrollViewport } from "#lib/components/virtual-list/context.js";
+    import { hostedPeriodLabel } from "#lib/ai/hosted-allowance.js";
+    import { hostedAllowanceStore } from "#lib/state/hosted-allowance.svelte.js";
     import { validateUsername } from "#lib/auth.js";
     import { clearHomeSnapshot } from "#lib/home-snapshot.js";
     import { modal } from "#lib/state/modal.svelte.js";
@@ -22,7 +23,6 @@
     import { Theme } from "#lib/utils/Theme.svelte.js";
     import { cn } from "#lib/utils.js";
     import AIConnectionsSection from "./AIConnectionsSection.svelte";
-    import FeedbackModal from "./FeedbackModal.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -95,26 +95,7 @@
         }
     }
 
-    let hostedAllowance = $state<HostedAllowance | null>(null);
-    $effect(() => {
-        const pending = data.hostedAllowance;
-        if (!pending) {
-            hostedAllowance = null;
-            return;
-        }
-        let current = true;
-        Promise.resolve(pending).then(
-            (value) => {
-                if (current) hostedAllowance = value ?? null;
-            },
-            () => {
-                if (current) hostedAllowance = null;
-            },
-        );
-        return () => {
-            current = false;
-        };
-    });
+    let hostedAllowance = $derived(hostedAllowanceStore.forUser(user?.id ?? null));
 
     type SectionId = "appearance" | "ai" | "account" | "feedback" | "advanced";
 
@@ -148,7 +129,15 @@
 
     function openFeedback() {
         if (!user) return;
-        modal.show(FeedbackModal, { supabase, user }, { title: "Send feedback", size: "md" });
+        const currentUser = user;
+        const client = supabase;
+        void import("./FeedbackModal.svelte")
+            .then(({ default: FeedbackModal }) => {
+                modal.show(FeedbackModal, { supabase: client, user: currentUser }, { title: "Send feedback", size: "md" });
+            })
+            .catch(() => {
+                toasts.error("Couldn't open feedback form. Check your connection and try again.");
+            });
     }
 
     function lockActiveSection(id: SectionId) {

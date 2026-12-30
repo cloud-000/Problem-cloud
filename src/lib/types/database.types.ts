@@ -715,14 +715,14 @@ isOneToOne: false
                   ]
                 },problems: {
                   Row: {
-                    answer_index: number | null,answer_status: string | null,aops_id: number | null,built_at: string,bundle_key: string | null,canonical_id: number | null,choices: (string)[] | null,coupling_kind: string | null,id: number,is_computational: boolean,n: number,notes: string | null,official_solutions: (string)[] | null,quality: number | null,response_kind: string | null,source_links: Json | null,standalone: boolean,statement: string | null,sync_key: string | null,tags: (string)[] | null,test_id: number | null,topic: string | null,verified: boolean
+                    answer_index: number | null,answer_status: string | null,aops_id: number | null,built_at: string,bundle_key: string | null,canonical_id: number | null,choices: (string)[] | null,coupling_kind: string | null,has_solution: boolean | null,id: number,is_computational: boolean,n: number,notes: string | null,official_solutions: (string)[] | null,quality: number | null,response_kind: string | null,source_links: Json | null,standalone: boolean,statement: string | null,sync_key: string | null,tags: (string)[] | null,test_id: number | null,topic: string | null,verified: boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,id?: number,is_computational?: boolean,n: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
+                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,has_solution?: never,id?: number,is_computational?: boolean,n: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
                   }
                   Update: {
-                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,id?: number,is_computational?: boolean,n?: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
+                    answer_index?: number | null,answer_status?: string | null,aops_id?: number | null,built_at?: string,bundle_key?: string | null,canonical_id?: number | null,choices?: (string)[] | null,coupling_kind?: string | null,has_solution?: never,id?: number,is_computational?: boolean,n?: number,notes?: string | null,official_solutions?: (string)[] | null,quality?: number | null,response_kind?: string | null,source_links?: Json | null,standalone?: boolean,statement?: string | null,sync_key?: string | null,tags?: (string)[] | null,test_id?: number | null,topic?: string | null,verified?: boolean
                   }
                   Relationships: [
                     {
@@ -1191,6 +1191,12 @@ home_dashboard:
 is_gradeable:
 { Args: { p_answer_index: number,p_answer_status: string,p_choices: (string)[],p_statement: string }; Returns: boolean
                            },
+leaderboard_page:
+{ Args: { p_limit?: number,p_offset?: number }; Returns: Json
+                           },
+library_discover_problems:
+{ Args: { p_params?: Json }; Returns: Json
+                           },
 offline_abandon_checkout:
 { Args: { p_checkout_id: string }; Returns: undefined
                            },
@@ -1221,6 +1227,9 @@ offline_sync_v2:
 offline_workspace_snapshot:
 { Args: { p_user_id: string }; Returns: Json
                            },
+practice_append_entry:
+{ Args: { p_canonical_id: number,p_client_key?: string,p_position: number,p_problem_id: number,p_session_id: number,p_source_label: string }; Returns: Json
+                           },
 practice_bootstrap:
 { Args: { p_requested_session_id?: number }; Returns: Json
                            },
@@ -1236,6 +1245,9 @@ progress_breakdown:
 { Args: { p_computational?: boolean,p_dimension: string,p_from?: string,p_series?: (number)[],p_source?: string,p_to?: string,p_topics?: (string)[],p_tz?: string }; Returns: {
               bucket_key: string,bucket_label: string,correct: number,distinct_problems: number,first_correct: number,first_graded: number,graded: number,graded_time_ms: number,graded_timed: number,last_activity: string,seen: number,skipped: number
             }[]
+                           },
+progress_dashboard:
+{ Args: { p_pace_limit?: number,p_rating_limit?: number }; Returns: Json
                            },
 rating_grade:
 { Args: { a: number,correct: boolean,elapsed_ms: number,enc_ms: number,is_mcq: boolean,k: number,ln_ewma: number,par: Omit<Database["public"]['Tables']["rating_params"]['Row'], Database["public"]['Tables']["rating_params"]['ComputedFields']>,solve_count: number,tries_used?: number }; Returns: Record<string, unknown>
@@ -1294,8 +1306,16 @@ review_problem_report:
 review_workspace_summary:
 { Args: { p_limit?: number }; Returns: Json
                            },
+review_workspace_summary_page:
+{ Args: { p_before_created_at?: string,p_before_id?: number,p_limit?: number }; Returns: Json
+                           },
 safe_timezone:
 { Args: { p_tz: string }; Returns: string
+                           },
+series_test_coverage:
+{ Args: { p_series_id: number }; Returns: {
+              attempted_count: number,solved_count: number,test_id: number
+            }[]
                            },
 set_feedback_status:
 { Args: { p_feedback_id: number,p_status: string }; Returns: undefined
@@ -1329,7 +1349,23 @@ sync_unmatched_problems:
 { Args: Record<PropertyKey, never>; Returns: {
               n: number,problem_id: number,sync_key: string,test_id: number,test_name: string
             }[]
-                           }
+                           },
+unread_notifications:
+{ Args: { p_limit?: number }; Returns: {
+              created_at: string,
+id: number,
+message: string,
+payload: Json | null,
+sender_id: string | null,
+targets: (string)[] | null,
+title: string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "notifications"
+        isOneToOne: false
+        isSetofReturn: true
+      } }
           }
           Enums: {
             [_ in never]: never

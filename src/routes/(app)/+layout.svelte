@@ -1,13 +1,15 @@
 <script lang="ts">
     import { page } from "$app/state";
     import { enhance } from "$app/forms";
-    import { afterNavigate, goto } from "$app/navigation";
+    import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { browser } from "$app/env";
+    import { PUBLIC_SUPABASE_URL } from "$app/env/public";
     import { onMount } from "svelte";
     import { fromAction } from "svelte/attachments";
     import { MediaQuery } from "svelte/reactivity";
     import { Button } from "#lib/components/button/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import { ToastContainer } from "#lib/components/toast/index.js";
     import { ModalContainer } from "#lib/components/modal/index.js";
     import { Icon } from "#lib/components/icon/index.js";
@@ -15,7 +17,7 @@
     import CoachLauncher from "#lib/components/coach/coach-launcher.svelte";
     import type { Component } from "svelte";
     import { UtilityPanel, UtilityPanelRegister } from "#lib/components/utility-panel/index.js";
-    import { setAppScrollViewport } from "#lib/components/virtual-list/index.js";
+    import { setAppScrollViewport } from "#lib/components/virtual-list/context.js";
     import { cn } from "#lib/utils.js";
     import { toasts, type Toast } from "#lib/state/toast.svelte.js";
     import { fetchUnread, subscribeToNotifications, markRead, toToast } from "#lib/notifications.js";
@@ -30,9 +32,14 @@
     import { Theme } from "#lib/utils/Theme.svelte.js";
     import { configureOnboardingAck } from "#lib/onboarding/index.js";
     import { clearHomeSnapshot } from "#lib/home-snapshot.js";
+    import {
+        GUEST_APP_SHELL_COOKIE,
+        evaluateGuestAppNavigation,
+        markGuestSeenAppShell,
+    } from "#lib/guest-app-shell.js";
+    import { hostedAllowanceStore } from "#lib/state/hosted-allowance.svelte.js";
     import { loadSidebarExpanded, saveSidebarExpanded } from "#lib/sidebar-persistence.js";
     import type { OfflineSyncStatus } from "#lib/offline/sync.js";
-    import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
     import MobileNavSheet from "./MobileNavSheet.svelte";
     import AppSidebar from "./AppSidebar.svelte";
     import MobileBottomNav from "./MobileBottomNav.svelte";
@@ -52,23 +59,7 @@
     let { data, children } = $props();
     let { supabase, session, user, profile } = $derived(data);
 
-    let hostedAllowance = $state<HostedAllowance | null>(null);
-    $effect(() => {
-        const pending = data.hostedAllowance;
-        let current = true;
-        hostedAllowance = null;
-        Promise.resolve(pending).then(
-            (value) => {
-                if (current) hostedAllowance = value ?? null;
-            },
-            () => {
-                if (current) hostedAllowance = null;
-            },
-        );
-        return () => {
-            current = false;
-        };
-    });
+    let hostedAllowance = $derived(hostedAllowanceStore.forUser(user?.id ?? null));
 
     let aiCoachEnabled = $derived(Boolean(data.aiCoachEnabled));
     let coachFabVisible = $derived(
@@ -78,15 +69,22 @@
     let hydrated = $state(false);
     let syncStatus = $state<OfflineSyncStatus>({ state: "idle", pending: 0 });
     let CoachPanelComponent = $state<Component | null>(null);
+    let coachPanelLoadError = $state(false);
+    let coachPanelRetry = $state(0);
     setAppScrollViewport({ getElement: () => appScrollViewport });
 
     $effect(() => {
-        if (!aiCoachEnabled || utilityPanel.activeView !== "coach" || CoachPanelComponent) {
+        void coachPanelRetry;
+        if (!aiCoachEnabled || utilityPanel.activeView !== "coach" || CoachPanelComponent || coachPanelLoadError) {
             return;
         }
-        void import("#lib/components/coach/coach-panel.svelte").then((mod) => {
-            CoachPanelComponent = mod.default;
-        });
+        void import("#lib/components/coach/coach-panel.svelte")
+            .then((mod) => {
+                CoachPanelComponent = mod.default;
+            })
+            .catch(() => {
+                coachPanelLoadError = true;
+            });
     });
 
     $effect(() => {
@@ -161,7 +159,23 @@
         if (!user) return;
         const now = Date.now();
         const activityCutoff = now - 15 * 60 * 1000;
-        if (profile && new Date(profile.last_active_at).getTime() < activityCutoff) {
+        const pingKey = `pc:last-active-ping:${user.id}`;
+        let lastPinged = 0;
+        try {
+            lastPinged = Number(sessionStorage.getItem(pingKey) ?? "0") || 0;
+        } catch {
+            lastPinged = 0;
+        }
+        if (
+            lastPinged < activityCutoff &&
+            profile &&
+            new Date(profile.last_active_at).getTime() < activityCutoff
+        ) {
+            try {
+                sessionStorage.setItem(pingKey, String(now));
+            } catch {
+                // Ignore storage errors.
+            }
             supabase
                 .from("profiles")
                 .update({ last_active_at: new Date(now).toISOString() })
@@ -176,24 +190,50 @@
         let disposed = false;
         let stopSync: (() => void) | null = null;
         let unsubscribeStatus: (() => void) | null = null;
+        let idleId: number | null = null;
+        let timerId: ReturnType<typeof setTimeout> | null = null;
         const userId = user.id;
         const label = profile?.username ?? session?.user?.email ?? null;
         const client = supabase;
 
-        void import("#lib/offline/sync.js").then(({ offlineSyncStatus, startForegroundOfflineSync }) => {
+        // Defer importing the 81 KB offline sync + IndexedDB stack until idle so
+        // cold page loads never pay its parse/open cost before first interaction.
+        const startOfflineSync = () => {
             if (disposed) return;
-            unsubscribeStatus = offlineSyncStatus().subscribe((value) => {
-                syncStatus = value;
-            });
-            stopSync = startForegroundOfflineSync({
-                userId,
-                label,
-                supabase: client,
-            });
-        });
+            void import("#lib/offline/sync.js")
+                .then(({ offlineSyncStatus, startForegroundOfflineSync }) => {
+                    if (disposed) return;
+                    unsubscribeStatus = offlineSyncStatus().subscribe((value) => {
+                        syncStatus = value;
+                    });
+                    stopSync = startForegroundOfflineSync({
+                        userId,
+                        label,
+                        supabase: client,
+                    });
+                })
+                .catch(() => undefined);
+        };
+
+        const win =
+            typeof window !== "undefined"
+                ? (window as Window & {
+                      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+                      cancelIdleCallback?: (id: number) => void;
+                  })
+                : null;
+        if (win && typeof win.requestIdleCallback === "function") {
+            idleId = win.requestIdleCallback(startOfflineSync, { timeout: 3000 });
+        } else {
+            timerId = setTimeout(startOfflineSync, 2000);
+        }
 
         return () => {
             disposed = true;
+            if (idleId !== null && win?.cancelIdleCallback) {
+                win.cancelIdleCallback(idleId);
+            }
+            if (timerId !== null) clearTimeout(timerId);
             stopSync?.();
             unsubscribeStatus?.();
         };
@@ -214,9 +254,13 @@
         if (!user) return;
         const currentUser = user;
         const client = supabase;
-        void import("./settings/FeedbackModal.svelte").then(({ default: FeedbackModal }) => {
-            modal.show(FeedbackModal, { supabase: client, user: currentUser }, { title: "Send feedback", size: "md" });
-        });
+        void import("./settings/FeedbackModal.svelte")
+            .then(({ default: FeedbackModal }) => {
+                modal.show(FeedbackModal, { supabase: client, user: currentUser }, { title: "Send feedback", size: "md" });
+            })
+            .catch(() => {
+                toasts.error("Couldn't open feedback form. Check your connection and try again.");
+            });
     }
 
     const navigateTo = (href: string) => {
@@ -272,6 +316,22 @@
         })),
     );
 
+    beforeNavigate((navigation) => {
+        if (user) return;
+        const target = navigation.to?.url;
+        if (!target || target.origin !== location.origin) return;
+        const hasGuestCookie = document.cookie
+            .split(";")
+            .some((part) => part.trim() === `${GUEST_APP_SHELL_COOKIE}=1`);
+        const decision = evaluateGuestAppNavigation(target, hasGuestCookie);
+        if (decision === "allow-and-mark") {
+            markGuestSeenAppShell();
+        } else if (decision === "redirect-welcome") {
+            navigation.cancel();
+            void goto(resolve("welcome"));
+        }
+    });
+
     afterNavigate(() => {
         shell.closeMobileNavSheet();
     });
@@ -311,6 +371,7 @@
 <svelte:window onkeydown={handleCoachShortcut} />
 
 <svelte:head>
+    <link rel="preconnect" href={PUBLIC_SUPABASE_URL} crossorigin="anonymous" />
     {#if guestRouteBlocked}
         <title>Sign in required · ProblemCloud</title>
     {/if}
@@ -460,6 +521,16 @@
         >
             {#if CoachPanelComponent}
                 <CoachPanelComponent />
+            {:else if coachPanelLoadError}
+                <LazyLoadError
+                    title="Couldn't load AI Coach"
+                    fullHeight
+                    onRetry={() => {
+                        coachPanelLoadError = false;
+                        coachPanelRetry += 1;
+                    }}
+                    onClose={() => utilityPanel.close()}
+                />
             {/if}
         </UtilityPanelRegister>
         <CoachLauncher />

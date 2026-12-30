@@ -113,6 +113,29 @@ export function hasSharedPresetParams(url: UrlWithSearchParams): boolean {
     return params.has("create") || params.has("mock_test");
 }
 
+/**
+ * Decide whether a client-side navigation by a signed-out guest inside `(app)`
+ * should be redirected to `/welcome`.
+ */
+export function evaluateGuestAppNavigation(
+    target: Pick<URL, "pathname" | "searchParams">,
+    hasGuestCookie: boolean,
+): "allow" | "allow-and-mark" | "redirect-welcome" {
+    if (
+        target.pathname.startsWith("/welcome") ||
+        target.pathname.startsWith("/auth/") ||
+        target.pathname.startsWith("/offline")
+    ) {
+        return "allow";
+    }
+    if (hasGuestCookie) return "allow";
+    if (isGuestEntryUrl(target)) return "allow-and-mark";
+    const isSharedEntry =
+        (target.pathname === "/practice" || target.pathname === "/tests") && hasSharedPresetParams(target);
+    if (isSharedEntry) return "allow-and-mark";
+    return "redirect-welcome";
+}
+
 export function shouldAutoOpenGuestQuickSetup(input: {
     isAuthenticated: boolean;
     url: UrlWithSearchParams;

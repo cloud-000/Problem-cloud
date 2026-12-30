@@ -3,6 +3,7 @@
     import { dev } from "$app/env";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import { Input } from "#lib/components/input/index.js";
     import * as Page from "#lib/components/page/index.js";
     import { Select } from "#lib/components/select/index.js";
@@ -29,13 +30,9 @@
     import { triggerOfflineSyncNow } from "#lib/offline/sync.js";
     import Track from "../../routes/(app)/practice/Track.svelte";
     import { createTrackValue, type TrackValue } from "../../routes/(app)/practice/practice-settings";
-    import DownloadedPracticeRoute from "../../routes/(app)/practice/DownloadedPracticeRoute.svelte";
-    import LibraryPage from "../../routes/(app)/library/+page.svelte";
-    import TestsPage from "../../routes/(app)/tests/+page.svelte";
     import { formatMockTestName } from "../../routes/(app)/practice/contest-scoring";
     import { offlinePresentation, type OfflinePresentation } from "#lib/offline/presentations.js";
     import { offlineMode } from "#lib/state/offline-mode.svelte.js";
-    import AppLayout from "../../routes/(app)/+layout.svelte";
     import { beforeNavigate, goto } from "$app/navigation";
 
     let {
@@ -45,6 +42,9 @@
         embedded?: boolean;
         appSupabase?: SupabaseClient<Database> | null;
     } = $props();
+
+    let viewRetry = $state(0);
+    let layoutRetry = $state(0);
 
     type BootWindow = Window & {
         __pcOfflineRequestedUrl?: string | null;
@@ -1153,21 +1153,51 @@
 {#snippet presentationContent()}
     {#if presentation?.kind === "library" && supabase}
         <div class="h-full overflow-y-auto bg-background text-foreground">
-            <LibraryPage data={{ supabase } as never} />
+            {#key viewRetry}
+                {#await import("../../routes/(app)/library/+page.svelte") then { default: LibraryPage }}
+                    <LibraryPage data={{ supabase } as never} />
+                {:catch}
+                    <LazyLoadError
+                        title="Couldn't load offline library"
+                        fullHeight
+                        onRetry={() => (viewRetry += 1)}
+                    />
+                {/await}
+            {/key}
         </div>
     {:else if presentation?.kind === "practice"}
-        {#key `${practiceSessionId ?? ""}:${practiceRequestedProblem ?? ""}:${practiceRequestedRetry ?? ""}:${practiceStartReview ? 1 : 0}`}
-            <DownloadedPracticeRoute
-                data={{ supabase, user: null } as never}
-                requestedSessionId={practiceSessionId}
-                requestedProblem={practiceRequestedProblem}
-                requestedRetryProblemId={practiceRequestedRetry}
-                startReviewQueue={practiceStartReview}
-            />
+        {#key viewRetry}
+            {#await import("../../routes/(app)/practice/DownloadedPracticeRoute.svelte") then { default: DownloadedPracticeRoute }}
+                {#key `${practiceSessionId ?? ""}:${practiceRequestedProblem ?? ""}:${practiceRequestedRetry ?? ""}:${practiceStartReview ? 1 : 0}`}
+                    <DownloadedPracticeRoute
+                        data={{ supabase, user: null } as never}
+                        requestedSessionId={practiceSessionId}
+                        requestedProblem={practiceRequestedProblem}
+                        requestedRetryProblemId={practiceRequestedRetry}
+                        startReviewQueue={practiceStartReview}
+                    />
+                {/key}
+            {:catch}
+                <LazyLoadError
+                    title="Couldn't load offline practice"
+                    fullHeight
+                    onRetry={() => (viewRetry += 1)}
+                />
+            {/await}
         {/key}
     {:else if presentation?.kind === "tests" && supabase}
         <div class="h-full overflow-y-auto bg-background text-foreground">
-            <TestsPage data={{ supabase, user: null } as never} />
+            {#key viewRetry}
+                {#await import("../../routes/(app)/tests/+page.svelte") then { default: TestsPage }}
+                    <TestsPage data={{ supabase, user: null } as never} />
+                {:catch}
+                    <LazyLoadError
+                        title="Couldn't load offline tests"
+                        fullHeight
+                        onRetry={() => (viewRetry += 1)}
+                    />
+                {/await}
+            {/key}
         </div>
     {:else if presentation?.kind === "unavailable" || (presentation === null && requestedPath !== "/offline")}
         <div class="flex h-full items-center justify-center bg-background px-6 text-center text-foreground">
@@ -1227,18 +1257,30 @@
     {#if embedded}
         {@render presentationContent()}
     {:else}
-        <AppLayout
-            data={{
-                supabase,
-                session: null,
-                user: null,
-                profile: null,
-                aiCoachEnabled: false,
-                hostedAllowance: null,
-            } as never}
-        >
-            {@render presentationContent()}
-        </AppLayout>
+        {#key layoutRetry}
+            {#await import("../../routes/(app)/+layout.svelte") then { default: AppLayout }}
+                <AppLayout
+                    data={{
+                        supabase,
+                        session: null,
+                        user: null,
+                        profile: null,
+                        aiCoachEnabled: false,
+                        hostedAllowance: null,
+                    } as never}
+                >
+                    {@render presentationContent()}
+                </AppLayout>
+            {:catch}
+                <div class="fixed inset-0 flex items-center justify-center bg-background text-foreground">
+                    <LazyLoadError
+                        title="Couldn't open ProblemCloud offline"
+                        description="Try retrying or reloading the page."
+                        onRetry={() => (layoutRetry += 1)}
+                    />
+                </div>
+            {/await}
+        {/key}
     {/if}
 {:else}
     <div class="fixed inset-0 flex items-center justify-center bg-background text-muted-foreground">

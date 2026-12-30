@@ -214,6 +214,36 @@
     {const draft = $derived(problemDraft(problem))}
     {const canCheck = $derived(!contained && hasComparableAnswer(problem))}
     {const hasResponse = $derived(draft.selectedChoice != null || draft.answer.trim().length > 0)}
+    {#snippet checkAnswerActions()}
+        {#if draft.checked || hasResponse}
+            {#if draft.checked}
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    class="h-7 md:h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    onclick={() => {
+                        draft.checked = false;
+                        draft.selectedChoice = null;
+                        draft.answer = "";
+                    }}
+                >
+                    <Icon name="refresh" fontsize={14} />
+                    Reset
+                </Button>
+            {:else}
+                <Button
+                    variant="primary"
+                    size="sm"
+                    class="h-7 md:h-7 gap-1 px-2.5 text-xs"
+                    onclick={() => (draft.checked = true)}
+                >
+                    <Icon name="check" fontsize={15} />
+                    Check answer
+                </Button>
+            {/if}
+        {/if}
+    {/snippet}
+
     <Problem
         {problem}
         header={problemHeader}
@@ -222,6 +252,7 @@
         showTags={showProblemTags}
         activeTags={filters.tags ?? []}
         onTagClick={contained ? undefined : onToggleTag}
+        footerActions={canCheck ? checkAnswerActions : undefined}
         showResponseHint={false}
         showAnswerState={canCheck && draft.checked}
         isInstantFeedback={contained ? isInstantFeedback : false}
@@ -258,36 +289,6 @@
                 >
                     <Icon name="expand_less" fontsize={18} />
                 </button>
-            {/if}
-        {/snippet}
-
-        {#snippet footerActions()}
-            {#if canCheck && (draft.checked || hasResponse)}
-                {#if draft.checked}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        class="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-                        onclick={() => {
-                            draft.checked = false;
-                            draft.selectedChoice = null;
-                            draft.answer = "";
-                        }}
-                    >
-                        <Icon name="refresh" fontsize={14} />
-                        Reset
-                    </Button>
-                {:else}
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        class="h-7 gap-1 px-2.5 text-xs"
-                        onclick={() => (draft.checked = true)}
-                    >
-                        <Icon name="check" fontsize={15} />
-                        Check answer
-                    </Button>
-                {/if}
             {/if}
         {/snippet}
     </Problem>

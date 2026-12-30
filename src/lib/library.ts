@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Tables } from "#lib/types/database.types.js";
+import type { Database, Json, Tables } from "#lib/types/database.types.js";
 import type { TriState } from "#lib/components/toggle/index.js";
 import type { ProblemProgress } from "#lib/progress.js";
 import { catalogReadRuntime } from "#lib/offline/read-mode-runtime.js";
@@ -7,6 +7,8 @@ import { loadCatalogSeries, loadCatalogTags, peekCatalogTags } from "#lib/catalo
 import { applyRemoteProblemFilters, parseProblemSearchIds } from "#lib/problem-filter-spec.js";
 import {
     applyRemoteTagFilter,
+    expandTagFlat,
+    expandTagGroups,
     mergeRawTagCounts,
     type CatalogTag,
     type RawCatalogTag,
@@ -64,8 +66,9 @@ export interface ProblemRating {
     attempts: number;
 }
 
-export type ProblemRow = Omit<Tables<"problems">, "source_links"> & {
+export type ProblemRow = Omit<Tables<"problems">, "source_links" | "has_solution"> & {
     source_links?: Tables<"problems">["source_links"];
+    has_solution?: boolean;
     tests?: {
         name: string;
         series_id: number | null;
@@ -167,6 +170,10 @@ export const RATING_SELECT = "problem_ratings(scope, rating, rd, attempts)";
 // canonical's progress + rating so the app can show shared state on either
 // placement. Null for a canonical/standalone row (then its own embeds are used).
 export const CANONICAL_STATE_SELECT = `canonical:canonical_id(standalone, coupling_kind, ${PROGRESS_SELECT}, ${RATING_SELECT})`;
+
+// Anonymous-safe variant of `CANONICAL_STATE_SELECT` without `problem_progress`
+// (which only grants SELECT to `authenticated`/`service_role`, not `anon`).
+export const PUBLIC_CANONICAL_STATE_SELECT = `canonical:canonical_id(standalone, coupling_kind, ${RATING_SELECT})`;
 
 /** Pick the single `overall`-scope rating out of an embedded `problem_ratings` array. */
 export function overallProblemRating(
@@ -438,6 +445,8 @@ export type ProblemFetchOptions = {
     seed?: number;
     /** Signed-in player's overall Glicko rating for personalized `discover` feeds. */
     playerRating?: number | null;
+    /** Lazy rating resolver invoked only if the single-RTT Discover RPC falls back. */
+    resolvePlayerRating?: () => Promise<number | null>;
 };
 
 type PublicNewestCacheEntry = {
@@ -1113,7 +1122,60 @@ async function fetchRemoteProblems(
     const sort: ProblemSort = effectiveProblemSort(f);
     if (sort === "discover") {
         const seed = options.seed ?? createBrowseSeed();
-        const shuffledIds = await fetchDiscoverRemoteIds(supabase, f, resolved, seed, options.playerRating);
+        const isUnscopedDiscover =
+            f.seriesId == null && f.testId == null && !f.search?.trim() && resolved.kind === "none";
+        if (isUnscopedDiscover && typeof supabase.rpc === "function") {
+            const singleReviewStatus = f.reviewStatus?.length === 1 ? f.reviewStatus[0] : null;
+            // Single-RTT RPC handles all common unscoped Discover queries cleanly;
+            // fall back when quality range, unverified-only, or multi-status filters are set.
+            const canUseSingleRtt =
+                (!f.reviewStatus || f.reviewStatus.length <= 1) &&
+                f.quality == null &&
+                f.verified !== false;
+            if (canUseSingleRtt) {
+                const rpcParams: Record<string, unknown> = {
+                    seed,
+                    page,
+                    pageSize: PAGE_SIZE,
+                };
+                if (options.playerRating != null && Number.isFinite(options.playerRating)) {
+                    rpcParams.playerRating = Math.round(options.playerRating);
+                }
+                if (f.difficulty) {
+                    rpcParams.ratingMin = f.difficulty[0];
+                    rpcParams.ratingMax = f.difficulty[1];
+                }
+                if (f.topic?.length) rpcParams.topics = f.topic;
+                if (f.tags?.length) {
+                    const match = f.tagMatch ?? "all";
+                    rpcParams.tags = expandTagFlat(f.tags);
+                    rpcParams.tagMatch = match;
+                    if (match === "all") {
+                        const groups = expandTagGroups(f.tags);
+                        if (groups.length > 0) rpcParams.tagGroups = groups;
+                    }
+                }
+                if (f.verified === true) rpcParams.verifiedOnly = true;
+                if (typeof f.isComputational === "boolean") rpcParams.computational = f.isComputational;
+                if (f.isComputational !== false) rpcParams.answerAvailability = "with";
+                if (singleReviewStatus) rpcParams.reviewStatus = singleReviewStatus;
+
+                const { data: rpcData, error: rpcError } = await supabase.rpc("library_discover_problems", {
+                    p_params: rpcParams as unknown as Json,
+                });
+                if (!rpcError && rpcData && typeof rpcData === "object") {
+                    const items = (rpcData as { items?: unknown }).items;
+                    if (Array.isArray(items)) {
+                        return (items as Array<ProblemRow & ProblemEmbeds>).map(normalizeEmbeds);
+                    }
+                }
+            }
+        }
+        let effectiveRating = options.playerRating;
+        if (effectiveRating == null && options.resolvePlayerRating) {
+            effectiveRating = await options.resolvePlayerRating();
+        }
+        const shuffledIds = await fetchDiscoverRemoteIds(supabase, f, resolved, seed, effectiveRating);
         const [from, to] = pageRange(page);
         return hydrateRemoteProblems(supabase, shuffledIds.slice(from, to + 1));
     }

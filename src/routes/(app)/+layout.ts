@@ -4,6 +4,7 @@ import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY } from "$app/env/p
 import type { LayoutLoad } from "./$types";
 import type { Database } from "#lib/types/database.types.js";
 import type { HostedAllowance } from "#lib/ai/hosted-allowance.js";
+import { hostedAllowanceStore } from "#lib/state/hosted-allowance.svelte.js";
 import { resolve } from "$app/paths";
 
 let browserClient: SupabaseClient<Database> | null = null;
@@ -22,7 +23,13 @@ function getBrowserSupabaseClient(fetchFn: typeof fetch): SupabaseClient<Databas
     return browserClient;
 }
 
-export const load: LayoutLoad = async ({ data, depends, fetch, url }) => {
+/**
+ * Deliberately does NOT read `url.pathname` so SvelteKit does not re-run this
+ * layout loader on every client-side navigation. Hosted allowance is fetched
+ * once (idle-deferred on first boot, cached in `hostedAllowanceStore`), and
+ * force-refreshed whenever `invalidate("ai:hosted-usage")` re-runs this loader.
+ */
+export const load: LayoutLoad = async ({ data, depends, fetch }) => {
     depends("supabase:auth");
     depends("ai:hosted-usage");
 
@@ -30,38 +37,33 @@ export const load: LayoutLoad = async ({ data, depends, fetch, url }) => {
         ? getBrowserSupabaseClient(fetch)
         : createServerClient<Database>(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
               global: { fetch },
-              cookies: { getAll: () => data.cookies },
+              cookies: { getAll: () => [] },
           });
 
     const { session, user, profile, aiCoachEnabled } = data;
-    const eagerAllowance = url.pathname.startsWith("/usage") || url.pathname.startsWith("/settings");
-    const fetchAllowance = (): Promise<HostedAllowance | null> =>
-        fetch(resolve("/api/ai/allowance")).then(async (response): Promise<HostedAllowance | null> => {
-            if (!response.ok) throw new Error("Allowance could not be loaded");
-            const result: { allowance: HostedAllowance | null } = await response.json();
-            return result.allowance;
-        });
 
-    const hostedAllowance =
-        isBrowser() && user
-            ? eagerAllowance
-                ? fetchAllowance()
-                : new Promise<HostedAllowance | null>((resolvePromise, rejectPromise) => {
-                      const run = () => {
-                          fetchAllowance().then(resolvePromise, rejectPromise);
-                      };
-                      const win = window as Window & {
-                          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-                      };
-                      if (typeof win.requestIdleCallback === "function") {
-                          win.requestIdleCallback(run, { timeout: 1500 });
-                      } else {
-                          setTimeout(run, 1200);
-                      }
-                  })
-            : null;
-    // Consumers attach when the layout renders; mark an early rejection handled.
-    hostedAllowance?.catch(() => {});
+    let hostedAllowance: Promise<HostedAllowance | null> | null = null;
+    if (isBrowser() && user) {
+        const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+        const eager = pathname.startsWith("/usage") || pathname.startsWith("/settings");
+        // Since this loader has no url/route dependency, a re-run for the same user
+        // after initial load means an explicit `invalidate("ai:hosted-usage")` or
+        // `invalidate("supabase:auth")` occurred — force a fresh fetch.
+        const isExplicitReload = hostedAllowanceStore.userId === user.id && hostedAllowanceStore.status !== "idle";
+        const fetchAllowance = (): Promise<HostedAllowance | null> =>
+            fetch(resolve("/api/ai/allowance")).then(async (response): Promise<HostedAllowance | null> => {
+                if (!response.ok) throw new Error("Allowance could not be loaded");
+                const result: { allowance: HostedAllowance | null } = await response.json();
+                return result.allowance;
+            });
+
+        hostedAllowance = hostedAllowanceStore.load(user.id, fetchAllowance, {
+            force: isExplicitReload,
+            defer: !eager && !isExplicitReload,
+        });
+    } else if (isBrowser() && !user) {
+        hostedAllowanceStore.clear();
+    }
 
     return { supabase, session, user, profile, aiCoachEnabled, hostedAllowance };
 };

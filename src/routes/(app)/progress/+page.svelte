@@ -5,6 +5,7 @@
     import { page } from "$app/state";
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
+    import LazyLoadError from "#lib/components/LazyLoadError.svelte";
     import * as Page from "#lib/components/page/index.js";
     import { Select } from "#lib/components/select/index.js";
     import { Skeleton } from "#lib/components/skeleton/index.js";
@@ -18,7 +19,7 @@
         topicLabel as topicName,
         type PlayerRatingPoint,
     } from "#lib/library.js";
-    import { fetchGoals, primaryGoal } from "#lib/goals/index.js";
+    import { fetchGoals, mapGoalRow, primaryGoal } from "#lib/goals/index.js";
     import { contestBandsForSeries, estimateSetMinutes, formatPaceDuration, type ContestBand } from "#lib/pacing.js";
     import { fetchUserDebriefs, type ProblemDebrief } from "#lib/debrief.js";
     import {
@@ -43,23 +44,28 @@
         contextualTipCopy,
         emptyOnboarding,
         fetchOnboarding,
+        mapOnboardingRow,
+        markOnboardingRowKnown,
         shouldShowTip,
         type OnboardingState,
     } from "#lib/onboarding/index.js";
     import { cn } from "#lib/utils.js";
     import ContextualTip from "../ContextualTip.svelte";
     import ProgressNav, { type ProgressView } from "./ProgressNav.svelte";
-    import ReviewWorkspace from "./ReviewWorkspace.svelte";
-    import SeriesReviewPanel from "./SeriesReviewPanel.svelte";
 
     let { data }: { data: PageData } = $props();
+    let coverageRetry = $state(0);
+    let reviewRetry = $state(0);
     let { supabase, user } = $derived(data);
 
     let onboarding = $state<OnboardingState>(emptyOnboarding());
-    let allSubmissions = $state<PaceSubmissionRow[]>([]);
-    let debriefs = $state<ProblemDebrief[]>([]);
-    let ratingHistory = $state<PlayerRatingPoint[]>([]);
-    let seriesList = $state<{ id: number; name: string }[]>([]);
+    let allSubmissions = $state.raw<PaceSubmissionRow[]>([]);
+    let debriefs = $state.raw<ProblemDebrief[]>([]);
+    let ratingHistory = $state.raw<PlayerRatingPoint[]>([]);
+    let seriesList = $state.raw<{ id: number; name: string }[]>([]);
+    let overviewLoadedForUserId = $state<string | null>(null);
+    let onboardingLoadedForUserId = $state<string | null>(null);
+    let reviewWorkspaceDueCount = $state(0);
     let selectedSeriesId = $state<string>(""); // "" = all series
     let seriesInitialized = $state(false);
     let range = $state("all");
@@ -117,20 +123,55 @@
         }
         loading = true;
         try {
-            const [subs, userDebriefs, ratings, series, goals, ob] = await Promise.all([
-                fetchPaceSubmissions(supabase, { limit: 1000 }),
-                fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
-                fetchPlayerRatingHistory(supabase, user.id),
+            let subs: PaceSubmissionRow[];
+            let userDebriefs: ProblemDebrief[];
+            let ratings: PlayerRatingPoint[];
+            let goals: Awaited<ReturnType<typeof fetchGoals>>;
+            let ob: OnboardingState;
+
+            const [series, rpcRes] = await Promise.all([
                 fetchAllSeries(supabase),
-                fetchGoals(supabase).catch(() => []),
-                fetchOnboarding(supabase, user.id).catch(() => emptyOnboarding()),
+                typeof supabase.rpc === "function"
+                    ? supabase.rpc("progress_dashboard", { p_pace_limit: 1000, p_rating_limit: 500 })
+                    : Promise.resolve({ data: null, error: new Error("rpc unavailable") }),
             ]);
 
+            if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === "object") {
+                const payload = rpcRes.data as {
+                    paceSubmissions?: PaceSubmissionRow[];
+                    debriefs?: ProblemDebrief[];
+                    ratingHistory?: PlayerRatingPoint[];
+                    goals?: Parameters<typeof mapGoalRow>[0][];
+                    onboarding?: Parameters<typeof mapOnboardingRow>[0] | null;
+                };
+                subs = Array.isArray(payload.paceSubmissions) ? payload.paceSubmissions : [];
+                userDebriefs = Array.isArray(payload.debriefs) ? payload.debriefs : [];
+                ratings = Array.isArray(payload.ratingHistory) ? payload.ratingHistory : [];
+                goals = Array.isArray(payload.goals) ? payload.goals.map(mapGoalRow) : [];
+                if (payload.onboarding) {
+                    markOnboardingRowKnown(user.id);
+                    ob = mapOnboardingRow(payload.onboarding);
+                } else {
+                    ob = emptyOnboarding();
+                }
+            } else {
+                [subs, userDebriefs, ratings, goals, ob] = await Promise.all([
+                    fetchPaceSubmissions(supabase, { limit: 1000 }),
+                    fetchUserDebriefs(supabase, user.id).catch(() => [] as ProblemDebrief[]),
+                    fetchPlayerRatingHistory(supabase, user.id),
+                    fetchGoals(supabase).catch(() => []),
+                    fetchOnboarding(supabase, user.id).catch(() => emptyOnboarding()),
+                ]);
+            }
+
+            const loadedUserId = user.id;
             allSubmissions = subs;
             debriefs = userDebriefs;
             ratingHistory = ratings;
             seriesList = series.map((s) => ({ id: s.id, name: s.name }));
             onboarding = ob;
+            overviewLoadedForUserId = loadedUserId;
+            onboardingLoadedForUserId = loadedUserId;
 
             // Default the series lens to the primary goal's series or the most
             // recently practiced contest series with bands (e.g. AIME / AMC).
@@ -158,8 +199,47 @@
     }
 
     $effect(() => {
-        if (user) void load();
-        else loading = false;
+        const uid = user?.id ?? null;
+        if (!uid) {
+            allSubmissions = [];
+            debriefs = [];
+            ratingHistory = [];
+            onboarding = emptyOnboarding();
+            overviewLoadedForUserId = null;
+            onboardingLoadedForUserId = null;
+            reviewWorkspaceDueCount = 0;
+            seriesInitialized = false;
+            selectedSeriesId = "";
+            loading = false;
+            return;
+        }
+        // Reset prior user's overview state on in-app account switch.
+        if (overviewLoadedForUserId && overviewLoadedForUserId !== uid) {
+            allSubmissions = [];
+            debriefs = [];
+            ratingHistory = [];
+            onboarding = emptyOnboarding();
+            overviewLoadedForUserId = null;
+            onboardingLoadedForUserId = null;
+            reviewWorkspaceDueCount = 0;
+            seriesInitialized = false;
+            selectedSeriesId = "";
+        }
+        // Only load the heavy Overview analytics datasets when viewing Overview;
+        // `?view=review` and `?view=coverage` load their own focused data.
+        if (activeView === "overview" && !isCoverageView && overviewLoadedForUserId !== uid) {
+            void load();
+        } else if (activeView !== "overview" || isCoverageView) {
+            loading = false;
+            if (activeView === "review" && onboardingLoadedForUserId !== uid) {
+                onboardingLoadedForUserId = uid;
+                void fetchOnboarding(supabase, uid)
+                    .then((ob) => {
+                        if (user?.id === uid) onboarding = ob;
+                    })
+                    .catch(() => undefined);
+            }
+        }
     });
 
     // Filtered submissions for the active series + time range.
@@ -177,8 +257,12 @@
 
     let pulse = $derived(computeHomeTrainingPulse(allSubmissions, debriefs, selectedSeries ? selectedSeries.id : null));
 
+    let dueReviewCount = $derived(
+        overviewLoadedForUserId === user?.id ? pulse.dueResolveCount : reviewWorkspaceDueCount,
+    );
+
     let showReviewTip = $derived(
-        shouldShowTip(onboarding.acknowledgedTips, CONTEXTUAL_TIP.firstReview, !loading && pulse.dueResolveCount > 0),
+        shouldShowTip(onboarding.acknowledgedTips, CONTEXTUAL_TIP.firstReview, !loading && dueReviewCount > 0),
     );
 
     function dismissReviewTip() {
@@ -333,7 +417,21 @@
                     Back to overview
                 </Button>
             </div>
-            <SeriesReviewPanel {supabase} routeBase="progress" />
+            {#key coverageRetry}
+                {#await import("./SeriesReviewPanel.svelte")}
+                    <div class="space-y-3 py-4">
+                        <Skeleton class="h-10 w-full rounded-lg" />
+                        <Skeleton class="h-64 w-full rounded-lg" />
+                    </div>
+                {:then { default: SeriesReviewPanel }}
+                    <SeriesReviewPanel {supabase} routeBase="progress" />
+                {:catch}
+                    <LazyLoadError
+                        title="Couldn't load coverage grid"
+                        onRetry={() => (coverageRetry += 1)}
+                    />
+                {/await}
+            {/key}
         </div>
     {:else if activeView === "review"}
         <Page.Section title="Review">
@@ -341,7 +439,25 @@
                 <ContextualTip body={contextualTipCopy(CONTEXTUAL_TIP.firstReview).body} ondismiss={dismissReviewTip} />
             {/if}
 
-            <ReviewWorkspace {supabase} userId={user.id} />
+            {#key reviewRetry}
+                {#await import("./ReviewWorkspace.svelte")}
+                    <div class="space-y-3 py-4">
+                        <Skeleton class="h-16 w-full rounded-lg" />
+                        <Skeleton class="h-16 w-full rounded-lg" />
+                    </div>
+                {:then { default: ReviewWorkspace }}
+                    <ReviewWorkspace
+                        {supabase}
+                        userId={user.id}
+                        onDueCountChange={(count) => (reviewWorkspaceDueCount = count)}
+                    />
+                {:catch}
+                    <LazyLoadError
+                        title="Couldn't load review workspace"
+                        onRetry={() => (reviewRetry += 1)}
+                    />
+                {/await}
+            {/key}
         </Page.Section>
     {:else}
         <Page.Toolbar>

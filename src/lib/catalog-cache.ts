@@ -6,6 +6,8 @@ export type CatalogSeries = { id: number; name: string };
 export type { CatalogTag } from "#lib/tags.js";
 
 export const CATALOG_SERIES_TTL_MS = 5 * 60 * 1000;
+export const CATALOG_SERIES_MAX_STALE_MS = 24 * 60 * 60 * 1000;
+const CATALOG_SERIES_STORAGE_KEY = "problem-cloud:catalog-series:v1";
 export const CATALOG_TAGS_TTL_MS = 10 * 60 * 1000;
 export const CATALOG_TAGS_MAX_STALE_MS = 24 * 60 * 60 * 1000;
 const CATALOG_TAGS_STORAGE_KEY = "problem-cloud:catalog-tags:v1";
@@ -13,6 +15,12 @@ const CATALOG_TAGS_STORAGE_KEY = "problem-cloud:catalog-tags:v1";
 interface CacheEntry<T> {
     value: T;
     expiresAt: number;
+}
+
+interface PersistedSeriesPayload {
+    value: CatalogSeries[];
+    expiresAt: number;
+    storedAt: number;
 }
 
 interface PersistedTagsPayload {
@@ -81,14 +89,78 @@ function writePersistedTags(value: readonly CatalogTag[], expiresAt: number, now
     }
 }
 
+function readPersistedSeries(nowMs: number): PersistedSeriesPayload | null {
+    const storage = getTagStorage();
+    if (!storage) return null;
+    try {
+        const raw = storage.getItem(CATALOG_SERIES_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<PersistedSeriesPayload> | null;
+        if (
+            !parsed ||
+            !isCatalogSeriesArray(parsed.value) ||
+            typeof parsed.expiresAt !== "number" ||
+            typeof parsed.storedAt !== "number"
+        ) {
+            return null;
+        }
+        if (nowMs - parsed.storedAt > CATALOG_SERIES_MAX_STALE_MS) return null;
+        return {
+            value: parsed.value,
+            expiresAt: parsed.expiresAt,
+            storedAt: parsed.storedAt,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function writePersistedSeries(value: readonly CatalogSeries[], expiresAt: number, nowMs: number): void {
+    const storage = getTagStorage();
+    if (!storage) return;
+    try {
+        const payload: PersistedSeriesPayload = {
+            value: value.map((s) => ({ id: s.id, name: s.name })),
+            expiresAt,
+            storedAt: nowMs,
+        };
+        storage.setItem(CATALOG_SERIES_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+        // Ignore storage quota or private-mode errors.
+    }
+}
+
 function clearPersistedTags(): void {
     const storage = getTagStorage();
     if (!storage) return;
     try {
         storage.removeItem(CATALOG_TAGS_STORAGE_KEY);
+        storage.removeItem(CATALOG_SERIES_STORAGE_KEY);
     } catch {
         // Ignore storage errors.
     }
+}
+
+/** Seed the series cache (e.g. from `/welcome`'s SSR catalog) to avoid refetching on navigation. */
+export function seedCatalogSeries(
+    rows: readonly CatalogSeries[],
+    options: { ttlMs?: number; now?: () => number } = {},
+): void {
+    const nowMs = (options.now ?? Date.now)();
+    const expiresAt = nowMs + (options.ttlMs ?? CATALOG_SERIES_TTL_MS);
+    const cloned = rows.map((s) => ({ id: s.id, name: s.name }));
+    seriesCache = { value: cloned, expiresAt };
+    writePersistedSeries(cloned, expiresAt, nowMs);
+}
+
+/** Synchronously returns cached series from memory or `localStorage` within the 24h SWR window. */
+export function peekCatalogSeries(options: { now?: () => number } = {}): CatalogSeries[] | null {
+    if (seriesCache) return seriesCache.value.slice();
+    const now = options.now ?? Date.now;
+    const persisted = readPersistedSeries(now());
+    if (!persisted) return null;
+    seriesCache = { value: persisted.value.slice(), expiresAt: persisted.expiresAt };
+    return persisted.value.slice();
 }
 
 export function clearCatalogCache(): void {
@@ -200,8 +272,18 @@ export async function loadCatalogSeries(
     const now = options.now ?? Date.now;
     const ttlMs = options.ttlMs ?? CATALOG_SERIES_TTL_MS;
 
-    if (seriesCache && seriesCache.expiresAt > now()) {
+    const nowMs = now();
+
+    if (seriesCache && seriesCache.expiresAt > nowMs) {
         return seriesCache.value.slice();
+    }
+
+    if (!seriesCache) {
+        const persisted = readPersistedSeries(nowMs);
+        if (persisted && persisted.expiresAt > nowMs) {
+            seriesCache = { value: persisted.value.slice(), expiresAt: persisted.expiresAt };
+            return persisted.value.slice();
+        }
     }
 
     if (seriesInFlight) {
@@ -215,13 +297,19 @@ export async function loadCatalogSeries(
         if (isBrowser && typeof fetcher === "function") {
             const fromEdge = await fetchSeriesFromEdge(fetcher);
             if (fromEdge) {
-                seriesCache = { value: fromEdge.slice(), expiresAt: now() + ttlMs };
+                const fetchedAt = now();
+                const expiresAt = fetchedAt + ttlMs;
+                seriesCache = { value: fromEdge.slice(), expiresAt };
+                writePersistedSeries(fromEdge, expiresAt, fetchedAt);
                 return fromEdge;
             }
         }
 
         const fromDb = await fetchSeriesFromSupabase(supabase);
-        seriesCache = { value: fromDb.slice(), expiresAt: now() + ttlMs };
+        const fetchedAt = now();
+        const expiresAt = fetchedAt + ttlMs;
+        seriesCache = { value: fromDb.slice(), expiresAt };
+        writePersistedSeries(fromDb, expiresAt, fetchedAt);
         return fromDb;
     })().finally(() => {
         if (seriesInFlight === promise) {

@@ -161,8 +161,8 @@ export class Theme {
             root.style.cssText = sidebarWidth ? `--sidebar-initial-width: ${sidebarWidth};` : "";
             if (browser && _doc === document) {
                 try {
-                    localStorage.removeItem("theme:style:v2");
-                    localStorage.removeItem("theme:style-name");
+                    if (localStorage.getItem("theme:style:v2") !== null) localStorage.removeItem("theme:style:v2");
+                    if (localStorage.getItem("theme:style-name") !== null) localStorage.removeItem("theme:style-name");
                 } catch (_) {}
             }
         } else {
@@ -170,16 +170,23 @@ export class Theme {
             root.style.cssText = sidebarWidth ? `${cssText} --sidebar-initial-width: ${sidebarWidth};` : cssText;
             if (browser && _doc === document) {
                 try {
-                    localStorage.setItem("theme:style:v2", cssText);
-                    localStorage.setItem("theme:style-name", this.name);
+                    if (localStorage.getItem("theme:style:v2") !== cssText) {
+                        localStorage.setItem("theme:style:v2", cssText);
+                    }
+                    if (localStorage.getItem("theme:style-name") !== this.name) {
+                        localStorage.setItem("theme:style-name", this.name);
+                    }
                 } catch (_) {}
             }
         }
 
         if (browser && _doc === document) {
+            const nextScheme = this.isDark ? "dark" : "light";
             try {
-                localStorage.setItem("theme:color-scheme", this.isDark ? "dark" : "light");
-                if (this.theme["background"]) {
+                if (localStorage.getItem("theme:color-scheme") !== nextScheme) {
+                    localStorage.setItem("theme:color-scheme", nextScheme);
+                }
+                if (this.theme["background"] && localStorage.getItem("theme:color") !== this.theme["background"]) {
                     localStorage.setItem("theme:color", this.theme["background"]);
                 }
             } catch (_) {}

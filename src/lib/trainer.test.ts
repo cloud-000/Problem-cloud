@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
-import type { ProblemRow } from "#lib/library.js";
+import { PUBLIC_CANONICAL_STATE_SELECT, type ProblemRow } from "#lib/library.js";
 import {
     defaultTimedSetSettings,
     fetchProblemsByIds,
@@ -283,5 +283,32 @@ describe("seriesScopeFilter year range", () => {
         expect(seriesScopeFilter(scoped, { qualifyForProblemNumbers: true })).toBe(
             "and(n.gte.20,n.lte.24,s10.not.is.null)",
         );
+    });
+
+    test("fetchTestProblems and fetchProblemsByIds never embed problem_progress (anon-safe)", async () => {
+        expect(PUBLIC_CANONICAL_STATE_SELECT).not.toContain("problem_progress");
+
+        const selects: string[] = [];
+        const query = {
+            select(columns: string) {
+                selects.push(columns);
+                return query;
+            },
+            eq: () => query,
+            in: () => Promise.resolve({ data: [testProblem(1, "short_answer")], error: null }),
+            order: () => query,
+            then: (resolve: (value: { data: ProblemRow[]; error: null }) => void) =>
+                resolve({ data: [testProblem(1, "short_answer")], error: null }),
+        };
+        const supabase = { from: () => query } as unknown as SupabaseClient<Database>;
+
+        await fetchTestProblems(supabase, 42);
+        await fetchProblemsByIds(supabase, [1]);
+
+        expect(selects).toHaveLength(2);
+        for (const selectStr of selects) {
+            expect(selectStr).toContain("problem_ratings");
+            expect(selectStr).not.toContain("problem_progress");
+        }
     });
 });

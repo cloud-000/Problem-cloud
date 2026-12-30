@@ -1,3 +1,5 @@
+create extension if not exists pg_trgm with schema extensions;
+
 -- Normalized contest identity: series -> tests
 -- production_problems is a denormalized snapshot built from these (plus problem content).
 
@@ -57,9 +59,9 @@ create table public.tests (
   unique(aops_category_id, section)
 );
 
-create index tests_series_id_idx on public.tests(series_id);
 create index tests_series_scope_idx on public.tests(series_id, year desc, division, format);
 create index tests_problem_count_idx on public.tests(series_id) include (problem_count);
+create index tests_name_trgm_idx on public.tests using gin (name extensions.gin_trgm_ops);
 create unique index tests_sync_key_idx on public.tests(sync_key);
 
 -- Denormalized, "built" problem rows for browsing/practice.
@@ -88,6 +90,7 @@ create table public.problems (
   choices            text[],                  -- choice texts; null if not MCQ
   answer_index       integer default -1,      -- 0-based index into choices; -1 = unknown
   official_solutions text[],                  -- official solution content strings; null if none
+  has_solution       boolean generated always as (coalesce(pg_catalog.cardinality(official_solutions), 0) > 0) stored,
 
   -- metadata
   aops_id            int default null,
@@ -123,25 +126,29 @@ create table public.problems (
   unique (test_id, n)
 );
 
-create index problems_test_id_idx on public.problems(test_id);
 create index problems_null_test_id_idx on public.problems(id) where test_id is null;
 create index problems_test_bundle_idx on public.problems(test_id, bundle_key)
   where bundle_key is not null;
 -- Covering index for series/test-scoped goal resolution and practice draws:
--- lets (test_id, n) scans read (id, canonical_id, topic) via Index-Only Scan
--- without touching statement-heavy heap/TOAST pages.
+-- lets (test_id, n) scans read (id, canonical_id, topic, standalone, has_solution)
+-- via Index-Only Scan without touching statement-heavy heap/TOAST pages.
 create index problems_test_id_scope_idx
   on public.problems(test_id, n)
-  include (id, canonical_id, topic);
+  include (id, canonical_id, topic, standalone, has_solution);
 -- Library pages order the caller-scoped index by (n, problem_id). Include the
 -- join keys used by that view so its ID-only pages can use an index-only scan
 -- instead of reading and sorting the entire, statement-heavy catalog.
-create index problems_n_id_idx on public.problems(n, id) include (test_id, canonical_id);
+create index problems_n_id_idx on public.problems(n, id) include (test_id, canonical_id, standalone, has_solution);
 create unique index problems_sync_key_idx on public.problems(sync_key);
 -- Aliases only; canonicals (the common case) are excluded so the index stays small.
 create index problems_canonical_id_idx on public.problems(canonical_id)
   where canonical_id is not null;
-create index problems_coalesce_canonical_id_idx on public.problems(coalesce(canonical_id, id));
+create index problems_coalesce_canonical_id_idx on public.problems(coalesce(canonical_id, id))
+  include (test_id, standalone);
+create index problems_canonical_standalone_statement_idx on public.problems(id)
+  where canonical_id is null and standalone and statement is not null;
+create index problems_statement_trgm_idx on public.problems using gin (statement extensions.gin_trgm_ops)
+  where canonical_id is null;
 create index problems_topic_idx on public.problems(topic);
 create index problems_tags_gin_idx on public.problems using gin (tags);
 create index problems_has_statement_idx

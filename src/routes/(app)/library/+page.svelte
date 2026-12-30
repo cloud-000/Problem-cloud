@@ -14,7 +14,7 @@
 
 <script lang="ts">
     import type { PageData } from "./$types";
-    import { onDestroy, untrack } from "svelte";
+    import { onDestroy, onMount, untrack } from "svelte";
     import { browser } from "$app/env";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
@@ -33,7 +33,6 @@
         fetchAllTags,
         peekAllTags,
         fetchByIds,
-        fetchTestContextBlocks,
         resolveTestSourceLinks,
         LocalCatalogUnavailable,
         PAGE_SIZE,
@@ -53,8 +52,9 @@
     import { canInlineTestContext } from "#lib/library/test-context-layout.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { canonicalTag } from "#lib/tags.js";
-    import type { TestContextBlock } from "#lib/test-bundles.js";
+    import { parseTestContextBlocks, type TestContextBlock } from "#lib/test-bundles.js";
     import { cn } from "#lib/utils.js";
+    import { ensureKaTeX } from "#lib/utils/katex-loader.js";
     import Filters from "./Filters.svelte";
     import LibraryContextCard from "./LibraryContextCard.svelte";
     import LibraryStreamHeader from "./LibraryStreamHeader.svelte";
@@ -65,6 +65,12 @@
 
     const DENSITY_STORAGE_KEY = "pc:library:density";
     const SHOW_TAGS_STORAGE_KEY = "pc:library:show-tags";
+
+    // Start loading KaTeX in parallel with the initial Library query so math
+    // renders on first paint without a post-load layout shift.
+    onMount(() => {
+        void ensureKaTeX().catch(() => undefined);
+    });
 
     function loadStoredDensity(): LibraryDensity {
         if (!browser) return "full";
@@ -302,47 +308,33 @@
         };
     });
 
-    $effect(() => {
-        const id = scopedTestId;
-        const local = offlineMode.effective === "local";
-        let cancelled = false;
-        testMetadata = undefined;
-        if (id != null && !local) {
-            fetchByIds(supabase, "tests", [id])
-                .then((rows) => {
-                    if (!cancelled) testMetadata = rows[0] as TestRow | undefined;
-                })
-                .catch(() => {});
-        }
-        return () => {
-            cancelled = true;
-        };
-    });
-
     const testContextCache = new Map<number, TestContextBlock[]>();
     let testContextBlocks = $state<TestContextBlock[]>([]);
 
     $effect(() => {
         const id = scopedTestId;
         const local = offlineMode.effective === "local";
+        let cancelled = false;
+        testMetadata = undefined;
         if (id == null || local) {
             testContextBlocks = [];
             return;
         }
-        const cached = testContextCache.get(id);
-        if (cached) {
-            testContextBlocks = cached;
-            return;
-        }
-        let cancelled = false;
-        testContextBlocks = [];
-        fetchTestContextBlocks(supabase, id)
-            .then((blocks) => {
-                testContextCache.set(id, blocks);
-                if (!cancelled) testContextBlocks = blocks;
+        const cachedBlocks = testContextCache.get(id);
+        testContextBlocks = cachedBlocks ?? [];
+        fetchByIds(supabase, "tests", [id])
+            .then((rows) => {
+                if (cancelled) return;
+                const row = rows[0] as (TestRow & { context_blocks?: unknown }) | undefined;
+                testMetadata = row;
+                if (!cachedBlocks) {
+                    const blocks = parseTestContextBlocks(row?.context_blocks);
+                    testContextCache.set(id, blocks);
+                    testContextBlocks = blocks;
+                }
             })
             .catch(() => {
-                if (!cancelled) testContextBlocks = [];
+                if (!cancelled && !cachedBlocks) testContextBlocks = [];
             });
         return () => {
             cancelled = true;
@@ -396,9 +388,24 @@
         if (level === "series") return fetchSeries(supabase, filters, pageNum);
         if (level === "tests") return fetchTests(supabase, filters, pageNum);
         const sort = effectiveProblemSort(filters);
-        const rating = user && sort === "discover" ? await resolvePlayerRating() : playerRating;
+        const canUseSingleRttDiscover =
+            sort === "discover" &&
+            filters.seriesId == null &&
+            filters.testId == null &&
+            !filters.search?.trim() &&
+            filters.quality == null &&
+            filters.verified !== false &&
+            (!filters.reviewStatus || filters.reviewStatus.length <= 1);
+        // Unscoped authenticated Discover resolves `player_ratings` inside the single-RTT
+        // `library_discover_problems` RPC — skip the blocking upfront rating query!
+        const rating =
+            user && sort === "discover" && !canUseSingleRttDiscover ? await resolvePlayerRating() : playerRating;
         return user
-            ? fetchProblems(supabase, filters, pageNum, { seed, playerRating: rating })
+            ? fetchProblems(supabase, filters, pageNum, {
+                  seed,
+                  playerRating: rating,
+                  resolvePlayerRating,
+              })
             : fetchPublicProblems(supabase, filters, pageNum, { seed });
     }
 
@@ -561,7 +568,9 @@
         try {
             const next = await fetchPage(level, snapshot, page + 1, seed);
             if (myToken === token) {
-                results = [...results, ...next];
+                const seen = new Set(results.map((r) => r.id));
+                const uniqueNext = next.filter((r) => !seen.has(r.id));
+                results = [...results, ...uniqueNext];
                 page += 1;
                 hasMore = next.length === PAGE_SIZE;
                 if (lastFetchSnapshot && activeFetchSignature === lastFetchSnapshot.signature) {
