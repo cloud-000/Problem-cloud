@@ -11,11 +11,13 @@ import {
     parseConversationDetail,
     parseConversationList,
     parseEphemeralHistory,
+    parseMessagePart,
     parseModelReference,
     parsePolicy,
     parseThreadIdentity,
     parseWorkThreadResponse,
 } from "./schemas";
+import { MAX_USER_IMAGES } from "./images";
 
 describe("AI runtime schemas", () => {
     test("accepts a minimal provider-neutral chat request", () => {
@@ -487,5 +489,104 @@ describe("stored thread kind", () => {
         });
         expect(payload.conversation.kind).toBe("assist");
         expect(payload.conversation.anchor).toBeUndefined();
+    });
+});
+
+describe("chat image attachments and image message parts", () => {
+    const validPng = {
+        dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+        mediaType: "image/png" as const,
+        name: "scratch.png",
+    };
+
+    test("accepts valid images on chat requests up to the limit", () => {
+        const images = Array.from({ length: MAX_USER_IMAGES }, (_, i) => ({
+            ...validPng,
+            name: `page-${i + 1}.png`,
+        }));
+        const parsed = parseChatRequest({
+            model: "hosted:auto",
+            message: "Check my steps",
+            images,
+        });
+        expect(parsed.images).toEqual(images);
+    });
+
+    test("omits images when empty or absent", () => {
+        const parsed = parseChatRequest({ model: "auto", message: "Hello", images: [] });
+        expect(parsed.images).toBeUndefined();
+    });
+
+    test("rejects too many images, unsupported media types, SVG, and malformed data URLs", () => {
+        const tooMany = Array.from({ length: MAX_USER_IMAGES + 1 }, () => validPng);
+        expect(() => parseChatRequest({ model: "auto", message: "Hi", images: tooMany })).toThrow(AISchemaError);
+
+        // SVG and non-image types must be rejected.
+        expect(() =>
+            parseChatRequest({
+                model: "auto",
+                message: "Hi",
+                images: [{ dataUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", mediaType: "image/svg+xml" }],
+            }),
+        ).toThrow(AISchemaError);
+
+        // Mismatched mediaType vs data URL header
+        expect(() =>
+            parseChatRequest({
+                model: "auto",
+                message: "Hi",
+                images: [{ dataUrl: "data:image/png;base64,iVBORw0KGgo=", mediaType: "image/jpeg" }],
+            }),
+        ).toThrow(AISchemaError);
+
+        // Malformed / non-base64 data URL
+        expect(() =>
+            parseChatRequest({
+                model: "auto",
+                message: "Hi",
+                images: [{ dataUrl: "data:image/png;base64,not valid!!", mediaType: "image/png" }],
+            }),
+        ).toThrow(AISchemaError);
+
+        // Overlong image name
+        expect(() =>
+            parseChatRequest({
+                model: "auto",
+                message: "Hi",
+                images: [{ ...validPng, name: "x".repeat(121) }],
+            }),
+        ).toThrow(AISchemaError);
+    });
+
+    test("parses valid image message parts and rejects malformed ones", () => {
+        expect(parseMessagePart({ type: "image", ...validPng })).toEqual({
+            type: "image",
+            ...validPng,
+        });
+        expect(
+            parseMessagePart({
+                type: "image",
+                dataUrl: "data:image/webp;base64,UklGRg==",
+                mediaType: "image/webp",
+            }),
+        ).toEqual({
+            type: "image",
+            dataUrl: "data:image/webp;base64,UklGRg==",
+            mediaType: "image/webp",
+        });
+        expect(() =>
+            parseMessagePart({
+                type: "image",
+                dataUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+                mediaType: "image/svg+xml",
+            }),
+        ).toThrow(AISchemaError);
+        expect(() =>
+            parseMessagePart({
+                type: "image",
+                dataUrl: "https://example.com/nope.png",
+                mediaType: "image/png",
+            }),
+        ).toThrow(AISchemaError);
     });
 });

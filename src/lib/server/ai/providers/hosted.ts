@@ -93,7 +93,8 @@ export class HostedProviderAdapter implements AIProviderAdapter {
     }
 
     async stream(request: Parameters<AIProviderAdapter["stream"]>[0]) {
-        const activeRoute = (request.contextImages?.length ?? 0) > 0 ? this.#visionRoute : this.#route;
+        const hasImages = (request.contextImages?.length ?? 0) > 0 || (request.images?.length ?? 0) > 0;
+        const activeRoute = hasImages ? this.#visionRoute : this.#route;
         const primary = activeRoute[0];
         if (!primary) throw new TypeError("hosted route must include a primary model");
         const offerRef = `${this.id}:${this.#offer.id}` as const;

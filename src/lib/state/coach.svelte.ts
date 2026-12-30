@@ -11,6 +11,7 @@ import {
     upsertContextLayer,
 } from "#lib/ai/context/registry.js";
 import { compileContextFrames, hasContextRefs } from "#lib/ai/context/resolve.js";
+import { DEFAULT_IMAGE_ONLY_PROMPT, MAX_USER_IMAGES, prepareCoachImage } from "#lib/ai/images.js";
 import { clientProviderById, clientProviderRegistry } from "#lib/ai/providers/client-registry.js";
 import { reconstructProviderRequest } from "#lib/ai/request-snapshot.js";
 import { resolveModel } from "#lib/ai/router.js";
@@ -25,9 +26,12 @@ import type {
     AIConnectionCredential,
     AIEphemeralMessage,
     AIErrorPart,
+    AIImagePart,
+    AIMessagePart,
     AIModelReference,
     AIRequestSnapshot,
     AIThreadIdentity,
+    AIUserImage,
     CoachContextDescriptor,
     CoachContextLayer,
     CoachResumeOffer,
@@ -81,6 +85,7 @@ class CoachStore {
     workAnchor = $state<WorkAnchor | null>(null);
     resumePrompt = $state<CoachResumeOffer | null>(null);
     draft = $state("");
+    draftImages = $state<AIUserImage[]>([]);
     streaming = $state(false);
     error = $state<AIErrorPart | null>(null);
     liveAnnouncement = $state("");
@@ -105,6 +110,7 @@ class CoachStore {
     #serverCatalog: AIModelCatalog | null = null;
     #enableGate: PromiseWithResolvers<void> | null = null;
     #lastPrompt = "";
+    #lastImages: AIUserImage[] = [];
     #contextClient: SupabaseClient<Database> | null = null;
     #reconstructingRequest: { generation: number; promise: Promise<void> } | null = null;
     #generation = 0;
@@ -406,12 +412,49 @@ class CoachStore {
 
     // ── Messaging & streaming ─────────────────────────────────────────────────
 
-    async send(prompt = this.draft, options?: { userMessageId?: string }): Promise<void> {
-        const message = prompt.trim();
-        if (!message || this.streaming) return;
+    async addDraftImages(files: readonly File[]): Promise<string | null> {
+        if (files.length === 0) return null;
+        const limitMessage = `You can attach up to ${MAX_USER_IMAGES} images per message.`;
+        const remaining = MAX_USER_IMAGES - this.draftImages.length;
+        if (remaining <= 0) return limitMessage;
+
+        let notice: string | null = files.length > remaining ? limitMessage : null;
+        let firstError: string | null = null;
+        const toProcess = files.slice(0, remaining);
+
+        for (const file of toProcess) {
+            if (this.draftImages.length >= MAX_USER_IMAGES) {
+                notice ??= limitMessage;
+                break;
+            }
+            try {
+                const prepared = await prepareCoachImage(file);
+                if (this.draftImages.length >= MAX_USER_IMAGES) {
+                    notice ??= limitMessage;
+                    break;
+                }
+                this.draftImages = [...this.draftImages, prepared];
+            } catch (error) {
+                firstError ??= error instanceof Error ? error.message : "Could not attach image.";
+            }
+        }
+
+        return firstError ?? notice;
+    }
+
+    removeDraftImage(index: number): void {
+        if (index < 0 || index >= this.draftImages.length) return;
+        this.draftImages = this.draftImages.filter((_, i) => i !== index);
+    }
+
+    async send(prompt = this.draft, options?: { userMessageId?: string; images?: AIUserImage[] }): Promise<void> {
+        const trimmedPrompt = prompt.trim();
+        const attachedImages = options?.images ?? [...this.draftImages];
+        if ((!trimmedPrompt && attachedImages.length === 0) || this.streaming) return;
         if (!this.initialized) await this.initialize();
         if (!this.bootstrap || this.connectionBlocked) {
-            this.draft = message;
+            this.draft = trimmedPrompt;
+            this.draftImages = attachedImages;
             this.error = {
                 type: "error",
                 code: "connection_unavailable",
@@ -421,10 +464,13 @@ class CoachStore {
             return;
         }
 
+        const message = trimmedPrompt || DEFAULT_IMAGE_ONLY_PROMPT;
         const contextSnapshot = this.activeContextSnapshot;
 
         this.#lastPrompt = message;
+        this.#lastImages = attachedImages;
         this.draft = "";
+        this.draftImages = [];
         this.error = null;
         this.streaming = true;
         this.liveAnnouncement = "Coach started responding";
@@ -432,10 +478,14 @@ class CoachStore {
 
         const ephemeralHistory = this.#ephemeralHistory();
         const userMessageId = options?.userMessageId ?? randomUUID();
+        const userParts: AIMessagePart[] = [
+            ...attachedImages.map((img): AIImagePart => ({ type: "image", ...img })),
+            { type: "text", text: message },
+        ];
         this.messages.push({
             id: userMessageId,
             role: "user",
-            parts: [{ type: "text", text: message }],
+            parts: userParts,
             status: "complete",
             createdAt: new Date().toISOString(),
             contextSnapshot,
@@ -451,12 +501,14 @@ class CoachStore {
         const threadProblemId = thread?.kind === "work" ? thread.anchor?.problemId : undefined;
         const controller = new AbortController();
         this.#abortController = controller;
+        const images = attachedImages.length > 0 ? attachedImages : undefined;
 
         try {
             const credential = this.#credentialForSelection();
             if (credential) {
                 await this.#sendDirect({
                     message,
+                    images,
                     userMessageId,
                     conversationId,
                     contextSnapshot,
@@ -471,6 +523,7 @@ class CoachStore {
                     userMessageId,
                     model: this.selectedModel,
                     message,
+                    ...(images ? { images } : {}),
                     contextSnapshot,
                     thread,
                     ...(settings.debugMode ? { debug: true } : {}),
@@ -522,6 +575,7 @@ class CoachStore {
     async retry(): Promise<void> {
         if (this.streaming || !this.#lastPrompt) return;
         const prompt = this.#lastPrompt;
+        const images = this.#lastImages.length > 0 ? [...this.#lastImages] : undefined;
         const last = this.messages.at(-1);
         if (last?.role === "assistant" && last.status === "failed") {
             this.messages.pop();
@@ -539,13 +593,15 @@ class CoachStore {
                 this.messages.pop();
             }
         }
-        await this.send(prompt, { userMessageId: reusedUserMessageId });
+        await this.send(prompt, { userMessageId: reusedUserMessageId, images });
     }
 
     newConversation(options?: { preserveAnchor?: boolean }): void {
         this.#invalidateActiveRequest();
         this.conversationId = undefined;
         this.messages = [];
+        this.draftImages = [];
+        this.#lastImages = [];
         this.lastRequestSnapshot = null;
         this.lastRequestSnapshotSource = null;
         this.error = null;
@@ -567,6 +623,7 @@ class CoachStore {
 
     async #sendDirect(turn: {
         message: string;
+        images?: AIUserImage[];
         userMessageId: string;
         conversationId: string | undefined;
         contextSnapshot: ContextSnapshot;
@@ -594,6 +651,7 @@ class CoachStore {
             conversationId: turn.conversationId,
             model: model.reference,
             message: turn.message,
+            ...(turn.images ? { images: turn.images } : {}),
             policy: turn.contextSnapshot.policy,
             systemContext: compiled.systemContext,
             renderedContext: compiled.renderedContext,
@@ -807,6 +865,8 @@ class CoachStore {
             if (generation !== this.#generation) return;
             this.conversationId = conversation.id;
             this.messages = conversation.messages;
+            this.draftImages = [];
+            this.#lastImages = [];
             this.lastRequestSnapshot = null;
             this.lastRequestSnapshotSource = null;
             this.error = null;

@@ -25,7 +25,7 @@
     import { completionNotice } from "#lib/ai/completion.js";
     import { AI_PROVIDER_PRESETS, humanizeModelId } from "#lib/ai/presets.js";
     import { displayPromptFor } from "#lib/ai/quick-actions.js";
-    import { HOSTED_PROVIDER_ID } from "#lib/ai/types.js";
+    import { HOSTED_PROVIDER_ID, type AIImagePart } from "#lib/ai/types.js";
     import { MATH_REGION_REGEX } from "#lib/utils/math-parser.js";
     import AIChatReasoning from "./ai-chat-reasoning.svelte";
 
@@ -89,6 +89,16 @@
         return MATH_TEST.test(text);
     }
 
+    function imageGroupAt(startIndex: number): AIImagePart[] {
+        const group: AIImagePart[] = [];
+        for (let i = startIndex; i < message.parts.length; i += 1) {
+            const candidate = message.parts[i];
+            if (candidate.type !== "image") break;
+            group.push(candidate);
+        }
+        return group;
+    }
+
     async function copyAssistantText() {
         if (!assistantText) return;
         try {
@@ -138,7 +148,23 @@
         </div>
     {/if}
     {#each message.parts as part, index (`${part.type}-${index}`)}
-        {#if part.type === "text" && part.text.trim().length > 0}
+        {#if part.type === "image"}
+            {#if index === 0 || message.parts[index - 1]?.type !== "image"}
+                {const group = $derived(imageGroupAt(index))}
+                <div class="mb-2 flex flex-wrap gap-2 last:mb-0">
+                    {#each group as image, imageIndex (`${image.name ?? "image"}-${imageIndex}`)}
+                        <img
+                            src={image.dataUrl}
+                            alt={image.name ?? "Attached image"}
+                            class={cn(
+                                "max-w-full rounded-xl border border-border/50 bg-background/50 object-contain",
+                                group.length > 1 ? "max-h-36" : "max-h-48",
+                            )}
+                        />
+                    {/each}
+                </div>
+            {/if}
+        {:else if part.type === "text" && part.text.trim().length > 0}
             {#if message.role === "assistant"}
                 <MathStatement text={part.text} format="markdown" class="leading-[1.65] text-foreground" />
             {:else}

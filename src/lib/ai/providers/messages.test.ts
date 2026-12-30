@@ -150,4 +150,102 @@ describe("provider message assembly", () => {
         expect(toModelMessages(base, [])).toEqual(base);
         expect(toModelMessages(base)).toEqual(base);
     });
+
+    test("attaches student-uploaded images in upload order on the last user message", () => {
+        const base: AIProviderMessage[] = [
+            { role: "system", content: "SYSTEM" },
+            { role: "user", content: "First turn" },
+            { role: "assistant", content: "First reply" },
+            { role: "user", content: "Check my work" },
+        ];
+
+        const modelMessages = toModelMessages(base, undefined, [
+            { dataUrl: "data:image/png;base64,AAAA", mediaType: "image/png", name: "work-1.png" },
+            { dataUrl: "data:image/jpeg;base64,BBBB", mediaType: "image/jpeg" },
+        ]);
+
+        expect(modelMessages).toEqual([
+            { role: "system", content: "SYSTEM" },
+            { role: "user", content: "First turn" },
+            { role: "assistant", content: "First reply" },
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: "Student image 1 (work-1.png):" },
+                    { type: "image", image: "data:image/png;base64,AAAA", mediaType: "image/png" },
+                    { type: "text", text: "Student image 2:" },
+                    { type: "image", image: "data:image/jpeg;base64,BBBB", mediaType: "image/jpeg" },
+                    { type: "text", text: "Check my work" },
+                ],
+            },
+        ]);
+    });
+
+    test("attaches context diagrams on the first user turn and student images on the last user turn", () => {
+        const base: AIProviderMessage[] = [
+            { role: "system", content: "SYSTEM" },
+            { role: "user", content: "How do I start?" },
+            { role: "assistant", content: "Try labeling the angles." },
+            { role: "user", content: "Here is my sketch" },
+        ];
+
+        const modelMessages = toModelMessages(
+            base,
+            [{ index: 1, url: "https://cdn.example.com/diagram.png", alt: "problem figure" }],
+            [{ dataUrl: "data:image/webp;base64,CCCC", mediaType: "image/webp", name: "sketch.webp" }],
+        );
+
+        expect(modelMessages).toEqual([
+            { role: "system", content: "SYSTEM" },
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: "Diagram 1 (problem figure):" },
+                    { type: "image", image: "https://cdn.example.com/diagram.png" },
+                    { type: "text", text: "How do I start?" },
+                ],
+            },
+            { role: "assistant", content: "Try labeling the angles." },
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: "Student image 1 (sketch.webp):" },
+                    { type: "image", image: "data:image/webp;base64,CCCC", mediaType: "image/webp" },
+                    { type: "text", text: "Here is my sketch" },
+                ],
+            },
+        ]);
+    });
+
+    test("emits context diagrams before student images on a single-turn message", () => {
+        const base: AIProviderMessage[] = [
+            { role: "system", content: "SYSTEM" },
+            { role: "user", content: "Did I set up the ratio right?" },
+        ];
+
+        const modelMessages = toModelMessages(
+            base,
+            [{ index: 1, url: "https://cdn.example.com/fig1.png" }],
+            [
+                { dataUrl: "data:image/png;base64,DDDD", mediaType: "image/png", name: "attempt.png" },
+                { dataUrl: "data:image/png;base64,EEEE", mediaType: "image/png" },
+            ],
+        );
+
+        expect(modelMessages).toEqual([
+            { role: "system", content: "SYSTEM" },
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: "Diagram 1:" },
+                    { type: "image", image: "https://cdn.example.com/fig1.png" },
+                    { type: "text", text: "Student image 1 (attempt.png):" },
+                    { type: "image", image: "data:image/png;base64,DDDD", mediaType: "image/png" },
+                    { type: "text", text: "Student image 2:" },
+                    { type: "image", image: "data:image/png;base64,EEEE", mediaType: "image/png" },
+                    { type: "text", text: "Did I set up the ratio right?" },
+                ],
+            },
+        ]);
+    });
 });

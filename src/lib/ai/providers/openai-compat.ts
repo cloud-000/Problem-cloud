@@ -109,6 +109,23 @@ function logToolsFallback(error: unknown, apiKey: string): void {
     }
 }
 
+const VISION_UNSUPPORTED_PATTERN = /\b(image|images|image_url|vision|multimodal)\b/i;
+
+function isVisionUnsupportedError(error: unknown, hasUserImages: boolean): boolean {
+    if (!hasUserImages) return false;
+    if (!(error instanceof AnyModelError) || error.statusCode !== 400) return false;
+    if (VISION_UNSUPPORTED_PATTERN.test(error.message)) return true;
+    if (error.raw !== undefined) {
+        try {
+            const rawText = typeof error.raw === "string" ? error.raw : JSON.stringify(error.raw);
+            if (VISION_UNSUPPORTED_PATTERN.test(rawText)) return true;
+        } catch {
+            // ignore non-serializable raw error
+        }
+    }
+    return false;
+}
+
 function isToolsUnsupportedError(error: unknown): boolean {
     if (error instanceof UnsupportedFeatureError) return true;
     if (error instanceof AnyModelError && error.statusCode === 400) return true;
@@ -138,8 +155,16 @@ function toolStartSummary(toolName: string): string {
 }
 
 /** Provider failures, normalized to codes the Coach client already handles. */
-function mapError(error: unknown, apiKey: string): ErrorMapping {
+function mapError(error: unknown, apiKey: string, hasUserImages = false): ErrorMapping {
     logProviderError(error, apiKey);
+    if (isVisionUnsupportedError(error, hasUserImages)) {
+        return {
+            code: "vision_unsupported",
+            message:
+                "The selected model does not support image uploads. Switch to ProblemCloud or a vision-capable model.",
+            retryable: false,
+        };
+    }
     if (error instanceof AuthError) {
         return {
             code: "connection_needs_reauth",
@@ -305,6 +330,8 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
             ...this.#capabilitiesOverride,
         };
 
+        const hasUserImages = Boolean(request.images?.length);
+
         const registry = createRegistry().use(
             openAICompatible({
                 id: this.id,
@@ -314,7 +341,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
                 capabilities: {
                     streaming: true,
                     tools: capabilities.tools,
-                    vision: capabilities.vision,
+                    vision: capabilities.vision || hasUserImages,
                     jsonSchema: capabilities.structuredOutput,
                 },
             }),
@@ -333,6 +360,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
         const conversationMessages: Message[] = toModelMessages(
             baseMessages,
             capabilities.vision ? request.contextImages : undefined,
+            request.images,
         );
 
         const model = registry.languageModel(`${this.id}:${modelId}`);
@@ -469,6 +497,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
                                         round === 0 &&
                                         roundTools &&
                                         !emittedAnyContent &&
+                                        !isVisionUnsupportedError(part.error, hasUserImages) &&
                                         isToolsUnsupportedError(part.error)
                                     ) {
                                         logToolsFallback(part.error, this.#credential.apiKey);
@@ -476,7 +505,7 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
                                         retryWithoutTools = true;
                                         break;
                                     }
-                                    const mapped = mapError(part.error, this.#credential.apiKey);
+                                    const mapped = mapError(part.error, this.#credential.apiKey, hasUserImages);
                                     send({ type: "error", messageId, ...mapped });
                                     finish("failed", "error");
                                     return;
@@ -494,13 +523,19 @@ export class OpenAICompatAdapter implements AIProviderAdapter {
                             controller.error(new DOMException("The operation was aborted", "AbortError"));
                             return;
                         }
-                        if (round === 0 && roundTools && !emittedAnyContent && isToolsUnsupportedError(error)) {
+                        if (
+                            round === 0 &&
+                            roundTools &&
+                            !emittedAnyContent &&
+                            !isVisionUnsupportedError(error, hasUserImages) &&
+                            isToolsUnsupportedError(error)
+                        ) {
                             logToolsFallback(error, this.#credential.apiKey);
                             activeTools = undefined;
                             round -= 1;
                             continue;
                         }
-                        const mapped = mapError(error, this.#credential.apiKey);
+                        const mapped = mapError(error, this.#credential.apiKey, hasUserImages);
                         send({ type: "error", messageId, ...mapped });
                         finish("failed", "error");
                         return;

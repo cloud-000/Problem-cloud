@@ -1,5 +1,6 @@
 import { AI_PRESET_IDS, presetFor } from "./presets";
 import { CONTEXT_POLICIES } from "./context/policy";
+import { isAllowedImageMediaType, isValidImageDataUrl, MAX_USER_IMAGES } from "./images";
 import { HOSTED_PROVIDER_ID, MOCK_PROVIDER_ID } from "./types";
 import { COACH_THREAD_KINDS, type CoachThreadKind } from "./session/tier";
 import type {
@@ -15,6 +16,7 @@ import type {
     AIProviderSummary,
     AIThreadIdentity,
     AIUsage,
+    AIUserImage,
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationSummary,
@@ -306,10 +308,39 @@ export function parseConnectionCredential(value: unknown): AIConnectionCredentia
     };
 }
 
+function parseUserImage(value: unknown): AIUserImage {
+    const input = record(value, "image");
+    const mediaType = string(input.mediaType, "image media type", 60);
+    if (!isAllowedImageMediaType(mediaType)) {
+        throw new AISchemaError("image media type is not supported");
+    }
+    const dataUrl = typeof input.dataUrl === "string" ? input.dataUrl : "";
+    if (!isValidImageDataUrl(dataUrl, mediaType)) {
+        throw new AISchemaError("image data URL is invalid or too large");
+    }
+    const name = optionalString(input.name, "image name", 120);
+    return {
+        dataUrl,
+        mediaType,
+        ...(name === undefined ? {} : { name }),
+    };
+}
+
+function parseUserImages(value: unknown): AIUserImage[] | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (!Array.isArray(value)) throw new AISchemaError("images must be an array");
+    if (value.length > MAX_USER_IMAGES) {
+        throw new AISchemaError(`cannot attach more than ${MAX_USER_IMAGES} images`);
+    }
+    if (value.length === 0) return undefined;
+    return value.map(parseUserImage);
+}
+
 export function parseChatRequest(value: unknown): AIChatRequestBody {
     const input = record(value, "chat request");
     const message = string(input.message, "message", 8_000).trim();
     if (!message) throw new AISchemaError("message cannot be blank");
+    const images = parseUserImages(input.images);
     const ephemeralHistory = parseEphemeralHistory(input.ephemeralHistory);
     // V2 snapshots own the turn policy. The top-level field is read only as a
     // compatibility fallback for legacy ref-array or absent snapshots.
@@ -322,6 +353,7 @@ export function parseChatRequest(value: unknown): AIChatRequestBody {
         userMessageId: optionalUuid(input.userMessageId, "user message id"),
         model: parseModelReference(input.model ?? "auto"),
         message,
+        ...(images ? { images } : {}),
         contextSnapshot: snapshot,
         persist: input.persist === undefined ? true : boolean(input.persist, "persist"),
         ...(debug === undefined ? {} : { debug }),
@@ -530,6 +562,7 @@ export function parseMessagePart(value: unknown): AIMessagePart {
     const input = record(value, "message part");
     const type = string(input.type, "message part type", 40);
     if (type === "text") return { type, text: string(input.text, "text", 100_000) };
+    if (type === "image") return { type, ...parseUserImage(input) };
     if (type === "completion") return { type, reason: parseFinishReason(input.reason) };
     if (type === "status") return { type, label: string(input.label, "status label", 200) };
     if (type === "error") {

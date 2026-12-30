@@ -224,4 +224,47 @@ describe("hosted provider", () => {
         expect(body?.model).toBe(HOSTED_PLAN.visionRoute[0]);
         expect(body?.models).toEqual(HOSTED_PLAN.visionRoute.slice(1, 4));
     });
+
+    test("routes user-uploaded images through visionRoute and sends image_url data URLs", async () => {
+        let body: Record<string, unknown> | undefined;
+        const provider = hosted(
+            hostedFetch(async (init) => {
+                body = JSON.parse(String(init?.body));
+                return sseResponse({
+                    choices: [{ index: 0, delta: { content: "Nice solution!" }, finish_reason: "stop" }],
+                });
+            }),
+            ["text/primary", "text/fallback"],
+            ["vision/primary", "vision/fallback-1"],
+        );
+        for await (const _event of await provider.stream({
+            requestId: "request-user-image",
+            conversationId: "conversation-1",
+            model: "hosted:auto",
+            message: "Is step 2 right?",
+            policy: "assist",
+            renderedContext: "",
+            images: [
+                {
+                    dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+                    mediaType: "image/png",
+                    name: "step2.png",
+                },
+            ],
+            history: [],
+        })) {
+            /* drain */
+        }
+        expect(body?.model).toBe("vision/primary");
+        expect(body?.models).toEqual(["vision/fallback-1"]);
+        const messages = body?.messages as Array<{ role: string; content: unknown }>;
+        expect(messages[1]).toEqual({
+            role: "user",
+            content: [
+                { type: "text", text: "Student image 1 (step2.png):" },
+                { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
+                { type: "text", text: "Is step 2 right?" },
+            ],
+        });
+    });
 });

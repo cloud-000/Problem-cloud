@@ -1,5 +1,11 @@
 import type { Message, UserContentPart } from "@any-model/core";
-import type { AIProviderMessage, ContextDiagramImage, NormalizedAIMessage, NormalizedAIRequest } from "../types";
+import type {
+    AIProviderMessage,
+    AIUserImage,
+    ContextDiagramImage,
+    NormalizedAIMessage,
+    NormalizedAIRequest,
+} from "../types";
 import { buildSystemMessage, formatUserTurn } from "../prompt";
 
 /**
@@ -59,32 +65,64 @@ export function buildProviderMessages(
 }
 
 /**
- * Converts text-only provider messages into `@any-model/core` messages, attaching any
- * problem diagram images in exact document order on the first `user` message (right
- * before its text) for maximum OpenAI-compat compatibility and prompt cache reuse.
+ * Converts text-only provider messages into `@any-model/core` messages:
+ * - Problem diagram `contextImages` attach in exact document order on the first `user`
+ *   message (for OpenAI-compat compatibility and prompt cache reuse).
+ * - Student-uploaded `userImages` attach in exact upload order on the last (current)
+ *   `user` message, right before the student's text.
+ * - When there is a single `user` message and both exist, `contextImages` precede
+ *   `userImages` so the model never confuses a problem diagram with student work.
  */
 export function toModelMessages(
     messages: AIProviderMessage[],
     contextImages?: readonly ContextDiagramImage[],
+    userImages?: readonly AIUserImage[],
 ): Message[] {
-    if (!contextImages || contextImages.length === 0) {
+    const hasContextImages = Boolean(contextImages && contextImages.length > 0);
+    const hasUserImages = Boolean(userImages && userImages.length > 0);
+    if (!hasContextImages && !hasUserImages) {
         return messages.map((message) => ({ role: message.role, content: message.content }));
     }
 
-    const firstUserIndex = messages.findIndex((message) => message.role === "user");
-    if (firstUserIndex === -1) {
+    const firstUserIndex = hasContextImages ? messages.findIndex((message) => message.role === "user") : -1;
+    let lastUserIndex = -1;
+    if (hasUserImages) {
+        for (let i = messages.length - 1; i >= 0; i -= 1) {
+            if (messages[i]?.role === "user") {
+                lastUserIndex = i;
+                break;
+            }
+        }
+    }
+
+    if (firstUserIndex === -1 && lastUserIndex === -1) {
         return messages.map((message) => ({ role: message.role, content: message.content }));
     }
 
     return messages.map((message, index): Message => {
-        if (index !== firstUserIndex || message.role !== "user") {
+        const attachContext = index === firstUserIndex && hasContextImages;
+        const attachUser = index === lastUserIndex && hasUserImages;
+        if ((!attachContext && !attachUser) || message.role !== "user") {
             return { role: message.role, content: message.content };
         }
         const parts: UserContentPart[] = [];
-        for (const img of contextImages) {
-            const alt = img.alt?.trim();
-            parts.push({ type: "text", text: alt ? `Diagram ${img.index} (${alt}):` : `Diagram ${img.index}:` });
-            parts.push({ type: "image", image: img.url });
+        if (attachContext && contextImages) {
+            for (const img of contextImages) {
+                const alt = img.alt?.trim();
+                parts.push({ type: "text", text: alt ? `Diagram ${img.index} (${alt}):` : `Diagram ${img.index}:` });
+                parts.push({ type: "image", image: img.url });
+            }
+        }
+        if (attachUser && userImages) {
+            for (let i = 0; i < userImages.length; i += 1) {
+                const img = userImages[i]!;
+                const name = img.name?.trim();
+                parts.push({
+                    type: "text",
+                    text: name ? `Student image ${i + 1} (${name}):` : `Student image ${i + 1}:`,
+                });
+                parts.push({ type: "image", image: img.dataUrl, mediaType: img.mediaType });
+            }
         }
         parts.push({ type: "text", text: message.content });
         return { role: "user", content: parts };

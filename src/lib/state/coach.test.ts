@@ -54,6 +54,7 @@ let streamGate: PromiseWithResolvers<void> | null = null;
 /** Reasoning chunks the mock stream emits before its answer delta. */
 let streamReasoning: string[] = [];
 let streamFinishReason: "stop" | "length" | "other" = "stop";
+let directRequests: Array<Record<string, unknown>> = [];
 let clientProviders: Array<{
     id: string;
     label: string;
@@ -69,8 +70,15 @@ mock.module("#lib/ai/providers/client-registry.js", () => ({
         id: "byok",
         label: "BYOK",
         authMethods: ["api_key"],
-        stream: async (request: { requestId: string; message: string; debug?: boolean; signal?: AbortSignal }) =>
-            new ReadableStream({
+        stream: async (request: {
+            requestId: string;
+            message: string;
+            images?: unknown[];
+            debug?: boolean;
+            signal?: AbortSignal;
+        }) => {
+            directRequests.push(request as Record<string, unknown>);
+            return new ReadableStream({
                 async start(controller) {
                     if (request.debug) {
                         controller.enqueue({
@@ -108,7 +116,8 @@ mock.module("#lib/ai/providers/client-registry.js", () => ({
                     });
                     controller.close();
                 },
-            }),
+            });
+        },
     }),
 }));
 
@@ -233,6 +242,7 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
 }) as unknown as typeof fetch;
 
 const { problemContextLayer } = await import("#lib/ai/context/surfaces.js");
+const { DEFAULT_IMAGE_ONLY_PROMPT, MAX_USER_IMAGES } = await import("#lib/ai/images.js");
 const { coach } = await import("./coach.svelte");
 const { settings } = await import("./settings.svelte");
 const { utilityPanel } = await import("./utility-panel.svelte");
@@ -249,6 +259,7 @@ beforeEach(() => {
     coach.configure(true);
     utilityPanel.close(false);
     coach.draft = "";
+    coach.draftImages = [];
     coach.messages = [];
     coach.lastRequestSnapshot = null;
     coach.lastRequestSnapshotSource = null;
@@ -260,6 +271,7 @@ beforeEach(() => {
     settings.debugMode = false;
     streamReasoning = [];
     streamFinishReason = "stop";
+    directRequests = [];
 });
 
 describe("coach panel presentation", () => {
@@ -1331,5 +1343,148 @@ describe("coach quick-win fixes", () => {
             wireConnections = [];
             clientProviders = [];
         }
+    });
+});
+
+describe("coach image attachments", () => {
+    const SAMPLE_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const makePngFile = (name: string) => new File([SAMPLE_PNG_BYTES], name, { type: "image/png" });
+
+    beforeEach(async () => {
+        wireConnections = [];
+        chatFailOnce = false;
+        chatStreamNdjson = true;
+        bootstrapPayload = structuredClone(CONNECTED_BYOK);
+        await coach.initialize(true);
+        coach.newConversation();
+        recorded = [];
+        directRequests = [];
+        streamGate = null;
+    });
+
+    test("addDraftImages enforces the max count, handles unsupported files, and supports removal", async () => {
+        const notice = await coach.addDraftImages([
+            makePngFile("a.png"),
+            makePngFile("b.png"),
+            makePngFile("c.png"),
+            makePngFile("d.png"),
+            makePngFile("e.png"),
+        ]);
+        expect(notice).toBe(`You can attach up to ${MAX_USER_IMAGES} images per message.`);
+        expect(coach.draftImages).toHaveLength(MAX_USER_IMAGES);
+        expect(coach.draftImages.map((img) => img.name)).toEqual(["a.png", "b.png", "c.png", "d.png"]);
+
+        coach.removeDraftImage(1);
+        expect(coach.draftImages.map((img) => img.name)).toEqual(["a.png", "c.png", "d.png"]);
+
+        const unsupported = new File(["hello"], "notes.txt", { type: "text/plain" });
+        const errorNotice = await coach.addDraftImages([unsupported]);
+        expect(errorNotice).toContain("Unsupported image format");
+        expect(coach.draftImages).toHaveLength(3);
+    });
+
+    test("sending an image with text attaches image parts and sends images to /api/ai/chat", async () => {
+        const notice = await coach.addDraftImages([makePngFile("work.png")]);
+        expect(notice).toBeNull();
+        const [expectedImage] = coach.draftImages;
+        coach.draft = "Check step 2";
+
+        await coach.send();
+
+        expect(coach.draft).toBe("");
+        expect(coach.draftImages).toEqual([]);
+        const userMessage = coach.messages.find((message) => message.role === "user");
+        expect(userMessage?.parts).toEqual([
+            { type: "image", ...expectedImage },
+            { type: "text", text: "Check step 2" },
+        ]);
+        expect(chatCalls()).toHaveLength(1);
+        expect(chatCalls()[0].body.message).toBe("Check step 2");
+        expect(chatCalls()[0].body.images).toEqual([expectedImage]);
+    });
+
+    test("sending an image-only turn uses DEFAULT_IMAGE_ONLY_PROMPT on hosted and BYOK while keeping persistence text-only", async () => {
+        // Hosted path
+        await coach.addDraftImages([makePngFile("diagram.png")]);
+        const [hostedImage] = coach.draftImages;
+        await coach.send();
+
+        const hostedUser = coach.messages.find((message) => message.role === "user");
+        expect(hostedUser?.parts).toEqual([
+            { type: "image", ...hostedImage },
+            { type: "text", text: DEFAULT_IMAGE_ONLY_PROMPT },
+        ]);
+        expect(chatCalls()[0].body.message).toBe(DEFAULT_IMAGE_ONLY_PROMPT);
+        expect(chatCalls()[0].body.images).toEqual([hostedImage]);
+
+        // BYOK path
+        coach.newConversation();
+        recorded = [];
+        directRequests = [];
+        wireConnections = [{ id: "byok", preset: "openai", label: "BYOK", baseURL: "https://x", apiKey: "k" }];
+        await coach.addDraftImages([makePngFile("scratch.png")]);
+        const [byokImage] = coach.draftImages;
+
+        await coach.send();
+
+        expect(directRequests).toHaveLength(1);
+        expect(directRequests[0].message).toBe(DEFAULT_IMAGE_ONLY_PROMPT);
+        expect(directRequests[0].images).toEqual([byokImage]);
+
+        // Persist turn must remain text-only (never send base64 image payloads to /api/ai/messages).
+        const saves = persistCalls();
+        expect(saves).toHaveLength(1);
+        expect(saves[0].body.message).toBe(DEFAULT_IMAGE_ONLY_PROMPT);
+        expect(saves[0].body.images).toBeUndefined();
+        expect(JSON.stringify(saves[0].body)).not.toContain(byokImage.dataUrl);
+    });
+
+    test("retry re-sends the last turn's attached images without duplicating the user message", async () => {
+        await coach.addDraftImages([makePngFile("retry.png")]);
+        const [image] = coach.draftImages;
+        chatFailOnce = true;
+
+        await coach.send("Help with this");
+        expect(coach.error?.message).toBe("Temporary failure");
+        expect(chatCalls()).toHaveLength(1);
+        expect(chatCalls()[0].body.images).toEqual([image]);
+
+        await coach.retry();
+
+        expect(coach.error).toBeNull();
+        expect(coach.messages.filter((message) => message.role === "user")).toHaveLength(1);
+        expect(coach.messages[0].parts).toEqual([
+            { type: "image", ...image },
+            { type: "text", text: "Help with this" },
+        ]);
+        expect(chatCalls()).toHaveLength(2);
+        expect(chatCalls()[1].body.images).toEqual([image]);
+    });
+
+    test("newConversation and selectConversation clear draftImages", async () => {
+        await coach.addDraftImages([makePngFile("draft.png")]);
+        expect(coach.draftImages).toHaveLength(1);
+
+        coach.newConversation();
+        expect(coach.draftImages).toEqual([]);
+
+        await coach.addDraftImages([makePngFile("draft2.png")]);
+        expect(coach.draftImages).toHaveLength(1);
+
+        await coach.selectConversation("22222222-2222-4222-8222-222222222222");
+        expect(coach.draftImages).toEqual([]);
+    });
+
+    test("blocked connection restores both draft text and draftImages", async () => {
+        coach.bootstrap = { ...structuredClone(BOOTSTRAP), connections: [], models: [] } as never;
+        await coach.addDraftImages([makePngFile("blocked.png")]);
+        const [image] = coach.draftImages;
+        coach.draft = "Check this";
+
+        await coach.send();
+
+        expect(coach.draft).toBe("Check this");
+        expect(coach.draftImages).toEqual([image]);
+        expect(coach.error?.code).toBe("connection_unavailable");
     });
 });

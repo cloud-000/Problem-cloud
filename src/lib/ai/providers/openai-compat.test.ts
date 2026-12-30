@@ -665,6 +665,102 @@ describe("any-model provider adapter", () => {
             content: "Explain factoring",
         });
     });
+
+    test("always sends user-uploaded images as image_url parts even when model vision capability defaults to false", async () => {
+        let body: Record<string, unknown> | undefined;
+        const customCredential: AIConnectionCredential = {
+            id: "local",
+            preset: "custom",
+            label: "Local Ollama",
+            baseURL: "http://localhost:11434/v1",
+            apiKey: "",
+        };
+        const adapter = new OpenAICompatAdapter({
+            credential: customCredential,
+            fetchImpl: async (input, init) => {
+                if (String(input).endsWith("/models")) {
+                    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+                }
+                body = JSON.parse(String(init?.body));
+                return sse(delta("Looks right!", "stop"));
+            },
+        });
+
+        await collect(
+            await adapter.stream(
+                request({
+                    model: "local:qwen2.5-vl",
+                    message: "Check my algebra",
+                    history: [historyMessage("user", "Earlier"), historyMessage("assistant", "Reply")],
+                    contextImages: [{ index: 1, url: "https://cdn.example.com/diagram.png" }],
+                    images: [
+                        {
+                            dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+                            mediaType: "image/png",
+                            name: "steps.png",
+                        },
+                    ],
+                }),
+            ),
+        );
+
+        const messages = body?.messages as Array<{ role: string; content: unknown }>;
+        // Automatic problem diagrams stay gated on capabilities.vision (false on custom preset)
+        expect(messages[1]).toEqual({ role: "user", content: "Earlier" });
+        // Explicit user-uploaded images are still sent on the current user turn
+        expect(messages[3]).toEqual({
+            role: "user",
+            content: [
+                { type: "text", text: "Student image 1 (steps.png):" },
+                { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
+                { type: "text", text: "Check my algebra" },
+            ],
+        });
+    });
+
+    test("maps a 400 image/vision rejection to vision_unsupported without retrying tools", async () => {
+        let calls = 0;
+        const originalError = console.error;
+        console.error = () => {};
+        try {
+            const adapter = new OpenAICompatAdapter({
+                credential,
+                fetchImpl: async (input) => {
+                    if (String(input).endsWith("/models")) {
+                        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+                    }
+                    calls += 1;
+                    return new Response(
+                        JSON.stringify({
+                            error: { message: "Invalid content type: image_url is not supported by this model" },
+                        }),
+                        { status: 400 },
+                    );
+                },
+            });
+
+            const events = await collect(
+                await adapter.stream(
+                    request({
+                        images: [{ dataUrl: "data:image/png;base64,iVBORw0KGgo=", mediaType: "image/png" }],
+                        tools: [GET_OFFICIAL_SOLUTIONS_TOOL],
+                        executeTool: async () => ({ result: {}, summary: "unused" }),
+                    }),
+                ),
+            );
+
+            expect(calls).toBe(1);
+            expect(events.find((event) => event.type === "error")).toMatchObject({
+                code: "vision_unsupported",
+                message:
+                    "The selected model does not support image uploads. Switch to ProblemCloud or a vision-capable model.",
+                retryable: false,
+            });
+            expect(events.at(-1)).toMatchObject({ type: "message.done", status: "failed" });
+        } finally {
+            console.error = originalError;
+        }
+    });
 });
 
 describe("any-model model discovery", () => {

@@ -2,6 +2,7 @@ import type {
     AIErrorPart,
     AIModelReference,
     AIProviderSummary,
+    AIUserImage,
     NormalizedAIMessage,
     NormalizedAIModel,
 } from "#lib/ai/types.js";
@@ -9,6 +10,9 @@ import type {
 export interface AIChatController {
     messages: NormalizedAIMessage[];
     draft: string;
+    draftImages?: AIUserImage[];
+    addDraftImages?: (files: readonly File[]) => Promise<string | null>;
+    removeDraftImage?: (index: number) => void;
     selectedModel: AIModelReference;
     models: readonly NormalizedAIModel[];
     connections?: readonly AIProviderSummary[];

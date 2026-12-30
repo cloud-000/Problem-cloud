@@ -92,9 +92,26 @@ export interface NormalizedAIModel {
     unavailableReason?: string;
 }
 
+export type AIImageMediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+
+export interface AIUserImage {
+    /** Base64 data URL (`data:image/...;base64,...`). */
+    dataUrl: string;
+    mediaType: AIImageMediaType;
+    /** Optional filename/label for alt text. */
+    name?: string;
+}
+
 export interface AITextPart {
     type: "text";
     text: string;
+}
+
+export interface AIImagePart {
+    type: "image";
+    dataUrl: string;
+    mediaType: AIImageMediaType;
+    name?: string;
 }
 
 /** Transport completion is separate from whether the model finished its answer. */
@@ -125,7 +142,7 @@ export interface AIToolPart {
     summary: string;
 }
 
-export type AIMessagePart = AITextPart | AIStatusPart | AIErrorPart | AIToolPart | AICompletionPart;
+export type AIMessagePart = AITextPart | AIImagePart | AIStatusPart | AIErrorPart | AIToolPart | AICompletionPart;
 
 /**
  * A turn's reasoning trace, kept in its own lane rather than as an `AIMessagePart`.
@@ -213,6 +230,8 @@ export interface NormalizedAIRequest {
     renderedContext: string;
     /** Active problem diagram images, in exact document order. */
     contextImages?: ContextDiagramImage[];
+    /** Student-uploaded/pasted images attached to the current user turn. */
+    images?: AIUserImage[];
     /** Prior turns supplied to the provider, oldest first, excluding the new prompt. */
     history: NormalizedAIMessage[];
     /** Read-only Coach tools available to the model for this turn. */
@@ -333,6 +352,8 @@ export interface AIChatRequestBody {
     userMessageId?: string;
     model: AIModelReference;
     message: string;
+    /** Student-uploaded/pasted images attached to the current user turn. */
+    images?: AIUserImage[];
     contextSnapshot: ContextSnapshot;
     /** Ask the provider adapter to echo its finalized message list; never persisted. */
     debug?: boolean;

@@ -117,6 +117,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
             systemContext: resolved.systemContext,
             renderedContext: resolved.renderedContext,
             contextImages: resolved.contextImages,
+            images: body.images,
             history: resolved.history,
             tools: tools.length > 0 ? tools : undefined,
             executeTool: tools.length > 0 ? createServerToolExecutor(body.contextSnapshot.scope) : undefined,
