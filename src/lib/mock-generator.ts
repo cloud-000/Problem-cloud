@@ -16,6 +16,7 @@ import {
     MAX_HISTORY_COUNT,
     RATING_RANGE,
     defaultPracticeSettings,
+    drawGuestProblemSet,
     drawProblemSet,
     type PracticeSettings,
 } from "#lib/trainer.js";
@@ -536,6 +537,8 @@ export type GenerateCurvedMockOptions = {
     playerRating?: number | null;
     pool?: "never" | "any" | "missed" | "attempted";
     currentYear?: number;
+    /** When true, uses public catalog draws instead of authenticated RPCs. */
+    isGuest?: boolean;
     /** Injectable problem drawer for unit tests; defaults to `drawProblemSet`. */
     drawBand?: (settings: PracticeSettings, count: number) => Promise<ProblemRow[]>;
     random?: () => number;
@@ -574,8 +577,10 @@ export async function generateCurvedMock(
     const poolMode = options.pool ?? "never";
     const drawer =
         options.drawBand ??
-        ((settings: PracticeSettings, count: number) =>
-            drawProblemSet(supabase, settings, count, options.playerRating ?? null));
+        (options.isGuest
+            ? (settings: PracticeSettings, count: number) => drawGuestProblemSet(supabase, settings, count)
+            : (settings: PracticeSettings, count: number) =>
+                  drawProblemSet(supabase, settings, count, options.playerRating ?? null));
 
     const bandResults = await Promise.all(
         bands.map((band) => drawer(buildBandDrawSettings(template, band.eloRange, poolMode), band.fetchCount)),

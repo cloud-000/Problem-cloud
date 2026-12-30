@@ -20,9 +20,10 @@
     } = $props();
 
     const useLocalAtLaunch = offlineMode.effective === "local";
+    const isLocalOfflineSession = $derived(Boolean(sessionParam && /^-[1-9]\d*$/.test(sessionParam)));
 </script>
 
-{#if useLocalAtLaunch}
+{#if useLocalAtLaunch || isLocalOfflineSession}
     <DownloadedPracticeRoute
         {data}
         requestedSessionId={sessionParam}

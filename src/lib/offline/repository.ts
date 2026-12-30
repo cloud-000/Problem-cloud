@@ -20,6 +20,7 @@ import { canonicalByteLength, pageChecksum } from "./checksum";
 import { newUUID, OfflineClock, offlineClock } from "./clock";
 import { countsAgree, parsePackageCreated, parsePackagePage } from "./contracts";
 import {
+    GUEST_OFFLINE_USER_ID,
     PACKAGE_FRESHNESS_MS,
     PACKAGE_MAX_CANONICALS,
     PACKAGE_MAX_JSON_BYTES,
@@ -60,6 +61,7 @@ import type {
     LocalSubmission,
     OfflineCommitPackageInput,
     OfflineDebriefPayload,
+    OfflineDownloadedTestSummary,
     OfflineOperation,
     OfflinePackageCreated,
     OfflinePackageInstaller,
@@ -70,6 +72,7 @@ import type {
     OfflineSessionRef,
     OfflineSubmissionInput,
     OfflineSyncResponse,
+    OfflineTestContextBlock,
     OfflineWorkspaceSnapshot,
     PracticeQuery,
     PracticeQueryResult,
@@ -155,13 +158,35 @@ export class OfflineRepository implements OfflinePackageInstaller {
         return this.#storage.transaction([STORE.meta], "readwrite", async (tx) => {
             const row = await tx.get<MetaRecord & { label?: string | null }>(STORE.meta, [META.activeUser]);
             const active = (row?.value as UUID | null) ?? null;
-            if (active && active !== userId) return "owner-mismatch";
+            // Guest offline data is strictly partitioned under GUEST_OFFLINE_USER_ID,
+            // so a signed-in user claiming the device never hits owner-mismatch against guest data.
+            if (active && active !== userId && active !== GUEST_OFFLINE_USER_ID) return "owner-mismatch";
             await tx.put(STORE.meta, {
                 key: META.activeUser,
                 value: userId,
-                label: label ?? row?.label ?? null,
+                label: label ?? (active === userId ? row?.label ?? null : null),
             } as MetaRecord & { label: string | null });
-            return active ? "current" : "claimed";
+            return active === userId ? "current" : "claimed";
+        });
+    }
+
+    /**
+     * Activate the local-only guest offline namespace when no real signed-in
+     * account currently owns the device. Never clobbers a signed-in account's marker.
+     */
+    async ensureGuestUser(): Promise<"ready" | "owner-mismatch"> {
+        return this.#storage.transaction([STORE.meta], "readwrite", async (tx) => {
+            const row = await tx.get<MetaRecord & { label?: string | null }>(STORE.meta, [META.activeUser]);
+            const active = (row?.value as UUID | null) ?? null;
+            if (active && active !== GUEST_OFFLINE_USER_ID) return "owner-mismatch";
+            if (active !== GUEST_OFFLINE_USER_ID) {
+                await tx.put(STORE.meta, {
+                    key: META.activeUser,
+                    value: GUEST_OFFLINE_USER_ID,
+                    label: "Guest",
+                } as MetaRecord & { label: string | null });
+            }
+            return "ready";
         });
     }
 
@@ -307,7 +332,9 @@ export class OfflineRepository implements OfflinePackageInstaller {
         const alreadyStaged = await this.#pageAlreadyStaged(parsed, checksum);
         if (alreadyStaged) return;
 
-        const staged = await this.#media.stage(parsed.packageRevision, parsed.records.assets, parsed.checkoutId);
+        const activeUserId = await this.getActiveUser();
+        const mediaCheckoutId = activeUserId === GUEST_OFFLINE_USER_ID ? undefined : parsed.checkoutId;
+        const staged = await this.#media.stage(parsed.packageRevision, parsed.records.assets, mediaCheckoutId);
 
         await this.#storage.transaction(
             [
@@ -427,6 +454,23 @@ export class OfflineRepository implements OfflinePackageInstaller {
                         debrief,
                         packageRevision: parsed.packageRevision,
                     } satisfies StagedDebriefRecord);
+                }
+
+                if (parsed.records.testContextBlocks?.length) {
+                    const ctxKey = META.testContextBlocks(userId, parsed.packageRevision);
+                    const existingCtx = (await tx.get<MetaRecord>(STORE.meta, [ctxKey]))?.value as
+                        | OfflineTestContextBlock[]
+                        | undefined;
+                    const byKey = new Map<string, OfflineTestContextBlock>(
+                        (existingCtx ?? []).map((block) => [`${block.testId}:${block.key}`, block]),
+                    );
+                    for (const block of parsed.records.testContextBlocks) {
+                        byKey.set(`${block.testId}:${block.key}`, block);
+                    }
+                    await tx.put(STORE.meta, {
+                        key: ctxKey,
+                        value: [...byKey.values()],
+                    } satisfies MetaRecord);
                 }
 
                 const next: StagingRecord = {
@@ -792,6 +836,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
         await tx.deleteAll(STORE.stagedRatings, { index: "byRevision", only });
         await tx.deleteAll(STORE.stagedPersonalState, { index: "byRevision", only });
         await tx.deleteAll(STORE.stagedDebriefs, { index: "byRevision", only });
+        await tx.delete(STORE.meta, [META.testContextBlocks(userId, revision)]);
     }
 
     async deletePackage(packageId: UUID, options: { discardPending?: boolean } = {}): Promise<void> {
@@ -805,6 +850,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 STORE.stagedRatings,
                 STORE.stagedPersonalState,
                 STORE.stagedDebriefs,
+                STORE.sessions,
                 STORE.outbox,
                 STORE.localSubmissions,
                 STORE.debriefOverrides,
@@ -821,7 +867,39 @@ export class OfflineRepository implements OfflinePackageInstaller {
                         only: [userId],
                     })
                 ).filter((operation) => operation.packageId === packageId);
-                if (pending.length > 0 && !options.discardPending) {
+                const remainingReadyPackages = (
+                    await tx.getAll<PackageRecord>(STORE.packages, {
+                        index: "byUser",
+                        only: [userId],
+                    })
+                ).filter(
+                    (pkg) =>
+                        pkg.packageId !== packageId &&
+                        pkg.active != null &&
+                        pkg.state !== "incompatible" &&
+                        pkg.schemaVersion >= OFFLINE_SCHEMA_VERSION,
+                );
+                const unsyncedTests =
+                    userId !== GUEST_OFFLINE_USER_ID && remainingReadyPackages.length === 0
+                        ? (
+                              await tx.getAll<SessionRecord>(STORE.sessions, {
+                                  index: "byUser",
+                                  only: [userId],
+                              })
+                          ).filter(
+                              (s) =>
+                                  isTestSettings(s.row.settings) &&
+                                  s.status === "ended" &&
+                                  s.testSyncState !== "synced" &&
+                                  s.serverSessionId == null,
+                          )
+                        : [];
+                if ((pending.length > 0 || unsyncedTests.length > 0) && !options.discardPending) {
+                    if (unsyncedTests.length > 0 && pending.length === 0) {
+                        throw new Error(
+                            `${unsyncedTests.length} unsynced offline test(s) need a ready download to sync; sync or delete them first`,
+                        );
+                    }
                     throw new Error(
                         `${pending.length} unsynced operation(s) belong to this package; sync or explicitly discard them first`,
                     );
@@ -1104,6 +1182,164 @@ export class OfflineRepository implements OfflinePackageInstaller {
         return results;
     }
 
+    /**
+     * List all distinct tests present across ready downloaded packages, noting
+     * which ones were downloaded as explicit complete papers (`scope.testIds`).
+     */
+    async listDownloadedTests(userId: UUID, packageIds: UUID[] = []): Promise<OfflineDownloadedTestSummary[]> {
+        return this.#storage.transaction([STORE.meta, STORE.packages, STORE.placements], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const all = await tx.getAll<PackageRecord>(STORE.packages, {
+                index: "byUser",
+                only: [userId],
+            });
+            const wantedSet = packageIds.length ? new Set(packageIds) : null;
+            const ready = all.filter(
+                (record) =>
+                    record.active &&
+                    record.state !== "incompatible" &&
+                    record.schemaVersion >= OFFLINE_SCHEMA_VERSION &&
+                    (!wantedSet || wantedSet.has(record.packageId)),
+            );
+
+            const byTest = new Map<
+                number,
+                OfflineDownloadedTestSummary & { seenPlacementIds: Set<number> }
+            >();
+
+            for (const pkg of ready) {
+                const active = pkg.active!;
+                const explicitTestIds = new Set(active.scope.testIds ?? []);
+                const placements = await tx.getAll<PlacementRecord>(STORE.placements, {
+                    index: "byRevision",
+                    only: [userId, active.packageRevision],
+                });
+                for (const rec of placements) {
+                    const testId = rec.placement.testId;
+                    const test = rec.placement.test;
+                    if (testId == null || !test) continue;
+                    const existing = byTest.get(testId);
+                    const isComplete = explicitTestIds.has(testId);
+                    if (!existing) {
+                        byTest.set(testId, {
+                            testId,
+                            name: test.name,
+                            seriesId: test.seriesId,
+                            seriesName: rec.placement.series?.name ?? null,
+                            division: test.division,
+                            format: test.format,
+                            year: test.year,
+                            timeLimitSeconds: test.timeLimitSeconds ?? null,
+                            couplingMode: test.couplingMode ?? null,
+                            problemCount: 1,
+                            isCompletePaper: isComplete,
+                            packageId: pkg.packageId,
+                            seenPlacementIds: new Set([rec.placementId]),
+                        });
+                    } else {
+                        if (!existing.seenPlacementIds.has(rec.placementId)) {
+                            existing.seenPlacementIds.add(rec.placementId);
+                            existing.problemCount = existing.seenPlacementIds.size;
+                        }
+                        if (isComplete) {
+                            existing.isCompletePaper = true;
+                            existing.packageId = pkg.packageId;
+                        }
+                        if (existing.timeLimitSeconds == null && test.timeLimitSeconds != null) {
+                            existing.timeLimitSeconds = test.timeLimitSeconds;
+                        }
+                    }
+                }
+            }
+
+            return [...byTest.values()]
+                .map(({ seenPlacementIds: _seen, ...summary }) => summary)
+                .sort((a, b) => {
+                    if (a.isCompletePaper !== b.isCompletePaper) return a.isCompletePaper ? -1 : 1;
+                    const sa = a.seriesName ?? "";
+                    const sb = b.seriesName ?? "";
+                    if (sa !== sb) return sa.localeCompare(sb);
+                    const ya = a.year ?? 0;
+                    const yb = b.year ?? 0;
+                    if (ya !== yb) return yb - ya;
+                    return a.name.localeCompare(b.name);
+                });
+        });
+    }
+
+    /**
+     * Load all downloaded problems belonging to `testId` in problem-number order,
+     * with the matching test placement placed first so test metadata & problem
+     * number match the paper even for canonicalized aliases.
+     */
+    async getTestProblems(input: {
+        userId: UUID;
+        packageIds: UUID[];
+        testId: number;
+    }): Promise<OfflinePracticeProblem[]> {
+        const loaded = await this.#loadCandidates(input.userId, input.packageIds);
+        if ("unavailable" in loaded) return [];
+
+        const matched: Array<{ placementNumber: number; placementId: number; problem: OfflinePracticeProblem }> = [];
+        for (const candidate of loaded.candidates) {
+            const testPlacements = candidate.placements.filter((pl) => pl.testId === input.testId);
+            for (const pl of testPlacements) {
+                const orderedPlacements = [pl, ...candidate.placements.filter((other) => other.placementId !== pl.placementId)];
+                matched.push({
+                    placementNumber: pl.problemNumber,
+                    placementId: pl.placementId,
+                    problem: {
+                        canonicalId: candidate.canonicalId,
+                        sourcePackageIds: candidate.sourcePackageIds,
+                        problem: candidate.problem,
+                        placements: orderedPlacements,
+                        rating: candidate.rating,
+                        progress: candidate.progress,
+                        debrief: candidate.debrief,
+                        progressIsProvisional: candidate.progressIsProvisional,
+                    },
+                });
+            }
+        }
+
+        matched.sort((a, b) => a.placementNumber - b.placementNumber || a.placementId - b.placementId);
+        return matched.map((item) => item.problem);
+    }
+
+    async getTestContextBlocks(input: {
+        userId: UUID;
+        packageIds: UUID[];
+        testId: number;
+    }): Promise<OfflineTestContextBlock[]> {
+        return this.#storage.transaction([STORE.meta, STORE.packages], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, input.userId);
+            const all = await tx.getAll<PackageRecord>(STORE.packages, {
+                index: "byUser",
+                only: [input.userId],
+            });
+            const wantedSet = input.packageIds.length ? new Set(input.packageIds) : null;
+            const byKey = new Map<string, OfflineTestContextBlock>();
+            for (const pkg of all) {
+                if (
+                    !pkg.active ||
+                    pkg.state === "incompatible" ||
+                    pkg.schemaVersion < OFFLINE_SCHEMA_VERSION ||
+                    (wantedSet && !wantedSet.has(pkg.packageId))
+                ) {
+                    continue;
+                }
+                const row = await tx.get<MetaRecord>(STORE.meta, [
+                    META.testContextBlocks(input.userId, pkg.active.packageRevision),
+                ]);
+                const blocks = (row?.value as OfflineTestContextBlock[] | undefined) ?? [];
+                for (const block of blocks) {
+                    if (block.testId === input.testId) byKey.set(block.key, block);
+                }
+            }
+            return [...byKey.values()];
+        });
+    }
+
     async #loadCandidates(
         userId: UUID,
         packageIds: UUID[],
@@ -1178,10 +1414,12 @@ export class OfflineRepository implements OfflinePackageInstaller {
                     ).map((row) => [row.canonicalId, row.debrief]),
                 );
                 const submissions = groupByCanonical(
-                    await tx.getAll<LocalSubmission>(STORE.localSubmissions, {
-                        index: "byUser",
-                        only: [userId],
-                    }),
+                    (
+                        await tx.getAll<LocalSubmission>(STORE.localSubmissions, {
+                            index: "byUser",
+                            only: [userId],
+                        })
+                    ).filter((sub) => !sub.synced),
                 );
                 const debriefOverrides = groupByCanonical(
                     (
@@ -1347,7 +1585,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                     only: [userId],
                 })
             )
-                .filter((record) => record.status === "active" && !record.row.is_root)
+                .filter((record) => record.status === "active" && !record.row.is_root && !isTestSettings(record.row.settings))
                 .sort((a, b) =>
                     (b.row.last_active_at ?? b.row.updated_at).localeCompare(a.row.last_active_at ?? a.row.updated_at),
                 );
@@ -1363,6 +1601,423 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 entries,
             };
         });
+    }
+
+    async getSession(userId: UUID, sessionId: number): Promise<SessionRecord | null> {
+        return this.#storage.transaction([STORE.meta, STORE.sessions], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            return (await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId])) ?? null;
+        });
+    }
+
+    async listTestSessions(userId: UUID): Promise<SessionRecord[]> {
+        return this.#storage.transaction([STORE.meta, STORE.sessions], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const all = await tx.getAll<SessionRecord>(STORE.sessions, {
+                index: "byUser",
+                only: [userId],
+            });
+            return all
+                .filter((record) => !record.row.is_root && isTestSettings(record.row.settings))
+                .sort((a, b) => b.row.started_at.localeCompare(a.row.started_at));
+        });
+    }
+
+    /**
+     * Create a local offline test session held out of the auto-sync outbox
+     * until the user explicitly chooses to sync it to their account.
+     */
+    async createTestSession(
+        userId: UUID,
+        input: {
+            name?: string | null;
+            settings: PracticeSettings;
+            packageId?: UUID | null;
+            checkoutId?: UUID | null;
+        },
+    ): Promise<SessionRecord> {
+        const clientSessionId = this.#newId();
+        const stamp = this.#clock.stamp(this.#now());
+        const now = stamp.occurredAt;
+
+        return this.#storage.transaction([STORE.meta, STORE.packages, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const seqKey = META.localSessionSequence(userId);
+            const prev = await tx.get<MetaRecord>(STORE.meta, [seqKey]);
+            const sessionId = ((prev?.value as number | undefined) ?? 0) - 1;
+            await tx.put(STORE.meta, { key: seqKey, value: sessionId } satisfies MetaRecord);
+
+            let testPackageId = input.packageId ?? null;
+            let testCheckoutId = input.checkoutId ?? null;
+            if (!testPackageId || !testCheckoutId) {
+                try {
+                    const checkout = await this.#resolveCheckout(tx, userId);
+                    testPackageId ??= checkout.packageId;
+                    testCheckoutId ??= checkout.checkoutId;
+                } catch {
+                    // Best-effort checkout binding; re-resolved on explicit sync.
+                }
+            }
+
+            const rating = await tx.get<MetaRecord>(STORE.meta, [META.playerRating(userId)]);
+            const row: PracticeSessionRow = {
+                id: sessionId,
+                user_id: userId,
+                name: input.name ?? null,
+                is_root: false,
+                preset_key: null,
+                goal_id: null,
+                is_ephemeral: false,
+                settings: input.settings as unknown as PracticeSessionRow["settings"],
+                status: "active",
+                started_at: now,
+                created_at: now,
+                updated_at: now,
+                last_active_at: now,
+                ended_at: null,
+                current_problem_id: null,
+                current_elapsed_ms: 0,
+                current_position: 0,
+                last_submission_at: null,
+                times_seen: 0,
+                times_reviewed: 0,
+                times_correct: 0,
+                times_skipped: 0,
+                total_time_ms: 0,
+                entry_count: 0,
+                unfinished_count: 0,
+            };
+            const record: SessionRecord = {
+                userId,
+                sessionId,
+                clientSessionId,
+                serverSessionId: null,
+                status: "active",
+                row,
+                playerRating: (rating?.value as PlayerRating | null) ?? null,
+                testSyncState: "local",
+                testPackageId,
+                testCheckoutId,
+            };
+            await tx.put(STORE.sessions, record);
+            return record;
+        });
+    }
+
+    async getTestSessionSubmissions(userId: UUID, sessionId: number): Promise<LocalSubmission[]> {
+        return this.#storage.transaction([STORE.meta, STORE.localSubmissions], "readonly", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const rows = await tx.getAll<LocalSubmission>(STORE.localSubmissions, {
+                index: "byUserSession",
+                only: [userId, sessionId],
+            });
+            return rows.sort((a, b) => a.sequence - b.sequence);
+        });
+    }
+
+    /**
+     * Save graded submissions for a local offline test without enqueuing them
+     * into the auto-sync outbox. The user explicitly decides when to sync.
+     */
+    async recordTestSessionSubmissions(
+        userId: UUID,
+        sessionId: number,
+        inputs: Array<{
+            canonicalId: number;
+            selectedChoice: number | null;
+            answer: string | null;
+            isCorrect: boolean | null;
+            skipped: boolean;
+            flagged: boolean;
+            elapsedMs: number;
+            triesUsed: number;
+            hintsUsed: number;
+            assisted?: boolean;
+            targetMs: number | null;
+        }>,
+    ): Promise<void> {
+        const stamp = this.#clock.stamp(this.#now());
+        const now = stamp.occurredAt;
+
+        await this.#storage.transaction(
+            [STORE.meta, STORE.packages, STORE.sessions, STORE.localSubmissions],
+            "readwrite",
+            async (tx) => {
+                await this.#requireActiveUser(tx, userId);
+                const session = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+                if (!session) throw new Error(`Offline test session ${sessionId} does not exist`);
+
+                let packageId = session.testPackageId ?? null;
+                if (!packageId) {
+                    const checkout = await this.#resolveCheckout(tx, userId);
+                    packageId = checkout.packageId;
+                }
+
+                let timesSeen = 0;
+                let timesReviewed = 0;
+                let timesCorrect = 0;
+                let timesSkipped = 0;
+                let totalTimeMs = 0;
+
+                for (const item of inputs) {
+                    const sequence = await this.#nextSequence(tx, userId);
+                    const elapsedMs = Math.max(0, Math.round(item.elapsedMs));
+                    const submission: LocalSubmission = {
+                        userId,
+                        clientKey: this.#newId(),
+                        // Empty operationId marks an explicit-sync test submission not yet in the outbox.
+                        operationId: "",
+                        sessionId,
+                        packageId,
+                        canonicalId: item.canonicalId,
+                        sequence,
+                        occurredAt: now,
+                        selectedChoice: item.selectedChoice,
+                        answer: item.answer,
+                        isCorrect: item.isCorrect,
+                        skipped: item.skipped,
+                        flagged: item.flagged,
+                        elapsedMs,
+                        triesUsed: item.triesUsed,
+                        hintsUsed: item.hintsUsed,
+                        assisted: Boolean(item.assisted || item.hintsUsed > 0),
+                        targetMs: item.targetMs,
+                        source: "test",
+                    };
+                    await tx.put(STORE.localSubmissions, submission);
+
+                    timesSeen += 1;
+                    timesSkipped += item.skipped ? 1 : 0;
+                    timesReviewed += !item.skipped && item.isCorrect !== null ? 1 : 0;
+                    timesCorrect += item.isCorrect === true ? 1 : 0;
+                    totalTimeMs += elapsedMs;
+                }
+
+                const updatedRow: PracticeSessionRow = {
+                    ...session.row,
+                    status: "ended",
+                    ended_at: session.row.ended_at ?? now,
+                    updated_at: now,
+                    last_active_at: now,
+                    last_submission_at: inputs.length > 0 ? now : session.row.last_submission_at,
+                    times_seen: session.row.times_seen + timesSeen,
+                    times_reviewed: session.row.times_reviewed + timesReviewed,
+                    times_correct: session.row.times_correct + timesCorrect,
+                    times_skipped: session.row.times_skipped + timesSkipped,
+                    total_time_ms: session.row.total_time_ms + totalTimeMs,
+                };
+                await tx.put(STORE.sessions, {
+                    ...session,
+                    status: "ended",
+                    row: updatedRow,
+                    testSyncState: session.testSyncState === "synced" ? "synced" : "local",
+                } satisfies SessionRecord);
+            },
+        );
+    }
+
+    async finishTestSession(userId: UUID, sessionId: number): Promise<void> {
+        const now = this.#now().toISOString();
+        await this.#storage.transaction([STORE.meta, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const session = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+            if (!session) return;
+            await tx.put(STORE.sessions, {
+                ...session,
+                status: "ended",
+                row: {
+                    ...session.row,
+                    status: "ended",
+                    ended_at: session.row.ended_at ?? now,
+                    updated_at: now,
+                },
+            } satisfies SessionRecord);
+        });
+    }
+
+    async updateTestSessionSettings(userId: UUID, sessionId: number, settings: PracticeSettings): Promise<void> {
+        const now = this.#now().toISOString();
+        await this.#storage.transaction([STORE.meta, STORE.sessions], "readwrite", async (tx) => {
+            await this.#requireActiveUser(tx, userId);
+            const session = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+            if (!session) return;
+            await tx.put(STORE.sessions, {
+                ...session,
+                row: {
+                    ...session.row,
+                    settings: settings as unknown as PracticeSessionRow["settings"],
+                    updated_at: now,
+                },
+            } satisfies SessionRecord);
+        });
+    }
+
+    /**
+     * Explicitly enqueue a completed local offline test (session + all graded
+     * submissions) into the v2 outbox so it syncs to Postgres on demand.
+     */
+    async enqueueTestSessionSync(
+        userId: UUID,
+        sessionId: number,
+    ): Promise<{ queuedOperations: number }> {
+        if (userId === GUEST_OFFLINE_USER_ID) {
+            throw new Error("Sign in to sync offline tests to an account.");
+        }
+        const stamp = this.#clock.stamp(this.#now());
+
+        return this.#storage.transaction(
+            [STORE.meta, STORE.packages, STORE.sessions, STORE.localSubmissions, STORE.outbox],
+            "readwrite",
+            async (tx) => {
+                await this.#requireActiveUser(tx, userId);
+                const session = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+                if (!session) throw new Error("Offline test session not found.");
+                if (session.testSyncState === "synced") {
+                    return { queuedOperations: 0 };
+                }
+                if (session.testSyncState === "queued") {
+                    const existingOps = await tx.getAll<OfflineOperation>(STORE.outbox, {
+                        index: "byUser",
+                        only: [userId],
+                    });
+                    let requeued = 0;
+                    for (const op of existingOps) {
+                        const belongs =
+                            session.clientSessionId &&
+                            "sessionRef" in op.payload &&
+                            op.payload.sessionRef?.clientSessionId === session.clientSessionId;
+                        if (belongs && op.state === "failed") {
+                            await tx.put(STORE.outbox, { ...op, state: "pending" });
+                            requeued += 1;
+                        }
+                    }
+                    return { queuedOperations: requeued };
+                }
+
+                const checkout = await this.#resolveCheckout(tx, userId);
+                const clientSessionId = session.clientSessionId ?? this.#newId();
+                const sessionOpId = this.#newId();
+                const sessionSeq = await this.#nextSequence(tx, userId);
+
+                await tx.put(STORE.outbox, {
+                    version: 2,
+                    id: sessionOpId,
+                    userId,
+                    checkoutId: checkout.checkoutId,
+                    packageId: checkout.packageId,
+                    sequence: sessionSeq,
+                    runtimeId: stamp.runtimeId,
+                    monotonicOffsetMs: stamp.monotonicOffsetMs,
+                    occurredAt: session.row.ended_at ?? stamp.occurredAt,
+                    dependsOn: [],
+                    state: "pending",
+                    type: "session-upsert",
+                    payload: {
+                        sessionRef: { clientSessionId },
+                        name: session.row.name,
+                        settings: session.row.settings as unknown as PracticeSettings,
+                        currentPosition: 0,
+                        status: session.status === "ended" ? "ended" : "active",
+                        createdAt: session.row.started_at,
+                        endedAt: session.row.ended_at,
+                        lastActiveAt: session.row.last_active_at ?? stamp.occurredAt,
+                    },
+                } satisfies OfflineOperation);
+
+                const localSubs = (
+                    await tx.getAll<LocalSubmission>(STORE.localSubmissions, {
+                        index: "byUserSession",
+                        only: [userId, sessionId],
+                    })
+                ).sort((a, b) => a.sequence - b.sequence);
+
+                let queued = 1;
+                for (const sub of localSubs) {
+                    const opId = this.#newId();
+                    const sequence = await this.#nextSequence(tx, userId);
+                    await tx.put(STORE.localSubmissions, {
+                        ...sub,
+                        packageId: checkout.packageId,
+                        operationId: opId,
+                    } satisfies LocalSubmission);
+                    await tx.put(STORE.outbox, {
+                        version: 2,
+                        id: opId,
+                        userId,
+                        checkoutId: checkout.checkoutId,
+                        packageId: checkout.packageId,
+                        sequence,
+                        runtimeId: stamp.runtimeId,
+                        monotonicOffsetMs: stamp.monotonicOffsetMs,
+                        occurredAt: sub.occurredAt,
+                        dependsOn: [sessionOpId],
+                        state: "pending",
+                        type: "submission",
+                        payload: {
+                            clientKey: sub.clientKey,
+                            canonicalId: sub.canonicalId,
+                            selectedChoice: sub.selectedChoice,
+                            answer: sub.answer,
+                            isCorrect: sub.isCorrect,
+                            skipped: sub.skipped,
+                            flagged: sub.flagged,
+                            elapsedMs: sub.elapsedMs,
+                            source: "test",
+                            triesUsed: sub.triesUsed,
+                            hintsUsed: sub.hintsUsed,
+                            assisted: Boolean(sub.assisted || sub.hintsUsed > 0),
+                            targetMs: sub.targetMs,
+                            sessionRef: { clientSessionId },
+                        },
+                    } satisfies OfflineOperation);
+                    queued += 1;
+                }
+
+                await tx.put(STORE.sessions, {
+                    ...session,
+                    clientSessionId,
+                    testSyncState: "queued",
+                    testPackageId: checkout.packageId,
+                    testCheckoutId: checkout.checkoutId,
+                } satisfies SessionRecord);
+
+                return { queuedOperations: queued };
+            },
+        );
+    }
+
+    async deleteTestSession(userId: UUID, sessionId: number): Promise<void> {
+        await this.#storage.transaction(
+            [STORE.meta, STORE.sessions, STORE.localSubmissions, STORE.outbox],
+            "readwrite",
+            async (tx) => {
+                await this.#requireActiveUser(tx, userId);
+                const session = await tx.get<SessionRecord>(STORE.sessions, [userId, sessionId]);
+                if (!session) return;
+                const localSubs = await tx.getAll<LocalSubmission>(STORE.localSubmissions, {
+                    index: "byUserSession",
+                    only: [userId, sessionId],
+                });
+                const opIds = new Set(localSubs.map((s) => s.operationId).filter(Boolean));
+                for (const sub of localSubs) {
+                    await tx.delete(STORE.localSubmissions, [userId, sub.clientKey]);
+                }
+                const ops = await tx.getAll<OfflineOperation>(STORE.outbox, {
+                    index: "byUser",
+                    only: [userId],
+                });
+                for (const op of ops) {
+                    const matchesSession =
+                        session.clientSessionId &&
+                        "sessionRef" in op.payload &&
+                        op.payload.sessionRef?.clientSessionId === session.clientSessionId;
+                    if (op.state !== "syncing" && (opIds.has(op.id) || matchesSession)) {
+                        await tx.delete(STORE.outbox, [userId, op.sequence]);
+                    }
+                }
+                await tx.delete(STORE.sessions, [userId, sessionId]);
+            },
+        );
     }
 
     async getSessionEntries(userId: UUID, sessionId: number): Promise<SessionEntryRecord[]> {
@@ -1414,7 +2069,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 });
                 const existing = pending.find((op) => op.type === "active-session" && op.state !== "syncing");
                 const sequence = existing?.sequence ?? (await this.#nextSequence(tx, userId));
-                await tx.put(STORE.outbox, {
+                await this.#putOutbox(tx, {
                     version: 2,
                     id: existing?.id ?? operationId,
                     userId,
@@ -1516,7 +2171,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
 
                 const checkout = await this.#resolveCheckout(tx, userId);
                 const sequence = await this.#nextSequence(tx, userId);
-                await tx.put(STORE.outbox, {
+                await this.#putOutbox(tx, {
                     version: 2,
                     id: operationId,
                     userId,
@@ -1610,7 +2265,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                         sameSessionRef(op.payload.sessionRef, ref),
                 );
                 const sequence = existing?.sequence ?? (await this.#nextSequence(tx, userId));
-                await tx.put(STORE.outbox, {
+                await this.#putOutbox(tx, {
                     version: 2,
                     id: existing?.id ?? operationId,
                     userId,
@@ -1680,7 +2335,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 if (!isUnsyncedLocal) {
                     const checkout = await this.#resolveCheckout(tx, userId);
                     const sequence = await this.#nextSequence(tx, userId);
-                    await tx.put(STORE.outbox, {
+                    await this.#putOutbox(tx, {
                         version: 2,
                         id: operationId,
                         userId,
@@ -1803,7 +2458,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 const checkout = await this.#resolveCheckout(tx, userId, input.canonicalId);
                 const ref = sessionRefFor(session);
                 const sequence = await this.#nextSequence(tx, userId);
-                await tx.put(STORE.outbox, {
+                await this.#putOutbox(tx, {
                     version: 2,
                     id: operationId,
                     userId,
@@ -1831,7 +2486,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                         sameSessionRef(op.payload.sessionRef, ref),
                 );
                 const sessSeq = existingSessOp?.sequence ?? (await this.#nextSequence(tx, userId));
-                await tx.put(STORE.outbox, {
+                await this.#putOutbox(tx, {
                     version: 2,
                     id: existingSessOp?.id ?? sessionOpId,
                     userId,
@@ -1964,7 +2619,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 if (existingOp && sequence !== existingOp.sequence) {
                     await tx.delete(STORE.outbox, [userId, existingOp.sequence]);
                 }
-                await tx.put(STORE.outbox, {
+                await this.#putOutbox(tx, {
                     version: 2,
                     id: existingOp?.id ?? operationId,
                     userId,
@@ -2062,7 +2717,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                         sessionRef,
                     },
                 };
-                await tx.put(STORE.outbox, operation);
+                await this.#putOutbox(tx, operation);
 
                 if (session) {
                     const row: PracticeSessionRow = {
@@ -2273,7 +2928,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                     type: "debrief",
                     payload,
                 };
-                await tx.put(STORE.outbox, op);
+                await this.#putOutbox(tx, op);
 
                 await tx.put(STORE.debriefOverrides, {
                     userId,
@@ -2295,6 +2950,12 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 return effectiveDebrief(userId, canonicalId, base?.debrief ?? null, overrides)!;
             },
         );
+    }
+
+    /** Guest offline actions remain browser-local and never enqueue sync ops. */
+    async #putOutbox(tx: OfflineTx, operation: OfflineOperation): Promise<void> {
+        if (operation.userId === GUEST_OFFLINE_USER_ID) return;
+        await tx.put(STORE.outbox, operation);
     }
 
     async #nextSequence(tx: OfflineTx, userId: UUID): Promise<number> {
@@ -2460,24 +3121,7 @@ export class OfflineRepository implements OfflinePackageInstaller {
                     } satisfies MetaRecord);
                 }
 
-                // 2. Apply serverSessionId mappings for client-created sessions.
-                const mappingByClient = new Map(
-                    result.sessionMappings.map((m) => [m.clientSessionId, m.serverSessionId]),
-                );
-                if (mappingByClient.size > 0) {
-                    const sessions = await tx.getAll<SessionRecord>(STORE.sessions, {
-                        index: "byUser",
-                        only: [userId],
-                    });
-                    for (const s of sessions) {
-                        const mappedServerId = s.clientSessionId ? mappingByClient.get(s.clientSessionId) : undefined;
-                        if (mappedServerId != null && s.serverSessionId !== mappedServerId) {
-                            await tx.put(STORE.sessions, { ...s, serverSessionId: mappedServerId });
-                        }
-                    }
-                }
-
-                // 3. Remove acknowledged outbox ops, localSubmissions, debriefOverrides.
+                // 2. Remove acknowledged outbox ops, update localSubmissions, remove debriefOverrides.
                 const allOps = await tx.getAll<OfflineOperation>(STORE.outbox, {
                     index: "byUser",
                     only: [userId],
@@ -2493,12 +3137,18 @@ export class OfflineRepository implements OfflinePackageInstaller {
                     }
                 }
 
+                // Keep acknowledged test submissions locally (marked `synced: true`) so
+                // offline test review still renders graded outcomes & scores.
                 for (const sub of await tx.getAll<LocalSubmission>(STORE.localSubmissions, {
                     index: "byUser",
                     only: [userId],
                 })) {
                     if (acknowledged.has(sub.operationId)) {
-                        await tx.delete(STORE.localSubmissions, [userId, sub.clientKey]);
+                        if (sub.source === "test") {
+                            await tx.put(STORE.localSubmissions, { ...sub, synced: true });
+                        } else {
+                            await tx.delete(STORE.localSubmissions, [userId, sub.clientKey]);
+                        }
                     }
                 }
 
@@ -2508,6 +3158,39 @@ export class OfflineRepository implements OfflinePackageInstaller {
                 })) {
                     if (acknowledged.has(override.operationId)) {
                         await tx.delete(STORE.debriefOverrides, [userId, override.canonicalId, override.axis]);
+                    }
+                }
+
+                // 3. Apply serverSessionId mappings and mark test sessions "synced" ONLY
+                // once every outbox operation belonging to that session has been acknowledged.
+                const mappingByClient = new Map(
+                    result.sessionMappings.map((m) => [m.clientSessionId, m.serverSessionId]),
+                );
+                const remainingClientSessionIds = new Set<string>();
+                for (const op of remainingOps) {
+                    if ("sessionRef" in op.payload && op.payload.sessionRef?.clientSessionId) {
+                        remainingClientSessionIds.add(op.payload.sessionRef.clientSessionId);
+                    }
+                }
+                const sessions = await tx.getAll<SessionRecord>(STORE.sessions, {
+                    index: "byUser",
+                    only: [userId],
+                });
+                for (const s of sessions) {
+                    const mappedServerId = s.clientSessionId ? mappingByClient.get(s.clientSessionId) : undefined;
+                    const resolvedServerId = mappedServerId ?? s.serverSessionId ?? null;
+                    const isTest = isTestSettings(s.row.settings);
+                    const hasRemainingOps = Boolean(
+                        s.clientSessionId && remainingClientSessionIds.has(s.clientSessionId),
+                    );
+                    const nextTestSyncState =
+                        isTest && resolvedServerId != null && !hasRemainingOps ? ("synced" as const) : s.testSyncState;
+                    if (resolvedServerId !== s.serverSessionId || nextTestSyncState !== s.testSyncState) {
+                        await tx.put(STORE.sessions, {
+                            ...s,
+                            serverSessionId: resolvedServerId,
+                            ...(isTest ? { testSyncState: nextTestSyncState } : {}),
+                        });
                     }
                 }
 
@@ -2599,6 +3282,15 @@ function entryUpsertPayload(ref: OfflineSessionRef, record: SessionEntryRecord) 
         createdAt: r.created_at,
         completedAt: r.completed_at ?? null,
     };
+}
+
+function isTestSettings(settings: unknown): boolean {
+    return Boolean(
+        settings &&
+            typeof settings === "object" &&
+            !Array.isArray(settings) &&
+            (settings as Record<string, unknown>).format === "test",
+    );
 }
 
 function mergePlacements<T extends { placementId: number }>(a: T[], b: T[]): T[] {

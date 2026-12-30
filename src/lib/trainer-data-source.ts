@@ -46,6 +46,7 @@ import {
     fetchSessionProblemIds,
     getOrCreateRootSession,
     setCurrentProblem as setOnlineCurrentProblem,
+    startSession,
     updateSessionSettings,
     type OlderSubmission,
     type PracticeSessionRow,
@@ -70,12 +71,14 @@ import {
     type SessionFormat,
 } from "#lib/trainer.js";
 import { guestPracticeRepository, type GuestSession } from "#lib/guest-practice/repository.js";
+import { GUEST_OFFLINE_USER_ID } from "#lib/offline/limits.js";
 import type { OfflineRepository } from "#lib/offline/repository.js";
 import {
     BROWSE_INTENT,
     type LocalSubmission,
     type OfflinePackageManifest,
     type OfflinePracticeProblem,
+    type OfflineTestSyncState,
     type PracticeQuery,
 } from "#lib/offline/types.js";
 
@@ -151,7 +154,7 @@ export const ONLINE_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
 
 export const OFFLINE_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
     modes: ALL_MODES,
-    formats: Object.freeze({ practice: true, test: false }),
+    formats: Object.freeze({ practice: true, test: true }),
     answer: true,
     skip: true,
     back: true,
@@ -167,7 +170,7 @@ export const OFFLINE_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
 
 export const GUEST_TRAINER_CAPABILITIES: TrainerCapabilities = Object.freeze({
     modes: NEW_MODE_ONLY,
-    formats: Object.freeze({ practice: true, test: false }),
+    formats: Object.freeze({ practice: true, test: true }),
     answer: true,
     skip: true,
     back: true,
@@ -219,6 +222,15 @@ export interface TrainerDataSource {
     setCurrentProblem(problemId: number | null, elapsedMs: number): Promise<void>;
     saveAnswerDraft?(draft: { problemId: number; answer: string; selectedChoice: number | null } | null): Promise<void>;
     finishSession(): Promise<void>;
+    /** Create a new test session in the active data source (online, guest, or offline). */
+    createTestSession?(input: {
+        name?: string | null;
+        settings: PracticeSettings;
+    }): Promise<{ sessionParam: string; row: PracticeSessionRow }>;
+    /** Current explicit-sync state for a local offline test session. */
+    getTestSyncState?(): Promise<OfflineTestSyncState | null>;
+    /** Explicitly enqueue and sync this offline test session to the signed-in account. */
+    syncTestSession?(): Promise<{ status: "synced" | "queued" | "auth-required" | "offline" | "failed"; message?: string }>;
     // Unified Review v1 surface (implemented for both online auth and offline v2).
     getDebriefs?(): Promise<ProblemDebrief[]>;
     getDebrief?(canonicalId: number): Promise<ProblemDebrief | null>;
@@ -390,6 +402,14 @@ export function createOnlineTrainerDataSource(input: {
         async finishSession() {
             await endSession(supabase, (await requireSession()).id);
         },
+        ...(userId !== null
+            ? {
+                  async createTestSession(createInput: { name?: string | null; settings: PracticeSettings }) {
+                      const row = await startSession(supabase, userId, createInput);
+                      return { sessionParam: String(row.id), row };
+                  },
+              }
+            : {}),
         async syncVersion() {
             return null;
         },
@@ -463,16 +483,39 @@ export function createGuestTrainerDataSource(input: { supabase: Supabase; sessio
             return null;
         },
         async getSessionHistory() {
-            return [];
+            const attempts = await (await repository).attempts(sessionId);
+            if (attempts.length === 0) return [];
+            const problemIds = [...new Set(attempts.map((a) => a.canonicalId))];
+            const problems = await fetchProblemsByIds(supabase, problemIds);
+            const byId = new Map(problems.map((p) => [p.id, p]));
+            const entries: SessionHistoryEntry[] = [];
+            for (const attempt of attempts) {
+                const prob = byId.get(attempt.canonicalId);
+                if (!prob) continue;
+                entries.push({
+                    problem: prob,
+                    progress: null,
+                    source: attempt.source ?? "test",
+                    selectedChoice: attempt.selectedChoice,
+                    answer: attempt.answer ?? "",
+                    isCorrect: attempt.isCorrect,
+                    skipped: attempt.skipped,
+                    flagged: attempt.flagged,
+                    elapsedMs: attempt.elapsedMs,
+                });
+            }
+            return entries;
         },
-        async getTestProblems() {
-            throw new Error("Mock tests require an account.");
+        getTestProblems: (testId) => fetchTestProblems(supabase, testId),
+        getTestContextBlocks: (testId) => fetchTestContextBlocks(supabase, testId),
+        getProblemsByIds: (problemIds) => fetchProblemsByIds(supabase, problemIds),
+        async recordTestSubmissions(inputs) {
+            if (inputs.length === 0) return;
+            await (await repository).recordTestSubmissions(sessionId, inputs);
         },
-        async getProblemsByIds() {
-            throw new Error("Timed sets require an account.");
-        },
-        async recordTestSubmissions() {
-            throw new Error("Mock tests require an account.");
+        async createTestSession(createInput) {
+            const created = await (await repository).create(createInput);
+            return { sessionParam: `guest:${created.id}`, row: guestSessionRow(created) };
         },
         async updateSettings(settings) {
             await (await repository).update(sessionId, { settings });
@@ -655,8 +698,11 @@ function buildOfflinePracticeQuery(input: {
 export function createDownloadedTrainerDataSource(input: {
     repository: OfflineRepository;
     manifests: OfflinePackageManifest[];
+    sessionId?: number | null;
+    accountLabel?: string | null;
 }): TrainerDataSource {
     const { repository, manifests } = input;
+    const activeTestSessionId = input.sessionId ?? null;
     const manifest = manifests[0];
     if (!manifest) throw new Error("No downloaded practice is ready.");
     const userId = manifest.userId;
@@ -782,7 +828,11 @@ export function createDownloadedTrainerDataSource(input: {
         },
         getPlayerRating: () => repository.getPlayerRating(userId),
         async loadSession() {
-            return null;
+            if (activeTestSessionId == null) return null;
+            const record = await repository.getSession(userId, activeTestSessionId);
+            if (!record) return null;
+            const localSubmissions = await repository.getTestSessionSubmissions(userId, activeTestSessionId);
+            return { row: record.row, localSubmissions };
         },
         async getSeriesOptions() {
             const found = new Map<string, string>();
@@ -857,19 +907,96 @@ export function createDownloadedTrainerDataSource(input: {
             return null;
         },
         async getSessionHistory() {
-            return [];
+            if (activeTestSessionId == null) return [];
+            const subs = await repository.getTestSessionSubmissions(userId, activeTestSessionId);
+            if (subs.length === 0) return [];
+            const problemIds = [...new Set(subs.map((s) => s.canonicalId))];
+            const loaded = await repository.getProblemsByIds({ userId, packageIds, problemIds });
+            const byId = new Map<number, ProblemRow>();
+            for (const item of loaded) {
+                const row = offlineProblemRow(item);
+                byId.set(item.canonicalId, row);
+                for (const pl of item.placements) byId.set(pl.placementId, row);
+            }
+            const entries: SessionHistoryEntry[] = [];
+            for (const sub of subs) {
+                const prob = byId.get(sub.canonicalId);
+                if (!prob) continue;
+                entries.push({
+                    problem: prob,
+                    progress: prob.progress ?? null,
+                    source: sub.source,
+                    selectedChoice: sub.selectedChoice,
+                    answer: sub.answer ?? "",
+                    isCorrect: sub.isCorrect,
+                    skipped: sub.skipped,
+                    flagged: sub.flagged,
+                    elapsedMs: sub.elapsedMs,
+                });
+            }
+            return entries;
         },
-        async getTestProblems() {
-            throw new Error("Mock tests are unavailable offline.");
+        async getTestProblems(testId) {
+            const rows = await repository.getTestProblems({ userId, packageIds, testId });
+            return rows.map((entry) => {
+                const row = offlineProblemRow(entry);
+                const pl = entry.placements[0];
+                if (pl && pl.placementId !== entry.canonicalId) {
+                    return { ...row, id: pl.placementId, canonical_id: entry.canonicalId };
+                }
+                return row;
+            });
+        },
+        async getTestContextBlocks(testId) {
+            const blocks = await repository.getTestContextBlocks({ userId, packageIds, testId });
+            return blocks.map((b) => ({
+                key: b.key,
+                title: b.title,
+                body: b.body,
+                applies_from_n: b.appliesFromN,
+                applies_to_n: b.appliesToN,
+                bundle_key: b.bundleKey,
+            }));
         },
         async getProblemsByIds(problemIds) {
             const rows = await repository.getProblemsByIds({ userId, packageIds, problemIds });
             return rows.map(offlineProblemRow);
         },
-        async recordTestSubmissions() {
-            throw new Error("Mock tests are unavailable offline.");
+        async recordTestSubmissions(inputs) {
+            if (activeTestSessionId == null || inputs.length === 0) return;
+            const loaded = await repository.getProblemsByIds({
+                userId,
+                packageIds,
+                problemIds: inputs.map((item) => item.problemId),
+            });
+            const canonicalById = new Map<number, number>();
+            for (const item of loaded) {
+                canonicalById.set(item.canonicalId, item.canonicalId);
+                for (const pl of item.placements) canonicalById.set(pl.placementId, item.canonicalId);
+            }
+            await repository.recordTestSessionSubmissions(
+                userId,
+                activeTestSessionId,
+                inputs.map((item) => ({
+                    canonicalId: canonicalById.get(item.problemId) ?? item.problemId,
+                    selectedChoice: item.selectedChoice,
+                    answer: item.answer ?? null,
+                    isCorrect: item.isCorrect,
+                    skipped: item.skipped,
+                    flagged: item.flagged,
+                    elapsedMs: clampElapsedMs(item.elapsedMs),
+                    triesUsed: item.triesUsed ?? 0,
+                    hintsUsed: item.hintsUsed ?? 0,
+                    assisted: Boolean(item.assisted || (item.hintsUsed ?? 0) > 0),
+                    targetMs: item.targetMs ?? null,
+                })),
+            );
         },
-        async updateSettings() {},
+        async updateSettings(nextSettings) {
+            if (activeTestSessionId != null) {
+                await repository.updateTestSessionSettings(userId, activeTestSessionId, nextSettings);
+            }
+        },
         async recordSubmission(submission) {
             const source = await resolveSourceManifest(submission.problemId);
             const sessionRef =
@@ -900,7 +1027,56 @@ export function createDownloadedTrainerDataSource(input: {
             };
         },
         async setCurrentProblem() {},
-        async finishSession() {},
+        async finishSession() {
+            if (activeTestSessionId != null) {
+                await repository.finishTestSession(userId, activeTestSessionId);
+            }
+        },
+        async createTestSession(createInput) {
+            const created = await repository.createTestSession(userId, {
+                name: createInput.name,
+                settings: createInput.settings,
+                packageId: manifest.packageId,
+                checkoutId: manifest.checkoutId,
+            });
+            return { sessionParam: String(created.sessionId), row: created.row };
+        },
+        async getTestSyncState() {
+            if (activeTestSessionId == null || userId === GUEST_OFFLINE_USER_ID) return null;
+            const session = await repository.getSession(userId, activeTestSessionId);
+            if (!session) return null;
+            if (session.testSyncState) return session.testSyncState;
+            return session.serverSessionId != null ? "synced" : "local";
+        },
+        async syncTestSession() {
+            if (activeTestSessionId == null) return { status: "failed", message: "No active test session." };
+            if (userId === GUEST_OFFLINE_USER_ID) {
+                return { status: "auth-required", message: "Sign in to sync tests to an account." };
+            }
+            if (typeof navigator !== "undefined" && !navigator.onLine) {
+                return { status: "offline", message: "Connect to the internet to sync this test." };
+            }
+            await repository.enqueueTestSessionSync(userId, activeTestSessionId);
+            const { triggerOfflineSyncNow } = await import("#lib/offline/sync.js");
+            const result = await triggerOfflineSyncNow({
+                userId,
+                label: input.accountLabel ?? null,
+            });
+            if (result.state === "auth-required") {
+                return { status: "auth-required", message: "Sign in again to sync this test." };
+            }
+            if (result.state === "failed" || result.state === "retrying") {
+                return { status: "failed", message: result.message };
+            }
+            if (result.state === "owner-mismatch") {
+                return { status: "failed", message: "Offline data belongs to another account." };
+            }
+            const updated = await repository.getSession(userId, activeTestSessionId);
+            if (updated?.testSyncState === "synced") {
+                return { status: "synced" };
+            }
+            return { status: "queued" };
+        },
         // Review v1 (offline)
         getDebriefs: () => repository.listDebriefs(userId),
         getDebrief: (canonicalId) => repository.getDebrief(userId, canonicalId),

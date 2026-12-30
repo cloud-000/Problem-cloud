@@ -6,6 +6,7 @@ import {
     parsePackageCreateRequest,
     parsePackagePage,
     parseRecords,
+    parseScope,
     parseSyncResult,
 } from "./contracts";
 import { pageChecksum } from "./checksum";
@@ -269,6 +270,51 @@ describe("package pages", () => {
         const badMode = structuredClone(coupledRecords);
         badMode.placements[0].test!.couplingMode = "entangled";
         expect(() => parseRecords(badMode)).toThrow(OfflineParseError);
+    });
+
+    test("whole-test scopes, test time limits, context blocks, and test submission sources round-trip", () => {
+        const scope = normalizeScope(
+            parseScope({
+                topic: [],
+                seriesIds: ["7"],
+                seriesScopes: {},
+                testIds: [502, 501, 502],
+            }),
+        );
+        expect(scope.testIds).toEqual([501, 502]);
+        expect(() => parseScope({ topic: [], seriesIds: [], seriesScopes: {}, testIds: [0] })).toThrow(
+            OfflineParseError,
+        );
+
+        const op = parseOperation({
+            version: 2,
+            id: "00000000-0000-4000-8000-000000000010",
+            userId: "00000000-0000-4000-8000-000000000001",
+            checkoutId: "00000000-0000-4000-8000-000000000002",
+            packageId: "00000000-0000-4000-8000-000000000003",
+            sequence: 1,
+            runtimeId: "00000000-0000-4000-8000-000000000004",
+            monotonicOffsetMs: 100,
+            occurredAt: "2026-12-29T12:00:00.000Z",
+            dependsOn: [],
+            state: "pending",
+            type: "submission",
+            payload: {
+                clientKey: "00000000-0000-4000-8000-000000000011",
+                canonicalId: 101,
+                selectedChoice: 0,
+                answer: null,
+                isCorrect: true,
+                skipped: false,
+                flagged: false,
+                elapsedMs: 10_000,
+                source: "test",
+                triesUsed: 0,
+                hintsUsed: 0,
+                targetMs: 120_000,
+            },
+        });
+        expect(op.type === "submission" && op.payload.source).toBe("test");
     });
 });
 

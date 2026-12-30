@@ -3,9 +3,13 @@
     import { Button } from "#lib/components/button/index.js";
     import { Icon } from "#lib/components/icon/index.js";
     import { offlineRepository } from "#lib/offline/browser.js";
+    import { GUEST_OFFLINE_USER_ID } from "#lib/offline/limits.js";
+    import type { PracticeSessionRow } from "#lib/sessions.js";
+    import type { PracticeSettings } from "#lib/trainer.js";
     import { createDownloadedTrainerDataSource } from "#lib/trainer-data-source.js";
     import type { PageData } from "./$types";
     import PracticeView from "./PracticeView.svelte";
+    import TestView from "./TestView.svelte";
 
     let {
         data,
@@ -29,6 +33,11 @@
         | {
               kind: "practice";
               source: ReturnType<typeof createDownloadedTrainerDataSource>;
+          }
+        | {
+              kind: "test";
+              source: ReturnType<typeof createDownloadedTrainerDataSource>;
+              session: PracticeSessionRow;
           };
 
     let view = $state<View>({ kind: "loading" });
@@ -42,7 +51,13 @@
     onMount(async () => {
         try {
             const repository = await offlineRepository();
-            const marker = await repository.getAccountMarker();
+            let marker = await repository.getAccountMarker();
+            if (data.user && (!marker || marker.userId === GUEST_OFFLINE_USER_ID)) {
+                const claimed = await repository.claimAccount(data.user.id, data.user.email ?? null);
+                if (claimed !== "owner-mismatch") {
+                    marker = await repository.getAccountMarker();
+                }
+            }
             if (!marker) {
                 view = { kind: "empty" };
                 return;
@@ -64,11 +79,29 @@
                 view = { kind: "upgrade-needed" };
                 return;
             }
+            if (parsedRequestedSessionId != null) {
+                const sessionRecord = await repository.getSession(marker.userId, parsedRequestedSessionId);
+                const rawSettings = sessionRecord?.row?.settings as unknown as PracticeSettings | null;
+                if (sessionRecord && rawSettings?.format === "test") {
+                    view = {
+                        kind: "test",
+                        session: sessionRecord.row,
+                        source: createDownloadedTrainerDataSource({
+                            repository,
+                            manifests: ready,
+                            sessionId: parsedRequestedSessionId,
+                            accountLabel: marker.label,
+                        }),
+                    };
+                    return;
+                }
+            }
             view = {
                 kind: "practice",
                 source: createDownloadedTrainerDataSource({
                     repository,
                     manifests: ready,
+                    accountLabel: marker.label,
                 }),
             };
         } catch (cause) {
@@ -80,7 +113,15 @@
     });
 </script>
 
-{#if view.kind === "practice"}
+{#if view.kind === "test"}
+    <TestView
+        {data}
+        sessionParam={String(view.session.id)}
+        trainerSource={view.source}
+        initialSession={view.session}
+        backHref="tests"
+    />
+{:else if view.kind === "practice"}
     <PracticeView
         {data}
         sessionParam={requestedSessionId ?? "root"}

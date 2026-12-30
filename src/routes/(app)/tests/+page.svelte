@@ -17,6 +17,16 @@
     import { fetchAllSeries, fetchPlayerRating, fetchTestsForSeries, type TestSummary } from "#lib/library.js";
     import { fetchSeriesReview, summarizeSeriesTestCoverage, type TestCoverageSummary } from "#lib/series-review.js";
     import { fetchSessions, startSession, deleteSession, type PracticeSessionRow } from "#lib/sessions.js";
+    import { guestPracticeRepository, type GuestSession } from "#lib/guest-practice/repository.js";
+    import { offlineRepository } from "#lib/offline/browser.js";
+    import { downloadFailureMessage, downloadOfflinePackage } from "#lib/offline/download.js";
+    import { downloadGuestTestPackage } from "#lib/offline/guest-download.js";
+    import { GUEST_OFFLINE_USER_ID } from "#lib/offline/limits.js";
+    import type { SessionRecord } from "#lib/offline/schema.js";
+    import { triggerOfflineSyncNow } from "#lib/offline/sync.js";
+    import type { OfflineDownloadedTestSummary, OfflinePackageManifest } from "#lib/offline/types.js";
+    import { offlineMode } from "#lib/state/offline-mode.svelte.js";
+    import { createDownloadedTrainerDataSource } from "#lib/trainer-data-source.js";
     import {
         resolveTimingRule,
         timingPacing,
@@ -27,8 +37,10 @@
     } from "#lib/test-timing.js";
     import {
         MAX_HISTORY_COUNT,
+        createSession,
         defaultTestSettings,
         defaultTimedSetSettings,
+        drawGuestProblemSet,
         drawProblemSet,
         type PracticeSettings,
     } from "#lib/trainer.js";
@@ -77,11 +89,57 @@
     let { data }: { data: PageData } = $props();
     let { supabase, user } = $derived(data);
 
+    let isLocalMode = $derived(offlineMode.effective === "local");
+    let isGuestOnline = $derived(!isLocalMode && !user);
+
+    type LocalOfflineTestSession = {
+        record: SessionRecord;
+        userId: string;
+        label: string | null;
+    };
+
     let sessions = $state<PracticeSessionRow[]>([]);
+    let localOfflineTests = $state<LocalOfflineTestSession[]>([]);
+    let downloadedTests = $state<OfflineDownloadedTestSummary[]>([]);
+    let offlineManifests = $state<OfflinePackageManifest[]>([]);
+    let offlineActiveUserId = $state<string | null>(null);
+    let offlineActiveLabel = $state<string | null>(null);
+    let syncingSessionId = $state<number | null>(null);
+    let downloadingPaper = $state(false);
     let loading = $state(true);
     let errorMsg = $state<string | null>(null);
     let busy = $state(false);
     let generatingTemplateId = $state<string | null>(null);
+
+    function guestToSessionRow(g: GuestSession): PracticeSessionRow {
+        return {
+            id: g.id,
+            user_id: "guest",
+            name: g.name,
+            is_root: false,
+            preset_key: null,
+            goal_id: null,
+            is_ephemeral: false,
+            settings: g.settings as unknown as PracticeSessionRow["settings"],
+            status: g.status,
+            started_at: g.started_at,
+            created_at: g.started_at,
+            updated_at: g.ended_at ?? g.started_at,
+            last_active_at: g.ended_at ?? g.started_at,
+            ended_at: g.ended_at,
+            current_problem_id: g.current_problem_id,
+            current_elapsed_ms: g.current_elapsed_ms,
+            current_position: 0,
+            last_submission_at: g.ended_at,
+            times_seen: g.times_seen,
+            times_reviewed: g.times_reviewed,
+            times_correct: g.times_correct,
+            times_skipped: g.times_skipped,
+            total_time_ms: g.total_time_ms,
+            entry_count: 0,
+            unfinished_count: 0,
+        };
+    }
 
     function isTestFormatSession(s: PracticeSessionRow): boolean {
         const settings = s.settings;
@@ -93,9 +151,22 @@
         );
     }
 
+    function testHref(s: PracticeSessionRow): string {
+        if (s.user_id === "guest") return resolve(`practice?session=guest:${s.id}`);
+        return resolve(`practice?session=${s.id}`);
+    }
+
     let testSessions = $derived(sessions.filter(isTestFormatSession));
     let activeTests = $derived(testSessions.filter((s) => s.status === "active"));
     let pastTests = $derived(testSessions.filter((s) => s.status === "ended"));
+    let unsyncedOfflineTests = $derived(
+        localOfflineTests.filter(
+            (item) =>
+                item.userId !== GUEST_OFFLINE_USER_ID &&
+                item.record.status === "ended" &&
+                item.record.testSyncState !== "synced",
+        ),
+    );
 
     // ── Test & Timed Set Dialog ───────────────────────────────────────────────
     type SeriesOption = Awaited<ReturnType<typeof fetchAllSeries>>[number];
@@ -133,12 +204,16 @@
     let draftRevision = 0;
     let practiceForm = $state(createPracticeSettingsForm());
 
-    const setPoolOptions = [
-        { value: "never", label: "Never attempted" },
-        { value: "missed", label: "Previously missed" },
-        { value: "attempted", label: "Attempted before" },
-        { value: "any", label: "Any" },
-    ];
+    const setPoolOptions = $derived(
+        user || isLocalMode
+            ? [
+                  { value: "never", label: "Never attempted" },
+                  { value: "missed", label: "Previously missed" },
+                  { value: "attempted", label: "Attempted before" },
+                  { value: "any", label: "Any" },
+              ]
+            : [{ value: "any", label: "Any" }],
+    );
     const setPaceModeOptions = [
         { value: "auto", label: "Auto (contest band)" },
         { value: "custom", label: "Custom per problem" },
@@ -323,6 +398,7 @@
     function openDialog(format: "set" | "test" = "test") {
         if (busy) return;
         resetDialog(format);
+        if (!user && !isLocalMode) setPool = "any";
         dialogOpen = true;
         if (series.length === 0) void loadSeries();
     }
@@ -346,7 +422,7 @@
         setMinutes = preset.totalMinutes;
         setMinutesManual = true;
         setUnlimited = false;
-        setPool = "never";
+        setPool = user || isLocalMode ? "never" : "any";
         setPaceMode = "auto";
     }
 
@@ -358,6 +434,17 @@
     }
 
     function loadSeries() {
+        if (isLocalMode) {
+            const unique = new Map<number, SeriesOption>();
+            for (const t of downloadedTests) {
+                if (t.seriesId != null && t.seriesName) {
+                    unique.set(t.seriesId, { id: t.seriesId, name: t.seriesName } as SeriesOption);
+                }
+            }
+            series = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
+            seriesLoaded = true;
+            return Promise.resolve();
+        }
         seriesRequest ??= fetchAllSeries(supabase)
             .then((result) => {
                 series = result;
@@ -382,6 +469,26 @@
         testsLoading = false;
         dialogError = null;
         if (!value) return;
+        if (isLocalMode) {
+            const numericId = Number(value);
+            tests = downloadedTests
+                .filter((t) => t.seriesId === numericId)
+                .map(
+                    (t) =>
+                        ({
+                            id: t.testId,
+                            name: t.name,
+                            series_id: t.seriesId,
+                            division: t.division,
+                            format: t.format,
+                            year: t.year,
+                            time_limit_seconds: t.timeLimitSeconds,
+                            coupling_mode: t.couplingMode,
+                            problemCount: t.problemCount,
+                        }) as TestSummary,
+                );
+            return;
+        }
         testsLoading = true;
         try {
             const numericId = Number(value);
@@ -508,7 +615,9 @@
     });
 
     const currentUrl = () => new URL((page.shallow?.url ?? page.url).href);
-    const needsAccount = $derived(!user);
+    const needsAccount = $derived(
+        !user && !isLocalMode && dialogFormat === "set" && (setPool === "missed" || setPool === "attempted"),
+    );
     const signInHref = $derived.by(() => {
         const preset = writeSessionDraft(currentUrl(), currentDraft);
         return withSessionPresetReturn(resolve("auth/login"), `${preset.pathname}${preset.search}${preset.hash}`);
@@ -551,15 +660,77 @@
         ++testRequest;
     });
 
-    async function loadTests() {
-        if (!user) {
-            loading = false;
-            return;
+    async function loadOfflineState() {
+        try {
+            const repository = await offlineRepository();
+            let marker = await repository.getAccountMarker();
+            if (user && (!marker || marker.userId === GUEST_OFFLINE_USER_ID)) {
+                const claimed = await repository.claimAccount(user.id, user.email ?? null);
+                if (claimed !== "owner-mismatch") {
+                    marker = await repository.getAccountMarker();
+                }
+            } else if (!user && !marker) {
+                const status = await repository.ensureGuestUser();
+                if (status === "ready") marker = await repository.getAccountMarker();
+            }
+            if (!marker) {
+                offlineActiveUserId = null;
+                offlineActiveLabel = null;
+                offlineManifests = [];
+                downloadedTests = [];
+                localOfflineTests = [];
+                return;
+            }
+            // Online signed-out sessions must never surface another signed-in account's offline tests.
+            if (
+                (user && marker.userId !== user.id) ||
+                (!user && !isLocalMode && marker.userId !== GUEST_OFFLINE_USER_ID)
+            ) {
+                offlineActiveUserId = null;
+                offlineActiveLabel = null;
+                offlineManifests = [];
+                downloadedTests = [];
+                localOfflineTests = [];
+                return;
+            }
+            offlineActiveUserId = marker.userId;
+            offlineActiveLabel = marker.label;
+            const [manifests, testsList, offlineSessions] = await Promise.all([
+                repository.listPackages(marker.userId),
+                repository.listDownloadedTests(marker.userId),
+                repository.listTestSessions(marker.userId),
+            ]);
+            offlineManifests = manifests.filter((m) => m.state !== "incompatible");
+            downloadedTests = testsList;
+            localOfflineTests = offlineSessions.map((record) => ({
+                record,
+                userId: marker!.userId,
+                label: marker!.label,
+            }));
+        } catch {
+            // IndexedDB unavailable or restricted.
         }
+    }
+
+    async function loadTests() {
         loading = true;
         try {
-            sessions = await fetchSessions(supabase);
-            errorMsg = null;
+            await loadOfflineState();
+            if (isLocalMode) {
+                sessions = localOfflineTests.map((item) => item.record.row);
+                errorMsg = null;
+                void loadSeries();
+                return;
+            }
+            if (user) {
+                sessions = await fetchSessions(supabase);
+                errorMsg = null;
+            } else {
+                const repo = await guestPracticeRepository();
+                const guestRows = await repo.testSessions();
+                sessions = guestRows.map(guestToSessionRow);
+                errorMsg = null;
+            }
         } catch (e) {
             errorMsg = (e as Error).message || "Failed to load tests";
         } finally {
@@ -567,10 +738,212 @@
         }
     }
 
+    async function syncOfflineTestToAccount(item: LocalOfflineTestSession) {
+        if (syncingSessionId != null) return;
+        if (!user) {
+            toasts.warning("Sign in to sync offline tests to your account.");
+            return;
+        }
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+            toasts.info("Connect to the internet to sync this test.");
+            return;
+        }
+        syncingSessionId = item.record.sessionId;
+        try {
+            const repository = await offlineRepository();
+            await repository.enqueueTestSessionSync(item.userId, item.record.sessionId);
+            const result = await triggerOfflineSyncNow({
+                userId: item.userId,
+                label: item.label,
+            });
+            if (result.state === "auth-required") {
+                toasts.warning("Sign in again to sync this test.");
+            } else if (result.state === "failed" || result.state === "retrying") {
+                toasts.error(result.message);
+            } else {
+                toasts.success("Offline test synced to your account.");
+            }
+            await loadTests();
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not sync offline test.");
+        } finally {
+            syncingSessionId = null;
+        }
+    }
+
+    async function removeOfflineTest(item: LocalOfflineTestSession) {
+        const confirmed = await modal.confirm({
+            title: "Delete offline test",
+            message: "Remove this unsynced offline test from this device? This cannot be undone.",
+            confirmLabel: "Delete",
+            confirmVariant: "destructive",
+        });
+        if (!confirmed) return;
+        try {
+            const repository = await offlineRepository();
+            await repository.deleteTestSession(item.userId, item.record.sessionId);
+            await loadTests();
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not delete offline test.");
+        }
+    }
+
+    const PACKAGE_NAMES_STORAGE_KEY = "pc:offline:packageNames:v1";
+
+    function persistOfflinePackageName(packageId: string, label: string) {
+        if (typeof localStorage === "undefined") return;
+        try {
+            const raw = localStorage.getItem(PACKAGE_NAMES_STORAGE_KEY);
+            const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+            map[packageId] = label;
+            localStorage.setItem(PACKAGE_NAMES_STORAGE_KEY, JSON.stringify(map));
+        } catch {
+            // Ignore restricted storage.
+        }
+    }
+
+    async function downloadSelectedPaperForOffline() {
+        if (downloadingPaper || !selectedTest || isLocalMode) return;
+        downloadingPaper = true;
+        try {
+            const repository = await offlineRepository();
+            const label = formatMockTestName(selectedTest.name, selectedTest.year);
+            const existingPkg = offlineManifests.find((m) => m.scope.testIds?.includes(selectedTest.id));
+            let lastState: string | null = null;
+            let failureMessage: string | null = null;
+            let savedPackageId: string | null = existingPkg?.packageId ?? null;
+
+            if (user) {
+                await downloadOfflinePackage({
+                    repository,
+                    userId: user.id,
+                    label: user.email ?? null,
+                    packageId: existingPkg?.packageId,
+                    scope: {
+                        topic: [],
+                        seriesIds: selectedSeriesId ? [selectedSeriesId] : [],
+                        seriesScopes: {},
+                        testIds: [selectedTest.id],
+                    },
+                    confirm: async (created) => {
+                        savedPackageId = created.packageId;
+                        return true;
+                    },
+                    onProgress: (progress) => {
+                        lastState = progress.state;
+                        if (progress.state === "storage-full" || progress.state === "failed") {
+                            failureMessage = progress.message;
+                        }
+                    },
+                });
+            } else {
+                savedPackageId = await downloadGuestTestPackage({
+                    supabase,
+                    repository,
+                    testId: selectedTest.id,
+                    seriesId: selectedTest.series_id,
+                    packageId: existingPkg?.packageId,
+                    onProgress: (progress) => {
+                        lastState = progress.state;
+                        if (progress.state === "storage-full" || progress.state === "failed") {
+                            failureMessage = progress.message;
+                        }
+                    },
+                });
+            }
+            if (lastState === "ready") {
+                if (savedPackageId) persistOfflinePackageName(savedPackageId, label);
+                await loadOfflineState();
+                toasts.success(`Downloaded ${label} for offline use.`);
+            } else if (failureMessage) {
+                toasts.error(failureMessage);
+            }
+        } catch (e) {
+            toasts.error(downloadFailureMessage(e));
+        } finally {
+            downloadingPaper = false;
+        }
+    }
+
+    async function getOfflineTrackSource() {
+        if (!offlineActiveUserId || offlineManifests.length === 0) return null;
+        const repository = await offlineRepository();
+        return createDownloadedTrainerDataSource({
+            repository,
+            manifests: offlineManifests,
+            accountLabel: offlineActiveLabel,
+        });
+    }
+
+    async function loadOfflineSeriesDimensions(seriesId: number) {
+        const source = await getOfflineTrackSource();
+        return source ? source.getSeriesDimensions(seriesId) : [];
+    }
+
+    async function loadOfflineSeriesNumberLine(seriesId: number, scope?: { divisions: string[]; formats: string[] }) {
+        const source = await getOfflineTrackSource();
+        return source ? source.getSeriesNumberLine(seriesId, scope) : 0;
+    }
+
+    async function loadOfflineSeriesYearSpan(seriesId: number, scope?: { divisions: string[]; formats: string[] }) {
+        const source = await getOfflineTrackSource();
+        return source ? source.getSeriesYearSpan(seriesId, scope) : null;
+    }
+
+    async function launchDownloadedPaper(paper: OfflineDownloadedTestSummary) {
+        if (busy || !offlineActiveUserId) return;
+        busy = true;
+        try {
+            const baseRule = resolveTimingRule({
+                seriesName: paper.seriesName,
+                format: paper.format,
+                division: paper.division,
+                problemCount: paper.problemCount,
+                dbTimeLimitSeconds: paper.timeLimitSeconds,
+            });
+            const resolvedRule: TimingRule =
+                baseRule.mode === "total-minutes" &&
+                paper.timeLimitSeconds == null &&
+                isOlympiadProofContest({
+                    seriesName: paper.seriesName,
+                    testName: paper.name,
+                    format: paper.format,
+                })
+                    ? {
+                          ...baseRule,
+                          unitDefault: PROOF_CONTEST_DEFAULT_MINUTES,
+                          unitMax: PROOF_CONTEST_MAX_MINUTES,
+                      }
+                    : baseRule;
+            const timeLimitSeconds = timingTotalSeconds(resolvedRule, resolvedRule.unitDefault);
+            const pacing = timingPacing(resolvedRule, resolvedRule.unitDefault);
+            const settings = defaultTestSettings(
+                paper.testId,
+                timeLimitSeconds,
+                pacing,
+                true,
+                false,
+                false,
+                "auto",
+                null,
+            );
+            const repository = await offlineRepository();
+            const created = await repository.createTestSession(offlineActiveUserId, {
+                name: formatMockTestName(paper.name, paper.year),
+                settings,
+                packageId: paper.packageId,
+            });
+            await goto(resolve(`practice?session=${created.sessionId}`), { replaceState: true });
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not start offline test.");
+            busy = false;
+        }
+    }
+
     onMount(() => {
         draftReadTick += 1;
         void loadTests();
-        void loadSeries();
+        if (!isLocalMode) void loadSeries();
     });
 
     function defaultSetSessionName(count: number): string {
@@ -591,7 +964,8 @@
     }
 
     async function confirmCreate() {
-        if (busy || !canCreate || !user) return;
+        if (busy || !canCreate) return;
+        if (needsAccount) return;
         busy = true;
         dialogError = null;
         try {
@@ -602,19 +976,49 @@
                 const drawSettings: PracticeSettings = {
                     ...practiceSettingsFromForm(createPracticeSettingsForm(draft.scope)),
                     adaptive: false,
-                    timesReviewed: setPool === "never" ? [0, 0] : setPool === "any" ? null : [1, MAX_HISTORY_COUNT],
-                    lastOutcome: setPool === "missed" ? "incorrect" : "any",
-                    historyOrder: setPool === "never" ? "random" : "oldest",
+                    timesReviewed:
+                        user || isLocalMode
+                            ? setPool === "never"
+                                ? [0, 0]
+                                : setPool === "any"
+                                  ? null
+                                  : [1, MAX_HISTORY_COUNT]
+                            : null,
+                    lastOutcome: user || isLocalMode ? (setPool === "missed" ? "incorrect" : "any") : "any",
+                    historyOrder: user || isLocalMode ? (setPool === "never" ? "random" : "oldest") : "random",
                 };
-                const playerRating = await fetchPlayerRating(supabase, user.id).catch(() => null);
-                const drawn = await drawProblemSet(supabase, drawSettings, setCount, playerRating?.rating ?? null);
-                if (drawn.length === 0) {
+
+                let drawnIds: number[] = [];
+                if (isLocalMode) {
+                    if (!offlineActiveUserId || offlineManifests.length === 0) {
+                        dialogError = "Download problems first to create an offline timed set.";
+                        busy = false;
+                        return;
+                    }
+                    const repository = await offlineRepository();
+                    const source = createDownloadedTrainerDataSource({
+                        repository,
+                        manifests: offlineManifests,
+                        accountLabel: offlineActiveLabel,
+                    });
+                    const batch = await source.drawBatch!(drawSettings, createSession(), setCount);
+                    drawnIds = batch.map((r) => r.problem?.id).filter((id): id is number => id != null);
+                } else if (user) {
+                    const playerRating = await fetchPlayerRating(supabase, user.id).catch(() => null);
+                    const drawn = await drawProblemSet(supabase, drawSettings, setCount, playerRating?.rating ?? null);
+                    drawnIds = drawn.map((p) => p.id);
+                } else {
+                    const drawn = await drawGuestProblemSet(supabase, drawSettings, setCount);
+                    drawnIds = drawn.map((p) => p.id);
+                }
+
+                if (drawnIds.length === 0) {
                     dialogError = "No matching problems in this scope.";
                     busy = false;
                     return;
                 }
                 settings = defaultTimedSetSettings(
-                    drawn.map((p) => p.id),
+                    drawnIds,
                     setUnlimited ? null : setMinutes * 60,
                     {
                         allowPause,
@@ -629,7 +1033,7 @@
                         },
                     },
                 );
-                if (!name) name = defaultSetSessionName(drawn.length);
+                if (!name) name = defaultSetSessionName(drawnIds.length);
             } else {
                 const testId = Number(selectedTestId);
                 const timeLimitSeconds = unlimited || !rule ? null : timingTotalSeconds(rule, unitValue);
@@ -650,8 +1054,26 @@
                 }
             }
 
-            const row = await startSession(supabase, user.id, { name, settings });
-            await goto(resolve(`practice?session=${row.id}`), { replaceState: true });
+            if (isLocalMode) {
+                if (!offlineActiveUserId) {
+                    dialogError = "Offline storage is not ready on this device.";
+                    busy = false;
+                    return;
+                }
+                const repository = await offlineRepository();
+                const created = await repository.createTestSession(offlineActiveUserId, {
+                    name,
+                    settings,
+                });
+                await goto(resolve(`practice?session=${created.sessionId}`), { replaceState: true });
+            } else if (user) {
+                const row = await startSession(supabase, user.id, { name, settings });
+                await goto(resolve(`practice?session=${row.id}`), { replaceState: true });
+            } else {
+                const repo = await guestPracticeRepository();
+                const created = await repo.create({ name, settings });
+                await goto(resolve(`practice?session=guest:${created.id}`), { replaceState: true });
+            }
         } catch (e) {
             dialogError = (e as Error).message || "Failed to start test";
             busy = false;
@@ -659,20 +1081,21 @@
     }
 
     function curvedTemplateBadge(template: MockGeneratorTemplate): string {
-        if (template.relativeToPlayer) return "Scaled to your level";
+        if (template.relativeToPlayer) return user ? "Scaled to your level" : "Standard curve";
         const first = template.curve[0] ?? 1;
         const last = template.curve[template.curve.length - 1] ?? 10;
         return formatDifficultyBadgeRange([first, last]);
     }
 
     async function launchCurvedMock(template: MockGeneratorTemplate) {
-        if (busy || !user) return;
+        if (busy || isLocalMode) return;
         busy = true;
         generatingTemplateId = template.id;
         try {
-            const playerRating = await fetchPlayerRating(supabase, user.id).catch(() => null);
+            const playerRating = user ? await fetchPlayerRating(supabase, user.id).catch(() => null) : null;
             const result = await generateCurvedMock(supabase, template, {
                 playerRating: playerRating?.rating ?? null,
+                isGuest: !user,
             });
             if (result.problems.length === 0) {
                 toasts.error("No matching problems found to generate this mock.");
@@ -693,11 +1116,20 @@
                     targetPaceMode: "auto",
                 },
             );
-            const row = await startSession(supabase, user.id, {
-                name: template.label,
-                settings,
-            });
-            await goto(resolve(`practice?session=${row.id}`), { replaceState: true });
+            if (user) {
+                const row = await startSession(supabase, user.id, {
+                    name: template.label,
+                    settings,
+                });
+                await goto(resolve(`practice?session=${row.id}`), { replaceState: true });
+            } else {
+                const repo = await guestPracticeRepository();
+                const created = await repo.create({
+                    name: template.label,
+                    settings,
+                });
+                await goto(resolve(`practice?session=guest:${created.id}`), { replaceState: true });
+            }
         } catch (e) {
             toasts.error((e as Error).message || "Could not generate curved mock.");
             busy = false;
@@ -708,13 +1140,25 @@
     async function removeTest(s: PracticeSessionRow) {
         const confirmed = await modal.confirm({
             title: "Delete test record",
-            message: "Remove this test from your Tests list? Your individual problem submissions stay in your history.",
+            message:
+                s.user_id === "guest" || s.id < 0
+                    ? "Remove this local test from this browser?"
+                    : "Remove this test from your Tests list? Your individual problem submissions stay in your history.",
             confirmLabel: "Delete",
             confirmVariant: "destructive",
         });
         if (!confirmed) return;
         try {
-            await deleteSession(supabase, s.id);
+            if (s.id < 0 && offlineActiveUserId) {
+                const repository = await offlineRepository();
+                await repository.deleteTestSession(offlineActiveUserId, s.id);
+                await loadOfflineState();
+            } else if (s.user_id === "guest") {
+                const repo = await guestPracticeRepository();
+                await repo.remove(s.id);
+            } else {
+                await deleteSession(supabase, s.id);
+            }
             sessions = sessions.filter((row) => row.id !== s.id);
         } catch (e) {
             errorMsg = (e as Error).message || "Failed to delete test";
@@ -736,19 +1180,7 @@
 <Page.Root width="standard">
     <h1 class="sr-only">Tests</h1>
 
-    {#if !user}
-        <div class="flex flex-col gap-4 rounded-xl border border-border bg-surface-container-lowest p-6 shadow-xs">
-            <h2 class="type-section-title text-foreground">Sign in to take timed tests</h2>
-            <p class="max-w-prose type-secondary text-muted-foreground">
-                Full mock exams, timed problem sets, and saved test results require an account. Your casual practice
-                stays saved in this browser.
-            </p>
-            <div class="flex flex-wrap gap-2">
-                <Button href={resolve("auth/login")}>Sign in</Button>
-                <Button variant="outline" href={resolve("practice")}>Back to Practice</Button>
-            </div>
-        </div>
-    {:else if loading && sessions.length === 0}
+    {#if loading && sessions.length === 0}
         <div class="space-y-4" role="status" aria-label="Loading tests">
             <div class="grid gap-3 sm:grid-cols-2">
                 <Skeleton class="h-20 w-full rounded-xl" />
@@ -763,6 +1195,88 @@
         </div>
     {:else}
         <div class="flex flex-col gap-10 animate-fade-in">
+            {#if isGuestOnline}
+                <div
+                    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-container-lowest px-4 py-3 shadow-xs"
+                >
+                    <p class="type-caption text-muted-foreground">
+                        Taking tests as a guest — results stay saved in this browser. Sign in to sync across devices.
+                    </p>
+                    <div class="flex items-center gap-2">
+                        <Button size="sm" variant="outline" href={resolve("offline")}>Downloads</Button>
+                        <Button size="sm" href={resolve("auth/login")}>Sign in</Button>
+                    </div>
+                </div>
+            {:else if isLocalMode}
+                <div
+                    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-container-lowest px-4 py-3 shadow-xs"
+                >
+                    <div class="flex items-center gap-2">
+                        <Icon name="download" fontsize={16} class="text-muted-foreground" />
+                        <p class="type-caption text-muted-foreground">
+                            Offline mode · Using downloaded content{offlineActiveUserId === GUEST_OFFLINE_USER_ID
+                                ? " (guest)"
+                                : ""}. Completed tests stay local until you sync them.
+                        </p>
+                    </div>
+                    <Button size="sm" variant="outline" href={resolve("offline")}>Manage downloads</Button>
+                </div>
+            {/if}
+
+            <!-- Unsynced Offline Tests (surfaced while online for signed-in accounts) -->
+            {#if Boolean(user) && !isLocalMode && unsyncedOfflineTests.length > 0}
+                <Page.Section title="Saved offline · Ready to sync">
+                    <div class="flex flex-col gap-2">
+                        {#each unsyncedOfflineTests as item (item.record.sessionId)}
+                            {const pastScore = $derived(computePastSessionScore(item.record.row))}
+                            {const isSyncing = $derived(syncingSessionId === item.record.sessionId)}
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/35 px-4 py-3 shadow-xs"
+                            >
+                                <a
+                                    href={resolve(`practice?session=${item.record.sessionId}`)}
+                                    class="min-w-0 flex-1"
+                                >
+                                    <div class="truncate text-sm font-semibold text-foreground">
+                                        {item.record.row.name?.trim() || "Offline test"}
+                                    </div>
+                                    <p class="type-caption text-muted-foreground tabular-nums">
+                                        {pastScore.formatted}
+                                        · {formatShortDate(item.record.row.ended_at ?? item.record.row.started_at)}
+                                        · Not synced yet
+                                    </p>
+                                </a>
+                                <div class="flex items-center gap-2">
+                                    <Button
+                                        size="sm"
+                                        variant="primary"
+                                        disabled={isSyncing}
+                                        onclick={() => void syncOfflineTestToAccount(item)}
+                                        class="gap-1.5"
+                                    >
+                                        <Icon
+                                            name={isSyncing ? "progress_activity" : "cloud"}
+                                            fontsize={15}
+                                            class={isSyncing ? "animate-spin" : ""}
+                                        />
+                                        {isSyncing ? "Syncing…" : "Sync to account"}
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        class="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                        aria-label="Delete offline test"
+                                        onclick={() => void removeOfflineTest(item)}
+                                    >
+                                        <Icon name="delete" fontsize={16} />
+                                    </Button>
+                                </div>
+                            </div>
+                        {/each}
+                    </div>
+                </Page.Section>
+            {/if}
+
             <!-- Active Tests -->
             {#if activeTests.length > 0}
                 <Page.Section title="In progress">
@@ -772,7 +1286,7 @@
                                 class="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-soft/55 px-4 py-3 shadow-xs"
                             >
                                 <a
-                                    href={resolve(`practice?session=${test.id}`)}
+                                    href={testHref(test)}
                                     class="flex min-w-0 flex-1 items-center justify-between gap-3"
                                 >
                                     <div class="min-w-0">
@@ -866,8 +1380,65 @@
                 {/if}
             </Page.Section>
 
-            <!-- Curved Mock Generator -->
-            <Page.Section title="Curved mock generator">
+            {#if isLocalMode}
+                <Page.Section title="Downloaded papers">
+                    {#if downloadedTests.length === 0}
+                        <div
+                            class="flex flex-col gap-3 rounded-xl border border-border bg-surface-container-lowest p-5 shadow-xs"
+                        >
+                            <p class="type-secondary text-muted-foreground">
+                                No tests are downloaded on this device yet. Download an entire paper or problem set
+                                while online to take timed tests offline.
+                            </p>
+                            <div>
+                                <Button size="sm" href={resolve("offline")}>Open downloads</Button>
+                            </div>
+                        </div>
+                    {:else}
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            {#each downloadedTests as paper (paper.testId)}
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onclick={() => void launchDownloadedPaper(paper)}
+                                    class="flex items-center gap-3.5 rounded-xl border border-border bg-surface-container-lowest p-4 text-left shadow-xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-input hover:shadow-sm disabled:opacity-50"
+                                >
+                                    <span
+                                        class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground"
+                                    >
+                                        <Icon name="timer" fontsize={20} />
+                                    </span>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="truncate text-sm font-semibold text-foreground">
+                                                {formatMockTestName(paper.name, paper.year)}
+                                            </span>
+                                            <span
+                                                class={cn(
+                                                    "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                                    paper.isCompletePaper
+                                                        ? "bg-correct/15 text-correct"
+                                                        : "bg-surface-container text-muted-foreground",
+                                                )}
+                                            >
+                                                {paper.isCompletePaper
+                                                    ? `Complete · ${paper.problemCount} Qs`
+                                                    : `Partial · ${paper.problemCount} Qs`}
+                                            </span>
+                                        </div>
+                                        <p class="mt-0.5 truncate type-caption text-muted-foreground">
+                                            {paper.seriesName ?? "Downloaded test"}
+                                        </p>
+                                    </div>
+                                    <Icon name="arrow_forward" fontsize={16} class="shrink-0 text-muted-foreground" />
+                                </button>
+                            {/each}
+                        </div>
+                    {/if}
+                </Page.Section>
+            {:else}
+                <!-- Curved Mock Generator -->
+                <Page.Section title="Curved mock generator">
                 <div class="grid gap-3 sm:grid-cols-2">
                     {#each MOCK_GENERATOR_TEMPLATES as template (template.id)}
                         {const isGenerating = $derived(generatingTemplateId === template.id)}
@@ -910,6 +1481,7 @@
                     {/each}
                 </div>
             </Page.Section>
+            {/if}
 
             <!-- Past Results -->
             <Page.Section title="Past results">
@@ -921,14 +1493,37 @@
                     >
                         {#each pastTests as test (test.id)}
                             {const pastScore = $derived(computePastSessionScore(test))}
+                            {const offlineEntry = $derived(
+                                test.id < 0
+                                    ? localOfflineTests.find((item) => item.record.sessionId === test.id) ?? null
+                                    : null,
+                            )}
                             <div class="flex items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/35">
                                 <a
-                                    href={resolve(`practice?session=${test.id}`)}
+                                    href={testHref(test)}
                                     class="flex min-w-0 flex-1 items-center justify-between gap-3"
                                 >
                                     <div class="min-w-0">
-                                        <div class="truncate text-sm font-medium text-foreground">
-                                            {test.name?.trim() || "Timed test"}
+                                        <div class="flex items-center gap-2">
+                                            <span class="truncate text-sm font-medium text-foreground">
+                                                {test.name?.trim() || "Timed test"}
+                                            </span>
+                                            {#if offlineEntry && offlineEntry.userId !== GUEST_OFFLINE_USER_ID}
+                                                <span
+                                                    class={cn(
+                                                        "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                                                        offlineEntry.record.testSyncState === "synced"
+                                                            ? "bg-correct/15 text-correct"
+                                                            : "bg-surface-container text-muted-foreground",
+                                                    )}
+                                                >
+                                                    {offlineEntry.record.testSyncState === "synced"
+                                                        ? "Synced"
+                                                        : offlineEntry.record.testSyncState === "queued"
+                                                          ? "Syncing"
+                                                          : "Offline"}
+                                                </span>
+                                            {/if}
                                         </div>
                                         <p class="type-caption text-muted-foreground tabular-nums">
                                             {formatShortDate(test.ended_at ?? test.started_at)}
@@ -1033,9 +1628,12 @@
                         bind:value={practiceForm}
                         bind:tags={practiceForm.tags}
                         bind:tagMatch={practiceForm.tagMatch}
-                        showTags
+                        showTags={!isLocalMode}
                         {seriesOptions}
                         {supabase}
+                        loadSeriesDimensions={isLocalMode ? loadOfflineSeriesDimensions : undefined}
+                        loadSeriesNumberLine={isLocalMode ? loadOfflineSeriesNumberLine : undefined}
+                        loadSeriesYearSpan={isLocalMode ? loadOfflineSeriesYearSpan : undefined}
                     />
                 </section>
 
@@ -1516,6 +2114,22 @@
     </div>
 
     {#snippet footer()}
+        {#if !isLocalMode && dialogFormat === "test" && selectedTest}
+            <Button
+                variant="outline"
+                size="sm"
+                class="mr-auto gap-1.5"
+                disabled={downloadingPaper || busy}
+                onclick={() => void downloadSelectedPaperForOffline()}
+            >
+                <Icon
+                    name={downloadingPaper ? "progress_activity" : "download"}
+                    fontsize={15}
+                    class={downloadingPaper ? "animate-spin" : ""}
+                />
+                {downloadingPaper ? "Downloading…" : "Save offline"}
+            </Button>
+        {/if}
         <Button variant="ghost" size="sm" onclick={closeDraft}>Cancel</Button>
         {#if needsAccount}
             <Button size="sm" variant="primary" href={signInHref} disabled={draftLoading}>Sign in</Button>

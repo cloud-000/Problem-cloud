@@ -20,6 +20,7 @@ import type {
     OfflinePlacement,
     OfflineProblem,
     OfflineScope,
+    OfflineTestSyncState,
     PackageState,
     PracticeSessionEntryRow,
     UUID,
@@ -350,6 +351,11 @@ export type SessionRecord = {
     status: string;
     row: PracticeSessionRow;
     playerRating: PlayerRating | null;
+    /** Explicit sync lifecycle for local offline test sessions. */
+    testSyncState?: OfflineTestSyncState;
+    /** Preferred package/checkout to attach when explicitly syncing a local test. */
+    testPackageId?: UUID | null;
+    testCheckoutId?: UUID | null;
 };
 
 export type SessionEntryRecord = {
@@ -376,4 +382,5 @@ export const META = {
     runtime: "runtime",
     deviceId: "deviceId",
     checkout: (checkoutId: UUID) => `checkout:${checkoutId}`,
+    testContextBlocks: (userId: UUID, revision: string) => `testContextBlocks:${userId}:${revision}`,
 } as const;

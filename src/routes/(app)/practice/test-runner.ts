@@ -157,7 +157,8 @@ export async function executeTestSubmission(input: {
     onErrorLog?: (label: string, err: unknown) => void;
 }): Promise<void> {
     const { history, user, sessionId, supabase, targetPaceMode, targetPaceSeconds, trainerSource, storage } = input;
-    if (!user || sessionId == null) return;
+    if (sessionId == null) return;
+    if (trainerSource.kind === "online" && !user) return;
 
     const graduate = input.graduateProblem ?? graduateRequeuedProblem;
     const scheduleBatch = input.scheduleRetries ?? scheduleMultipleRetries;
@@ -209,7 +210,7 @@ export async function executeTestSubmission(input: {
         trainerSource.kind,
     );
 
-    if (trainerSource.kind === "online") {
+    if (trainerSource.kind === "online" && user) {
         const toQueue: { problemId: number; reason: RequeueReason }[] = [];
         for (const row of rows) {
             const entry = history.find((e) => e.problem.id === row.problemId);
@@ -242,5 +243,5 @@ export async function executeTestSubmission(input: {
     }
 
     clearTestDraft(storage, sessionId);
-    trainerSource.finishSession().catch((e) => logError("Failed to end test session:", e));
+    await trainerSource.finishSession().catch((e) => logError("Failed to end test session:", e));
 }

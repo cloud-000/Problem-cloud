@@ -1327,7 +1327,9 @@ export function createOfflinePracticeSessionStore(input: {
                 else entriesBySession.set(rec.sessionId, [mapped]);
             }
 
-            let models: PracticeSessionModel[] = ws.sessions.map((rec) => {
+            let models: PracticeSessionModel[] = ws.sessions
+                .filter((rec) => !isTestSessionSettings(rec.row.settings))
+                .map((rec) => {
                 const entries = (entriesBySession.get(rec.sessionId) ?? []).sort((a, b) => a.position - b.position);
                 const model = mapDbSession(rec.row, {
                     entryCount: entries.length,

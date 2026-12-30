@@ -173,12 +173,14 @@ describe("session preset URLs", () => {
         }
     });
 
-    test("guests can run catalog-based Practice presets and must sign in for account filters or tests", () => {
+    test("guests can run catalog-based Practice presets and tests, and must sign in for account-history filters", () => {
         const needsAccount = (query: string) => draftRequiresAccount(roundTrip(query).draft);
         expect(needsAccount("create=practice&topic=geometry&tries=3&problemSeconds=900")).toBe(false);
         expect(needsAccount("create=practice&reviewed=0..0")).toBe(true);
         expect(needsAccount("create=practice&rating=1000..1600&adaptive=0")).toBe(true);
-        expect(needsAccount("create=timed&count=8")).toBe(true);
-        expect(needsAccount("create=mock&series=7&test=42")).toBe(true);
+        expect(needsAccount("create=timed&count=8")).toBe(false);
+        expect(needsAccount("create=timed&count=8&problemPool=missed")).toBe(true);
+        expect(needsAccount("create=timed&count=8&problemPool=attempted")).toBe(true);
+        expect(needsAccount("create=mock&series=7&test=42")).toBe(false);
     });
 });

@@ -1,4 +1,4 @@
-export type OfflinePresentationKind = "downloads" | "practice" | "library" | "unavailable";
+export type OfflinePresentationKind = "downloads" | "practice" | "tests" | "library" | "unavailable";
 
 export type OfflinePresentation = {
     path: string;
@@ -11,6 +11,7 @@ export type OfflinePresentation = {
 export const OFFLINE_PRESENTATIONS = [
     { path: "/offline", kind: "downloads", title: "Downloads", retryable: true },
     { path: "/practice", kind: "practice", title: "Practice", retryable: true },
+    { path: "/tests", kind: "tests", title: "Tests", retryable: true },
     { path: "/library", kind: "library", title: "Library", retryable: true },
     { path: "/find", kind: "library", title: "Find", retryable: true },
     { path: "/", kind: "unavailable", title: "Home", retryable: true },

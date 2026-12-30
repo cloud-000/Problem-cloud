@@ -101,4 +101,31 @@ describe("revision-addressed media", () => {
             "/api/offline/packages/checkout-id/assets/asset-key",
         ]);
     });
+
+    test("falls back to the public /api/media proxy for guest downloads when CORS fails", async () => {
+        const calls: string[] = [];
+        const response = await fetchRequiredAsset(
+            {
+                key: "asset-key",
+                url: "https://latex.artofproblemsolving.com/example.png",
+                kind: "problem-image",
+                required: true,
+            },
+            undefined,
+            (async (input: RequestInfo | URL) => {
+                calls.push(String(input));
+                if (calls.length === 1) throw new TypeError("CORS blocked");
+                return new Response(new Uint8Array([1, 2, 3]), {
+                    status: 200,
+                    headers: { "content-type": "image/png" },
+                });
+            }) as typeof fetch,
+        );
+
+        expect(response.ok).toBe(true);
+        expect(calls).toEqual([
+            "https://latex.artofproblemsolving.com/example.png",
+            "/api/media?url=https%3A%2F%2Flatex.artofproblemsolving.com%2Fexample.png",
+        ]);
+    });
 });

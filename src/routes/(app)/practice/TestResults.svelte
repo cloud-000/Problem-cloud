@@ -71,6 +71,10 @@
         onPracticeMissed,
         onPracticeBundle,
         retakeBusy = false,
+        syncState = null,
+        syncBusy = false,
+        onSyncToAccount,
+        isLocalGuest = false,
     }: {
         history: PracticeHistoryEntry[];
         contextBlocks?: readonly TestContextBlock[];
@@ -86,6 +90,10 @@
         onPracticeMissed?: (problemIds: number[]) => void;
         onPracticeBundle?: (bundle: TestBundle) => void;
         retakeBusy?: boolean;
+        syncState?: "local" | "queued" | "synced" | null;
+        syncBusy?: boolean;
+        onSyncToAccount?: () => void;
+        isLocalGuest?: boolean;
     } = $props();
 
     let contestScore = $derived(
@@ -453,6 +461,25 @@
                     </h2>
                 </div>
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    {#if onSyncToAccount && syncState !== "synced"}
+                        <Button variant="primary" size="sm" disabled={syncBusy} onclick={onSyncToAccount} class="gap-1.5">
+                            <Icon name={syncBusy ? "progress_activity" : "cloud"} fontsize={15} class={syncBusy ? "animate-spin" : ""} />
+                            {syncBusy ? "Syncing…" : syncState === "queued" ? "Sync now" : "Sync to account"}
+                        </Button>
+                    {:else if syncState === "synced"}
+                        <span
+                            class="inline-flex items-center gap-1 rounded-md bg-correct/15 px-2 py-0.5 text-xs font-medium text-correct"
+                        >
+                            <Icon name="check_circle" fontsize={14} />
+                            Synced
+                        </span>
+                    {:else if isLocalGuest}
+                        <span
+                            class="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-xs text-muted-foreground"
+                        >
+                            Saved in browser
+                        </span>
+                    {/if}
                     {#if supabase && userId && attentionIndices.length > 0}
                         <Button variant="primary" size="sm" onclick={startGuidedDebrief}>
                             Debrief ({attentionIndices.length})

@@ -53,3 +53,14 @@ export const STORAGE_BLIND_CAP_BYTES = 25 * MIB;
 /** Scope-array ceilings, so a hostile or corrupt scope cannot blow up a query. */
 export const SCOPE_MAX_TOPICS = 32;
 export const SCOPE_MAX_SERIES = 256;
+export const SCOPE_MAX_TESTS = 64;
+
+/** Cap for client-side guest offline downloads (whole tests or small practice sets). */
+export const GUEST_MAX_DOWNLOAD_PROBLEMS = 100;
+
+/**
+ * Reserved local-only UUID namespace for guest offline packages in IndexedDB.
+ * Never sent to authenticated sync/checkout endpoints and never triggers
+ * `owner-mismatch` when a signed-in user claims the device.
+ */
+export const GUEST_OFFLINE_USER_ID = "00000000-0000-4000-8000-000000000000";

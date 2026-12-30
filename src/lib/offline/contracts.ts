@@ -18,6 +18,7 @@ import {
     PAGE_MAX_PROBLEMS,
     PACKAGE_MAX_CANONICALS,
     SCOPE_MAX_SERIES,
+    SCOPE_MAX_TESTS,
     SCOPE_MAX_TOPICS,
     SYNC_MAX_DEPENDENCIES,
     SYNC_MAX_OPERATIONS,
@@ -42,6 +43,7 @@ import type {
     OfflineSyncError,
     OfflineSyncRequest,
     OfflineSyncResponse,
+    OfflineTestContextBlock,
     OfflineWorkspaceSnapshot,
     PracticeQuery,
     PracticeSessionEntryRow,
@@ -87,10 +89,17 @@ const parseSeriesScope: p.Parser<OfflineSeriesScope> = p.objectOf<OfflineSeriesS
     yearRange: p.optional(parseYearRange),
 });
 
+const parsePositiveTestId: p.Parser<number> = (value, path = "") => {
+    const id = p.integer(value, path);
+    if (id <= 0) throw new p.OfflineParseError(path, "expected a positive integer test id");
+    return id;
+};
+
 export const parseScope: p.Parser<OfflineScope> = p.objectOf<OfflineScope>({
     topic: p.arrayOf(p.nonEmptyString, { max: SCOPE_MAX_TOPICS }),
     seriesIds: p.arrayOf(p.nonEmptyString, { max: SCOPE_MAX_SERIES }),
     seriesScopes: p.recordOf(parseSeriesScope, { maxKeys: SCOPE_MAX_SERIES }),
+    testIds: p.optional(p.arrayOf(parsePositiveTestId, { max: SCOPE_MAX_TESTS })),
 });
 
 export function normalizeScope(scope: OfflineScope): OfflineScope {
@@ -115,7 +124,15 @@ export function normalizeScope(scope: OfflineScope): OfflineScope {
             };
         }
     }
-    return { topic: dedupe(scope.topic), seriesIds, seriesScopes };
+    const testIds = scope.testIds
+        ? [...new Set(scope.testIds.filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => a - b)
+        : [];
+    return {
+        topic: dedupe(scope.topic),
+        seriesIds,
+        seriesScopes,
+        ...(testIds.length > 0 ? { testIds } : {}),
+    };
 }
 
 export const parseProblemProgress: p.Parser<ProblemProgress> = p.objectOf<ProblemProgress>({
@@ -318,6 +335,7 @@ export const parsePlacement: p.Parser<OfflinePlacement> = p.objectOf<OfflinePlac
             year: p.nullable(p.integer),
             aopsCategoryId: p.nullable(p.string),
             couplingMode: p.optional(p.nullable(p.enumOf(TEST_COUPLING_MODES))),
+            timeLimitSeconds: p.optional(p.nullable(p.nonNegativeInteger)),
         }),
     ),
     series: p.nullable(
@@ -341,6 +359,16 @@ export const parsePersonalState: p.Parser<OfflinePersonalState> = p.objectOf<Off
     progress: p.nullable(parseProblemProgress),
 });
 
+export const parseTestContextBlock: p.Parser<OfflineTestContextBlock> = p.objectOf<OfflineTestContextBlock>({
+    testId: p.integer,
+    key: p.string,
+    title: p.nullable(p.string),
+    body: p.string,
+    appliesFromN: p.integer,
+    appliesToN: p.nullable(p.integer),
+    bundleKey: p.nullable(p.string),
+});
+
 export const parseRecords: p.Parser<OfflinePackageRecords> = p.objectOf<OfflinePackageRecords>({
     memberships: p.arrayOf(parseMembership, { max: PAGE_MAX_PROBLEMS }),
     problems: p.arrayOf(parseOfflineProblem, { max: PAGE_MAX_PROBLEMS }),
@@ -349,6 +377,7 @@ export const parseRecords: p.Parser<OfflinePackageRecords> = p.objectOf<OfflineP
     personalStates: p.arrayOf(parsePersonalState, { max: PAGE_MAX_PROBLEMS }),
     debriefs: p.withDefault(p.arrayOf(parseProblemDebrief, { max: PAGE_MAX_PROBLEMS }), () => []),
     ratings: p.arrayOf(parseProblemRating, { max: PAGE_MAX_PROBLEMS }),
+    testContextBlocks: p.optional(p.arrayOf(parseTestContextBlock, { max: PAGE_MAX_PLACEMENTS })),
 });
 
 export const parsePackagePage: p.Parser<OfflinePackagePage> = p.objectOf<OfflinePackagePage>({
@@ -490,7 +519,7 @@ export const parseOperation: p.Parser<OfflineOperation> = p.unionOn<"type", Offl
             skipped: p.boolean,
             flagged: p.boolean,
             elapsedMs: p.nonNegativeInteger,
-            source: p.enumOf(["practice", "review"]),
+            source: p.enumOf(["practice", "review", "test"]),
             triesUsed: p.nonNegativeInteger,
             hintsUsed: p.nonNegativeInteger,
             assisted: p.optional(p.boolean),

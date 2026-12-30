@@ -30,6 +30,8 @@ export type OfflineScope = {
     topic: string[];
     seriesIds: string[];
     seriesScopes: Record<string, OfflineSeriesScope>;
+    /** Explicit whole-test ids to download completely (including coupled/bundled items). */
+    testIds?: number[];
 };
 
 export type PackageState = "staging" | "ready" | "stale" | "incompatible";
@@ -148,6 +150,7 @@ export type OfflinePlacement = {
         year: number | null;
         aopsCategoryId: string | null;
         couplingMode?: TestCouplingMode | null;
+        timeLimitSeconds?: number | null;
     } | null;
     series: { id: number; name: string } | null;
 };
@@ -165,6 +168,16 @@ export type OfflinePersonalState = {
     progress: ProblemProgress | null;
 };
 
+export type OfflineTestContextBlock = {
+    testId: number;
+    key: string;
+    title: string | null;
+    body: string;
+    appliesFromN: number;
+    appliesToN: number | null;
+    bundleKey: string | null;
+};
+
 export type OfflinePackageRecords = {
     memberships: OfflinePackageMembership[];
     problems: OfflineProblem[];
@@ -173,7 +186,26 @@ export type OfflinePackageRecords = {
     personalStates: OfflinePersonalState[];
     debriefs: ProblemDebrief[];
     ratings: OfflineProblemRating[];
+    testContextBlocks?: OfflineTestContextBlock[];
 };
+
+export type OfflineDownloadedTestSummary = {
+    testId: number;
+    name: string;
+    seriesId: number | null;
+    seriesName: string | null;
+    division: string | null;
+    format: string | null;
+    year: number | null;
+    timeLimitSeconds: number | null;
+    couplingMode: TestCouplingMode | null;
+    problemCount: number;
+    /** True when the test was downloaded as an explicit whole-test package. */
+    isCompletePaper: boolean;
+    packageId: UUID;
+};
+
+export type OfflineTestSyncState = "local" | "queued" | "synced";
 
 export type OfflinePackagePage = {
     version: 2;
@@ -344,7 +376,7 @@ export type OfflineSubmissionPayload = {
     skipped: boolean;
     flagged: boolean;
     elapsedMs: number;
-    source: "practice" | "review";
+    source: "practice" | "review" | "test";
     triesUsed: number;
     hintsUsed: number;
     assisted?: boolean;
@@ -473,7 +505,9 @@ export type LocalSubmission = {
     hintsUsed: number;
     assisted?: boolean;
     targetMs: number | null;
-    source: "practice" | "review";
+    source: "practice" | "review" | "test";
+    /** True for completed test submissions kept locally for offline review after syncing. */
+    synced?: boolean;
 };
 
 // --- Sync (v2) ---------------------------------------------------------------
@@ -558,7 +592,9 @@ export type OfflineSubmissionInput = {
     hintsUsed: number;
     assisted?: boolean;
     targetMs: number | null;
-    source: "practice" | "review";
+    source: "practice" | "review" | "test";
+    /** True for completed test submissions kept locally for offline review after syncing. */
+    synced?: boolean;
 };
 
 export type OfflineDebriefInput = {

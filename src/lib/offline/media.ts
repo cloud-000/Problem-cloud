@@ -121,7 +121,23 @@ export async function fetchRequiredAsset(
         directDetail = String(error);
     }
 
-    if (!checkoutId) throw new OfflineAssetUnavailable(url, directDetail);
+    if (!checkoutId) {
+        let publicProxied: Response;
+        try {
+            publicProxied = await fetcher(`/api/media?url=${encodeURIComponent(url)}`, {
+                credentials: "same-origin",
+            });
+        } catch (error) {
+            throw new OfflineAssetUnavailable(url, `${directDetail}; media proxy failed: ${String(error)}`);
+        }
+        if (!publicProxied.ok) {
+            throw new OfflineAssetUnavailable(
+                url,
+                `${directDetail}; media proxy returned HTTP ${publicProxied.status}`,
+            );
+        }
+        return publicProxied;
+    }
     let proxied: Response;
     try {
         proxied = await fetcher(

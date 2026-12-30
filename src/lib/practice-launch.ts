@@ -104,7 +104,10 @@ export type SessionDraft =
       };
 
 export function draftRequiresAccount(draft: SessionDraft): boolean {
-    if (draft.kind !== "practice") return true;
+    if (draft.kind === "mock") return false;
+    if (draft.kind === "timed") {
+        return draft.pool === "missed" || draft.pool === "attempted";
+    }
     const settings = draft.settings;
     return (
         settings.timesSeen != null ||

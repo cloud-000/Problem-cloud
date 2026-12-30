@@ -1364,3 +1364,116 @@ export async function drawProblemSet(
 
     return collected.slice(0, targetCount);
 }
+
+/**
+ * Draw up to `count` distinct (by canonical problem id) public problems for a
+ * guest Timed Set or Curved Mock without calling `authenticated`-only RPCs.
+ */
+export async function drawGuestProblemSet(
+    supabase: Supabase,
+    raw: PracticeSettings,
+    count: number,
+): Promise<ProblemRow[]> {
+    const targetCount = Math.max(1, Math.min(50, Math.round(count)));
+    const settings: PracticeSettings = {
+        ...raw,
+        adaptive: false,
+        timesSeen: null,
+        timesReviewed: null,
+        timesCorrect: null,
+        timesSkipped: null,
+        lastSubmissionDays: null,
+        lastOutcome: "any",
+        historyOrder: "random",
+    };
+
+    // Fast batched path for rating-banded unscoped draws (used by Curved Mock
+    // Generator): fetch candidate IDs in 1 query and hydrate in 1 batch query.
+    const scoped = Boolean(settings.seriesIds?.length);
+    const ratingBand = manualRatingBand(settings.difficulty);
+    const answerAvailability = settings.answerAvailability ?? "with";
+    if (ratingBand && !scoped) {
+        const [lo, hi] = ratingBand;
+        const limit = Math.min(100, Math.max(targetCount * 2, 24));
+        let q: any = supabase
+            .from("problem_ratings")
+            .select("problem_id, rating, problems!inner(id)")
+            .eq("scope", "overall")
+            .gte("rating", lo)
+            .lte("rating", hi)
+            .not("problems.statement", "is", null)
+            .eq("problems.standalone", true)
+            .is("problems.canonical_id", null);
+        if (settings.topic.length) q = q.in("problems.topic", settings.topic);
+        if (settings.tags?.length) {
+            q = applyRemoteTagFilter(q, settings.tags, settings.tagMatch ?? "any", "problems.tags");
+        }
+        if (settings.verifiedOnly) q = q.eq("problems.verified", true);
+        if (settings.computational != null) q = q.eq("problems.is_computational", settings.computational);
+        if (answerAvailability === "with") {
+            q = q
+                .eq("problems.answer_status", "known")
+                .gte("problems.answer_index", 0)
+                .not("problems.choices", "is", null);
+        } else if (answerAvailability === "without") {
+            q = q.in("problems.answer_status", ["source_missing", "needs_review"]);
+        }
+        if (settings.solutionAvailability === "with") {
+            q = q.filter("problems.official_solutions", "neq", "{}");
+        } else if (settings.solutionAvailability === "without") {
+            q = q.or("official_solutions.is.null,official_solutions.eq.{}", { referencedTable: "problems" });
+        }
+        const { data, error } = await q.order("rating", { ascending: true }).limit(limit);
+        if (error) throw error;
+        const rows = (data ?? []) as Array<{ problem_id: number; rating: number }>;
+        if (rows.length === 0) return [];
+        const ratingById = new Map(rows.map((r) => [r.problem_id, r.rating]));
+        const ids = shuffleInPlace(rows.map((r) => r.problem_id)).slice(0, Math.min(rows.length, targetCount + 10));
+        const { data: hydrated, error: hydrateErr } = await supabase
+            .from("problems")
+            .select(PROBLEM_SELECT)
+            .in("id", ids);
+        if (hydrateErr) throw hydrateErr;
+        const eligible = ((hydrated ?? []) as unknown as ProblemRow[])
+            .filter(
+                (p) =>
+                    Boolean(p.statement?.trim()) &&
+                    p.standalone !== false &&
+                    (answerAvailability !== "with" || hasComparableAnswer(p)),
+            )
+            .map((p) => {
+                const r = ratingById.get(p.id);
+                return r != null ? { ...p, rating: { rating: r, rd: 75, attempts: 10 } } : p;
+            });
+        return shuffleInPlace(eligible).slice(0, targetCount);
+    }
+
+    const session = createSession();
+    const collected: ProblemRow[] = [];
+    const seenCanonical = new Set<number>();
+
+    const maxAttempts = Math.min(targetCount * 3, 45);
+    let attempts = 0;
+    while (collected.length < targetCount && attempts < maxAttempts) {
+        const burst = Math.min(4, targetCount - collected.length, maxAttempts - attempts);
+        attempts += burst;
+        const results = await Promise.all(
+            Array.from({ length: burst }, () => nextGuestPracticeProblem(supabase, settings, session)),
+        );
+        let added = 0;
+        for (const res of results) {
+            if (!res.problem) continue;
+            const cid = res.problem.canonical_id ?? res.problem.id;
+            if (seenCanonical.has(cid)) continue;
+            seenCanonical.add(cid);
+            session.shownIds.add(cid);
+            session.shownIds.add(res.problem.id);
+            collected.push(res.problem);
+            added += 1;
+            if (collected.length >= targetCount) break;
+        }
+        if (added === 0) break;
+    }
+
+    return collected.slice(0, targetCount);
+}

@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "#lib/types/database.types.js";
 import { randomUUID } from "#lib/uuid.js";
 import { offlineRepository } from "./browser";
-import { SYNC_MAX_OPERATIONS } from "./limits";
+import { GUEST_OFFLINE_USER_ID, SYNC_MAX_OPERATIONS } from "./limits";
 import { checkoutAction, OfflineNetworkError, sendOfflineSync } from "./network";
 import type { OfflineSyncOverlap } from "./types";
 
@@ -68,11 +68,114 @@ async function withLease(task: () => Promise<void>): Promise<void> {
     }
 }
 
+async function executeOfflineSyncPass(input: {
+    userId: string;
+    label: string | null;
+    onRetryableError?: (message: string, pending: number) => void;
+}): Promise<OfflineSyncStatus> {
+    if (input.userId === GUEST_OFFLINE_USER_ID) {
+        return { state: "idle", pending: 0 };
+    }
+    const repository = await offlineRepository();
+    const outcome = await repository.claimAccount(input.userId, input.label);
+    if (outcome === "owner-mismatch") {
+        const status: OfflineSyncStatus = { state: "owner-mismatch", pending: 0 };
+        publish(status);
+        return status;
+    }
+    if (!navigator.onLine) return current;
+
+    await withLease(async () => {
+        for (const manifest of await repository.listPackages(input.userId)) {
+            if (manifest.state !== "incompatible") {
+                await checkoutAction(manifest.checkoutId, "ready").catch(() => undefined);
+            }
+        }
+        // Drain all pending windows (not just the first 100 ops) so large
+        // queues + multi-problem tests finish in one sync pass.
+        const maxPasses = 50;
+        let sawOverlap: OfflineSyncOverlap[] = [];
+        for (let pass = 0; pass < maxPasses; pass += 1) {
+            const batches = await repository.pendingSyncBatches(input.userId, SYNC_MAX_OPERATIONS);
+            const pending = batches.reduce((sum, batch) => sum + batch.operations.length, 0);
+            if (!pending) {
+                if (sawOverlap.length > 0) {
+                    publish({ state: "overlap", pending: 0, overlaps: sawOverlap });
+                } else {
+                    publish({ state: "idle", pending: 0 });
+                }
+                return;
+            }
+            publish({ state: "syncing", pending });
+            let remainingInWindow = pending;
+            for (const batch of batches) {
+                const ids = batch.operations.map((operation) => operation.id);
+                await repository.markSyncing(input.userId, ids);
+                try {
+                    const result = await sendOfflineSync({
+                        version: 2,
+                        deviceId: await repository.getDeviceId(),
+                        checkoutId: batch.checkoutId,
+                        packageId: batch.packageId,
+                        packageRevision: batch.packageRevision,
+                        operations: batch.operations,
+                    });
+                    await repository.acknowledgeSync(result);
+                    remainingInWindow = Math.max(0, remainingInWindow - ids.length);
+                    if (result.overlaps.length) {
+                        sawOverlap = [...sawOverlap, ...result.overlaps];
+                    }
+                } catch (error) {
+                    if (
+                        error instanceof OfflineNetworkError &&
+                        (error.status === 401 || error.detail?.code === "auth_required")
+                    ) {
+                        await repository.markPending(input.userId, ids);
+                        publish({ state: "auth-required", pending: remainingInWindow });
+                        return;
+                    }
+                    if (error instanceof OfflineNetworkError && error.detail && !error.detail.retryable) {
+                        await repository.markFailed(input.userId, ids);
+                        publish({ state: "failed", pending: remainingInWindow, message: error.detail.message });
+                        return;
+                    }
+                    await repository.markPending(input.userId, ids);
+                    const message = error instanceof Error ? error.message : String(error);
+                    if (input.onRetryableError) {
+                        input.onRetryableError(message, remainingInWindow);
+                    } else {
+                        publish({ state: "failed", pending: remainingInWindow, message });
+                    }
+                    return;
+                }
+            }
+        }
+        publish({ state: "idle", pending: 0 });
+    });
+
+    return current;
+}
+
+/**
+ * Explicit user-triggered sync pass (for "Sync now" and "Sync to account"
+ * actions on `/offline`, `/tests`, and `TestResults`).
+ */
+export async function triggerOfflineSyncNow(input: {
+    userId: string;
+    label: string | null;
+}): Promise<OfflineSyncStatus> {
+    return executeOfflineSyncPass({
+        userId: input.userId,
+        label: input.label,
+    });
+}
+
 export function startForegroundOfflineSync(input: {
     userId: string;
     label: string | null;
     supabase: SupabaseClient<Database>;
 }): () => void {
+    if (input.userId === GUEST_OFFLINE_USER_ID) return () => {};
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
@@ -88,85 +191,23 @@ export function startForegroundOfflineSync(input: {
             if (message.type === "lease" && message.expires) remoteLeaseUntil = message.expires;
         };
 
-    const schedule = (message: string) => {
+    const schedule = (message: string, pending: number) => {
         if (stopped) return;
         const delay = Math.min(30_000, 1000 * 2 ** attempts++);
-        publish({ state: "retrying", pending: current.pending, message });
+        publish({ state: "retrying", pending, message });
         retry = setTimeout(() => void sync(), delay);
-    };
-
-    const claim = async () => {
-        if (stopped) return false;
-        const repository = await offlineRepository();
-        const outcome = await repository.claimAccount(input.userId, input.label);
-        if (outcome === "owner-mismatch") {
-            publish({ state: "owner-mismatch", pending: 0 });
-            return false;
-        }
-        return true;
     };
 
     const sync = async () => {
         if (stopped) return;
-        if (!(await claim())) return;
-        if (!navigator.onLine) return;
-        await withLease(async () => {
-            const repository = await offlineRepository();
-            for (const manifest of await repository.listPackages(input.userId)) {
-                if (manifest.state !== "incompatible") {
-                    await checkoutAction(manifest.checkoutId, "ready").catch(() => undefined);
-                }
-            }
-            const batches = await repository.pendingSyncBatches(input.userId, SYNC_MAX_OPERATIONS);
-            const pending = batches.reduce((sum, batch) => sum + batch.operations.length, 0);
-            if (!pending) {
-                attempts = 0;
-                publish({ state: "idle", pending: 0 });
-                return;
-            }
-            publish({ state: "syncing", pending });
-            for (const batch of batches) {
-                const ids = batch.operations.map((operation) => operation.id);
-                await repository.markSyncing(input.userId, ids);
-                try {
-                    const result = await sendOfflineSync({
-                        version: 2,
-                        deviceId: await repository.getDeviceId(),
-                        checkoutId: batch.checkoutId,
-                        packageId: batch.packageId,
-                        packageRevision: batch.packageRevision,
-                        operations: batch.operations,
-                    });
-                    await repository.acknowledgeSync(result);
-                    if (result.overlaps.length) {
-                        publish({
-                            state: "overlap",
-                            pending: Math.max(0, pending - ids.length),
-                            overlaps: result.overlaps,
-                        });
-                    }
-                } catch (error) {
-                    if (
-                        error instanceof OfflineNetworkError &&
-                        (error.status === 401 || error.detail?.code === "auth_required")
-                    ) {
-                        await repository.markPending(input.userId, ids);
-                        publish({ state: "auth-required", pending });
-                        return;
-                    }
-                    if (error instanceof OfflineNetworkError && error.detail && !error.detail.retryable) {
-                        await repository.markFailed(input.userId, ids);
-                        publish({ state: "failed", pending, message: error.detail.message });
-                        return;
-                    }
-                    await repository.markPending(input.userId, ids);
-                    schedule(String(error));
-                    return;
-                }
-            }
-            attempts = 0;
-            publish({ state: "idle", pending: 0 });
+        const result = await executeOfflineSyncPass({
+            userId: input.userId,
+            label: input.label,
+            onRetryableError: schedule,
         });
+        if (result.state === "idle" || result.state === "overlap") {
+            attempts = 0;
+        }
     };
 
     const online = () => void sync();

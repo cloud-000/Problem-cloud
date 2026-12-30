@@ -76,9 +76,11 @@ export async function downloadOfflinePackage(input: {
     const existing = await repository.listPackages(userId);
     const prior = input.packageId ? existing.find((entry) => entry.packageId === input.packageId) : null;
     const packageId = input.packageId ?? randomUUID();
-    const problemLimit =
-        prior?.problemCount ??
-        Math.min(PACKAGE_MAX_CANONICALS, Math.max(1, Math.round(input.problemLimit ?? DOWNLOAD_DEFAULT_PROBLEMS)));
+    const effectiveScope = normalizeScope(prior?.scope ?? input.scope);
+    const problemLimit = effectiveScope.testIds?.length
+        ? PACKAGE_MAX_CANONICALS
+        : (prior?.problemCount ??
+          Math.min(PACKAGE_MAX_CANONICALS, Math.max(1, Math.round(input.problemLimit ?? DOWNLOAD_DEFAULT_PROBLEMS))));
     let created: OfflinePackageCreated | null = null;
     let committed = false;
     try {
@@ -89,7 +91,7 @@ export async function downloadOfflinePackage(input: {
                 packageId,
                 requestId: randomUUID(),
                 deviceId: await repository.getDeviceId(),
-                scope: normalizeScope(prior?.scope ?? input.scope),
+                scope: effectiveScope,
                 problemLimit,
             },
             signal,

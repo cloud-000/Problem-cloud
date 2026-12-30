@@ -28,6 +28,7 @@ export type GuestAttempt = {
     flagged: boolean;
     elapsedMs: number;
     triesUsed: number;
+    source?: "practice" | "test";
     createdAt: string;
 };
 
@@ -177,6 +178,62 @@ export class GuestPracticeRepository {
         session.times_correct += attempt.isCorrect === true ? 1 : 0;
         session.total_time_ms += Math.max(0, Math.round(attempt.elapsedMs));
         await request(tx.objectStore("sessions").put(session));
+        await complete(tx);
+    }
+
+    async testSessions(): Promise<GuestSession[]> {
+        const all = await this.sessions();
+        return all.filter((session) => session.settings?.format === "test");
+    }
+
+    async recordTestSubmissions(
+        sessionId: number,
+        inputs: Array<{
+            problemId: number;
+            selectedChoice: number | null;
+            answer?: string | null;
+            isCorrect: boolean | null;
+            skipped: boolean;
+            flagged: boolean;
+            elapsedMs: number;
+            triesUsed?: number;
+        }>,
+    ): Promise<void> {
+        const now = new Date().toISOString();
+        const tx = this.#db.transaction(["sessions", "attempts"], "readwrite");
+        const sessionsStore = tx.objectStore("sessions");
+        const attemptsStore = tx.objectStore("attempts");
+        const session = (await request(sessionsStore.get(sessionId))) as GuestSession | undefined;
+        if (!session) throw new Error("This guest test session no longer exists.");
+
+        for (const item of inputs) {
+            const elapsedMs = Math.max(0, Math.round(item.elapsedMs));
+            const attempt: GuestAttempt = {
+                sessionId,
+                canonicalId: item.problemId,
+                selectedChoice: item.selectedChoice,
+                answer: item.answer ?? "",
+                isCorrect: item.isCorrect,
+                skipped: item.skipped,
+                flagged: item.flagged,
+                elapsedMs,
+                triesUsed: item.triesUsed ?? 0,
+                source: "test",
+                createdAt: now,
+            };
+            await request(attemptsStore.add(attempt));
+            session.times_seen += 1;
+            session.times_skipped += item.skipped ? 1 : 0;
+            session.times_reviewed += !item.skipped && item.isCorrect !== null ? 1 : 0;
+            session.times_correct += item.isCorrect === true ? 1 : 0;
+            session.total_time_ms += elapsedMs;
+        }
+        session.current_problem_id = null;
+        session.current_elapsed_ms = 0;
+        session.draft = null;
+        session.status = "ended";
+        session.ended_at = session.ended_at ?? now;
+        await request(sessionsStore.put(session));
         await complete(tx);
     }
 }

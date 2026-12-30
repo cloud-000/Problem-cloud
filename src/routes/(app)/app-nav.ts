@@ -40,7 +40,6 @@ export const GUEST_ONLY_ACCOUNT_ROUTES: readonly string[] = [
     "/progress",
     "/goals",
     "/history",
-    "/offline",
     "/usage",
     "/leaderboard",
     "/admin",

@@ -76,3 +76,4 @@ export {
     type OfflineRepositoryOptions,
 } from "./repository";
 export { canFlush, isOffline, nextConnectivity, type ConnectivityEvent, type ConnectivityState } from "./connectivity";
+export { downloadGuestScopePackage, downloadGuestTestPackage } from "./guest-download";

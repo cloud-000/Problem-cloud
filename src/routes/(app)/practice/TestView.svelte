@@ -34,7 +34,9 @@
         segmentedEnterAction,
     } from "#lib/segment-timing.js";
     import { groupTestBundles, type TestBundle, type TestContextBlock } from "#lib/test-bundles.js";
-    import { startSession, type PracticeSessionRow } from "#lib/sessions.js";
+    import { GUEST_OFFLINE_USER_ID } from "#lib/offline/limits.js";
+    import type { OfflineTestSyncState } from "#lib/offline/types.js";
+    import { type PracticeSessionRow } from "#lib/sessions.js";
     import { writePracticeHandoff } from "#lib/practice/handoff.js";
     import { activeNavState } from "#lib/state/active-nav.svelte.js";
     import { cn } from "#lib/utils.js";
@@ -688,17 +690,66 @@
     ]);
 
     let retakeBusy = $state(false);
+    let syncState = $state<OfflineTestSyncState | null>(null);
+    let syncBusy = $state(false);
+    let isLocalGuest = $derived(
+        trainerSource.kind === "guest" ||
+            (trainerSource.kind === "offline" && activeSession.user_id === GUEST_OFFLINE_USER_ID),
+    );
+    let canExplicitSync = $derived(
+        trainerSource.kind === "offline" &&
+            !isLocalGuest &&
+            !submittingTest &&
+            Boolean(trainerSource.syncTestSession) &&
+            syncState !== "synced",
+    );
+
+    $effect(() => {
+        if (!testFinished || submittingTest || !trainerSource.getTestSyncState) return;
+        let cancelled = false;
+        void trainerSource.getTestSyncState().then((state) => {
+            if (!cancelled) syncState = state;
+        });
+        return () => {
+            cancelled = true;
+        };
+    });
+
+    async function syncTestToAccount() {
+        if (syncBusy || !trainerSource.syncTestSession) return;
+        syncBusy = true;
+        try {
+            const result = await trainerSource.syncTestSession();
+            if (result.status === "synced") {
+                syncState = "synced";
+                toasts.success("Test synced to your account.");
+            } else if (result.status === "queued") {
+                syncState = "queued";
+                toasts.info("Test queued to sync.");
+            } else if (result.status === "offline") {
+                toasts.info(result.message ?? "Connect to the internet to sync this test.");
+            } else if (result.status === "auth-required") {
+                toasts.warning(result.message ?? "Sign in to sync this test.");
+            } else {
+                toasts.error(result.message ?? "Could not sync this test.");
+            }
+        } catch (e) {
+            toasts.error((e as Error).message || "Could not sync this test.");
+        } finally {
+            syncBusy = false;
+        }
+    }
 
     async function retakeTest() {
-        if (retakeBusy || !user) return;
+        if (retakeBusy || !trainerSource.createTestSession) return;
         retakeBusy = true;
         try {
-            const row = await startSession(supabase, user.id, {
+            const created = await trainerSource.createTestSession({
                 name: activeSession.name ?? testName ?? "Timed test",
                 settings: currentSettings(),
             });
             allowLeaving = true;
-            await goto(resolve(`practice?session=${row.id}`));
+            await goto(resolve(`practice?session=${created.sessionParam}`));
         } catch (e) {
             toasts.error((e as Error).message || "Could not start retake");
         } finally {
@@ -718,11 +769,11 @@
     }
 
     async function practiceBundle(bundle: TestBundle) {
-        if (retakeBusy || !user || settingsForm.testId == null) return;
+        if (retakeBusy || !trainerSource.createTestSession || settingsForm.testId == null) return;
         retakeBusy = true;
         try {
             const baseName = testName ?? activeSession.name ?? "Test";
-            const row = await startSession(supabase, user.id, {
+            const created = await trainerSource.createTestSession({
                 name: `${baseName} · ${bundle.label}`,
                 settings: defaultBundleTestSettings(settingsForm.testId, bundle.key, {
                     allowUpstreamReveal: true,
@@ -730,7 +781,7 @@
                 }),
             });
             allowLeaving = true;
-            await goto(resolve(`practice?session=${row.id}`));
+            await goto(resolve(`practice?session=${created.sessionParam}`));
         } catch (e) {
             toasts.error((e as Error).message || "Could not start bundle practice");
         } finally {
@@ -1018,10 +1069,18 @@
                     targetPaceSeconds={settingsForm.targetPaceSeconds}
                     {supabase}
                     userId={user?.id ?? null}
-                    onRetake={user ? () => void retakeTest() : undefined}
-                    onPracticeMissed={user ? (ids) => void practiceMissed(ids) : undefined}
-                    onPracticeBundle={user && settingsForm.testId != null ? (b) => void practiceBundle(b) : undefined}
+                    onRetake={trainerSource.createTestSession ? () => void retakeTest() : undefined}
+                    onPracticeMissed={(ids) => void practiceMissed(ids)}
+                    onPracticeBundle={
+                        trainerSource.createTestSession && settingsForm.testId != null
+                            ? (b) => void practiceBundle(b)
+                            : undefined
+                    }
                     {retakeBusy}
+                    {syncState}
+                    {syncBusy}
+                    onSyncToAccount={canExplicitSync ? () => void syncTestToAccount() : undefined}
+                    {isLocalGuest}
                 />
             {:else if history.length === 0 || !problem}
                 <div class="flex-1 flex flex-col items-center justify-center gap-4 text-center">
