@@ -49,7 +49,6 @@ import {
 import {
     activeUncustomizedPreset,
     appendSessionEntry,
-    applyDraftPatch,
     canGoBack,
     canGoForward,
     clearUnfinishedInSession,
@@ -91,10 +90,13 @@ import {
     finalizeStageAttempt,
     flushStageDraft,
     isStageAssisted,
+    isStageTargetMounted,
     makeOverlayAttemptState,
     markStageAssisted,
     recordStageHint,
+    stageTargetKey,
     stageWrongLabels,
+    syncStageDraft,
     type StageContext,
     type TransientOverlay,
 } from "./practice-stage";
@@ -179,6 +181,7 @@ export class PracticeController {
     settingsAutosave = $state.raw<ReturnType<typeof createSettingsAutosave<PracticeSettings>> | null>(null);
 
     problem = $state<ProblemRow | null>(null);
+    mountedStageKey = $state<string | null>(null);
     debugPanelOpen = $state(false);
     showRawLatex = $state(false);
     loading = $state(true);
@@ -244,7 +247,7 @@ export class PracticeController {
             },
             canAutoPause: () => this.behavior.allowPause,
             isOverlayOpen: () => this.overlayAutoPaused,
-            isActive: () => Boolean(this.problem) && !this.loading && !this.answerState.submitted,
+            isActive: () => this.isStageMounted && !this.loading && !this.answerState.submitted,
             getStoredElapsedMs: () => this.answerState.elapsedMs,
             setStoredElapsedMs: (ms) => {
                 this.answerState.elapsedMs = ms;
@@ -300,6 +303,17 @@ export class PracticeController {
     }
     get currentEntry(): SessionEntry | null {
         return this.transientOverlay ? null : this.activeSession ? getCurrentEntry(this.activeSession) : null;
+    }
+    get activeStageKey(): string | null {
+        return stageTargetKey(this.transientOverlay, this.currentEntry);
+    }
+    get isStageMounted(): boolean {
+        return isStageTargetMounted({
+            hasProblem: this.problem != null,
+            mountedStageKey: this.mountedStageKey,
+            overlay: this.transientOverlay,
+            entry: this.currentEntry,
+        });
     }
     get headerSessionName(): string {
         return this.hasSessionUI
@@ -374,6 +388,7 @@ export class PracticeController {
     get cannotSubmit(): boolean {
         return (
             !this.problem ||
+            !this.isStageMounted ||
             this.submissionPending ||
             this.paused ||
             this.answerState.submitted ||
@@ -574,6 +589,7 @@ export class PracticeController {
     }
 
     syncWhiteboardInk(): void {
+        if (this.#lastWhiteboardKey !== this.whiteboardPersistKey) return;
         const nextHasInk = this.whiteboardStore.document.items.length > 0;
         if (this.transientOverlay) {
             this.transientOverlayHasInk = nextHasInk;
@@ -600,44 +616,35 @@ export class PracticeController {
     }
 
     syncDraftDebounced(): (() => void) | undefined {
-        const entry = this.currentEntry;
-        const overlay = this.transientOverlay;
-        if (!this.problem) return;
-        const draftAnswer = this.answerState.answer;
-        const selectedChoice = this.answerState.selectedChoice;
-        const eliminated = [...this.answerState.eliminatedChoices];
+        const dirty = syncStageDraft(this.stageContext(), {
+            hasProblem: this.problem != null,
+            mountedStageKey: this.mountedStageKey,
+            submitted: this.answerState.submitted,
+            draftAnswer: this.answerState.answer,
+            selectedChoice: this.answerState.selectedChoice,
+            eliminatedChoices: this.answerState.eliminatedChoices,
+        });
+        if (!dirty || !this.problem) return;
 
-        if (overlay) {
-            if (!overlay.state.submitted) {
-                overlay.state.draftAnswer = draftAnswer;
-                overlay.state.selectedChoice = selectedChoice;
-                overlay.state.eliminatedChoices = eliminated;
-            }
-            return;
-        }
-        if (!entry || entry.status !== "open") return;
-        const changed =
-            draftAnswer !== entry.draftAnswer ||
-            selectedChoice !== entry.selectedChoice ||
-            eliminated.length !== entry.eliminatedChoices.length ||
-            eliminated.some((v, idx) => v !== entry.eliminatedChoices[idx]);
-        if (!changed) return;
-
-        applyDraftPatch(entry, { draftAnswer, selectedChoice, eliminatedChoices: eliminated });
         if (this.#draftSaveTimer) clearTimeout(this.#draftSaveTimer);
-        const entryId = entry.id;
         const store = this.sessionStore;
         const problemId = this.problem.id;
         this.#draftSaveTimer = setTimeout(() => {
             this.#draftSaveTimer = null;
-            void store?.updateEntry(entryId, {
-                draftAnswer,
-                selectedChoice,
-                eliminatedChoices: eliminated,
-                elapsedMs: entry.elapsedMs,
+            const liveElapsedMs =
+                this.currentEntry?.id === dirty.entryId ? this.currentEntry.elapsedMs : dirty.elapsedMs;
+            void store?.updateEntry(dirty.entryId, {
+                draftAnswer: dirty.draftAnswer,
+                selectedChoice: dirty.selectedChoice,
+                eliminatedChoices: dirty.eliminatedChoices,
+                elapsedMs: liveElapsedMs,
             });
             if (this.trainerSource.kind === "guest") {
-                void this.trainerSource.saveAnswerDraft?.({ problemId, answer: draftAnswer, selectedChoice });
+                void this.trainerSource.saveAnswerDraft?.({
+                    problemId,
+                    answer: dirty.draftAnswer,
+                    selectedChoice: dirty.selectedChoice,
+                });
             }
         }, 250);
         return () => {
@@ -650,8 +657,10 @@ export class PracticeController {
 
     startPeriodicElapsedSave(): () => void {
         const entry = this.currentEntry;
+        const expectedStageKey = this.activeStageKey;
         const store = this.sessionStore;
         const timer = setInterval(() => {
+            if (!this.isStageMounted || this.mountedStageKey !== expectedStageKey) return;
             const elapsed = this.clock.liveElapsed();
             if (this.transientOverlay) this.transientOverlay.state.elapsedMs = elapsed;
             else if (entry && entry.status === "open") {
@@ -759,6 +768,7 @@ export class PracticeController {
             clearTimeout(this.#draftSaveTimer);
             this.#draftSaveTimer = null;
         }
+        if (!this.isStageMounted) return;
         flushStageDraft(
             this.stageContext(),
             {
@@ -791,6 +801,7 @@ export class PracticeController {
         p: ProblemRow,
         progress: ProblemProgress | null,
         state: {
+            stageKey: string;
             source: PracticeHistoryEntry["source"];
             status: "open" | "solved" | "incorrect" | "revealed";
             draftAnswer: string;
@@ -801,8 +812,13 @@ export class PracticeController {
             elapsedMs: number;
         },
     ): void {
+        if (this.#draftSaveTimer) {
+            clearTimeout(this.#draftSaveTimer);
+            this.#draftSaveTimer = null;
+        }
         this.#problemCache.set(p.id, { problem: p, progress });
         this.problem = p;
+        this.mountedStageKey = state.stageKey;
         this.currentProgress = progress;
         this.currentSource = state.source;
         this.error = null;
@@ -831,6 +847,7 @@ export class PracticeController {
 
     mountSessionEntry(entry: SessionEntry, p: ProblemRow, progress: ProblemProgress | null): void {
         this.mountStageFromState(p, progress, {
+            stageKey: `entry:${entry.id}`,
             source: "practice",
             status: entry.status,
             draftAnswer: entry.draftAnswer,
@@ -896,6 +913,7 @@ export class PracticeController {
             const loaded = cached ?? (await this.fetchProblemCached(entry.problemId));
             if (token !== this.#loadToken) return;
             if (!loaded) {
+                this.mountedStageKey = null;
                 this.error = "This problem could not be loaded.";
                 this.loading = false;
                 return;
@@ -911,6 +929,7 @@ export class PracticeController {
             void this.practiceQueue.warm();
         } catch (e) {
             if (token !== this.#loadToken) return;
+            this.mountedStageKey = null;
             this.error = (e as Error | null)?.message ?? "Could not load problem.";
             this.loading = false;
         }
@@ -929,6 +948,7 @@ export class PracticeController {
             this.loading = true;
             this.error = null;
             this.problem = null;
+            this.mountedStageKey = null;
             this.answerState = createPracticeAnswerState();
             this.solutionOpen = false;
             this.clock.reset(0);
@@ -977,6 +997,7 @@ export class PracticeController {
                     );
                 } else {
                     this.problem = null;
+                    this.mountedStageKey = null;
                     this.currentSource = result.source;
                     this.currentProgress = null;
                 }
@@ -1012,11 +1033,14 @@ export class PracticeController {
 
     async activateSessionModel(target: PracticeSessionModel, options?: { forceReloadQueue?: boolean }): Promise<void> {
         if (!this.sessionStore) return;
+        const token = ++this.#loadToken;
         if (this.storeState.activeSessionId !== target.id || this.transientOverlay) {
             this.flushCurrentEntrySync(true);
         }
-        this.transientOverlay = null;
         await ensureSessionEntriesLoaded(target, this.sessionStore);
+        if (token !== this.#loadToken) return;
+        this.transientOverlay = null;
+        this.transientOverlayHasInk = false;
         this.storeState.activeSessionId = target.id;
         cacheActiveSessionName(this.user?.id ?? null, target.name);
         void this.sessionStore.setActiveSession(target.id);
@@ -1067,8 +1091,11 @@ export class PracticeController {
     #moveSessionPosition(move: (s: PracticeSessionModel) => SessionEntry | null, clearOverlay = false): void {
         if (this.loading || this.drawingNext || !this.activeSession) return;
         this.flushCurrentEntrySync(true);
-        if (clearOverlay) this.transientOverlay = null;
         if (!move(this.activeSession)) return;
+        if (clearOverlay) {
+            this.transientOverlay = null;
+            this.transientOverlayHasInk = false;
+        }
         void this.sessionStore?.updateSession(this.activeSession.id, {
             currentPosition: this.activeSession.currentPosition,
         });
@@ -1118,7 +1145,16 @@ export class PracticeController {
     }
 
     async handleSkip(): Promise<void> {
-        if (this.loading || this.drawingNext || this.paused || !this.problem || this.answerState.submitted) return;
+        if (
+            this.loading ||
+            this.drawingNext ||
+            this.paused ||
+            !this.isStageMounted ||
+            !this.problem ||
+            this.answerState.submitted
+        )
+            return;
+        const beforeStageKey = this.mountedStageKey;
         const isTransient = this.transientOverlay != null;
         const hasDraftOrChoice = this.isProblemMcq
             ? this.answerState.selectedChoice != null
@@ -1146,6 +1182,8 @@ export class PracticeController {
                 this.loading ||
                 this.drawingNext ||
                 this.paused ||
+                !this.isStageMounted ||
+                this.mountedStageKey !== beforeStageKey ||
                 !this.problem ||
                 this.answerState.submitted
             )
@@ -1154,8 +1192,10 @@ export class PracticeController {
         this.flushCurrentEntrySync(true);
         if (await this.#advanceTransientOverlay()) return;
         if (!this.activeSession || !this.currentEntry) return;
+        const activeSession = this.activeSession;
+        const token = ++this.#loadToken;
 
-        const { entry, nextEntry } = skipOpenEntry(this.activeSession, this.currentEntry.id);
+        const { entry, nextEntry } = skipOpenEntry(activeSession, this.currentEntry.id);
         if (!entry) return;
         await this.sessionStore?.updateEntry(entry.id, {
             dismissed: false,
@@ -1166,9 +1206,11 @@ export class PracticeController {
             hintsUsed: entry.hintsUsed,
             assisted: entry.assisted,
         });
+        if (token !== this.#loadToken) return;
         if (nextEntry) {
-            await this.sessionStore?.updateSession(this.activeSession.id, { currentPosition: nextEntry.position });
-            await this.mountSessionCurrentEntry(this.activeSession);
+            await this.sessionStore?.updateSession(activeSession.id, { currentPosition: nextEntry.position });
+            if (token !== this.#loadToken) return;
+            await this.mountSessionCurrentEntry(activeSession);
         } else {
             await this.drawAndAppendNext();
         }
@@ -1191,19 +1233,22 @@ export class PracticeController {
             const loaded = await this.fetchProblemCached(problemId);
             if (token !== this.#loadToken) return;
             if (!loaded) {
+                this.mountedStageKey = null;
                 this.error = "This problem could not be loaded.";
                 this.loading = false;
                 return;
             }
+            const scratchKey = generateClientKey("problem");
             this.transientOverlay = {
                 kind: "problem",
                 problemId: loaded.problem.id,
                 canonicalId: canonicalProblemId(loaded.problem),
-                scratchKey: generateClientKey("problem"),
+                scratchKey,
                 backLabel: this.activeSession ? `Back to ${this.activeSession.name}` : "Back to Practice",
                 state: makeOverlayAttemptState(),
             };
             this.mountStageFromState(loaded.problem, loaded.progress, {
+                stageKey: `overlay:${scratchKey}`,
                 source: "library",
                 status: "open",
                 draftAnswer: "",
@@ -1215,6 +1260,7 @@ export class PracticeController {
             });
         } catch (e) {
             if (token !== this.#loadToken) return;
+            this.mountedStageKey = null;
             this.error = (e as Error | null)?.message ?? "Could not load problem.";
             this.loading = false;
         }
@@ -1232,21 +1278,24 @@ export class PracticeController {
             const loaded = await this.fetchProblemCached(problemId);
             if (token !== this.#loadToken) return;
             if (!loaded) {
+                this.mountedStageKey = null;
                 this.error = "This review problem could not be loaded.";
                 this.loading = false;
                 return;
             }
+            const scratchKey = generateClientKey("retry");
             this.transientOverlay = {
                 kind: "retry",
                 problemId: loaded.problem.id,
                 canonicalId: canonicalProblemId(loaded.problem),
                 queueIds: options?.queueIds ?? [problemId],
                 queueIndex: options?.queueIndex ?? 0,
-                scratchKey: generateClientKey("retry"),
+                scratchKey,
                 backLabel: this.activeSession ? `Back to ${this.activeSession.name}` : "Back to Practice",
                 state: makeOverlayAttemptState(),
             };
             this.mountStageFromState(loaded.problem, loaded.progress, {
+                stageKey: `overlay:${scratchKey}`,
                 source: "review",
                 status: "open",
                 draftAnswer: "",
@@ -1259,6 +1308,7 @@ export class PracticeController {
             if (!options?.silentToast) toasts.info("Blind retry · Previous work hidden");
         } catch (e) {
             if (token !== this.#loadToken) return;
+            this.mountedStageKey = null;
             this.error = (e as Error | null)?.message ?? "Could not load review problem.";
             this.loading = false;
         }
@@ -1296,6 +1346,7 @@ export class PracticeController {
 
     // ── Grading, Reveal, Give Up, Pause & Steering ────────────────────────────
     async submitAnswer(force = false): Promise<void> {
+        if (!this.isStageMounted) return;
         await executePracticeSubmit({
             force,
             gradeImmediately: this.behavior.gradeImmediately,
@@ -1406,7 +1457,7 @@ export class PracticeController {
     }
 
     handleTimeExpired(): void {
-        if (this.paused || !this.problem || this.loading || this.answerState.submitted) return;
+        if (this.paused || !this.isStageMounted || !this.problem || this.loading || this.answerState.submitted) return;
         const hasInput = this.isProblemMcq
             ? this.answerState.selectedChoice != null
             : Boolean(this.answerState.answer.trim());
@@ -1415,7 +1466,8 @@ export class PracticeController {
     }
 
     async handleGiveUp(): Promise<void> {
-        if (this.loading || this.paused || !this.problem || this.answerState.submitted) return;
+        if (this.loading || this.paused || !this.isStageMounted || !this.problem || this.answerState.submitted) return;
+        const beforeStageKey = this.mountedStageKey;
         const confirmed = await modal.confirm({
             title: "See the solution?",
             message:
@@ -1425,12 +1477,20 @@ export class PracticeController {
             confirmLabel: "See solution",
             cancelLabel: "Keep trying",
         });
-        if (!confirmed || !this.problem || this.answerState.submitted) return;
+        if (
+            !confirmed ||
+            !this.isStageMounted ||
+            this.mountedStageKey !== beforeStageKey ||
+            !this.problem ||
+            this.answerState.submitted
+        )
+            return;
         this.#completeAsRevealed(this.clock.liveElapsed());
     }
 
     togglePause = (): void => {
-        if (!this.behavior.allowPause || !this.problem || this.loading || this.answerState.submitted) return;
+        if (!this.behavior.allowPause || !this.isStageMounted || !this.problem || this.loading || this.answerState.submitted)
+            return;
         if (this.paused) {
             this.clock.startedAt = Date.now() - this.answerState.elapsedMs;
             this.paused = false;
@@ -1443,7 +1503,15 @@ export class PracticeController {
     };
 
     handleSteer = (direction: SteeringDirection): void => {
-        if (this.loading || this.drawingNext || this.paused || !this.problem || !this.atLatest || this.transientOverlay)
+        if (
+            this.loading ||
+            this.drawingNext ||
+            this.paused ||
+            !this.isStageMounted ||
+            !this.problem ||
+            !this.atLatest ||
+            this.transientOverlay
+        )
             return;
         const steered = buildSteeredSettings({
             problem: this.problem,

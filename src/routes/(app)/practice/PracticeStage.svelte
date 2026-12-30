@@ -105,9 +105,7 @@
 
     let tagsPeeked = $derived(ctrl.tagsPeekedForId === displayedProblemId);
     let coachCtrl = $derived(ctrl.coachCtrl);
-    let answerKey = $derived(
-        ctrl.transientOverlay ? ctrl.transientOverlay.scratchKey : (ctrl.currentEntry?.id ?? problem.id),
-    );
+    let answerKey = $derived(ctrl.mountedStageKey ?? problem.id);
     let isFixedLengthSession = $derived(Boolean(ctrl.activeSession?.settings.problemIds?.length));
 
     // Non-disruptive inline prompt if a student clicks a hint while AI Coach is not connected.
@@ -705,7 +703,7 @@
                                         bind:selectedChoice={ctrl.answerState.selectedChoice}
                                         bind:eliminated={ctrl.answerState.eliminatedChoices}
                                         showAnswerState={false}
-                                        disabled={ctrl.paused}
+                                        disabled={ctrl.paused || !ctrl.isStageMounted}
                                         onEnter={() => void ctrl.submitAnswer()}
                                     />
                                 {/key}

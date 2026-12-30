@@ -49,6 +49,94 @@ export type StageContext = {
     store: PracticeSessionStore | null;
 };
 
+export function stageTargetKey(
+    overlay: Pick<TransientOverlay, "scratchKey"> | null,
+    entry: Pick<SessionEntry, "id"> | null,
+): string | null {
+    if (overlay) return `overlay:${overlay.scratchKey}`;
+    if (entry) return `entry:${entry.id}`;
+    return null;
+}
+
+export function isStageTargetMounted(input: {
+    hasProblem: boolean;
+    mountedStageKey: string | null;
+    overlay: Pick<TransientOverlay, "scratchKey"> | null;
+    entry: Pick<SessionEntry, "id"> | null;
+}): boolean {
+    if (!input.hasProblem || !input.mountedStageKey) return false;
+    return input.mountedStageKey === stageTargetKey(input.overlay, input.entry);
+}
+
+/**
+ * Sync the live answer draft from the mounted stage back onto the matching
+ * overlay or open session entry. Returns the changed draft payload when an open
+ * session entry was mutated and should be persisted, or `null` when nothing
+ * changed or the mounted stage does not match the active target (e.g. while an
+ * async problem/session switch is in flight).
+ */
+export function syncStageDraft(
+    ctx: StageContext,
+    input: {
+        hasProblem: boolean;
+        mountedStageKey: string | null;
+        submitted: boolean;
+        draftAnswer: string;
+        selectedChoice: number | null;
+        eliminatedChoices: readonly number[];
+    },
+): {
+    entryId: string;
+    draftAnswer: string;
+    selectedChoice: number | null;
+    eliminatedChoices: number[];
+    elapsedMs: number;
+} | null {
+    if (
+        input.submitted ||
+        !isStageTargetMounted({
+            hasProblem: input.hasProblem,
+            mountedStageKey: input.mountedStageKey,
+            overlay: ctx.overlay,
+            entry: ctx.entry,
+        })
+    ) {
+        return null;
+    }
+
+    const eliminated = [...input.eliminatedChoices];
+    if (ctx.overlay) {
+        if (!ctx.overlay.state.submitted) {
+            ctx.overlay.state.draftAnswer = input.draftAnswer;
+            ctx.overlay.state.selectedChoice = input.selectedChoice;
+            ctx.overlay.state.eliminatedChoices = eliminated;
+        }
+        return null;
+    }
+
+    const entry = ctx.entry;
+    if (!entry || entry.status !== "open") return null;
+    const changed =
+        input.draftAnswer !== entry.draftAnswer ||
+        input.selectedChoice !== entry.selectedChoice ||
+        eliminated.length !== entry.eliminatedChoices.length ||
+        eliminated.some((v, idx) => v !== entry.eliminatedChoices[idx]);
+    if (!changed) return null;
+
+    applyDraftPatch(entry, {
+        draftAnswer: input.draftAnswer,
+        selectedChoice: input.selectedChoice,
+        eliminatedChoices: eliminated,
+    });
+    return {
+        entryId: entry.id,
+        draftAnswer: input.draftAnswer,
+        selectedChoice: input.selectedChoice,
+        eliminatedChoices: eliminated,
+        elapsedMs: entry.elapsedMs,
+    };
+}
+
 export function makeOverlayAttemptState(): OverlayAttemptState {
     return {
         draftAnswer: "",

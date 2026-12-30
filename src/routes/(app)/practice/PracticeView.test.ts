@@ -10,9 +10,12 @@ import { invalidateCachedProblemRatings, syncProblemRating, type RatingCapablePr
 import {
     finalizeStageAttempt,
     flushStageDraft,
+    isStageTargetMounted,
     makeOverlayAttemptState,
     markStageAssisted,
     recordStageHint,
+    stageTargetKey,
+    syncStageDraft,
     type TransientOverlay,
 } from "./practice-stage";
 
@@ -508,5 +511,137 @@ describe("Practice stage unified overlay/entry mutations", () => {
         expect(overlay.state.submitted).toBe(true);
         expect(overlay.state.correct).toBe(true);
         expect(overlay.state.elapsedMs).toBe(6000);
+    });
+
+    test("syncStageDraft ignores stale answer state while switching problems or sessions", () => {
+        const sessionA = createPracticeSessionModel({
+            id: "1",
+            presetKey: "aime_10_plus",
+            name: "AIME 10+",
+            settings: defaultPracticeSettings(),
+        });
+        const entryA = createSessionEntry({
+            id: "entry-a",
+            sessionId: sessionA.id,
+            position: 1,
+            problemId: 101,
+            canonicalId: 101,
+            sourceLabel: "2020 AIME I #1",
+            draftAnswer: "42",
+        });
+        const entryB = createSessionEntry({
+            id: "entry-b",
+            sessionId: "2",
+            position: 1,
+            problemId: 202,
+            canonicalId: 202,
+            sourceLabel: "2021 AMC 10A #5",
+            draftAnswer: "",
+            selectedChoice: null,
+        });
+        appendSessionEntry(sessionA, entryA);
+
+        // Mounted stage is still entryA, while the active pointer already moved to entryB
+        // (e.g. during an async fetch after switching sessions/problems or skipping).
+        const mountedStageKey = stageTargetKey(null, entryA);
+        expect(mountedStageKey).toBe("entry:entry-a");
+        expect(
+            isStageTargetMounted({
+                hasProblem: true,
+                mountedStageKey,
+                overlay: null,
+                entry: entryB,
+            }),
+        ).toBe(false);
+
+        const dirtyDuringSwitch = syncStageDraft(
+            { overlay: null, session: sessionA, entry: entryB, store: null },
+            {
+                hasProblem: true,
+                mountedStageKey,
+                submitted: false,
+                draftAnswer: "42",
+                selectedChoice: 2,
+                eliminatedChoices: [0, 1],
+            },
+        );
+        expect(dirtyDuringSwitch).toBeNull();
+        expect(entryB.draftAnswer).toBe("");
+        expect(entryB.selectedChoice).toBeNull();
+        expect(entryB.eliminatedChoices).toEqual([]);
+
+        // Submitted answer state is also never copied onto an open target entry.
+        const dirtyFromSubmitted = syncStageDraft(
+            { overlay: null, session: sessionA, entry: entryB, store: null },
+            {
+                hasProblem: true,
+                mountedStageKey: stageTargetKey(null, entryB),
+                submitted: true,
+                draftAnswer: "42",
+                selectedChoice: 2,
+                eliminatedChoices: [0],
+            },
+        );
+        expect(dirtyFromSubmitted).toBeNull();
+        expect(entryB.draftAnswer).toBe("");
+
+        // Once entryB is actually mounted and open, edits sync cleanly onto entryB.
+        const dirtyAfterMount = syncStageDraft(
+            { overlay: null, session: sessionA, entry: entryB, store: null },
+            {
+                hasProblem: true,
+                mountedStageKey: stageTargetKey(null, entryB),
+                submitted: false,
+                draftAnswer: "99",
+                selectedChoice: 3,
+                eliminatedChoices: [1],
+            },
+        );
+        expect(dirtyAfterMount).toMatchObject({
+            entryId: "entry-b",
+            draftAnswer: "99",
+            selectedChoice: 3,
+            eliminatedChoices: [1],
+        });
+        expect(entryB.draftAnswer).toBe("99");
+        expect(entryB.selectedChoice).toBe(3);
+        expect(entryB.eliminatedChoices).toEqual([1]);
+
+        // Exiting a transient overlay does not leak the overlay's draft onto the session's entry.
+        const overlay: TransientOverlay = {
+            kind: "retry",
+            problemId: 202,
+            canonicalId: 202,
+            queueIds: [202],
+            queueIndex: 0,
+            scratchKey: "retry-202",
+            backLabel: "Back to AIME 10+",
+            state: makeOverlayAttemptState(),
+        };
+        const overlayStageKey = stageTargetKey(overlay, null);
+        expect(overlayStageKey).toBe("overlay:retry-202");
+        const entryC = createSessionEntry({
+            id: "entry-c",
+            sessionId: sessionA.id,
+            position: 2,
+            problemId: 202, // Even if the problemId is identical!
+            canonicalId: 202,
+            sourceLabel: "2021 AMC 10A #5",
+            draftAnswer: "",
+        });
+        const leakedFromOverlay = syncStageDraft(
+            { overlay: null, session: sessionA, entry: entryC, store: null },
+            {
+                hasProblem: true,
+                mountedStageKey: overlayStageKey,
+                submitted: false,
+                draftAnswer: "777",
+                selectedChoice: 1,
+                eliminatedChoices: [],
+            },
+        );
+        expect(leakedFromOverlay).toBeNull();
+        expect(entryC.draftAnswer).toBe("");
+        expect(entryC.selectedChoice).toBeNull();
     });
 });
